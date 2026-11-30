@@ -14,6 +14,7 @@ import {
   useInfiniteEmployeeShiftsQuery,
 } from '@/lib/choResources';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
+import { EmployeeCombobox } from '@/pages/menu/CHO/INPUT_PRESENSI/EmployeeCombobox';
 
 export type MasterPresensiTabKey = 'shift' | 'assignment';
 
@@ -59,7 +60,7 @@ export interface MasterPresensiCrudModalProps {
 
 export const MasterPresensiCrudModal: React.FC<
   MasterPresensiCrudModalProps
-> = ({ isOpen, pageMode = false, company, companies, onClose }) => {
+> = ({ isOpen, pageMode = false, company, onClose }) => {
   const [activeTab, setActiveTab] = useState<MasterPresensiTabKey>('shift');
   const [search, setSearch] = useState('');
   const [debouncedSearch, submitSearch] = useDebouncedSearch(search);
@@ -82,8 +83,12 @@ export const MasterPresensiCrudModal: React.FC<
     updateAssignment,
     removeAssignment,
   } = useMasterPresensiCrudResource(isOpen, company, !pageMode);
-  const shiftSort = sort?.key ?? 'start_time';
-  const assignmentSort = sort?.key ?? 'effective_date';
+  const shiftSort =
+    activeTab === 'shift' ? (sort?.key ?? 'start_time') : 'start_time';
+  const assignmentSort =
+    activeTab === 'assignment'
+      ? (sort?.key ?? 'effective_date')
+      : 'effective_date';
   const shiftSortParam = `${sort?.direction === 'desc' ? '-' : ''}${shiftSort},-id`;
   const assignmentSortParam = `${sort?.direction === 'asc' ? '' : '-'}${assignmentSort},-id`;
   const shiftsQuery = useInfiniteEmployeeShiftsQuery(
@@ -116,43 +121,17 @@ export const MasterPresensiCrudModal: React.FC<
     }
   }, [isOpen, clearError]);
 
-  const availableCompanies = useMemo<Company[]>(() => {
-    if (companies && companies.length > 0) {
-      return companies;
-    }
-    return company ? [company] : [];
-  }, [companies, company]);
-
   const defaultCompanyId = company ? String(company.id) : '';
   const todayDate = useMemo(() => getTodayDateString(), []);
-
-  const companyOptions = useMemo(
-    () =>
-      availableCompanies.map((c) => ({
-        value: String(c.id),
-        label: c.name,
-      })),
-    [availableCompanies]
-  );
-
-  const renderCompanyName = useMemo(
-    () => (companyId: number | undefined, fallbackCompany?: Company | null) =>
-      availableCompanies.find((c) => c.id === Number(companyId))?.name ??
-      fallbackCompany?.name ??
-      String(companyId ?? ''),
-    [availableCompanies]
-  );
 
   const shiftFields = useMemo<CrudFieldConfig<EmployeeShift>[]>(
     () => [
       {
         key: 'company_id',
-        label: 'Pilih Perusahaan',
-        type: 'select',
-        placeholder: 'Pilih perusahaan...',
+        label: 'Perusahaan',
         defaultValue: defaultCompanyId,
-        options: companyOptions,
-        renderValue: (row) => renderCompanyName(row.company_id, row.company),
+        hideInForm: true,
+        hideInTable: true,
       },
       {
         key: 'code',
@@ -235,7 +214,7 @@ export const MasterPresensiCrudModal: React.FC<
         placeholder: 'Contoh: Jam kerja reguler ',
       },
     ],
-    [companyOptions, defaultCompanyId, renderCompanyName]
+    [defaultCompanyId]
   );
 
   const assignmentFields = useMemo<
@@ -244,34 +223,32 @@ export const MasterPresensiCrudModal: React.FC<
     () => [
       {
         key: 'company_id',
-        label: 'Pilih Perusahaan',
-        type: 'select',
-        placeholder: 'Pilih perusahaan...',
+        label: 'Perusahaan',
         defaultValue: defaultCompanyId,
-        options: companyOptions,
-        resetFieldsOnChange: ['employee_id', 'employee_shift_id'],
-        renderValue: (row) => renderCompanyName(row.company_id, row.company),
+        hideInForm: true,
+        hideInTable: true,
       },
       {
         key: 'employee_id',
         label: 'Karyawan',
         type: 'select',
         placeholder: 'Pilih karyawan...',
-        disabled: (values) => !values.company_id,
-        options: (values) => {
-          const companyId = parseInt(values.company_id ?? '', 10);
-          if (!Number.isFinite(companyId)) {
-            return [];
-          }
-          return allEmployees
-            .filter((emp) => Number(emp.company_id) === companyId)
-            .map((emp) => ({
-              value: String(emp.id),
-              label: emp.employee_attendance_code
-                ? `${emp.name} (${emp.employee_attendance_code})`
-                : emp.name,
-            }));
-        },
+        disabled: !company,
+        options: [],
+        renderControl: ({ id, value, disabled, editingItem, onChange }) => (
+          <EmployeeCombobox
+            id={id}
+            companyId={company?.id ?? null}
+            value={value}
+            selectedLabel={
+              editingItem?.employee?.name ??
+              allEmployees.find((employee) => String(employee.id) === value)
+                ?.name
+            }
+            disabled={disabled}
+            onChange={onChange}
+          />
+        ),
         renderValue: (row) =>
           allEmployees.find((e) => e.id === Number(row.employee_id))?.name ??
           row.employee?.name ??
@@ -282,14 +259,11 @@ export const MasterPresensiCrudModal: React.FC<
         label: 'Shift Kerja',
         type: 'select',
         placeholder: 'Pilih shift kerja...',
-        disabled: (values) => !values.company_id,
-        options: (values) => {
-          const companyId = parseInt(values.company_id ?? '', 10);
-          if (!Number.isFinite(companyId)) {
-            return [];
-          }
+        disabled: !company,
+        options: () => {
+          if (!company) return [];
           return shiftOptions
-            .filter((s) => Number(s.company_id) === companyId)
+            .filter((s) => Number(s.company_id) === company.id)
             .map((s) => ({
               value: String(s.id),
               label: formatShiftLabel(s),
@@ -335,9 +309,8 @@ export const MasterPresensiCrudModal: React.FC<
     [
       allEmployees,
       shiftOptions,
-      companyOptions,
+      company,
       defaultCompanyId,
-      renderCompanyName,
       todayDate,
     ]
   );
@@ -446,7 +419,7 @@ export const MasterPresensiCrudModal: React.FC<
   const parseShiftPayload = (
     values: Record<string, string>
   ): EmployeeShiftPayload | null => {
-    const companyId = parseInt(values.company_id ?? '', 10);
+    const companyId = company?.id;
     const code = (values.code ?? '').trim();
     const name = (values.name ?? '').trim();
     const startTime = (values.start_time ?? '').trim();
@@ -461,7 +434,13 @@ export const MasterPresensiCrudModal: React.FC<
     const status = values.status === 'inactive' ? 'inactive' : 'active';
     const description = (values.description ?? '').trim();
 
-    if (!Number.isFinite(companyId) || !name || !startTime || !endTime) {
+    if (
+      companyId === undefined ||
+      !Number.isFinite(companyId) ||
+      !name ||
+      !startTime ||
+      !endTime
+    ) {
       return null;
     }
 
@@ -484,7 +463,7 @@ export const MasterPresensiCrudModal: React.FC<
   const parseAssignmentPayload = (
     values: Record<string, string>
   ): EmployeeShiftAssignmentPayload | null => {
-    const companyId = parseInt(values.company_id ?? '', 10);
+    const companyId = company?.id;
     const employeeId = parseInt(values.employee_id ?? '', 10);
     const shiftId = parseInt(values.employee_shift_id ?? '', 10);
     const effectiveDate = (values.effective_date ?? '').trim();
@@ -492,6 +471,7 @@ export const MasterPresensiCrudModal: React.FC<
     const notes = (values.notes ?? '').trim();
 
     if (
+      companyId === undefined ||
       !Number.isFinite(companyId) ||
       !Number.isFinite(employeeId) ||
       !Number.isFinite(shiftId) ||

@@ -14,6 +14,7 @@ import {
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import { useMenuCompany } from '@/lib/useMenuCompany';
 import { cn } from '@/lib/utils';
+import { EmployeeCombobox } from '@/pages/menu/CHO/INPUT_PRESENSI/EmployeeCombobox';
 
 type MasterPresensiTabKey = 'shift' | 'assignment';
 
@@ -50,7 +51,7 @@ function formatShiftLabel(shift: EmployeeShift): string {
 }
 
 export default function ChoMasterPresensiPage() {
-  const { company, companies, loading, error: companyError } = useMenuCompany();
+  const { company, loading, error: companyError } = useMenuCompany();
   const isOpen = Boolean(company);
   const [activeTab, setActiveTab] = useState<MasterPresensiTabKey>('shift');
   const [search, setSearch] = useState('');
@@ -75,7 +76,7 @@ export default function ChoMasterPresensiPage() {
     removeAssignment,
   } = useMasterPresensiCrudResource(isOpen, company, false);
 
-  const shiftSort = sort.key;
+  const shiftSort = activeTab === 'shift' ? sort.key : 'start_time';
   const assignmentSort =
     activeTab === 'assignment' ? sort.key : 'effective_date';
   const shiftSortParam = `${sort.direction === 'desc' ? '-' : ''}${shiftSort},-id`;
@@ -110,35 +111,14 @@ export default function ChoMasterPresensiPage() {
 
   const defaultCompanyId = company ? String(company.id) : '';
   const todayDate = useMemo(() => getTodayDateString(), []);
-  const companyOptions = useMemo(
-    () =>
-      (companies.length > 0 ? companies : company ? [company] : []).map(
-        (availableCompany) => ({
-          value: String(availableCompany.id),
-          label: availableCompany.name,
-        })
-      ),
-    [companies, company]
-  );
-  const renderCompanyName = useMemo(
-    () => (companyId: number | undefined, fallbackCompany?: { name: string } | null) =>
-      companies.find((availableCompany) => availableCompany.id === Number(companyId))
-        ?.name ??
-      fallbackCompany?.name ??
-      String(companyId ?? ''),
-    [companies]
-  );
-
   const shiftFields = useMemo<CrudFieldConfig<EmployeeShift>[]>(
     () => [
       {
         key: 'company_id',
-        label: 'Pilih Perusahaan',
-        type: 'select',
-        placeholder: 'Pilih perusahaan...',
+        label: 'Perusahaan',
         defaultValue: defaultCompanyId,
-        options: companyOptions,
-        renderValue: (row) => renderCompanyName(row.company_id, row.company),
+        hideInForm: true,
+        hideInTable: true,
       },
       {
         key: 'code',
@@ -221,7 +201,7 @@ export default function ChoMasterPresensiPage() {
         placeholder: 'Contoh: Jam kerja reguler',
       },
     ],
-    [companyOptions, defaultCompanyId, renderCompanyName]
+    [defaultCompanyId]
   );
 
   const assignmentFields = useMemo<
@@ -230,32 +210,32 @@ export default function ChoMasterPresensiPage() {
     () => [
       {
         key: 'company_id',
-        label: 'Pilih Perusahaan',
-        type: 'select',
-        placeholder: 'Pilih perusahaan...',
+        label: 'Perusahaan',
         defaultValue: defaultCompanyId,
-        options: companyOptions,
-        resetFieldsOnChange: ['employee_id', 'employee_shift_id'],
-        renderValue: (row) => renderCompanyName(row.company_id, row.company),
+        hideInForm: true,
+        hideInTable: true,
       },
       {
         key: 'employee_id',
         label: 'Karyawan',
         type: 'select',
         placeholder: 'Pilih karyawan...',
-        disabled: (values) => !values.company_id,
-        options: (values) => {
-          const companyId = parseInt(values.company_id ?? '', 10);
-          if (!Number.isFinite(companyId)) return [];
-          return allEmployees
-            .filter((employee) => Number(employee.company_id) === companyId)
-            .map((employee) => ({
-              value: String(employee.id),
-              label: employee.employee_attendance_code
-                ? `${employee.name} (${employee.employee_attendance_code})`
-                : employee.name,
-            }));
-        },
+        disabled: !company,
+        options: [],
+        renderControl: ({ id, value, disabled, editingItem, onChange }) => (
+          <EmployeeCombobox
+            id={id}
+            companyId={company?.id ?? null}
+            value={value}
+            selectedLabel={
+              editingItem?.employee?.name ??
+              allEmployees.find((employee) => String(employee.id) === value)
+                ?.name
+            }
+            disabled={disabled}
+            onChange={onChange}
+          />
+        ),
         renderValue: (row) =>
           allEmployees.find((employee) => employee.id === Number(row.employee_id))
             ?.name ??
@@ -267,12 +247,11 @@ export default function ChoMasterPresensiPage() {
         label: 'Shift Kerja',
         type: 'select',
         placeholder: 'Pilih shift kerja...',
-        disabled: (values) => !values.company_id,
-        options: (values) => {
-          const companyId = parseInt(values.company_id ?? '', 10);
-          if (!Number.isFinite(companyId)) return [];
+        disabled: !company,
+        options: () => {
+          if (!company) return [];
           return shiftOptions
-            .filter((shift) => Number(shift.company_id) === companyId)
+            .filter((shift) => Number(shift.company_id) === company.id)
             .map((shift) => ({
               value: String(shift.id),
               label: formatShiftLabel(shift),
@@ -318,9 +297,8 @@ export default function ChoMasterPresensiPage() {
     [
       allEmployees,
       shiftOptions,
-      companyOptions,
+      company,
       defaultCompanyId,
-      renderCompanyName,
       todayDate,
     ]
   );
@@ -421,7 +399,7 @@ export default function ChoMasterPresensiPage() {
   const parseShiftPayload = (
     values: Record<string, string>
   ): EmployeeShiftPayload | null => {
-    const companyId = parseInt(values.company_id ?? '', 10);
+    const companyId = company?.id;
     const code = (values.code ?? '').trim();
     const name = (values.name ?? '').trim();
     const startTime = (values.start_time ?? '').trim();
@@ -434,7 +412,13 @@ export default function ChoMasterPresensiPage() {
       : 0;
     const description = (values.description ?? '').trim();
 
-    if (!Number.isFinite(companyId) || !name || !startTime || !endTime) {
+    if (
+      companyId === undefined ||
+      !Number.isFinite(companyId) ||
+      !name ||
+      !startTime ||
+      !endTime
+    ) {
       return null;
     }
 
@@ -457,7 +441,7 @@ export default function ChoMasterPresensiPage() {
   const parseAssignmentPayload = (
     values: Record<string, string>
   ): EmployeeShiftAssignmentPayload | null => {
-    const companyId = parseInt(values.company_id ?? '', 10);
+    const companyId = company?.id;
     const employeeId = parseInt(values.employee_id ?? '', 10);
     const shiftId = parseInt(values.employee_shift_id ?? '', 10);
     const effectiveDate = (values.effective_date ?? '').trim();
@@ -465,6 +449,7 @@ export default function ChoMasterPresensiPage() {
     const notes = (values.notes ?? '').trim();
 
     if (
+      companyId === undefined ||
       !Number.isFinite(companyId) ||
       !Number.isFinite(employeeId) ||
       !Number.isFinite(shiftId) ||
