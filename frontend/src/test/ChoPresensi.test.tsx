@@ -31,11 +31,26 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
     vi.resetAllMocks();
     clearActiveCompanyId();
     window.localStorage.setItem('erp_foodlab.auth_token', 'test-token');
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: vi.fn(),
+    });
   });
 
   afterEach(() => {
     clearActiveCompanyId();
     window.localStorage.clear();
+    vi.unstubAllGlobals();
+    delete (HTMLElement.prototype as { scrollIntoView?: () => void })
+      .scrollIntoView;
   });
 
   it('shows Input Presensi beside Input SDM -> Master Presensi (tabs) & Input Absensi (regular CRUD) with Master Karyawan style', async () => {
@@ -81,10 +96,17 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
       },
     ];
 
-    vi.mocked(apiClient.fetchEmployees).mockImplementation(async () => ({
-      data: [...employeesStore],
-      meta: { count: employeesStore.length },
-    }));
+    vi.mocked(apiClient.fetchEmployees).mockImplementation(async (params) => {
+      const data = employeesStore.filter(
+        (employee) =>
+          params?.company_id === undefined ||
+          Number(employee.company_id) === Number(params.company_id)
+      );
+      return {
+        data,
+        meta: { count: data.length },
+      };
+    });
 
     let shiftsStore: apiClient.EmployeeShift[] = [
       {
@@ -386,8 +408,8 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
       screen.getByTestId('master-presensi-crud-modal-form-panel')
     );
     expect(
-      screen.getByTestId('master-presensi-crud-modal-company_id-input-field')
-    ).toHaveClass('sm:grid-cols-[140px_minmax(0,1fr)]');
+      within(masterPresensiModal).queryByLabelText('Pilih Perusahaan')
+    ).not.toBeInTheDocument();
 
     // Tab 1: Master Shift CRUD
     expect(
@@ -439,18 +461,24 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
       await within(masterPresensiModal).findByText('Shift awal')
     ).toBeInTheDocument();
 
-    const employeeSelect = within(masterPresensiModal).getByLabelText(
-      'Karyawan'
-    ) as HTMLSelectElement;
-    // Only company 1 employees appear
+    fireEvent.click(
+      within(masterPresensiModal).getByRole('combobox', { name: 'Karyawan' })
+    );
     expect(
-      within(employeeSelect).getByText('Nadia Putri (EMP-001)')
+      await screen.findByRole('option', {
+        name: 'Nadia Putri (EMP-001)',
+      })
     ).toBeInTheDocument();
     expect(
-      within(employeeSelect).queryByText('Citra Lestari (EMP-002)')
+      screen.queryByRole('option', {
+        name: 'Citra Lestari (EMP-002)',
+      })
     ).not.toBeInTheDocument();
-
-    fireEvent.change(employeeSelect, { target: { value: '101' } });
+    fireEvent.click(
+      screen.getByRole('option', {
+        name: 'Nadia Putri (EMP-001)',
+      })
+    );
     fireEvent.change(
       within(masterPresensiModal).getByLabelText('Shift Kerja'),
       { target: { value: '2' } }
