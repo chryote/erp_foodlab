@@ -277,7 +277,7 @@ describe('CHO Input Penggajian flow: Input Payroll', () => {
     const modal = await screen.findByTestId('input-payroll-modal');
     expect(modal).toBeInTheDocument();
 
-    // Verify company select and picker-only datepicker for Periode Bulan
+    // Verify company select and month-only picker for Periode Bulan
     const companySelect = within(modal).getByLabelText(
       'Pilih Perusahaan'
     ) as HTMLSelectElement;
@@ -285,7 +285,7 @@ describe('CHO Input Penggajian flow: Input Payroll', () => {
       'Periode Bulan'
     ) as HTMLInputElement;
     expect(companySelect.value).toBe('1');
-    expect(periodInput.type).toBe('date');
+    expect(periodInput.type).toBe('month');
 
     // Verify manual keyboard input is blocked on Periode Bulan
     const keyEvent = new KeyboardEvent('keydown', {
@@ -296,12 +296,16 @@ describe('CHO Input Penggajian flow: Input Payroll', () => {
     periodInput.dispatchEvent(keyEvent);
     expect(keyEvent.defaultPrevented).toBe(true);
 
-    fireEvent.change(periodInput, { target: { value: '2026-01-15' } });
+    fireEvent.change(periodInput, { target: { value: '2026-01' } });
 
     await waitFor(() => {
       expect(within(modal).getByText('Harno Fiqriandi')).toBeInTheDocument();
       expect(within(modal).getByText('Aliana Awaliyah')).toBeInTheDocument();
     });
+    expect(apiClient.fetchPayrollWorkspace).toHaveBeenLastCalledWith(
+      1,
+      '2026-01'
+    );
 
     // Verify attendance indicator
     expect(
