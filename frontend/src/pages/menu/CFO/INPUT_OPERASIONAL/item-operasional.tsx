@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { X } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
 import type {
   ExpenseCategory,
   ExpenseItem,
@@ -246,6 +246,7 @@ export default function CfoItemOperasionalPage() {
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(
     null
   );
+  const [isActionLoading, setIsActionLoading] = useState(false);
   const [debouncedSearch, submitSearch] = useDebouncedSearch(search);
   const itemSortParam = itemSort
     ? `${itemSort.direction === 'desc' ? '-' : ''}${itemSort.key}`
@@ -424,27 +425,36 @@ export default function CfoItemOperasionalPage() {
     });
   };
 
-  const confirmPendingAction = async () => {
-    if (!pendingAction) return;
-    const action = pendingAction;
+  const cancelPendingAction = () => {
     setPendingAction(null);
+  };
 
-    if (action.kind === 'save') {
-      const input = {
-        companyId: action.values.companyId,
-        expenseCategoryId: action.values.expenseCategoryId,
-        expenseTypeId: action.values.expenseTypeId,
-        purchasedOn: action.values.purchasedOn,
-        name: action.values.name,
-        amount: action.values.amount,
-        detail: action.values.detail,
-      };
-      const saved = action.id
-        ? await resource.updateItem(action.id, input)
-        : await resource.createItem(input);
-      if (saved) resetForm();
-    } else if (await resource.removeItem(action.id)) {
-      if (editingItem?.id === action.id) resetForm();
+  const confirmPendingAction = async () => {
+    if (!pendingAction || isActionLoading) return;
+    const action = pendingAction;
+    setIsActionLoading(true);
+
+    try {
+      if (action.kind === 'save') {
+        const input = {
+          companyId: action.values.companyId,
+          expenseCategoryId: action.values.expenseCategoryId,
+          expenseTypeId: action.values.expenseTypeId,
+          purchasedOn: action.values.purchasedOn,
+          name: action.values.name,
+          amount: action.values.amount,
+          detail: action.values.detail,
+        };
+        const saved = action.id
+          ? await resource.updateItem(action.id, input)
+          : await resource.createItem(input);
+        if (saved) resetForm();
+      } else if (await resource.removeItem(action.id)) {
+        if (editingItem?.id === action.id) resetForm();
+      }
+      setPendingAction(null);
+    } finally {
+      setIsActionLoading(false);
     }
   };
 
@@ -641,6 +651,7 @@ export default function CfoItemOperasionalPage() {
       </DialogContent>
 
       <ConfirmDialog
+        nested
         isOpen={pendingAction !== null}
         title={
           pendingAction?.kind === 'delete'
@@ -657,16 +668,31 @@ export default function CfoItemOperasionalPage() {
               : ''
         }
         confirmLabel={
-          pendingAction?.kind === 'delete'
-            ? 'Ya, hapus'
-            : pendingAction?.id
-              ? 'Ya, perbarui'
-              : 'Ya, tambahkan'
+          isActionLoading ? (
+            <span
+              className="flex items-center gap-2"
+              role="status"
+              aria-live="polite"
+            >
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              {pendingAction?.kind === 'delete'
+                ? 'Menghapus...'
+                : 'Menyimpan...'}
+            </span>
+          ) : pendingAction?.kind === 'delete' ? (
+            'Ya, hapus'
+          ) : pendingAction?.id ? (
+            'Ya, perbarui'
+          ) : (
+            'Ya, tambahkan'
+          )
         }
-        loading={resource.loading}
+        loading={resource.loading || isActionLoading}
         testId="operasional-item-confirm"
         onConfirm={confirmPendingAction}
-        onCancel={() => setPendingAction(null)}
+        onCancel={() => {
+          if (!isActionLoading) cancelPendingAction();
+        }}
       />
       </div>
     </Dialog>

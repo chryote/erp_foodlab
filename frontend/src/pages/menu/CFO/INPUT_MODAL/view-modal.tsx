@@ -398,8 +398,8 @@ export default function CfoViewModalPage() {
                 data-testid="pemegang-saham-table-section"
                 aria-label="Data pemegang saham"
               >
-                <div className="mb-4 flex flex-wrap items-start gap-3">
-                  <div className="flex-1 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
+                <div className="mb-4 flex flex-col gap-3">
+                  <div className="w-full min-w-0 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
                     <span className="text-sm text-muted-foreground">
                       Total Kapital {selectedCompany.name}
                     </span>
@@ -410,6 +410,7 @@ export default function CfoViewModalPage() {
                   {isMobileViewport && (
                     <Button
                       variant="primary"
+                      className="self-start"
                       onClick={openCreateForm}
                       data-testid="pemegang-saham-open-form-mobile"
                     >
