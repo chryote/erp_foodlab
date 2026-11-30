@@ -8,6 +8,7 @@ use App\Models\Packet;
 use App\Models\PacketCategory;
 use App\Models\PacketName;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketInvoice;
 use App\Support\CompanyOwnerScope;
 use App\Support\ExclusiveOwner;
 use App\Support\IndexQuery;
@@ -226,6 +227,16 @@ class DefaultPackageService
             ) {
                 throw ValidationException::withMessages([
                     'default_package' => ['Paket default masih digunakan oleh paket pembayaran aktif.'],
+                ]);
+            }
+
+            if (
+                class_exists(PaymentPacketInvoice::class)
+                && Schema::hasTable('payment_packet_invoices')
+                && PaymentPacketInvoice::query()->where('default_package_id', $locked->getKey())->whereNull('deleted_at')->lockForUpdate()->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'default_package' => ['Paket default masih digunakan oleh invoice paket pembayaran aktif.'],
                 ]);
             }
 
@@ -517,5 +528,6 @@ class DefaultPackageService
         CompanyOwnerScope::forgetListCache(ItemPacketService::CACHE_KEY_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(self::CACHE_KEY_INGREDIENTS_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache('erp_foodlab:cmo:payment_packets:list', $ownerId);
+        CompanyOwnerScope::forgetListCache('erp_foodlab:cmo:payment_packet_invoices:list', $ownerId);
     }
 }

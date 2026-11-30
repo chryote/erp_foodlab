@@ -14,6 +14,7 @@ use App\Enums\PacketVendorType;
 use App\Enums\PayrollGroup;
 use App\Enums\PayrollItemStatus;
 use App\Enums\PayrollRunStatus;
+use App\Enums\PaymentInvoiceStatus;
 use App\Enums\PaymentType;
 use App\Enums\ShiftStatusEnum;
 use App\Models\CapitalCompany;
@@ -40,6 +41,7 @@ use App\Models\PacketCategory;
 use App\Models\PacketName;
 use App\Models\PacketVendor;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
 use App\Models\PayrollGrade;
 use App\Models\PayrollItem;
@@ -109,6 +111,7 @@ class DatabaseSeeder extends Seeder
             if ($primaryCompany !== null && $items !== null && $defaultPackages !== null && $expeditions !== null) {
                 $paymentPackets = $this->seedCmoPaymentPackets($primaryCompany, $defaultPackages, $expeditions);
                 $this->seedCmoPaymentPacketItems($primaryCompany, $paymentPackets, $items);
+                $this->seedCmoPaymentPacketInvoices($primaryCompany, $paymentPackets);
             }
         });
 
@@ -2137,6 +2140,83 @@ class DatabaseSeeder extends Seeder
             $line->save();
 
             $existingByKey->put($key, $line);
+        }
+    }
+
+    /**
+     * @param  EloquentCollection<int, PaymentPacket>  $paymentPackets
+     */
+    private function seedCmoPaymentPacketInvoices(
+        Company $primaryCompany,
+        EloquentCollection $paymentPackets
+    ): void {
+        $paymentPackets->load(['defaultPackage', 'expedition']);
+
+        $existingByKey = PaymentPacketInvoice::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy(fn (PaymentPacketInvoice $invoice): string => $invoice->company_owner_id.'|'.$invoice->order_id);
+
+        $presets = [
+            [
+                'order_id' => 'INV-CMO-DP-0001',
+                'payment_status' => PaymentInvoiceStatus::Paid,
+                'bank' => 'BCA',
+                'va_number' => '880012340001',
+                'expires_at' => now()->addDays(2),
+                'paid_at' => now()->subHours(4),
+            ],
+            [
+                'order_id' => 'INV-CMO-PL-0002',
+                'payment_status' => PaymentInvoiceStatus::Pending,
+                'bank' => 'Mandiri',
+                'va_number' => '880012340002',
+                'expires_at' => now()->addDay(),
+                'paid_at' => null,
+            ],
+            [
+                'order_id' => 'INV-CMO-LL-0003',
+                'payment_status' => PaymentInvoiceStatus::Expired,
+                'bank' => 'BNI',
+                'va_number' => '880012340003',
+                'expires_at' => now()->subDay(),
+                'paid_at' => null,
+            ],
+        ];
+
+        foreach ($paymentPackets->values() as $index => $packet) {
+            $preset = $presets[$index % count($presets)];
+            $orderId = $index < count($presets)
+                ? $preset['order_id']
+                : sprintf('INV-CMO-%04d', $index + 1);
+
+            $package = $packet->defaultPackage;
+            $packagePrice = round((float) ($package?->price ?? 0), 2);
+            $deliveryFee = round((float) ($packet->expedition?->delivery_fee ?? 0), 2);
+            $grossAmount = round($packagePrice + $deliveryFee, 2);
+
+            $key = $primaryCompany->id.'|'.$orderId;
+            /** @var PaymentPacketInvoice $invoice */
+            $invoice = $existingByKey->get($key) ?? new PaymentPacketInvoice([
+                'company_owner_id' => $primaryCompany->id,
+                'order_id' => $orderId,
+            ]);
+
+            $invoice->payment_packet_id = $packet->id;
+            $invoice->default_package_id = $packet->default_package_id;
+            $invoice->default_package_name = (string) ($package?->brand_name ?? 'Paket Standar');
+            $invoice->default_package_price = $packagePrice;
+            $invoice->expedition_delivery_fee = $deliveryFee;
+            $invoice->payment_status = $preset['payment_status'];
+            $invoice->gross_amount = $grossAmount;
+            $invoice->bank = $preset['bank'];
+            $invoice->va_number = $preset['va_number'];
+            $invoice->expires_at = $preset['expires_at'];
+            $invoice->paid_at = $preset['paid_at'];
+            $invoice->deleted_at = null;
+            $invoice->save();
+
+            $existingByKey->put($key, $invoice);
         }
     }
 }

@@ -90,4 +90,9 @@ class PaymentPacket extends Model
     {
         return $this->hasMany(PaymentPacketItem::class, 'payment_packet_id');
     }
+
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(PaymentPacketInvoice::class, 'payment_packet_id');
+    }
 }

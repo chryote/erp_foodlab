@@ -10,6 +10,7 @@ use App\Models\ExpenseItem;
 use App\Models\Ingredient;
 use App\Models\Item;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
 use App\Modules\CHO\Services\PayrollItemService;
 use App\Modules\CHO\Services\PayrollRunService;
@@ -219,6 +220,18 @@ class CompanyService
                         ->delete();
                 }
 
+                if (class_exists(PaymentPacketInvoice::class) && Schema::hasTable('payment_packet_invoices')) {
+                    PaymentPacketInvoice::query()
+                        ->where(function ($invoiceQuery) use ($companyId, $packetIds): void {
+                            $invoiceQuery->where('company_owner_id', $companyId);
+                            if ($packetIds !== []) {
+                                $invoiceQuery->orWhereIn('payment_packet_id', $packetIds);
+                            }
+                        })
+                        ->lockForUpdate()
+                        ->delete();
+                }
+
                 if ($companyItemIds !== [] && class_exists(PaymentPacketItem::class) && Schema::hasTable('payment_packet_items')) {
                     PaymentPacketItem::query()
                         ->whereIn('item_id', $companyItemIds)
@@ -306,6 +319,7 @@ class CompanyService
             'erp_foodlab:cmo:expeditions:list',
             'erp_foodlab:cmo:payment_packets:list',
             'erp_foodlab:cmo:payment_packet_items:list',
+            'erp_foodlab:cmo:payment_packet_invoices:list',
             'erp_foodlab:module:cmo',
         ];
 
@@ -313,6 +327,7 @@ class CompanyService
             $keys[] = 'erp_foodlab:cmo:expeditions:list:owner:'.$companyId;
             $keys[] = 'erp_foodlab:cmo:payment_packets:list:owner:'.$companyId;
             $keys[] = 'erp_foodlab:cmo:payment_packet_items:list:owner:'.$companyId;
+            $keys[] = 'erp_foodlab:cmo:payment_packet_invoices:list:owner:'.$companyId;
         }
 
         foreach ($keys as $key) {

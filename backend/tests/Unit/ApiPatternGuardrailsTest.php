@@ -25,6 +25,7 @@ use App\Models\PacketCategory;
 use App\Models\PacketName;
 use App\Models\PacketVendor;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
 use App\Models\PayrollGrade;
 use App\Models\PayrollItem;
@@ -36,6 +37,7 @@ use App\Modules\CHO\Services\EmployeeService;
 use App\Modules\CHO\Services\PayrollItemService;
 use App\Modules\CHO\Services\PayrollRunService;
 use App\Modules\CMO\Services\ExpeditionService;
+use App\Modules\CMO\Services\PaymentPacketInvoiceService;
 use App\Modules\CMO\Services\PaymentPacketItemService;
 use App\Modules\CMO\Services\PaymentPacketService;
 use App\Modules\CPO\Services\DefaultPackageService;
@@ -189,6 +191,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'payroll_items',
             'payment_packets',
             'payment_packet_items',
+            'payment_packet_invoices',
         ] as $table) {
             preg_match("/CREATE TABLE `{$table}` \\((.*?)\\) ENGINE=/s", $schemaSql, $matches);
             expect($matches)->toHaveCount(2, "Table {$table} missing from mysql-schema.sql");
@@ -632,6 +635,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'ingredients' => Ingredient::class,
             'expeditions' => Expedition::class,
             'payment_packet_items' => PaymentPacketItem::class,
+            'payment_packet_invoices' => PaymentPacketInvoice::class,
         ];
 
         foreach ($uniqueEntityMap as $table => $modelClass) {
@@ -674,6 +678,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'Modules/CPO/Requests/SaveIngredientRequest.php',
             'Modules/CMO/Requests/SaveExpeditionRequest.php',
             'Modules/CMO/Requests/SavePaymentPacketItemRequest.php',
+            'Modules/CMO/Requests/SavePaymentPacketInvoiceRequest.php',
         ];
 
         foreach ($uniqueRequests as $requestPath) {
@@ -712,6 +717,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'Modules/CPO/Services/IngredientService.php',
             'Modules/CMO/Services/ExpeditionService.php',
             'Modules/CMO/Services/PaymentPacketItemService.php',
+            'Modules/CMO/Services/PaymentPacketInvoiceService.php',
         ];
 
         foreach ($lockedWriteGuards as $guardPath) {
@@ -2231,6 +2237,150 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
         $createdLine = PaymentPacketItem::query()->findOrFail($firstPost->json('data.id'));
         expect(fn () => app(PaymentPacketItemService::class)->updatePaymentPacketItem($createdLine, [
             'payment_packet_id' => $packetA->id,
+        ]))->toThrow(ValidationException::class);
+    });
+
+    it('enforces CMO PaymentPacketInvoices speed, cache, pagination, and anti-duplication guardrails', function () {
+        $companyA = Company::factory()->create(['name' => 'PT. CMO PPINV Alpha']);
+        $companyB = Company::factory()->create(['name' => 'PT. CMO PPINV Beta']);
+
+        $packageA = DefaultPackage::factory()->create(['company_owner_id' => $companyA->id, 'price' => 250000.00]);
+        $packageB = DefaultPackage::factory()->create(['company_owner_id' => $companyB->id, 'price' => 300000.00]);
+        $expeditionA = Expedition::factory()->create(['company_owner_id' => $companyA->id, 'delivery_fee' => 20000.00]);
+
+        $packetA1 = PaymentPacket::factory()->create([
+            'company_owner_id' => $companyA->id,
+            'default_package_id' => $packageA->id,
+            'expedition_id' => $expeditionA->id,
+        ]);
+        $packetA2 = PaymentPacket::factory()->create([
+            'company_owner_id' => $companyA->id,
+            'default_package_id' => $packageA->id,
+            'expedition_id' => $expeditionA->id,
+        ]);
+        $packetB = PaymentPacket::factory()->create([
+            'company_owner_id' => $companyB->id,
+            'default_package_id' => $packageB->id,
+        ]);
+
+        PaymentPacketInvoice::factory()->count(4)->create([
+            'company_owner_id' => $companyA->id,
+            'payment_packet_id' => $packetA1->id,
+            'default_package_id' => $packageA->id,
+        ]);
+        $specialInvoice = PaymentPacketInvoice::factory()->create([
+            'company_owner_id' => $companyA->id,
+            'payment_packet_id' => $packetA1->id,
+            'default_package_id' => $packageA->id,
+            'order_id' => 'INV-100%-GUARD',
+        ]);
+
+        // Schema active_flag + Model $hidden check
+        $schemaSql = File::get(database_path('schema/mysql-schema.sql'));
+        preg_match('/CREATE TABLE `payment_packet_invoices` \((.*?)\) ENGINE=/s', $schemaSql, $invMatches);
+        expect($invMatches)->toHaveCount(2, 'Table payment_packet_invoices missing from mysql-schema.sql');
+        expect($invMatches[1])->toContain('`active_flag`')->toContain('ppi_owner_order_active_unique');
+        expect(in_array('active_flag', (new PaymentPacketInvoice())->getHidden(), true))->toBeTrue();
+
+        // 1. Pagination cap prevents unbounded ?per_page=99999 dumps
+        $this->getJson('/api/v1/modules/cmo/payment-packet-invoices?page=1&per_page=99999')
+            ->assertOk()
+            ->assertJsonPath('meta.per_page', IndexQuery::MAX_PER_PAGE);
+
+        // 2. Cold-cache query count is bounded (no N+1, no SUM())
+        Cache::flush();
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/v1/modules/cmo/payment-packet-invoices')->assertOk()->assertJsonCount(5, 'data');
+        $coldQueries = collect(DB::getQueryLog())
+            ->reject(fn ($q) => str_contains($q['query'], 'personal_access_tokens'));
+        DB::disableQueryLog();
+
+        // 1 payment_packet_invoices select + 3 eager loads (companyOwner, paymentPacket, defaultPackage) = <= 4 queries
+        expect($coldQueries->count())->toBeLessThanOrEqual(4);
+        expect($coldQueries->contains(fn ($q) => str_contains(strtoupper($q['query']), 'SUM(')))->toBeFalse();
+
+        // 3. Warm cache hit executes 0 SQL queries
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/v1/modules/cmo/payment-packet-invoices')->assertOk()->assertJsonCount(5, 'data');
+        $warmQueries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        expect($warmQueries)->toHaveCount(0);
+
+        // 4. Tenant-scoped ?active_company=1 filters invoices by company_owner_id
+        $this->getJson('/api/v1/modules/cmo/payment-packet-invoices?active_company=1', [
+            'X-Active-Company-Id' => (string) $companyA->id,
+        ])->assertOk()->assertJsonCount(5, 'data');
+
+        $this->getJson('/api/v1/modules/cmo/payment-packet-invoices?active_company=1', [
+            'X-Active-Company-Id' => (string) $companyB->id,
+        ])->assertOk()->assertJsonCount(0, 'data');
+
+        // 5. LIKE wildcard escaping & whitespace-only search
+        $this->getJson('/api/v1/modules/cmo/payment-packet-invoices?filter[search]='.urlencode('100%'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $specialInvoice->id);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packet-invoices?filter[order_id]=%20%20%20')
+            ->assertOk()
+            ->assertJsonCount(5, 'data');
+
+        // 6. Idempotency-Key deduplicates POSTs, DB unique key & service sharedLock enforce order_id uniqueness & cross-tenant guards
+        $idemHeaders = ['Idempotency-Key' => 'idem-cmo-ppinv-001'];
+        $invPayload = [
+            'order_id' => '  INV-GUARD-001  ',
+            'company_owner_id' => $companyA->id,
+            'payment_packet_id' => $packetA2->id,
+            'default_package_id' => $packageA->id,
+        ];
+
+        $firstPost = $this->postJson('/api/v1/modules/cmo/payment-packet-invoices', $invPayload, $idemHeaders)
+            ->assertCreated()
+            ->assertJsonPath('data.order_id', 'INV-GUARD-001')
+            ->assertJsonMissingPath('data.active_flag');
+
+        expect((float) $firstPost->json('data.gross_amount'))->toBe(270000.0);
+
+        $replayPost = $this->postJson('/api/v1/modules/cmo/payment-packet-invoices', $invPayload, $idemHeaders)
+            ->assertCreated();
+
+        expect($replayPost->headers->get('X-Idempotency-Replayed'))->toBe('true');
+        expect($replayPost->json('data.id'))->toBe($firstPost->json('data.id'));
+        expect(PaymentPacketInvoice::query()->where('company_owner_id', $companyA->id)->where('order_id', 'INV-GUARD-001')->count())->toBe(1);
+
+        $this->postJson('/api/v1/modules/cmo/payment-packet-invoices', [
+            ...$invPayload,
+            'bank' => 'BCA',
+        ], $idemHeaders)->assertUnprocessable()->assertJsonValidationErrors(['idempotency_key']);
+
+        expect(fn () => PaymentPacketInvoice::factory()->create([
+            'company_owner_id' => $companyA->id,
+            'payment_packet_id' => $packetA2->id,
+            'default_package_id' => $packageA->id,
+            'order_id' => 'INV-GUARD-001',
+        ]))->toThrow(QueryException::class);
+
+        expect(fn () => app(PaymentPacketInvoiceService::class)->createPaymentPacketInvoice([
+            'order_id' => 'inv-guard-001',
+            'company_owner_id' => $companyA->id,
+            'payment_packet_id' => $packetA2->id,
+            'default_package_id' => $packageA->id,
+        ]))->toThrow(ValidationException::class);
+
+        expect(fn () => app(PaymentPacketInvoiceService::class)->createPaymentPacketInvoice([
+            'order_id' => 'INV-GUARD-CROSS',
+            'company_owner_id' => $companyA->id,
+            'payment_packet_id' => $packetB->id,
+            'default_package_id' => $packageB->id,
+        ]))->toThrow(ValidationException::class);
+
+        $createdInv = PaymentPacketInvoice::query()->findOrFail($firstPost->json('data.id'));
+        expect(fn () => app(PaymentPacketInvoiceService::class)->updatePaymentPacketInvoice($createdInv, [
+            'payment_packet_id' => $packetA1->id,
         ]))->toThrow(ValidationException::class);
     });
 

@@ -66,6 +66,10 @@ final class IndexQuery
         'kabupaten_kota_id',
         'kecamatan_id',
         'kelurahan_id',
+        'order_id',
+        'payment_status',
+        'bank',
+        'va_number',
     ];
 
     /**

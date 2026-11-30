@@ -678,6 +678,40 @@ CREATE TABLE `packets` (
   CONSTRAINT `packets_company_owner_id_foreign` FOREIGN KEY (`company_owner_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `payment_packet_invoices`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `payment_packet_invoices` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `order_id` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `company_owner_id` bigint unsigned NOT NULL,
+  `payment_packet_id` bigint unsigned NOT NULL,
+  `default_package_id` bigint unsigned NOT NULL,
+  `default_package_name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `default_package_price` decimal(18,2) NOT NULL DEFAULT '0.00',
+  `expedition_delivery_fee` decimal(18,2) NOT NULL DEFAULT '0.00',
+  `payment_status` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
+  `gross_amount` decimal(18,2) NOT NULL DEFAULT '0.00',
+  `bank` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `va_number` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `expires_at` timestamp NULL DEFAULT NULL,
+  `paid_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `ppi_owner_order_active_unique` (`company_owner_id`,`order_id`,`active_flag`),
+  KEY `payment_packet_invoices_payment_packet_id_foreign` (`payment_packet_id`),
+  KEY `payment_packet_invoices_default_package_id_foreign` (`default_package_id`),
+  KEY `ppinv_owner_del_status_id_idx` (`company_owner_id`,`deleted_at`,`payment_status`,`id`),
+  KEY `ppinv_owner_del_packet_id_idx` (`company_owner_id`,`deleted_at`,`payment_packet_id`,`id`),
+  KEY `ppinv_del_created_id_idx` (`deleted_at`,`created_at`,`id`),
+  CONSTRAINT `payment_packet_invoices_company_owner_id_foreign` FOREIGN KEY (`company_owner_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `payment_packet_invoices_default_package_id_foreign` FOREIGN KEY (`default_package_id`) REFERENCES `default_packages` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `payment_packet_invoices_payment_packet_id_foreign` FOREIGN KEY (`payment_packet_id`) REFERENCES `payment_packets` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `payment_packet_items`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -1001,5 +1035,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (67,'2026_11_30_110
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (68,'2026_11_30_120000_create_expeditions_table',49);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (69,'2026_11_30_130000_create_payment_packets_table',50);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (70,'2026_11_30_140000_create_payment_packet_items_table',51);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (71,'2026_11_30_150000_create_payment_packet_invoices_table',52);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

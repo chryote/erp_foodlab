@@ -18,6 +18,7 @@ use App\Models\Item;
 use App\Models\ItemPacket;
 use App\Models\Packet;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
@@ -161,6 +162,9 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
         expect(PaymentPacket::query()->whereDoesntHave('kelurahan')->count())->toBe(0);
         expect(PaymentPacketItem::query()->whereDoesntHave('paymentPacket')->count())->toBe(0);
         expect(PaymentPacketItem::query()->whereDoesntHave('item')->count())->toBe(0);
+        expect(PaymentPacketInvoice::query()->whereDoesntHave('companyOwner')->count())->toBe(0);
+        expect(PaymentPacketInvoice::query()->whereDoesntHave('paymentPacket')->count())->toBe(0);
+        expect(PaymentPacketInvoice::query()->whereDoesntHave('defaultPackage')->count())->toBe(0);
 
         expect(
             PaymentPacket::query()
