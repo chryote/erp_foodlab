@@ -1,16 +1,6 @@
 {
-    "total": 5,
+    "total": 2,
     "items": [
-        {
-            "id": 6607,
-            "code": "92.02.31",
-            "name": "Aimasi",
-            "kabupaten_kota_code": "92.02",
-            "kabupaten_kota_name": "Kabupaten Manokwari",
-            "provinsi_code": "92",
-            "provinsi_name": "Papua Barat",
-            "sum_population": 3137
-        },
         {
             "id": 6608,
             "code": "92.02.32",
@@ -20,26 +10,6 @@
             "provinsi_code": "92",
             "provinsi_name": "Papua Barat",
             "sum_population": null
-        },
-        {
-            "id": 6609,
-            "code": "92.02.33",
-            "name": "Masni Utara",
-            "kabupaten_kota_code": "92.02",
-            "kabupaten_kota_name": "Kabupaten Manokwari",
-            "provinsi_code": "92",
-            "provinsi_name": "Papua Barat",
-            "sum_population": 16795
-        },
-        {
-            "id": 6610,
-            "code": "92.02.34",
-            "name": "Wasirawi",
-            "kabupaten_kota_code": "92.02",
-            "kabupaten_kota_name": "Kabupaten Manokwari",
-            "provinsi_code": "92",
-            "provinsi_name": "Papua Barat",
-            "sum_population": 3165
         },
         {
             "id": 6611,
