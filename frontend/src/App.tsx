@@ -9,7 +9,7 @@ import {
   setAuthToken,
 } from '@/lib/authStorage';
 import { createAppQueryClient } from '@/lib/cfoResources';
-import { Route, Routes, Navigate, useNavigate } from 'react-router-dom';
+import { Route, Routes, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import DashboardFlowSimulator from './pages/DashboardFlowSimulator';
 import Dashboard from './pages/Dashboard';
 import PageNotFound from './pages/PageNotFound';
@@ -22,9 +22,14 @@ export interface AppProps {
 export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
   const [defaultClient] = useState(() => createAppQueryClient());
   const client = providedClient ?? defaultClient;
+  const { pathname } = useLocation();
   const navigate = useNavigate();
   const [token, setToken] = useState<string | null>(() => getAuthToken());
   const [developmentMode, setDevelopmentMode] = useState(getDevelopmentMode);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
 
   useEffect(() => {
     const handleUnauthorized = () => {
