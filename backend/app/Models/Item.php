@@ -65,6 +65,11 @@ class Item extends Model
         return $this->hasMany(Ingredient::class);
     }
 
+    public function paymentPacketItems(): HasMany
+    {
+        return $this->hasMany(PaymentPacketItem::class, 'item_id');
+    }
+
     public function packets(): BelongsToMany
     {
         return $this->belongsToMany(Packet::class, 'item_packet')

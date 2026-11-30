@@ -10,6 +10,7 @@ use App\Models\ExpenseItem;
 use App\Models\Ingredient;
 use App\Models\Item;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketItem;
 use App\Modules\CHO\Services\PayrollItemService;
 use App\Modules\CHO\Services\PayrollRunService;
 use App\Support\ActiveCompany;
@@ -205,8 +206,34 @@ class CompanyService
             $locked->items()->delete();
 
             if (class_exists(PaymentPacket::class) && Schema::hasTable('payment_packets')) {
-                PaymentPacket::query()
+                $packetIds = PaymentPacket::query()
                     ->where('company_owner_id', $companyId)
+                    ->lockForUpdate()
+                    ->pluck('id')
+                    ->all();
+
+                if ($packetIds !== [] && class_exists(PaymentPacketItem::class) && Schema::hasTable('payment_packet_items')) {
+                    PaymentPacketItem::query()
+                        ->whereIn('payment_packet_id', $packetIds)
+                        ->lockForUpdate()
+                        ->delete();
+                }
+
+                if ($companyItemIds !== [] && class_exists(PaymentPacketItem::class) && Schema::hasTable('payment_packet_items')) {
+                    PaymentPacketItem::query()
+                        ->whereIn('item_id', $companyItemIds)
+                        ->lockForUpdate()
+                        ->delete();
+                }
+
+                if ($packetIds !== []) {
+                    PaymentPacket::query()
+                        ->whereIn('id', $packetIds)
+                        ->delete();
+                }
+            } elseif ($companyItemIds !== [] && class_exists(PaymentPacketItem::class) && Schema::hasTable('payment_packet_items')) {
+                PaymentPacketItem::query()
+                    ->whereIn('item_id', $companyItemIds)
                     ->lockForUpdate()
                     ->delete();
             }
@@ -278,12 +305,14 @@ class CompanyService
             'erp_foodlab:module:cpo',
             'erp_foodlab:cmo:expeditions:list',
             'erp_foodlab:cmo:payment_packets:list',
+            'erp_foodlab:cmo:payment_packet_items:list',
             'erp_foodlab:module:cmo',
         ];
 
         if ($companyId !== null) {
             $keys[] = 'erp_foodlab:cmo:expeditions:list:owner:'.$companyId;
             $keys[] = 'erp_foodlab:cmo:payment_packets:list:owner:'.$companyId;
+            $keys[] = 'erp_foodlab:cmo:payment_packet_items:list:owner:'.$companyId;
         }
 
         foreach ($keys as $key) {

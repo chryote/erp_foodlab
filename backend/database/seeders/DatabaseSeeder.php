@@ -40,6 +40,7 @@ use App\Models\PacketCategory;
 use App\Models\PacketName;
 use App\Models\PacketVendor;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketItem;
 use App\Models\PayrollGrade;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
@@ -62,12 +63,14 @@ class DatabaseSeeder extends Seeder
     {
         /** @var Company|null $primaryCompany */
         $primaryCompany = null;
+        /** @var EloquentCollection<int, Item>|null $items */
+        $items = null;
         /** @var EloquentCollection<int, DefaultPackage>|null $defaultPackages */
         $defaultPackages = null;
         /** @var EloquentCollection<int, Expedition>|null $expeditions */
         $expeditions = null;
 
-        DB::transaction(function () use (&$primaryCompany, &$defaultPackages, &$expeditions): void {
+        DB::transaction(function () use (&$primaryCompany, &$items, &$defaultPackages, &$expeditions): void {
             $users = $this->seedUsers();
             $this->seedLabSamples();
 
@@ -102,9 +105,10 @@ class DatabaseSeeder extends Seeder
 
         $this->call(WilayahSeeder::class);
 
-        DB::transaction(function () use ($primaryCompany, $defaultPackages, $expeditions): void {
-            if ($primaryCompany !== null && $defaultPackages !== null && $expeditions !== null) {
-                $this->seedCmoPaymentPackets($primaryCompany, $defaultPackages, $expeditions);
+        DB::transaction(function () use ($primaryCompany, $items, $defaultPackages, $expeditions): void {
+            if ($primaryCompany !== null && $items !== null && $defaultPackages !== null && $expeditions !== null) {
+                $paymentPackets = $this->seedCmoPaymentPackets($primaryCompany, $defaultPackages, $expeditions);
+                $this->seedCmoPaymentPacketItems($primaryCompany, $paymentPackets, $items);
             }
         });
 
@@ -1996,12 +2000,13 @@ class DatabaseSeeder extends Seeder
     /**
      * @param  EloquentCollection<int, DefaultPackage>  $defaultPackages
      * @param  EloquentCollection<int, Expedition>  $expeditions
+     * @return EloquentCollection<int, PaymentPacket>
      */
     private function seedCmoPaymentPackets(
         Company $primaryCompany,
         EloquentCollection $defaultPackages,
         EloquentCollection $expeditions
-    ): void {
+    ): EloquentCollection {
         $kelurahan = Kelurahan::query()
             ->with('kecamatan.kabupatenKota')
             ->where('code', '32.73.01.1001')
@@ -2056,6 +2061,8 @@ class DatabaseSeeder extends Seeder
             ],
         ];
 
+        $seeded = new EloquentCollection;
+
         foreach ($entries as $entry) {
             $key = $primaryCompany->id.'|'.$entry['nik'].'|'.$entry['payment_type']->value;
             /** @var PaymentPacket $packet */
@@ -2081,6 +2088,55 @@ class DatabaseSeeder extends Seeder
             $packet->save();
 
             $existingByKey->put($key, $packet);
+            $seeded->push($packet);
+        }
+
+        return $seeded;
+    }
+
+    /**
+     * @param  EloquentCollection<int, PaymentPacket>  $paymentPackets
+     * @param  EloquentCollection<int, Item>  $items
+     */
+    private function seedCmoPaymentPacketItems(
+        Company $primaryCompany,
+        EloquentCollection $paymentPackets,
+        EloquentCollection $items
+    ): void {
+        $ownerItems = $items
+            ->filter(fn (Item $item): bool => $item->company_owner_id === null || (int) $item->company_owner_id === (int) $primaryCompany->id)
+            ->values();
+
+        if ($ownerItems->isEmpty()) {
+            $ownerItems = $items->values();
+        }
+
+        $existingByKey = PaymentPacketItem::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy(fn (PaymentPacketItem $line): string => $line->payment_packet_id.'|'.$line->item_id);
+
+        foreach ($paymentPackets->values() as $index => $packet) {
+            /** @var Item $item */
+            $item = $ownerItems[$index % $ownerItems->count()];
+            $quantity = $index + 1;
+            $price = round(25000.00 + ($index * 15000.00), 2);
+            $total = round($quantity * $price, 2);
+
+            $key = $packet->id.'|'.$item->id;
+            /** @var PaymentPacketItem $line */
+            $line = $existingByKey->get($key) ?? new PaymentPacketItem([
+                'payment_packet_id' => $packet->id,
+                'item_id' => $item->id,
+            ]);
+
+            $line->quantity = $quantity;
+            $line->price = $price;
+            $line->total = $total;
+            $line->deleted_at = null;
+            $line->save();
+
+            $existingByKey->put($key, $line);
         }
     }
 }

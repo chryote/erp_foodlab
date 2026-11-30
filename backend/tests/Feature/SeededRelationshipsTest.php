@@ -18,6 +18,7 @@ use App\Models\Item;
 use App\Models\ItemPacket;
 use App\Models\Packet;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketItem;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
 use App\Support\ActiveCompany;
@@ -158,6 +159,8 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
         expect(PaymentPacket::query()->whereDoesntHave('kabupatenKota')->count())->toBe(0);
         expect(PaymentPacket::query()->whereDoesntHave('kecamatan')->count())->toBe(0);
         expect(PaymentPacket::query()->whereDoesntHave('kelurahan')->count())->toBe(0);
+        expect(PaymentPacketItem::query()->whereDoesntHave('paymentPacket')->count())->toBe(0);
+        expect(PaymentPacketItem::query()->whereDoesntHave('item')->count())->toBe(0);
 
         expect(
             PaymentPacket::query()
@@ -281,6 +284,11 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
                 ->toBe(round((float) $asset->amount * (float) $asset->price_per_unit, 2));
         }
 
+        foreach (PaymentPacketItem::query()->get() as $lineItem) {
+            expect((float) $lineItem->total)
+                ->toBe(round((float) $lineItem->quantity * (float) $lineItem->price, 2));
+        }
+
         foreach (Employee::query()->with('employeePosition')->get() as $employee) {
             expect($employee->employee_attendance_code)->toBe(
                 Employee::formatAttendanceCode($employee->id, $employee->name, $employee->employeePosition?->name)
@@ -349,6 +357,7 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
             '/api/v1/modules/cpo/ingredients',
             '/api/v1/modules/cmo/expeditions',
             '/api/v1/modules/cmo/payment-packets',
+            '/api/v1/modules/cmo/payment-packet-items',
             '/api/v1/samples',
         ];
 
@@ -408,6 +417,10 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
         $this->getJson('/api/v1/modules/cmo/payment-packets?include=companyOwner,defaultPackage,expedition,provinsi,kabupatenKota,kecamatan,kelurahan&page=1&per_page=10')
             ->assertOk()
             ->assertJsonStructure(['data' => [['id', 'company_owner_id', 'default_package_id', 'payment_type', 'company_owner', 'default_package', 'provinsi', 'kabupaten_kota', 'kecamatan', 'kelurahan']]]);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packet-items?include=paymentPacket,item&page=1&per_page=10')
+            ->assertOk()
+            ->assertJsonStructure(['data' => [['id', 'payment_packet_id', 'item_id', 'quantity', 'price', 'total', 'payment_packet', 'item']]]);
 
         // Verify ?active_company=1 isolates seeded relationships to the requested active company
         $primaryCompany = Company::query()->where('name', 'PT. Slaras Nusa Foodlab')->firstOrFail();

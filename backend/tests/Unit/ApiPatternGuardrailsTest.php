@@ -25,6 +25,7 @@ use App\Models\PacketCategory;
 use App\Models\PacketName;
 use App\Models\PacketVendor;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketItem;
 use App\Models\PayrollGrade;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
@@ -35,6 +36,7 @@ use App\Modules\CHO\Services\EmployeeService;
 use App\Modules\CHO\Services\PayrollItemService;
 use App\Modules\CHO\Services\PayrollRunService;
 use App\Modules\CMO\Services\ExpeditionService;
+use App\Modules\CMO\Services\PaymentPacketItemService;
 use App\Modules\CMO\Services\PaymentPacketService;
 use App\Modules\CPO\Services\DefaultPackageService;
 use App\Modules\CPO\Services\IngredientService;
@@ -186,6 +188,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'payroll_runs',
             'payroll_items',
             'payment_packets',
+            'payment_packet_items',
         ] as $table) {
             preg_match("/CREATE TABLE `{$table}` \\((.*?)\\) ENGINE=/s", $schemaSql, $matches);
             expect($matches)->toHaveCount(2, "Table {$table} missing from mysql-schema.sql");
@@ -628,6 +631,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'default_packages' => DefaultPackage::class,
             'ingredients' => Ingredient::class,
             'expeditions' => Expedition::class,
+            'payment_packet_items' => PaymentPacketItem::class,
         ];
 
         foreach ($uniqueEntityMap as $table => $modelClass) {
@@ -669,6 +673,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'Modules/CPO/Requests/SaveDefaultPackageRequest.php',
             'Modules/CPO/Requests/SaveIngredientRequest.php',
             'Modules/CMO/Requests/SaveExpeditionRequest.php',
+            'Modules/CMO/Requests/SavePaymentPacketItemRequest.php',
         ];
 
         foreach ($uniqueRequests as $requestPath) {
@@ -706,6 +711,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'Modules/CPO/Services/DefaultPackageService.php',
             'Modules/CPO/Services/IngredientService.php',
             'Modules/CMO/Services/ExpeditionService.php',
+            'Modules/CMO/Services/PaymentPacketItemService.php',
         ];
 
         foreach ($lockedWriteGuards as $guardPath) {
@@ -2084,6 +2090,147 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
         expect(fn () => app(PaymentPacketService::class)->createPaymentPacket([
             ...$packetPayload,
             'kelurahan_id' => $otherKelurahan->id,
+        ]))->toThrow(ValidationException::class);
+    });
+
+    it('enforces CMO PaymentPacketItems speed, cache, pagination, and anti-duplication guardrails', function () {
+        $companyA = Company::factory()->create(['name' => 'PT. CMO PPI Alpha']);
+        $companyB = Company::factory()->create(['name' => 'PT. CMO PPI Beta']);
+
+        $packetA = PaymentPacket::factory()->create(['company_owner_id' => $companyA->id]);
+        $packetA2 = PaymentPacket::factory()->create(['company_owner_id' => $companyA->id]);
+        $packetB = PaymentPacket::factory()->create(['company_owner_id' => $companyB->id]);
+
+        $itemsA = Item::factory()->count(5)->create([
+            'company_owner_id' => $companyA->id,
+            'company_id' => $companyA->id,
+        ]);
+        $itemB = Item::factory()->create([
+            'company_owner_id' => $companyB->id,
+            'company_id' => $companyB->id,
+        ]);
+
+        foreach ($itemsA->take(4) as $item) {
+            PaymentPacketItem::factory()->create([
+                'payment_packet_id' => $packetA->id,
+                'item_id' => $item->id,
+                'quantity' => 1,
+                'price' => 10000.00,
+                'total' => 10000.00,
+            ]);
+        }
+
+        $specialLine = PaymentPacketItem::factory()->create([
+            'payment_packet_id' => $packetA->id,
+            'item_id' => $itemsA->last()->id,
+            'quantity' => 3,
+            'price' => 25000.50,
+            'total' => 75001.50,
+        ]);
+
+        // Schema active_flag + Model $hidden check
+        $schemaSql = File::get(database_path('schema/mysql-schema.sql'));
+        preg_match('/CREATE TABLE `payment_packet_items` \((.*?)\) ENGINE=/s', $schemaSql, $ppiMatches);
+        expect($ppiMatches)->toHaveCount(2, 'Table payment_packet_items missing from mysql-schema.sql');
+        expect($ppiMatches[1])->toContain('`active_flag`')->toContain('ppi_packet_item_active_unique');
+        expect(in_array('active_flag', (new PaymentPacketItem())->getHidden(), true))->toBeTrue();
+
+        // 1. Pagination cap prevents unbounded ?per_page=99999 dumps
+        $this->getJson('/api/v1/modules/cmo/payment-packet-items?page=1&per_page=99999')
+            ->assertOk()
+            ->assertJsonPath('meta.per_page', IndexQuery::MAX_PER_PAGE);
+
+        // 2. Cold-cache query count is bounded (no N+1, no SUM())
+        Cache::flush();
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/v1/modules/cmo/payment-packet-items')->assertOk()->assertJsonCount(5, 'data');
+        $coldQueries = collect(DB::getQueryLog())
+            ->reject(fn ($q) => str_contains($q['query'], 'personal_access_tokens'));
+        DB::disableQueryLog();
+
+        // 1 payment_packet_items select + 2 eager loads (paymentPacket, item) = <= 3 queries
+        expect($coldQueries->count())->toBeLessThanOrEqual(3);
+        expect($coldQueries->contains(fn ($q) => str_contains(strtoupper($q['query']), 'SUM(')))->toBeFalse();
+
+        // 3. Warm cache hit executes 0 SQL queries
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/v1/modules/cmo/payment-packet-items')->assertOk()->assertJsonCount(5, 'data');
+        $warmQueries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        expect($warmQueries)->toHaveCount(0);
+
+        // 4. Tenant-scoped ?active_company=1 filters payment packet items via paymentPacket.company_owner_id
+        $this->getJson('/api/v1/modules/cmo/payment-packet-items?active_company=1', [
+            'X-Active-Company-Id' => (string) $companyA->id,
+        ])->assertOk()->assertJsonCount(5, 'data');
+
+        $this->getJson('/api/v1/modules/cmo/payment-packet-items?active_company=1', [
+            'X-Active-Company-Id' => (string) $companyB->id,
+        ])->assertOk()->assertJsonCount(0, 'data');
+
+        // 5. Numeric range filter on total
+        $this->getJson('/api/v1/modules/cmo/payment-packet-items?filter[min_total]=75000&filter[max_total]=75002')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $specialLine->id);
+
+        // 6. Idempotency-Key deduplicates POSTs, DB unique key & service sharedLock enforce pair uniqueness & cross-tenant guards
+        $idemHeaders = ['Idempotency-Key' => 'idem-cmo-ppi-001'];
+        $newItem = Item::factory()->create([
+            'company_owner_id' => $companyA->id,
+            'company_id' => $companyA->id,
+        ]);
+        $ppiPayload = [
+            'payment_packet_id' => $packetA2->id,
+            'item_id' => $newItem->id,
+            'quantity' => 2,
+            'price' => 17500,
+        ];
+
+        $firstPost = $this->postJson('/api/v1/modules/cmo/payment-packet-items', $ppiPayload, $idemHeaders)
+            ->assertCreated()
+            ->assertJsonMissingPath('data.active_flag');
+
+        expect((float) $firstPost->json('data.total'))->toBe(35000.0);
+
+        $replayPost = $this->postJson('/api/v1/modules/cmo/payment-packet-items', $ppiPayload, $idemHeaders)
+            ->assertCreated();
+
+        expect($replayPost->headers->get('X-Idempotency-Replayed'))->toBe('true');
+        expect($replayPost->json('data.id'))->toBe($firstPost->json('data.id'));
+        expect(PaymentPacketItem::query()->where('payment_packet_id', $packetA2->id)->where('item_id', $newItem->id)->count())->toBe(1);
+
+        $this->postJson('/api/v1/modules/cmo/payment-packet-items', [
+            ...$ppiPayload,
+            'quantity' => 3,
+        ], $idemHeaders)->assertUnprocessable()->assertJsonValidationErrors(['idempotency_key']);
+
+        expect(fn () => PaymentPacketItem::factory()->create([
+            'payment_packet_id' => $packetA2->id,
+            'item_id' => $newItem->id,
+        ]))->toThrow(QueryException::class);
+
+        expect(fn () => app(PaymentPacketItemService::class)->createPaymentPacketItem([
+            'payment_packet_id' => $packetA2->id,
+            'item_id' => $newItem->id,
+            'quantity' => 1,
+            'price' => 10000,
+        ]))->toThrow(ValidationException::class);
+
+        expect(fn () => app(PaymentPacketItemService::class)->createPaymentPacketItem([
+            'payment_packet_id' => $packetB->id,
+            'item_id' => $newItem->id,
+            'quantity' => 1,
+            'price' => 10000,
+        ]))->toThrow(ValidationException::class);
+
+        $createdLine = PaymentPacketItem::query()->findOrFail($firstPost->json('data.id'));
+        expect(fn () => app(PaymentPacketItemService::class)->updatePaymentPacketItem($createdLine, [
+            'payment_packet_id' => $packetA->id,
         ]))->toThrow(ValidationException::class);
     });
 

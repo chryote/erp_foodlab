@@ -6,6 +6,7 @@ use App\Enums\PaymentType;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PaymentPacket extends Model
@@ -83,5 +84,10 @@ class PaymentPacket extends Model
     public function kelurahan(): BelongsTo
     {
         return $this->belongsTo(Kelurahan::class, 'kelurahan_id');
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(PaymentPacketItem::class, 'payment_packet_id');
     }
 }

@@ -3,6 +3,7 @@
 use App\Modules\CMO\Controllers\CmoController;
 use App\Modules\CMO\Controllers\ExpeditionController;
 use App\Modules\CMO\Controllers\PaymentPacketController;
+use App\Modules\CMO\Controllers\PaymentPacketItemController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('cmo')->group(function () {
@@ -21,4 +22,11 @@ Route::prefix('cmo')->group(function () {
     Route::put('/payment-packets/{paymentPacket}', [PaymentPacketController::class, 'update'])->name('api.modules.cmo.payment-packets.update');
     Route::patch('/payment-packets/{paymentPacket}', [PaymentPacketController::class, 'update'])->name('api.modules.cmo.payment-packets.patch');
     Route::delete('/payment-packets/{paymentPacket}', [PaymentPacketController::class, 'destroy'])->name('api.modules.cmo.payment-packets.destroy');
+
+    Route::get('/payment-packet-items', [PaymentPacketItemController::class, 'index'])->name('api.modules.cmo.payment-packet-items.index');
+    Route::post('/payment-packet-items', [PaymentPacketItemController::class, 'store'])->name('api.modules.cmo.payment-packet-items.store');
+    Route::get('/payment-packet-items/{paymentPacketItem}', [PaymentPacketItemController::class, 'show'])->name('api.modules.cmo.payment-packet-items.show');
+    Route::put('/payment-packet-items/{paymentPacketItem}', [PaymentPacketItemController::class, 'update'])->name('api.modules.cmo.payment-packet-items.update');
+    Route::patch('/payment-packet-items/{paymentPacketItem}', [PaymentPacketItemController::class, 'update'])->name('api.modules.cmo.payment-packet-items.patch');
+    Route::delete('/payment-packet-items/{paymentPacketItem}', [PaymentPacketItemController::class, 'destroy'])->name('api.modules.cmo.payment-packet-items.destroy');
 });

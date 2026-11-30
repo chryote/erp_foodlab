@@ -25,6 +25,8 @@ use App\Models\Packet;
 use App\Models\PacketCategory;
 use App\Models\PacketName;
 use App\Models\PacketVendor;
+use App\Models\PaymentPacket;
+use App\Models\PaymentPacketItem;
 use App\Models\PayrollGrade;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
@@ -138,6 +140,8 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
             'default_packages' => DefaultPackage::query()->count(),
             'ingredients' => Ingredient::query()->count(),
             'expeditions' => Expedition::query()->count(),
+            'payment_packets' => PaymentPacket::query()->count(),
+            'payment_packet_items' => PaymentPacketItem::query()->count(),
             'lab_samples' => LabSample::query()->count(),
         ];
 
@@ -179,6 +183,8 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
             'default_packages' => DefaultPackage::query()->count(),
             'ingredients' => Ingredient::query()->count(),
             'expeditions' => Expedition::query()->count(),
+            'payment_packets' => PaymentPacket::query()->count(),
+            'payment_packet_items' => PaymentPacketItem::query()->count(),
             'lab_samples' => LabSample::query()->count(),
         ];
 

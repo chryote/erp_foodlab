@@ -678,6 +678,28 @@ CREATE TABLE `packets` (
   CONSTRAINT `packets_company_owner_id_foreign` FOREIGN KEY (`company_owner_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `payment_packet_items`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `payment_packet_items` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `payment_packet_id` bigint unsigned NOT NULL,
+  `item_id` bigint unsigned NOT NULL,
+  `quantity` int unsigned NOT NULL DEFAULT '1',
+  `price` decimal(18,2) NOT NULL DEFAULT '0.00',
+  `total` decimal(18,2) NOT NULL DEFAULT '0.00',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `ppi_packet_item_active_unique` (`payment_packet_id`,`item_id`,`active_flag`),
+  KEY `ppi_packet_del_id_idx` (`payment_packet_id`,`deleted_at`,`id`),
+  KEY `ppi_item_del_id_idx` (`item_id`,`deleted_at`,`id`),
+  CONSTRAINT `payment_packet_items_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `payment_packet_items_payment_packet_id_foreign` FOREIGN KEY (`payment_packet_id`) REFERENCES `payment_packets` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `payment_packets`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -686,18 +708,18 @@ CREATE TABLE `payment_packets` (
   `company_owner_id` bigint unsigned NOT NULL,
   `default_package_id` bigint unsigned NOT NULL,
   `expedition_id` bigint unsigned DEFAULT NULL,
-  `payment_type` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `nik` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `jenis_kelamin` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `phone_number` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `wa_number` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `send_address` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `payment_type` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `nik` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `jenis_kelamin` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `phone_number` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `wa_number` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `send_address` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `provinsi_id` bigint unsigned NOT NULL,
   `kabupaten_kota_id` bigint unsigned NOT NULL,
   `kecamatan_id` bigint unsigned NOT NULL,
   `kelurahan_id` bigint unsigned NOT NULL,
-  `latitude_longitude` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `latitude_longitude` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -978,5 +1000,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (66,'2026_11_30_100
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (67,'2026_11_30_110000_add_sum_population_to_wilayah_tables',48);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (68,'2026_11_30_120000_create_expeditions_table',49);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (69,'2026_11_30_130000_create_payment_packets_table',50);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (70,'2026_11_30_140000_create_payment_packet_items_table',51);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;
