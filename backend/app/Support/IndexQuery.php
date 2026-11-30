@@ -55,6 +55,14 @@ final class IndexQuery
         'max_price',
         'min_delivery_fee',
         'max_delivery_fee',
+        'expedition_id',
+        'payment_type',
+        'nik',
+        'phone_number',
+        'provinsi_id',
+        'kabupaten_kota_id',
+        'kecamatan_id',
+        'kelurahan_id',
     ];
 
     /**

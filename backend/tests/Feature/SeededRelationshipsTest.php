@@ -17,6 +17,7 @@ use App\Models\Ingredient;
 use App\Models\Item;
 use App\Models\ItemPacket;
 use App\Models\Packet;
+use App\Models\PaymentPacket;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
 use App\Support\ActiveCompany;
@@ -151,6 +152,30 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
         expect(ItemPacket::query()->whereDoesntHave('item')->count())->toBe(0);
         expect(Ingredient::query()->whereDoesntHave('defaultPackage')->count())->toBe(0);
         expect(Ingredient::query()->whereDoesntHave('item')->count())->toBe(0);
+        expect(PaymentPacket::query()->whereDoesntHave('companyOwner')->count())->toBe(0);
+        expect(PaymentPacket::query()->whereDoesntHave('defaultPackage')->count())->toBe(0);
+        expect(PaymentPacket::query()->whereDoesntHave('provinsi')->count())->toBe(0);
+        expect(PaymentPacket::query()->whereDoesntHave('kabupatenKota')->count())->toBe(0);
+        expect(PaymentPacket::query()->whereDoesntHave('kecamatan')->count())->toBe(0);
+        expect(PaymentPacket::query()->whereDoesntHave('kelurahan')->count())->toBe(0);
+
+        expect(
+            PaymentPacket::query()
+                ->whereHas('kabupatenKota', fn ($q) => $q->whereColumn('kabupaten_kotas.provinsi_id', '!=', 'payment_packets.provinsi_id'))
+                ->count()
+        )->toBe(0);
+
+        expect(
+            PaymentPacket::query()
+                ->whereHas('kecamatan', fn ($q) => $q->whereColumn('kecamatans.kabupaten_kota_id', '!=', 'payment_packets.kabupaten_kota_id'))
+                ->count()
+        )->toBe(0);
+
+        expect(
+            PaymentPacket::query()
+                ->whereHas('kelurahan', fn ($q) => $q->whereColumn('kelurahans.kecamatan_id', '!=', 'payment_packets.kecamatan_id'))
+                ->count()
+        )->toBe(0);
 
         // 2. Tenant (company_id) and hierarchy cohesion across multi-FK tables
         expect(
@@ -323,6 +348,7 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
             '/api/v1/modules/cpo/default-packages',
             '/api/v1/modules/cpo/ingredients',
             '/api/v1/modules/cmo/expeditions',
+            '/api/v1/modules/cmo/payment-packets',
             '/api/v1/samples',
         ];
 
@@ -378,6 +404,10 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
         $this->getJson('/api/v1/modules/cmo/expeditions?include=companyOwner&page=1&per_page=10')
             ->assertOk()
             ->assertJsonStructure(['data' => [['id', 'company_owner_id', 'name', 'delivery_fee', 'company_owner']]]);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets?include=companyOwner,defaultPackage,expedition,provinsi,kabupatenKota,kecamatan,kelurahan&page=1&per_page=10')
+            ->assertOk()
+            ->assertJsonStructure(['data' => [['id', 'company_owner_id', 'default_package_id', 'payment_type', 'company_owner', 'default_package', 'provinsi', 'kabupaten_kota', 'kecamatan', 'kelurahan']]]);
 
         // Verify ?active_company=1 isolates seeded relationships to the requested active company
         $primaryCompany = Company::query()->where('name', 'PT. Slaras Nusa Foodlab')->firstOrFail();

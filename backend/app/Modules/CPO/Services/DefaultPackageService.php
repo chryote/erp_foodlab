@@ -7,6 +7,7 @@ use App\Models\ItemPacket;
 use App\Models\Packet;
 use App\Models\PacketCategory;
 use App\Models\PacketName;
+use App\Models\PaymentPacket;
 use App\Support\CompanyOwnerScope;
 use App\Support\ExclusiveOwner;
 use App\Support\IndexQuery;
@@ -217,6 +218,17 @@ class DefaultPackageService
     {
         $ownerId = DB::transaction(function () use ($defaultPackage): ?int {
             $locked = DefaultPackage::query()->lockForUpdate()->findOrFail($defaultPackage->getKey());
+
+            if (
+                class_exists(PaymentPacket::class)
+                && Schema::hasTable('payment_packets')
+                && PaymentPacket::query()->where('default_package_id', $locked->getKey())->whereNull('deleted_at')->lockForUpdate()->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'default_package' => ['Paket default masih digunakan oleh paket pembayaran aktif.'],
+                ]);
+            }
+
             self::cascadeIngredientsFor([$locked]);
             $ownerId = $locked->company_owner_id !== null ? (int) $locked->company_owner_id : null;
             $locked->delete();
@@ -504,5 +516,6 @@ class DefaultPackageService
         CompanyOwnerScope::forgetListCache(PacketService::CACHE_KEY_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(ItemPacketService::CACHE_KEY_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(self::CACHE_KEY_INGREDIENTS_LIST, $ownerId);
+        CompanyOwnerScope::forgetListCache('erp_foodlab:cmo:payment_packets:list', $ownerId);
     }
 }

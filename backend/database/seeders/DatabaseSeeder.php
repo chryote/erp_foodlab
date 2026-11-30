@@ -14,6 +14,7 @@ use App\Enums\PacketVendorType;
 use App\Enums\PayrollGroup;
 use App\Enums\PayrollItemStatus;
 use App\Enums\PayrollRunStatus;
+use App\Enums\PaymentType;
 use App\Enums\ShiftStatusEnum;
 use App\Models\CapitalCompany;
 use App\Models\Company;
@@ -38,9 +39,11 @@ use App\Models\Packet;
 use App\Models\PacketCategory;
 use App\Models\PacketName;
 use App\Models\PacketVendor;
+use App\Models\PaymentPacket;
 use App\Models\PayrollGrade;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
+use App\Models\Kelurahan;
 use App\Models\TaxStatus;
 use App\Models\User;
 use App\Modules\CHO\Services\PayrollItemService;
@@ -57,7 +60,14 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
-        DB::transaction(function (): void {
+        /** @var Company|null $primaryCompany */
+        $primaryCompany = null;
+        /** @var EloquentCollection<int, DefaultPackage>|null $defaultPackages */
+        $defaultPackages = null;
+        /** @var EloquentCollection<int, Expedition>|null $expeditions */
+        $expeditions = null;
+
+        DB::transaction(function () use (&$primaryCompany, &$defaultPackages, &$expeditions): void {
             $users = $this->seedUsers();
             $this->seedLabSamples();
 
@@ -87,10 +97,16 @@ class DatabaseSeeder extends Seeder
             $defaultPackages = $this->seedCpoDefaultPackages($primaryCompany, $packetNames, $packetVendors, $packetCategories, $itemPackets);
             $this->seedCpoIngredients($primaryCompany, $defaultPackages, $items);
 
-            $this->seedCmoExpeditions($primaryCompany);
+            $expeditions = $this->seedCmoExpeditions($primaryCompany);
         });
 
         $this->call(WilayahSeeder::class);
+
+        DB::transaction(function () use ($primaryCompany, $defaultPackages, $expeditions): void {
+            if ($primaryCompany !== null && $defaultPackages !== null && $expeditions !== null) {
+                $this->seedCmoPaymentPackets($primaryCompany, $defaultPackages, $expeditions);
+            }
+        });
 
         Cache::flush();
     }
@@ -1934,7 +1950,10 @@ class DatabaseSeeder extends Seeder
         $existingByKey->put($key, $ingredient);
     }
 
-    private function seedCmoExpeditions(Company $primaryCompany): void
+    /**
+     * @return EloquentCollection<int, Expedition>
+     */
+    private function seedCmoExpeditions(Company $primaryCompany): EloquentCollection
     {
         $existingByKey = Expedition::query()
             ->withTrashed()
@@ -1955,6 +1974,8 @@ class DatabaseSeeder extends Seeder
             ];
         }
 
+        $seeded = new EloquentCollection;
+
         foreach ($entries as $entry) {
             $key = $primaryCompany->id.'|'.$entry['name'];
             /** @var Expedition $expedition */
@@ -1966,6 +1987,100 @@ class DatabaseSeeder extends Seeder
             $expedition->deleted_at = null;
             $expedition->save();
             $existingByKey->put($key, $expedition);
+            $seeded->push($expedition);
+        }
+
+        return $seeded;
+    }
+
+    /**
+     * @param  EloquentCollection<int, DefaultPackage>  $defaultPackages
+     * @param  EloquentCollection<int, Expedition>  $expeditions
+     */
+    private function seedCmoPaymentPackets(
+        Company $primaryCompany,
+        EloquentCollection $defaultPackages,
+        EloquentCollection $expeditions
+    ): void {
+        $kelurahan = Kelurahan::query()
+            ->with('kecamatan.kabupatenKota')
+            ->where('code', '32.73.01.1001')
+            ->first()
+            ?? Kelurahan::query()->with('kecamatan.kabupatenKota')->firstOrFail();
+
+        $kecamatan = $kelurahan->kecamatan;
+        $kabupatenKota = $kecamatan->kabupatenKota;
+        $provinsiId = (int) $kabupatenKota->provinsi_id;
+
+        $firstPackage = $defaultPackages->firstOrFail();
+        $firstExpedition = $expeditions->firstOrFail();
+
+        $existingByKey = PaymentPacket::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy(fn (PaymentPacket $packet): string => $packet->company_owner_id.'|'.$packet->nik.'|'.($packet->payment_type instanceof PaymentType ? $packet->payment_type->value : (string) $packet->payment_type));
+
+        $entries = [
+            [
+                'payment_type' => PaymentType::Dp,
+                'nik' => '3273010101900001',
+                'name' => 'Budi Santoso',
+                'jenis_kelamin' => 'Laki-laki',
+                'phone_number' => '081234567801',
+                'wa_number' => '081234567801',
+                'send_address' => 'Jl. Merdeka No. 10, Bandung',
+                'latitude_longitude' => '-6.917464, 107.619123',
+                'expedition_id' => $firstExpedition->id,
+            ],
+            [
+                'payment_type' => PaymentType::Pelunasan,
+                'nik' => '3273010101920002',
+                'name' => 'Siti Rahmawati',
+                'jenis_kelamin' => 'Perempuan',
+                'phone_number' => '081234567802',
+                'wa_number' => '081234567802',
+                'send_address' => 'Jl. Asia Afrika No. 25, Bandung',
+                'latitude_longitude' => '-6.921857, 107.607058',
+                'expedition_id' => $firstExpedition->id,
+            ],
+            [
+                'payment_type' => PaymentType::LangsungLunas,
+                'nik' => '3273010101950003',
+                'name' => 'Agus Wijaya',
+                'jenis_kelamin' => 'Laki-laki',
+                'phone_number' => '081234567803',
+                'wa_number' => null,
+                'send_address' => 'Jl. Braga No. 88, Bandung',
+                'latitude_longitude' => null,
+                'expedition_id' => null,
+            ],
+        ];
+
+        foreach ($entries as $entry) {
+            $key = $primaryCompany->id.'|'.$entry['nik'].'|'.$entry['payment_type']->value;
+            /** @var PaymentPacket $packet */
+            $packet = $existingByKey->get($key) ?? new PaymentPacket([
+                'company_owner_id' => $primaryCompany->id,
+                'nik' => $entry['nik'],
+                'payment_type' => $entry['payment_type'],
+            ]);
+
+            $packet->default_package_id = $firstPackage->id;
+            $packet->expedition_id = $entry['expedition_id'];
+            $packet->name = $entry['name'];
+            $packet->jenis_kelamin = $entry['jenis_kelamin'];
+            $packet->phone_number = $entry['phone_number'];
+            $packet->wa_number = $entry['wa_number'];
+            $packet->send_address = $entry['send_address'];
+            $packet->provinsi_id = $provinsiId;
+            $packet->kabupaten_kota_id = $kabupatenKota->id;
+            $packet->kecamatan_id = $kecamatan->id;
+            $packet->kelurahan_id = $kelurahan->id;
+            $packet->latitude_longitude = $entry['latitude_longitude'];
+            $packet->deleted_at = null;
+            $packet->save();
+
+            $existingByKey->put($key, $packet);
         }
     }
 }

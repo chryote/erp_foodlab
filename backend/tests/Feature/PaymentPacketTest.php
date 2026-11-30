@@ -1,0 +1,508 @@
+<?php
+
+use App\Enums\PaymentType;
+use App\Http\Resources\PaymentPacketResource;
+use App\Models\Company;
+use App\Models\DefaultPackage;
+use App\Models\Expedition;
+use App\Models\KabupatenKota;
+use App\Models\Kecamatan;
+use App\Models\Kelurahan;
+use App\Models\PaymentPacket;
+use App\Models\Provinsi;
+use App\Modules\CMO\Services\CmoService;
+use App\Modules\CMO\Services\PaymentPacketService;
+use App\Support\CompanyOwnerScope;
+use App\Support\IndexQuery;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+
+describe('PaymentPacket CMO module', function () {
+    beforeEach(function () {
+        Cache::flush();
+        actingAsErpUser();
+    });
+
+    it('supports CRUD, QueryBuilder filtering/sorting/includes/pagination, active_company scoping, caching, and JsonResource structure', function () {
+        $companyA = Company::factory()->create(['name' => 'PT. Packet Alpha']);
+        $companyB = Company::factory()->create(['name' => 'PT. Packet Beta']);
+
+        $packageA = DefaultPackage::factory()->create(['company_owner_id' => $companyA->id]);
+        $packageB = DefaultPackage::factory()->create(['company_owner_id' => $companyB->id]);
+        $expeditionA = Expedition::factory()->create(['company_owner_id' => $companyA->id, 'name' => 'JNE Packet']);
+        $expeditionB = Expedition::factory()->create(['company_owner_id' => $companyB->id, 'name' => 'SiCepat Packet']);
+
+        $kelurahan1 = Kelurahan::factory()->create();
+        $kecamatan1 = $kelurahan1->kecamatan;
+        $kabupaten1 = $kecamatan1->kabupatenKota;
+        $provinsi1 = $kabupaten1->provinsi;
+
+        $kelurahan2 = Kelurahan::factory()->create();
+        $kecamatan2 = $kelurahan2->kecamatan;
+        $kabupaten2 = $kecamatan2->kabupatenKota;
+        $provinsi2 = $kabupaten2->provinsi;
+
+        // Warm dependent CMO overview cache to confirm writes invalidate it
+        $this->getJson('/api/v1/modules/cmo')->assertOk();
+        expect(Cache::has(CmoService::CACHE_KEY))->toBeTrue();
+
+        // Create via SavePaymentPacketRequest (company_owner_id resolves from X-Active-Company-Id)
+        $createRes = $this->postJson('/api/v1/modules/cmo/payment-packets', [
+            'default_package_id' => $packageA->id,
+            'expedition_id' => $expeditionA->id,
+            'payment_type' => PaymentType::Dp->value,
+            'nik' => '3273010101900001',
+            'name' => '  Budi   100%   Santoso  ',
+            'jenis_kelamin' => 'Laki-laki',
+            'phone_number' => ' 081234567890 ',
+            'wa_number' => '   ',
+            'send_address' => "  Jl. Merdeka   No. 10  \n Bandung  ",
+            'provinsi_id' => $provinsi1->id,
+            'kabupaten_kota_id' => $kabupaten1->id,
+            'kecamatan_id' => $kecamatan1->id,
+            'kelurahan_id' => $kelurahan1->id,
+            'latitude_longitude' => ' -6.917464,   107.619123 ',
+        ], [
+            'X-Active-Company-Id' => (string) $companyA->id,
+        ]);
+
+        $createRes->assertCreated()
+            ->assertJsonStructure([
+                'data' => [
+                    'id',
+                    'company_owner_id',
+                    'default_package_id',
+                    'expedition_id',
+                    'payment_type',
+                    'nik',
+                    'name',
+                    'jenis_kelamin',
+                    'phone_number',
+                    'wa_number',
+                    'send_address',
+                    'provinsi_id',
+                    'kabupaten_kota_id',
+                    'kecamatan_id',
+                    'kelurahan_id',
+                    'latitude_longitude',
+                    'company_owner' => ['id', 'name'],
+                    'default_package' => ['id', 'brand_name'],
+                    'expedition' => ['id', 'name'],
+                    'provinsi' => ['id', 'name'],
+                    'kabupaten_kota' => ['id', 'name'],
+                    'kecamatan' => ['id', 'name'],
+                    'kelurahan' => ['id', 'name'],
+                    'created_at',
+                    'updated_at',
+                    'deleted_at',
+                ],
+            ])
+            ->assertJsonMissingPath('data.active_flag')
+            ->assertJsonMissingPath('data.items')
+            ->assertJsonMissingPath('data.invoices')
+            ->assertJsonMissingPath('data.contract')
+            ->assertJsonPath('data.company_owner_id', $companyA->id)
+            ->assertJsonPath('data.name', 'Budi 100% Santoso')
+            ->assertJsonPath('data.wa_number', null)
+            ->assertJsonPath('data.send_address', 'Jl. Merdeka No. 10 Bandung')
+            ->assertJsonPath('data.latitude_longitude', '-6.917464, 107.619123')
+            ->assertJsonPath('data.payment_type', 'DP');
+
+        expect(Cache::has(CmoService::CACHE_KEY))->toBeFalse();
+
+        $packetBudiId = $createRes->json('data.id');
+
+        $packetAlpha = PaymentPacket::factory()->create([
+            'company_owner_id' => $companyA->id,
+            'default_package_id' => $packageA->id,
+            'expedition_id' => $expeditionA->id,
+            'payment_type' => PaymentType::Pelunasan->value,
+            'nik' => '3273010101910002',
+            'name' => 'Siti Alpha_Lab',
+            'jenis_kelamin' => 'Perempuan',
+            'phone_number' => '081299990001',
+            'wa_number' => '081299990002',
+            'provinsi_id' => $provinsi1->id,
+            'kabupaten_kota_id' => $kabupaten1->id,
+            'kecamatan_id' => $kecamatan1->id,
+            'kelurahan_id' => $kelurahan1->id,
+        ]);
+
+        $packetBeta = PaymentPacket::factory()->create([
+            'company_owner_id' => $companyB->id,
+            'default_package_id' => $packageB->id,
+            'expedition_id' => $expeditionB->id,
+            'payment_type' => PaymentType::LangsungLunas->value,
+            'nik' => '3273010101920003',
+            'name' => 'Agus Beta',
+            'jenis_kelamin' => 'Laki-laki',
+            'phone_number' => '081388880003',
+            'wa_number' => null,
+            'provinsi_id' => $provinsi2->id,
+            'kabupaten_kota_id' => $kabupaten2->id,
+            'kecamatan_id' => $kecamatan2->id,
+            'kelurahan_id' => $kelurahan2->id,
+        ]);
+
+        // Unfiltered list uses defaultSort('-created_at', '-id') and populates cache
+        expect(Cache::has(PaymentPacketService::CACHE_KEY_LIST))->toBeFalse();
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets')
+            ->assertOk()
+            ->assertJsonCount(3, 'data')
+            ->assertJsonPath('meta.cache_key', PaymentPacketService::CACHE_KEY_LIST)
+            ->assertJsonPath('data.0.id', $packetBeta->id)
+            ->assertJsonPath('data.1.id', $packetAlpha->id)
+            ->assertJsonPath('data.2.id', $packetBudiId);
+
+        expect(Cache::has(PaymentPacketService::CACHE_KEY_LIST))->toBeTrue();
+
+        // Tenant-scoped: ?active_company=1 filters payment packets to the active company owner
+        $this->getJson('/api/v1/modules/cmo/payment-packets?active_company=1', [
+            'X-Active-Company-Id' => (string) $companyA->id,
+        ])->assertOk()->assertJsonCount(2, 'data');
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets?active_company=1', [
+            'X-Active-Company-Id' => (string) $companyB->id,
+        ])->assertOk()->assertJsonCount(1, 'data');
+
+        // Filters: exact FKs, payment_type, LIKE escaping on name/nik/phone_number/search & whitespace skipping
+        $this->getJson("/api/v1/modules/cmo/payment-packets?filter[company_owner_id]={$companyB->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $packetBeta->id);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets?filter[payment_type]='.urlencode('Langsung Lunas'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $packetBeta->id);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets?payment_type=Pelunasan')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $packetAlpha->id);
+
+        $this->getJson("/api/v1/modules/cmo/payment-packets?filter[provinsi_id]={$provinsi2->id}&filter[kabupaten_kota_id]={$kabupaten2->id}&filter[kecamatan_id]={$kecamatan2->id}&filter[kelurahan_id]={$kelurahan2->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $packetBeta->id);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets?filter[name]='.urlencode('100%'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $packetBudiId);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets?filter[search]='.urlencode('Alpha_'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $packetAlpha->id);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets?filter[nik]=3273010101910002')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $packetAlpha->id);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets?filter[phone_number]=08138888')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $packetBeta->id);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets?filter[name]=%20%20%20')
+            ->assertOk()
+            ->assertJsonCount(3, 'data');
+
+        // Sorts, pagination + per_page cap & includes
+        $this->getJson('/api/v1/modules/cmo/payment-packets?sort=name&per_page=2&page=1')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonPath('meta.per_page', 2)
+            ->assertJsonPath('data.0.id', $packetBeta->id)
+            ->assertJsonPath('data.1.id', $packetBudiId);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets?sort=id&page=1&per_page=99999')
+            ->assertOk()
+            ->assertJsonPath('meta.per_page', IndexQuery::MAX_PER_PAGE)
+            ->assertJsonPath('data.0.id', $packetBudiId);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets?include=companyOwner,defaultPackage,expedition,provinsi,kabupatenKota,kecamatan,kelurahan')
+            ->assertOk()
+            ->assertJsonStructure(['data' => [['id', 'name', 'company_owner', 'default_package', 'expedition', 'provinsi', 'kabupaten_kota', 'kecamatan', 'kelurahan']]]);
+
+        // Show single payment packet
+        $this->getJson("/api/v1/modules/cmo/payment-packets/{$packetBudiId}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $packetBudiId)
+            ->assertJsonPath('data.name', 'Budi 100% Santoso')
+            ->assertJsonPath('data.kelurahan.id', $kelurahan1->id);
+
+        // PUT update invalidates caches
+        $this->putJson("/api/v1/modules/cmo/payment-packets/{$packetBudiId}", [
+            'company_owner_id' => $companyA->id,
+            'default_package_id' => $packageA->id,
+            'expedition_id' => null,
+            'payment_type' => PaymentType::Pelunasan->value,
+            'nik' => '3273010101900099',
+            'name' => 'Budi Santoso Updated',
+            'jenis_kelamin' => 'Laki-laki',
+            'phone_number' => '081234567899',
+            'wa_number' => '081234567899',
+            'send_address' => 'Jl. Sudirman No. 1',
+            'provinsi_id' => $provinsi2->id,
+            'kabupaten_kota_id' => $kabupaten2->id,
+            'kecamatan_id' => $kecamatan2->id,
+            'kelurahan_id' => $kelurahan2->id,
+            'latitude_longitude' => null,
+        ])->assertOk()
+            ->assertJsonPath('data.name', 'Budi Santoso Updated')
+            ->assertJsonPath('data.expedition_id', null)
+            ->assertJsonPath('data.payment_type', 'Pelunasan')
+            ->assertJsonPath('data.provinsi_id', $provinsi2->id)
+            ->assertJsonPath('data.kelurahan_id', $kelurahan2->id);
+
+        expect(Cache::has(PaymentPacketService::CACHE_KEY_LIST))->toBeFalse();
+
+        // Partial PATCH with empty payload keeps existing values
+        $this->patchJson("/api/v1/modules/cmo/payment-packets/{$packetBudiId}", [])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Budi Santoso Updated')
+            ->assertJsonPath('data.nik', '3273010101900099')
+            ->assertJsonPath('data.kelurahan_id', $kelurahan2->id);
+
+        // Partial PATCH updating only name & wa_number preserves other fields
+        $this->patchJson("/api/v1/modules/cmo/payment-packets/{$packetBudiId}", [
+            'name' => '  Budi   Revisi  ',
+            'wa_number' => '  ',
+        ])->assertOk()
+            ->assertJsonPath('data.name', 'Budi Revisi')
+            ->assertJsonPath('data.wa_number', null)
+            ->assertJsonPath('data.payment_type', 'Pelunasan')
+            ->assertJsonPath('data.default_package_id', $packageA->id)
+            ->assertJsonPath('data.kelurahan_id', $kelurahan2->id);
+
+        // Parent Expedition / DefaultPackage referenced by active PaymentPacket cannot be deleted
+        $this->deleteJson("/api/v1/modules/cmo/expeditions/{$expeditionA->id}")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['expedition']);
+
+        $this->deleteJson("/api/v1/modules/cpo/default-packages/{$packageA->id}")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['default_package']);
+
+        // Soft delete clears caches and hides record
+        $this->getJson('/api/v1/modules/cmo')->assertOk();
+        $this->getJson('/api/v1/modules/cmo/payment-packets')->assertOk();
+        $this->getJson('/api/v1/modules/cmo/payment-packets', ['X-Active-Company-Id' => (string) $companyA->id])->assertOk();
+        expect(Cache::has(PaymentPacketService::CACHE_KEY_LIST))->toBeTrue();
+        expect(Cache::has(CompanyOwnerScope::listCacheKey(PaymentPacketService::CACHE_KEY_LIST, $companyA->id)))->toBeTrue();
+        expect(Cache::has(CmoService::CACHE_KEY))->toBeTrue();
+
+        $this->deleteJson("/api/v1/modules/cmo/payment-packets/{$packetBudiId}")
+            ->assertOk()
+            ->assertJsonStructure(['message']);
+
+        expect(Cache::has(PaymentPacketService::CACHE_KEY_LIST))->toBeFalse();
+        expect(Cache::has(CompanyOwnerScope::listCacheKey(PaymentPacketService::CACHE_KEY_LIST, $companyA->id)))->toBeFalse();
+        expect(Cache::has(CmoService::CACHE_KEY))->toBeFalse();
+        $this->assertSoftDeleted('payment_packets', ['id' => $packetBudiId]);
+        $this->getJson("/api/v1/modules/cmo/payment-packets/{$packetBudiId}")->assertNotFound();
+    });
+
+    it('enforces validation bounds, enums, NIK, coordinates, Wilayah hierarchy, and cross-company tenant ownership', function () {
+        $companyA = Company::factory()->create(['name' => 'PT. Packet Tenant A']);
+        $companyB = Company::factory()->create(['name' => 'PT. Packet Tenant B']);
+
+        $packageA = DefaultPackage::factory()->create(['company_owner_id' => $companyA->id]);
+        $packageB = DefaultPackage::factory()->create(['company_owner_id' => $companyB->id]);
+        $globalPackage = DefaultPackage::factory()->create(['company_owner_id' => null]);
+
+        $expeditionA = Expedition::factory()->create(['company_owner_id' => $companyA->id]);
+        $expeditionB = Expedition::factory()->create(['company_owner_id' => $companyB->id]);
+        $globalExpedition = Expedition::factory()->create(['company_owner_id' => null]);
+
+        $kel1 = Kelurahan::factory()->create();
+        $kec1 = $kel1->kecamatan;
+        $kab1 = $kec1->kabupatenKota;
+        $prov1 = $kab1->provinsi;
+
+        $kel2 = Kelurahan::factory()->create();
+        $kec2 = $kel2->kecamatan;
+        $kab2 = $kec2->kabupatenKota;
+        $prov2 = $kab2->provinsi;
+
+        $basePayload = [
+            'company_owner_id' => $companyA->id,
+            'default_package_id' => $packageA->id,
+            'expedition_id' => $expeditionA->id,
+            'payment_type' => PaymentType::Dp->value,
+            'nik' => '3273010101900001',
+            'name' => 'Pelanggan Uji',
+            'jenis_kelamin' => 'Laki-laki',
+            'phone_number' => '081234567890',
+            'wa_number' => '081234567890',
+            'send_address' => 'Jl. Kebon Sirih No. 1',
+            'provinsi_id' => $prov1->id,
+            'kabupaten_kota_id' => $kab1->id,
+            'kecamatan_id' => $kec1->id,
+            'kelurahan_id' => $kel1->id,
+            'latitude_longitude' => '-6.208800, 106.845600',
+        ];
+
+        // Empty payload fails with 422 on all required fields
+        $this->postJson('/api/v1/modules/cmo/payment-packets', [])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors([
+                'company_owner_id',
+                'default_package_id',
+                'payment_type',
+                'nik',
+                'name',
+                'jenis_kelamin',
+                'phone_number',
+                'send_address',
+                'provinsi_id',
+                'kabupaten_kota_id',
+                'kecamatan_id',
+                'kelurahan_id',
+            ]);
+
+        // Explicit null company_owner_id fails with 422
+        $this->postJson('/api/v1/modules/cmo/payment-packets', [
+            ...$basePayload,
+            'company_owner_id' => null,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['company_owner_id']);
+
+        // Invalid payment_type, nik, jenis_kelamin, latitude_longitude fail with 422
+        $this->postJson('/api/v1/modules/cmo/payment-packets', [
+            ...$basePayload,
+            'payment_type' => 'Cicilan',
+            'nik' => '12345',
+            'jenis_kelamin' => 'Other',
+            'latitude_longitude' => 'invalid-coords',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['payment_type', 'nik', 'jenis_kelamin', 'latitude_longitude']);
+
+        $this->postJson('/api/v1/modules/cmo/payment-packets', [
+            ...$basePayload,
+            'nik' => '327301010190000A',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['nik']);
+
+        // Cross-company default_package_id and expedition_id fail with 422
+        $this->postJson('/api/v1/modules/cmo/payment-packets', [
+            ...$basePayload,
+            'default_package_id' => $packageB->id,
+            'expedition_id' => $expeditionB->id,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['default_package_id', 'expedition_id']);
+
+        // Global (company_owner_id IS NULL) default_package_id & expedition_id are allowed
+        $globalRes = $this->postJson('/api/v1/modules/cmo/payment-packets', [
+            ...$basePayload,
+            'default_package_id' => $globalPackage->id,
+            'expedition_id' => $globalExpedition->id,
+        ])->assertCreated();
+
+        $packetId = $globalRes->json('data.id');
+
+        // Mismatched Wilayah hierarchy on POST fails with 422
+        $this->postJson('/api/v1/modules/cmo/payment-packets', [
+            ...$basePayload,
+            'provinsi_id' => $prov2->id,
+            'kabupaten_kota_id' => $kab1->id,
+            'kecamatan_id' => $kec1->id,
+            'kelurahan_id' => $kel1->id,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['kabupaten_kota_id']);
+
+        $this->postJson('/api/v1/modules/cmo/payment-packets', [
+            ...$basePayload,
+            'provinsi_id' => $prov1->id,
+            'kabupaten_kota_id' => $kab1->id,
+            'kecamatan_id' => $kec2->id,
+            'kelurahan_id' => $kel2->id,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['kecamatan_id']);
+
+        $this->postJson('/api/v1/modules/cmo/payment-packets', [
+            ...$basePayload,
+            'provinsi_id' => $prov1->id,
+            'kabupaten_kota_id' => $kab1->id,
+            'kecamatan_id' => $kec1->id,
+            'kelurahan_id' => $kel2->id,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['kelurahan_id']);
+
+        // Partial PATCH breaking Wilayah hierarchy or company_owner_id ownership fails with 422
+        $this->patchJson("/api/v1/modules/cmo/payment-packets/{$packetId}", [
+            'kelurahan_id' => $kel2->id,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['kelurahan_id']);
+
+        // Moving to companyB while still pointing to companyA's packageA fails with 422
+        $packetA = $this->postJson('/api/v1/modules/cmo/payment-packets', $basePayload)->assertCreated()->json('data.id');
+        $this->patchJson("/api/v1/modules/cmo/payment-packets/{$packetA}", [
+            'company_owner_id' => $companyB->id,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['default_package_id', 'expedition_id']);
+
+        // Soft-deleted parent FK fails with 422
+        $deletedPackage = DefaultPackage::factory()->create(['company_owner_id' => $companyA->id]);
+        $deletedPackage->delete();
+        $this->postJson('/api/v1/modules/cmo/payment-packets', [
+            ...$basePayload,
+            'default_package_id' => $deletedPackage->id,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['default_package_id']);
+    });
+
+    it('renders PaymentPacketResource conditional relations cleanly and serves OpenAPI docs', function () {
+        $packet = PaymentPacket::factory()->create([
+            'payment_type' => PaymentType::Dp,
+            'name' => 'Resource Test Customer',
+        ]);
+
+        $unloaded = (new PaymentPacketResource($packet))->resolve(Request::create('/'));
+        expect($unloaded)
+            ->toHaveKeys([
+                'id',
+                'company_owner_id',
+                'default_package_id',
+                'expedition_id',
+                'payment_type',
+                'nik',
+                'name',
+                'jenis_kelamin',
+                'phone_number',
+                'wa_number',
+                'send_address',
+                'provinsi_id',
+                'kabupaten_kota_id',
+                'kecamatan_id',
+                'kelurahan_id',
+                'latitude_longitude',
+                'created_at',
+                'updated_at',
+                'deleted_at',
+            ])
+            ->not->toHaveKey('company_owner')
+            ->not->toHaveKey('default_package')
+            ->not->toHaveKey('expedition')
+            ->not->toHaveKey('provinsi')
+            ->not->toHaveKey('kabupaten_kota')
+            ->not->toHaveKey('kecamatan')
+            ->not->toHaveKey('kelurahan')
+            ->not->toHaveKey('items')
+            ->not->toHaveKey('invoices')
+            ->not->toHaveKey('contract');
+
+        expect($unloaded['payment_type'])->toBe('DP');
+
+        $packet->load(['companyOwner', 'defaultPackage', 'expedition', 'provinsi', 'kabupatenKota', 'kecamatan', 'kelurahan']);
+        $loaded = (new PaymentPacketResource($packet))->resolve(Request::create('/'));
+        expect($loaded['company_owner'])->not->toBeNull();
+        expect($loaded['default_package'])->not->toBeNull();
+        expect($loaded['expedition'])->not->toBeNull();
+        expect($loaded['provinsi'])->not->toBeNull();
+        expect($loaded['kabupaten_kota'])->not->toBeNull();
+        expect($loaded['kecamatan'])->not->toBeNull();
+        expect($loaded['kelurahan'])->not->toBeNull();
+
+        $this->getJson('/docs/api.json')
+            ->assertOk()
+            ->assertJsonPath('openapi', fn ($v) => is_string($v) && $v !== '');
+    });
+});

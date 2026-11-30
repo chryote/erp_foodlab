@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Expedition extends Model
@@ -34,5 +35,10 @@ class Expedition extends Model
     public function companyOwner(): BelongsTo
     {
         return $this->belongsTo(Company::class, 'company_owner_id');
+    }
+
+    public function paymentPackets(): HasMany
+    {
+        return $this->hasMany(PaymentPacket::class, 'expedition_id');
     }
 }

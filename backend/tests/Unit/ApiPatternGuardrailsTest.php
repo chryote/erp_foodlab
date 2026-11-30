@@ -24,6 +24,7 @@ use App\Models\Packet;
 use App\Models\PacketCategory;
 use App\Models\PacketName;
 use App\Models\PacketVendor;
+use App\Models\PaymentPacket;
 use App\Models\PayrollGrade;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
@@ -34,6 +35,7 @@ use App\Modules\CHO\Services\EmployeeService;
 use App\Modules\CHO\Services\PayrollItemService;
 use App\Modules\CHO\Services\PayrollRunService;
 use App\Modules\CMO\Services\ExpeditionService;
+use App\Modules\CMO\Services\PaymentPacketService;
 use App\Modules\CPO\Services\DefaultPackageService;
 use App\Modules\CPO\Services\IngredientService;
 use App\Modules\CPO\Services\ItemPacketService;
@@ -183,6 +185,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'employees',
             'payroll_runs',
             'payroll_items',
+            'payment_packets',
         ] as $table) {
             preg_match("/CREATE TABLE `{$table}` \\((.*?)\\) ENGINE=/s", $schemaSql, $matches);
             expect($matches)->toHaveCount(2, "Table {$table} missing from mysql-schema.sql");
@@ -1948,6 +1951,139 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'company_owner_id' => $companyA->id,
             'name' => 'kurir nusantara',
             'delivery_fee' => 17500,
+        ]))->toThrow(ValidationException::class);
+    });
+
+    it('enforces CMO PaymentPackets speed, cache, pagination, and safety guardrails', function () {
+        $companyA = Company::factory()->create(['name' => 'PT. CMO Packet Alpha']);
+        $companyB = Company::factory()->create(['name' => 'PT. CMO Packet Beta']);
+
+        $packageA = DefaultPackage::factory()->create(['company_owner_id' => $companyA->id]);
+        $packageB = DefaultPackage::factory()->create(['company_owner_id' => $companyB->id]);
+        $expeditionA = Expedition::factory()->create(['company_owner_id' => $companyA->id]);
+        $kelurahan = \App\Models\Kelurahan::factory()->create();
+        $kecamatan = $kelurahan->kecamatan;
+        $kabupatenKota = $kecamatan->kabupatenKota;
+        $provinsi = $kabupatenKota->provinsi;
+
+        PaymentPacket::factory()->count(4)->create([
+            'company_owner_id' => $companyA->id,
+            'default_package_id' => $packageA->id,
+            'expedition_id' => $expeditionA->id,
+            'provinsi_id' => $provinsi->id,
+            'kabupaten_kota_id' => $kabupatenKota->id,
+            'kecamatan_id' => $kecamatan->id,
+            'kelurahan_id' => $kelurahan->id,
+        ]);
+        $specialPacket = PaymentPacket::factory()->create([
+            'company_owner_id' => $companyA->id,
+            'default_package_id' => $packageA->id,
+            'expedition_id' => $expeditionA->id,
+            'name' => 'Pelanggan 100% Khusus',
+            'provinsi_id' => $provinsi->id,
+            'kabupaten_kota_id' => $kabupatenKota->id,
+            'kecamatan_id' => $kecamatan->id,
+            'kelurahan_id' => $kelurahan->id,
+        ]);
+
+        // Schema active_flag + Model $hidden check
+        $schemaSql = File::get(database_path('schema/mysql-schema.sql'));
+        preg_match('/CREATE TABLE `payment_packets` \((.*?)\) ENGINE=/s', $schemaSql, $ppMatches);
+        expect($ppMatches)->toHaveCount(2, 'Table payment_packets missing from mysql-schema.sql');
+        expect($ppMatches[1])->toContain('`active_flag`');
+        expect(in_array('active_flag', (new PaymentPacket())->getHidden(), true))->toBeTrue();
+
+        // 1. Pagination cap prevents unbounded ?per_page=99999 dumps
+        $this->getJson('/api/v1/modules/cmo/payment-packets?page=1&per_page=99999')
+            ->assertOk()
+            ->assertJsonPath('meta.per_page', IndexQuery::MAX_PER_PAGE);
+
+        // 2. Cold-cache query count is bounded (no N+1, no SUM())
+        Cache::flush();
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/v1/modules/cmo/payment-packets')->assertOk()->assertJsonCount(5, 'data');
+        $coldQueries = collect(DB::getQueryLog())
+            ->reject(fn ($q) => str_contains($q['query'], 'personal_access_tokens'));
+        DB::disableQueryLog();
+
+        // 1 payment_packets select + 7 eager loads (companyOwner, defaultPackage, expedition, provinsi, kabupatenKota, kecamatan, kelurahan) = <= 8 queries
+        expect($coldQueries->count())->toBeLessThanOrEqual(8);
+        expect($coldQueries->contains(fn ($q) => str_contains(strtoupper($q['query']), 'SUM(')))->toBeFalse();
+
+        // 3. Warm cache hit executes 0 SQL queries
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/v1/modules/cmo/payment-packets')->assertOk()->assertJsonCount(5, 'data');
+        $warmQueries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        expect($warmQueries)->toHaveCount(0);
+
+        // 4. Tenant-scoped ?active_company=1 filters payment packets to the active company owner
+        $this->getJson('/api/v1/modules/cmo/payment-packets?active_company=1', [
+            'X-Active-Company-Id' => (string) $companyA->id,
+        ])->assertOk()->assertJsonCount(5, 'data');
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets?active_company=1', [
+            'X-Active-Company-Id' => (string) $companyB->id,
+        ])->assertOk()->assertJsonCount(0, 'data');
+
+        // 5. LIKE wildcard escaping & whitespace-only search
+        $this->getJson('/api/v1/modules/cmo/payment-packets?filter[search]='.urlencode('100%'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $specialPacket->id);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets?filter[name]=%20%20%20')
+            ->assertOk()
+            ->assertJsonCount(5, 'data');
+
+        // 6. Idempotency-Key deduplicates POSTs & service sharedLock guards reject cross-tenant/hierarchy bypasses
+        $idemHeaders = ['Idempotency-Key' => 'idem-cmo-payment-packet-001'];
+        $packetPayload = [
+            'company_owner_id' => $companyA->id,
+            'default_package_id' => $packageA->id,
+            'expedition_id' => $expeditionA->id,
+            'payment_type' => 'DP',
+            'nik' => '3273010101990001',
+            'name' => '  Pelanggan   Nusantara  ',
+            'jenis_kelamin' => 'Laki-laki',
+            'phone_number' => '081234567890',
+            'send_address' => '  Jl. Asia Afrika   No. 1  ',
+            'provinsi_id' => $provinsi->id,
+            'kabupaten_kota_id' => $kabupatenKota->id,
+            'kecamatan_id' => $kecamatan->id,
+            'kelurahan_id' => $kelurahan->id,
+        ];
+
+        $firstPost = $this->postJson('/api/v1/modules/cmo/payment-packets', $packetPayload, $idemHeaders)
+            ->assertCreated()
+            ->assertJsonPath('data.name', 'Pelanggan Nusantara')
+            ->assertJsonMissingPath('data.active_flag');
+
+        $replayPost = $this->postJson('/api/v1/modules/cmo/payment-packets', $packetPayload, $idemHeaders)
+            ->assertCreated();
+
+        expect($replayPost->headers->get('X-Idempotency-Replayed'))->toBe('true');
+        expect($replayPost->json('data.id'))->toBe($firstPost->json('data.id'));
+        expect(PaymentPacket::query()->where('company_owner_id', $companyA->id)->where('nik', '3273010101990001')->count())->toBe(1);
+
+        $this->postJson('/api/v1/modules/cmo/payment-packets', [
+            ...$packetPayload,
+            'name' => 'Pelanggan Lain',
+        ], $idemHeaders)->assertUnprocessable()->assertJsonValidationErrors(['idempotency_key']);
+
+        expect(fn () => app(PaymentPacketService::class)->createPaymentPacket([
+            ...$packetPayload,
+            'default_package_id' => $packageB->id,
+        ]))->toThrow(ValidationException::class);
+
+        $otherKelurahan = \App\Models\Kelurahan::factory()->create();
+        expect(fn () => app(PaymentPacketService::class)->createPaymentPacket([
+            ...$packetPayload,
+            'kelurahan_id' => $otherKelurahan->id,
         ]))->toThrow(ValidationException::class);
     });
 

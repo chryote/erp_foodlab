@@ -2,6 +2,7 @@
 
 use App\Modules\CMO\Controllers\CmoController;
 use App\Modules\CMO\Controllers\ExpeditionController;
+use App\Modules\CMO\Controllers\PaymentPacketController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('cmo')->group(function () {
@@ -13,4 +14,11 @@ Route::prefix('cmo')->group(function () {
     Route::put('/expeditions/{expedition}', [ExpeditionController::class, 'update'])->name('api.modules.cmo.expeditions.update');
     Route::patch('/expeditions/{expedition}', [ExpeditionController::class, 'update'])->name('api.modules.cmo.expeditions.patch');
     Route::delete('/expeditions/{expedition}', [ExpeditionController::class, 'destroy'])->name('api.modules.cmo.expeditions.destroy');
+
+    Route::get('/payment-packets', [PaymentPacketController::class, 'index'])->name('api.modules.cmo.payment-packets.index');
+    Route::post('/payment-packets', [PaymentPacketController::class, 'store'])->name('api.modules.cmo.payment-packets.store');
+    Route::get('/payment-packets/{paymentPacket}', [PaymentPacketController::class, 'show'])->name('api.modules.cmo.payment-packets.show');
+    Route::put('/payment-packets/{paymentPacket}', [PaymentPacketController::class, 'update'])->name('api.modules.cmo.payment-packets.update');
+    Route::patch('/payment-packets/{paymentPacket}', [PaymentPacketController::class, 'update'])->name('api.modules.cmo.payment-packets.patch');
+    Route::delete('/payment-packets/{paymentPacket}', [PaymentPacketController::class, 'destroy'])->name('api.modules.cmo.payment-packets.destroy');
 });

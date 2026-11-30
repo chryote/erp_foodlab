@@ -326,7 +326,7 @@ DROP TABLE IF EXISTS `expeditions`;
 CREATE TABLE `expeditions` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `company_owner_id` bigint unsigned DEFAULT NULL,
-  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `delivery_fee` decimal(18,2) NOT NULL DEFAULT '0.00',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -516,9 +516,9 @@ DROP TABLE IF EXISTS `kabupaten_kotas`;
 CREATE TABLE `kabupaten_kotas` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `provinsi_id` bigint unsigned NOT NULL,
-  `code` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `type` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Kabupaten',
+  `code` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `type` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Kabupaten',
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -537,8 +537,8 @@ DROP TABLE IF EXISTS `kecamatans`;
 CREATE TABLE `kecamatans` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `kabupaten_kota_id` bigint unsigned NOT NULL,
-  `code` varchar(15) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `code` varchar(15) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -557,8 +557,8 @@ DROP TABLE IF EXISTS `kelurahans`;
 CREATE TABLE `kelurahans` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `kecamatan_id` bigint unsigned NOT NULL,
-  `code` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `code` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -676,6 +676,50 @@ CREATE TABLE `packets` (
   KEY `packets_del_name_id_idx` (`deleted_at`,`name`,`id`),
   KEY `packets_owner_del_name_id_idx` (`company_owner_id`,`deleted_at`,`name`,`id`),
   CONSTRAINT `packets_company_owner_id_foreign` FOREIGN KEY (`company_owner_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `payment_packets`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `payment_packets` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `company_owner_id` bigint unsigned NOT NULL,
+  `default_package_id` bigint unsigned NOT NULL,
+  `expedition_id` bigint unsigned DEFAULT NULL,
+  `payment_type` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `nik` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `jenis_kelamin` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `phone_number` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `wa_number` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `send_address` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `provinsi_id` bigint unsigned NOT NULL,
+  `kabupaten_kota_id` bigint unsigned NOT NULL,
+  `kecamatan_id` bigint unsigned NOT NULL,
+  `kelurahan_id` bigint unsigned NOT NULL,
+  `latitude_longitude` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  KEY `payment_packets_default_package_id_foreign` (`default_package_id`),
+  KEY `payment_packets_expedition_id_foreign` (`expedition_id`),
+  KEY `payment_packets_provinsi_id_foreign` (`provinsi_id`),
+  KEY `payment_packets_kabupaten_kota_id_foreign` (`kabupaten_kota_id`),
+  KEY `payment_packets_kecamatan_id_foreign` (`kecamatan_id`),
+  KEY `payment_packets_kelurahan_id_foreign` (`kelurahan_id`),
+  KEY `pp_owner_del_id_idx` (`company_owner_id`,`deleted_at`,`id`),
+  KEY `pp_owner_del_type_id_idx` (`company_owner_id`,`deleted_at`,`payment_type`,`id`),
+  KEY `pp_owner_del_nik_idx` (`company_owner_id`,`deleted_at`,`nik`),
+  KEY `pp_del_created_id_idx` (`deleted_at`,`created_at`,`id`),
+  CONSTRAINT `payment_packets_company_owner_id_foreign` FOREIGN KEY (`company_owner_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `payment_packets_default_package_id_foreign` FOREIGN KEY (`default_package_id`) REFERENCES `default_packages` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `payment_packets_expedition_id_foreign` FOREIGN KEY (`expedition_id`) REFERENCES `expeditions` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `payment_packets_kabupaten_kota_id_foreign` FOREIGN KEY (`kabupaten_kota_id`) REFERENCES `kabupaten_kotas` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `payment_packets_kecamatan_id_foreign` FOREIGN KEY (`kecamatan_id`) REFERENCES `kecamatans` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `payment_packets_kelurahan_id_foreign` FOREIGN KEY (`kelurahan_id`) REFERENCES `kelurahans` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `payment_packets_provinsi_id_foreign` FOREIGN KEY (`provinsi_id`) REFERENCES `provinsi` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `payroll_grades`;
@@ -813,8 +857,8 @@ DROP TABLE IF EXISTS `provinsi`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `provinsi` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `code` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `code` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -933,5 +977,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (65,'2026_11_30_100
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (66,'2026_11_30_100300_create_kelurahans_table',47);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (67,'2026_11_30_110000_add_sum_population_to_wilayah_tables',48);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (68,'2026_11_30_120000_create_expeditions_table',49);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (69,'2026_11_30_130000_create_payment_packets_table',50);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

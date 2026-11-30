@@ -9,6 +9,7 @@ use App\Models\Employee;
 use App\Models\ExpenseItem;
 use App\Models\Ingredient;
 use App\Models\Item;
+use App\Models\PaymentPacket;
 use App\Modules\CHO\Services\PayrollItemService;
 use App\Modules\CHO\Services\PayrollRunService;
 use App\Support\ActiveCompany;
@@ -203,6 +204,13 @@ class CompanyService
             }
             $locked->items()->delete();
 
+            if (class_exists(PaymentPacket::class) && Schema::hasTable('payment_packets')) {
+                PaymentPacket::query()
+                    ->where('company_owner_id', $companyId)
+                    ->lockForUpdate()
+                    ->delete();
+            }
+
             $locked->delete();
         });
 
@@ -269,11 +277,13 @@ class CompanyService
             'erp_foodlab:cpo:ingredients:list',
             'erp_foodlab:module:cpo',
             'erp_foodlab:cmo:expeditions:list',
+            'erp_foodlab:cmo:payment_packets:list',
             'erp_foodlab:module:cmo',
         ];
 
         if ($companyId !== null) {
             $keys[] = 'erp_foodlab:cmo:expeditions:list:owner:'.$companyId;
+            $keys[] = 'erp_foodlab:cmo:payment_packets:list:owner:'.$companyId;
         }
 
         foreach ($keys as $key) {
