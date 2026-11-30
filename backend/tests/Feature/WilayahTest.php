@@ -74,8 +74,8 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
             ->and(KabupatenKota::query()->where('type', KabupatenKotaType::Kabupaten)->count())->toBe(416)
             ->and(KabupatenKota::query()->where('type', KabupatenKotaType::Kota)->count())->toBe(98)
             ->and(Kecamatan::query()->count())->toBe(7285)
-            ->and(Kecamatan::query()->whereNotNull('sum_population')->count())->toBe(7280)
-            ->and(Kecamatan::query()->whereNull('sum_population')->count())->toBe(5)
+            ->and(Kecamatan::query()->whereNotNull('sum_population')->count())->toBe(7283)
+            ->and(Kecamatan::query()->whereNull('sum_population')->count())->toBe(2)
             ->and(Kelurahan::query()->count())->toBe(83762)
             ->and(Kelurahan::query()->whereNotNull('sum_population')->count())->toBe(83232)
             ->and(Kelurahan::query()->whereNull('sum_population')->count())->toBe(530);
@@ -106,6 +106,7 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
             ->and($kelurahan->kecamatan->kabupatenKota->provinsi->sum_population)->toBe(5623479);
 
         expect(Kecamatan::query()->where('code', '21.02.13')->value('sum_population'))->toBe(4155);
+        expect(Kecamatan::query()->where('code', '92.02.31')->value('sum_population'))->toBe(3137);
         expect(Kelurahan::query()->where('code', '11.02.03.2002')->value('sum_population'))->toBe(147);
 
         // Re-running seeder must be idempotent
