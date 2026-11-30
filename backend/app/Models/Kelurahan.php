@@ -17,6 +17,7 @@ class Kelurahan extends Model
         'kecamatan_id',
         'code',
         'name',
+        'sum_population',
     ];
 
     protected $hidden = [
@@ -27,6 +28,7 @@ class Kelurahan extends Model
     {
         return [
             'kecamatan_id' => 'integer',
+            'sum_population' => 'integer',
         ];
     }
 

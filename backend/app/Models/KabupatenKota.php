@@ -20,6 +20,7 @@ class KabupatenKota extends Model
         'code',
         'name',
         'type',
+        'sum_population',
     ];
 
     protected $hidden = [
@@ -31,6 +32,7 @@ class KabupatenKota extends Model
         return [
             'provinsi_id' => 'integer',
             'type' => KabupatenKotaType::class,
+            'sum_population' => 'integer',
         ];
     }
 

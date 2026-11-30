@@ -16,11 +16,19 @@ class Provinsi extends Model
     protected $fillable = [
         'code',
         'name',
+        'sum_population',
     ];
 
     protected $hidden = [
         'active_flag',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'sum_population' => 'integer',
+        ];
+    }
 
     public function kabupatenKotas(): HasMany
     {

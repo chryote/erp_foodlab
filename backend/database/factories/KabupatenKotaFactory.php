@@ -26,6 +26,7 @@ class KabupatenKotaFactory extends Factory
             'code' => sprintf('K%08d', $seq),
             'name' => $type->value.' '.$this->faker->unique()->city().' #'.$seq,
             'type' => $type,
+            'sum_population' => $this->faker->numberBetween(50_000, 5_000_000),
         ];
     }
 }

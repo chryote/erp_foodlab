@@ -23,6 +23,7 @@ class KelurahanFactory extends Factory
             'kecamatan_id' => Kecamatan::factory(),
             'code' => sprintf('KL%010d', $seq),
             'name' => 'Kelurahan '.$this->faker->unique()->streetName().' #'.$seq,
+            'sum_population' => null,
         ];
     }
 }

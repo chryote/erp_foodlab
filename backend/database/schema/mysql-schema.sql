@@ -500,6 +500,7 @@ CREATE TABLE `kabupaten_kotas` (
   `code` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
   `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
   `type` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Kabupaten',
+  `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -519,6 +520,7 @@ CREATE TABLE `kecamatans` (
   `kabupaten_kota_id` bigint unsigned NOT NULL,
   `code` varchar(15) COLLATE utf8mb4_unicode_ci NOT NULL,
   `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -538,6 +540,7 @@ CREATE TABLE `kelurahans` (
   `kecamatan_id` bigint unsigned NOT NULL,
   `code` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -793,6 +796,7 @@ CREATE TABLE `provinsi` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `code` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
   `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -908,5 +912,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (63,'2026_11_30_100
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (64,'2026_11_30_100100_create_kabupaten_kotas_table',47);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (65,'2026_11_30_100200_create_kecamatans_table',47);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (66,'2026_11_30_100300_create_kelurahans_table',47);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (67,'2026_11_30_110000_add_sum_population_to_wilayah_tables',48);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

@@ -18,6 +18,7 @@ class Kecamatan extends Model
         'kabupaten_kota_id',
         'code',
         'name',
+        'sum_population',
     ];
 
     protected $hidden = [
@@ -28,6 +29,7 @@ class Kecamatan extends Model
     {
         return [
             'kabupaten_kota_id' => 'integer',
+            'sum_population' => 'integer',
         ];
     }
 

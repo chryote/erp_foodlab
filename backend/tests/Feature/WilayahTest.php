@@ -20,9 +20,13 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
         $provinsi = $kabupaten->provinsi;
 
         expect($provinsi)->toBeInstanceOf(Provinsi::class)
+            ->and($provinsi->sum_population)->toBeInt()
             ->and($kabupaten)->toBeInstanceOf(KabupatenKota::class)
             ->and($kabupaten->type)->toBeInstanceOf(KabupatenKotaType::class)
+            ->and($kabupaten->sum_population)->toBeInt()
             ->and($kecamatan)->toBeInstanceOf(Kecamatan::class)
+            ->and($kecamatan->sum_population)->toBeNull()
+            ->and($kelurahan->sum_population)->toBeNull()
             ->and($provinsi->kabupatenKotas->pluck('id')->all())->toContain($kabupaten->id)
             ->and($kabupaten->kecamatans->pluck('id')->all())->toContain($kecamatan->id)
             ->and($kecamatan->kelurahans->pluck('id')->all())->toContain($kelurahan->id);
@@ -64,11 +68,15 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
         Artisan::call('db:seed', ['--class' => WilayahSeeder::class]);
 
         expect(Provinsi::query()->count())->toBe(38)
+            ->and(Provinsi::query()->whereNotNull('sum_population')->count())->toBe(38)
             ->and(KabupatenKota::query()->count())->toBe(514)
+            ->and(KabupatenKota::query()->whereNotNull('sum_population')->count())->toBe(514)
             ->and(KabupatenKota::query()->where('type', KabupatenKotaType::Kabupaten)->count())->toBe(416)
             ->and(KabupatenKota::query()->where('type', KabupatenKotaType::Kota)->count())->toBe(98)
             ->and(Kecamatan::query()->count())->toBe(7285)
-            ->and(Kelurahan::query()->count())->toBe(83762);
+            ->and(Kecamatan::query()->whereNotNull('sum_population')->count())->toBe(7240)
+            ->and(Kelurahan::query()->count())->toBe(83762)
+            ->and(Kelurahan::query()->whereNotNull('sum_population')->count())->toBe(82850);
 
         $bandung = KabupatenKota::query()
             ->with('provinsi')
@@ -77,8 +85,10 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
 
         expect($bandung->name)->toBe('Kota Bandung')
             ->and($bandung->type)->toBe(KabupatenKotaType::Kota)
+            ->and($bandung->sum_population)->toBe(2591763)
             ->and($bandung->provinsi->code)->toBe('32')
-            ->and($bandung->provinsi->name)->toBe('Jawa Barat');
+            ->and($bandung->provinsi->name)->toBe('Jawa Barat')
+            ->and($bandung->provinsi->sum_population)->toBeGreaterThan(0);
 
         $kelurahan = Kelurahan::query()
             ->with('kecamatan.kabupatenKota.provinsi')
@@ -86,9 +96,12 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
             ->firstOrFail();
 
         expect($kelurahan->name)->toBe('Keude Bakongan')
+            ->and($kelurahan->sum_population)->toBeGreaterThan(0)
             ->and($kelurahan->kecamatan->name)->toBe('Bakongan')
+            ->and($kelurahan->kecamatan->sum_population)->toBe(5575)
             ->and($kelurahan->kecamatan->kabupatenKota->name)->toBe('Kabupaten Aceh Selatan')
-            ->and($kelurahan->kecamatan->kabupatenKota->provinsi->name)->toBe('Aceh');
+            ->and($kelurahan->kecamatan->kabupatenKota->provinsi->name)->toBe('Aceh')
+            ->and($kelurahan->kecamatan->kabupatenKota->provinsi->sum_population)->toBe(5623479);
 
         // Re-running seeder must be idempotent
         Artisan::call('db:seed', ['--class' => WilayahSeeder::class]);

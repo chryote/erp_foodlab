@@ -23,6 +23,7 @@ class KecamatanFactory extends Factory
             'kabupaten_kota_id' => KabupatenKota::factory(),
             'code' => sprintf('KC%08d', $seq),
             'name' => 'Kecamatan '.$this->faker->unique()->streetName().' #'.$seq,
+            'sum_population' => null,
         ];
     }
 }
