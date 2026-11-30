@@ -82,7 +82,7 @@ class CompanyService
             ]);
         });
 
-        $this->forgetCaches();
+        $this->forgetCaches((int) $company->getKey());
 
         return $company;
     }
@@ -133,7 +133,7 @@ class CompanyService
             ActiveCompany::set($refreshed);
         }
 
-        $this->forgetCaches();
+        $this->forgetCaches((int) $refreshed->getKey());
 
         return $refreshed;
     }
@@ -218,7 +218,7 @@ class CompanyService
             ActiveCompany::clear();
         }
 
-        $this->forgetCaches();
+        $this->forgetCaches($companyId);
 
         if (in_array((string) config('scout.driver', 'null'), ['meilisearch', 'collection'], true)) {
             ExpenseItem::onlyTrashed()->where('company_id', $companyId)->unsearchable();
@@ -247,7 +247,7 @@ class CompanyService
             ->defaultSort('-id');
     }
 
-    private function forgetCaches(): void
+    private function forgetCaches(?int $companyId = null): void
     {
         $keys = [
             self::CACHE_KEY_LIST,
@@ -268,7 +268,13 @@ class CompanyService
             'erp_foodlab:cpo:default_packages:list',
             'erp_foodlab:cpo:ingredients:list',
             'erp_foodlab:module:cpo',
+            'erp_foodlab:cmo:expeditions:list',
+            'erp_foodlab:module:cmo',
         ];
+
+        if ($companyId !== null) {
+            $keys[] = 'erp_foodlab:cmo:expeditions:list:owner:'.$companyId;
+        }
 
         foreach ($keys as $key) {
             Cache::forget($key);

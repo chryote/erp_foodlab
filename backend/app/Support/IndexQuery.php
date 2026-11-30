@@ -53,6 +53,8 @@ final class IndexQuery
         'default_package_id',
         'min_price',
         'max_price',
+        'min_delivery_fee',
+        'max_delivery_fee',
     ];
 
     /**

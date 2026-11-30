@@ -320,6 +320,25 @@ CREATE TABLE `employment_statuses` (
   KEY `employment_statuses_del_name_id_idx` (`deleted_at`,`name`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `expeditions`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `expeditions` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `company_owner_id` bigint unsigned DEFAULT NULL,
+  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `delivery_fee` decimal(18,2) NOT NULL DEFAULT '0.00',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `expeditions_owner_name_active_unique` (`company_owner_id`,`name`,`active_flag`),
+  KEY `expeditions_owner_del_name_id_idx` (`company_owner_id`,`deleted_at`,`name`,`id`),
+  KEY `expeditions_del_name_id_idx` (`deleted_at`,`name`,`id`),
+  CONSTRAINT `expeditions_company_owner_id_foreign` FOREIGN KEY (`company_owner_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `expense_categories`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -913,5 +932,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (64,'2026_11_30_100
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (65,'2026_11_30_100200_create_kecamatans_table',47);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (66,'2026_11_30_100300_create_kelurahans_table',47);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (67,'2026_11_30_110000_add_sum_population_to_wilayah_tables',48);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (68,'2026_11_30_120000_create_expeditions_table',49);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

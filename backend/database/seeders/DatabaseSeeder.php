@@ -26,6 +26,7 @@ use App\Models\EmployeePosition;
 use App\Models\EmployeeShift;
 use App\Models\EmployeeShiftAssignment;
 use App\Models\EmploymentStatus;
+use App\Models\Expedition;
 use App\Models\ExpenseCategory;
 use App\Models\ExpenseItem;
 use App\Models\ExpenseType;
@@ -85,6 +86,8 @@ class DatabaseSeeder extends Seeder
             $itemPackets = $this->seedCpoItemPackets($primaryCompany, $items, $packets);
             $defaultPackages = $this->seedCpoDefaultPackages($primaryCompany, $packetNames, $packetVendors, $packetCategories, $itemPackets);
             $this->seedCpoIngredients($primaryCompany, $defaultPackages, $items);
+
+            $this->seedCmoExpeditions($primaryCompany);
         });
 
         $this->call(WilayahSeeder::class);
@@ -1929,5 +1932,40 @@ class DatabaseSeeder extends Seeder
         $ingredient->deleted_at = null;
         $ingredient->save();
         $existingByKey->put($key, $ingredient);
+    }
+
+    private function seedCmoExpeditions(Company $primaryCompany): void
+    {
+        $existingByKey = Expedition::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy(fn (Expedition $expedition): string => ($expedition->company_owner_id ?? '').'|'.$expedition->name);
+
+        $entries = [
+            ['name' => 'JNE', 'delivery_fee' => 15000.00],
+            ['name' => 'J&T', 'delivery_fee' => 14000.00],
+            ['name' => 'SiCepat', 'delivery_fee' => 13500.00],
+            ['name' => 'Internal Kurir', 'delivery_fee' => 0.00],
+        ];
+
+        for ($i = 1; $i <= self::MIN_SEED_ROWS; $i++) {
+            $entries[] = [
+                'name' => sprintf('Ekspedisi Uji %03d', $i),
+                'delivery_fee' => round(10000.00 + ($i * 2500.00), 2),
+            ];
+        }
+
+        foreach ($entries as $entry) {
+            $key = $primaryCompany->id.'|'.$entry['name'];
+            /** @var Expedition $expedition */
+            $expedition = $existingByKey->get($key) ?? new Expedition([
+                'company_owner_id' => $primaryCompany->id,
+                'name' => $entry['name'],
+            ]);
+            $expedition->delivery_fee = $entry['delivery_fee'];
+            $expedition->deleted_at = null;
+            $expedition->save();
+            $existingByKey->put($key, $expedition);
+        }
     }
 }

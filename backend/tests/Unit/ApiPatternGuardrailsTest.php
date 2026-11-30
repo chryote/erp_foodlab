@@ -12,6 +12,7 @@ use App\Models\EmployeePosition;
 use App\Models\EmployeeShift;
 use App\Models\EmployeeShiftAssignment;
 use App\Models\EmploymentStatus;
+use App\Models\Expedition;
 use App\Models\ExpenseCategory;
 use App\Models\ExpenseItem;
 use App\Models\ExpenseType;
@@ -32,6 +33,7 @@ use App\Modules\CFO\Services\CompanyService;
 use App\Modules\CHO\Services\EmployeeService;
 use App\Modules\CHO\Services\PayrollItemService;
 use App\Modules\CHO\Services\PayrollRunService;
+use App\Modules\CMO\Services\ExpeditionService;
 use App\Modules\CPO\Services\DefaultPackageService;
 use App\Modules\CPO\Services\IngredientService;
 use App\Modules\CPO\Services\ItemPacketService;
@@ -622,6 +624,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'item_packet' => ItemPacket::class,
             'default_packages' => DefaultPackage::class,
             'ingredients' => Ingredient::class,
+            'expeditions' => Expedition::class,
         ];
 
         foreach ($uniqueEntityMap as $table => $modelClass) {
@@ -662,6 +665,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'Modules/CPO/Requests/SaveItemPacketRequest.php',
             'Modules/CPO/Requests/SaveDefaultPackageRequest.php',
             'Modules/CPO/Requests/SaveIngredientRequest.php',
+            'Modules/CMO/Requests/SaveExpeditionRequest.php',
         ];
 
         foreach ($uniqueRequests as $requestPath) {
@@ -698,6 +702,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'Modules/CPO/Services/ItemPacketService.php',
             'Modules/CPO/Services/DefaultPackageService.php',
             'Modules/CPO/Services/IngredientService.php',
+            'Modules/CMO/Services/ExpeditionService.php',
         ];
 
         foreach ($lockedWriteGuards as $guardPath) {
@@ -1841,6 +1846,108 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'default_package_id' => $defaultPackage->id,
             'item_id' => $newItem->id,
             'price' => 9999,
+        ]))->toThrow(ValidationException::class);
+    });
+
+    it('enforces CMO Expeditions speed, cache, pagination, and anti-duplication guardrails', function () {
+        $companyA = Company::factory()->create(['name' => 'PT. CMO Expedition Alpha']);
+        $companyB = Company::factory()->create(['name' => 'PT. CMO Expedition Beta']);
+
+        Expedition::factory()->count(4)->create(['company_owner_id' => $companyA->id]);
+        $specialExpedition = Expedition::factory()->create([
+            'company_owner_id' => $companyA->id,
+            'name' => 'Ekspedisi 100% Kilat',
+            'delivery_fee' => 25000.50,
+        ]);
+
+        // 1. Pagination cap prevents unbounded ?per_page=99999 dumps
+        $this->getJson('/api/v1/modules/cmo/expeditions?page=1&per_page=99999')
+            ->assertOk()
+            ->assertJsonPath('meta.per_page', IndexQuery::MAX_PER_PAGE);
+
+        // 2. Cold-cache query count is bounded (no N+1, no SUM())
+        Cache::flush();
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/v1/modules/cmo/expeditions')->assertOk()->assertJsonCount(5, 'data');
+        $coldQueries = collect(DB::getQueryLog())
+            ->reject(fn ($q) => str_contains($q['query'], 'personal_access_tokens'));
+        DB::disableQueryLog();
+
+        // 1 expeditions select + 1 companies eager load = <= 2 queries
+        expect($coldQueries->count())->toBeLessThanOrEqual(2);
+        expect($coldQueries->contains(fn ($q) => str_contains(strtoupper($q['query']), 'SUM(')))->toBeFalse();
+
+        // 3. Warm cache hit executes 0 SQL queries
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/v1/modules/cmo/expeditions')->assertOk()->assertJsonCount(5, 'data');
+        $warmQueries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        expect($warmQueries)->toHaveCount(0);
+
+        // 4. Tenant-scoped ?active_company=1 filters expeditions to the active company owner
+        $this->getJson('/api/v1/modules/cmo/expeditions?active_company=1', [
+            'X-Active-Company-Id' => (string) $companyA->id,
+        ])->assertOk()->assertJsonCount(5, 'data');
+
+        $this->getJson('/api/v1/modules/cmo/expeditions?active_company=1', [
+            'X-Active-Company-Id' => (string) $companyB->id,
+        ])->assertOk()->assertJsonCount(0, 'data');
+
+        // 5. Numeric range, LIKE wildcard escaping & whitespace-only search
+        $this->getJson('/api/v1/modules/cmo/expeditions?filter[min_delivery_fee]=25000&filter[max_delivery_fee]=25001')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $specialExpedition->id);
+
+        $this->getJson('/api/v1/modules/cmo/expeditions?filter[search]='.urlencode('100%'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $specialExpedition->id);
+
+        $this->getJson('/api/v1/modules/cmo/expeditions?filter[name]=%20%20%20')
+            ->assertOk()
+            ->assertJsonCount(5, 'data');
+
+        // 6. Direct DB bypass hits expeditions_owner_name_active_unique, service sharedLock throws ValidationException, and Idempotency-Key deduplicates POSTs
+        $idemHeaders = ['Idempotency-Key' => 'idem-cmo-expedition-001'];
+        $expeditionPayload = [
+            'company_owner_id' => $companyA->id,
+            'name' => '  Kurir   Nusantara  ',
+            'delivery_fee' => 17500,
+        ];
+
+        $firstPost = $this->postJson('/api/v1/modules/cmo/expeditions', $expeditionPayload, $idemHeaders)
+            ->assertCreated()
+            ->assertJsonPath('data.name', 'Kurir Nusantara')
+            ->assertJsonPath('data.delivery_fee', 17500)
+            ->assertJsonMissingPath('data.active_flag');
+
+        $replayPost = $this->postJson('/api/v1/modules/cmo/expeditions', $expeditionPayload, $idemHeaders)
+            ->assertCreated();
+
+        expect($replayPost->headers->get('X-Idempotency-Replayed'))->toBe('true');
+        expect($replayPost->json('data.id'))->toBe($firstPost->json('data.id'));
+        expect(Expedition::query()->where('company_owner_id', $companyA->id)->where('name', 'Kurir Nusantara')->count())->toBe(1);
+
+        $this->postJson('/api/v1/modules/cmo/expeditions', [
+            'company_owner_id' => $companyA->id,
+            'name' => 'Kurir Sejahtera',
+            'delivery_fee' => 19000,
+        ], $idemHeaders)->assertUnprocessable()->assertJsonValidationErrors(['idempotency_key']);
+
+        expect(fn () => Expedition::factory()->create([
+            'company_owner_id' => $companyA->id,
+            'name' => 'Kurir Nusantara',
+        ]))->toThrow(QueryException::class);
+
+        expect(fn () => app(ExpeditionService::class)->createExpedition([
+            'company_owner_id' => $companyA->id,
+            'name' => 'kurir nusantara',
+            'delivery_fee' => 17500,
         ]))->toThrow(ValidationException::class);
     });
 

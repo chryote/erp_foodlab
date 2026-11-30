@@ -13,6 +13,7 @@ use App\Models\EmployeePosition;
 use App\Models\EmployeeShift;
 use App\Models\EmployeeShiftAssignment;
 use App\Models\EmploymentStatus;
+use App\Models\Expedition;
 use App\Models\ExpenseCategory;
 use App\Models\ExpenseItem;
 use App\Models\ExpenseType;
@@ -136,6 +137,7 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
             'item_packet' => ItemPacket::query()->count(),
             'default_packages' => DefaultPackage::query()->count(),
             'ingredients' => Ingredient::query()->count(),
+            'expeditions' => Expedition::query()->count(),
             'lab_samples' => LabSample::query()->count(),
         ];
 
@@ -176,6 +178,7 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
             'item_packet' => ItemPacket::query()->count(),
             'default_packages' => DefaultPackage::query()->count(),
             'ingredients' => Ingredient::query()->count(),
+            'expeditions' => Expedition::query()->count(),
             'lab_samples' => LabSample::query()->count(),
         ];
 

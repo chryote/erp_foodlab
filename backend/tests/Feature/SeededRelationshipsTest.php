@@ -322,6 +322,7 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
             '/api/v1/modules/cpo/item-packets',
             '/api/v1/modules/cpo/default-packages',
             '/api/v1/modules/cpo/ingredients',
+            '/api/v1/modules/cmo/expeditions',
             '/api/v1/samples',
         ];
 
@@ -373,6 +374,10 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
         $this->getJson('/api/v1/modules/cpo/ingredients?include=defaultPackage,item&page=1&per_page=10')
             ->assertOk()
             ->assertJsonStructure(['data' => [['id', 'default_package_id', 'item_id', 'price', 'default_package', 'item']]]);
+
+        $this->getJson('/api/v1/modules/cmo/expeditions?include=companyOwner&page=1&per_page=10')
+            ->assertOk()
+            ->assertJsonStructure(['data' => [['id', 'company_owner_id', 'name', 'delivery_fee', 'company_owner']]]);
 
         // Verify ?active_company=1 isolates seeded relationships to the requested active company
         $primaryCompany = Company::query()->where('name', 'PT. Slaras Nusa Foodlab')->firstOrFail();
