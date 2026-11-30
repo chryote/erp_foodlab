@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -79,6 +80,75 @@ describe('CFO item operasional', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('shows an interactive save confirmation over the mobile form', async () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(390);
+    renderPage();
+
+    await screen.findByText('Item 1');
+    fireEvent.click(screen.getByTestId('operasional-item-open-form'));
+    const mobileDialog = await screen.findByRole('dialog', {
+      name: 'Tambah Item Operasional',
+    });
+    fireEvent.change(
+      within(mobileDialog).getByTestId('operasional-item-category'),
+      { target: { value: '31' } }
+    );
+    fireEvent.change(
+      within(mobileDialog).getByTestId('operasional-item-type'),
+      { target: { value: '41' } }
+    );
+    fireEvent.change(
+      within(mobileDialog).getByTestId('operasional-item-name'),
+      { target: { value: 'Mobile expense' } }
+    );
+    fireEvent.change(
+      within(mobileDialog).getByTestId('operasional-item-amount'),
+      { target: { value: '1000' } }
+    );
+
+    fireEvent.click(
+      within(mobileDialog).getByRole('button', { name: 'Tambah Item' })
+    );
+
+    expect(await screen.findByTestId('operasional-item-confirm')).toBeVisible();
+    expect(mobileDialog).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Batal' }));
+
+    expect(screen.queryByTestId('operasional-item-confirm')).not.toBeInTheDocument();
+    expect(mobileDialog).toBeInTheDocument();
+
+    type CreateResponse = Awaited<ReturnType<typeof apiClient.createExpenseItem>>;
+    let resolveCreate: (response: CreateResponse) => void = () => {};
+    vi.mocked(apiClient.createExpenseItem).mockImplementation(
+      () =>
+        new Promise<CreateResponse>((resolve) => {
+          resolveCreate = resolve;
+        })
+    );
+
+    fireEvent.click(
+      within(mobileDialog).getByRole('button', { name: 'Tambah Item' })
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Ya, tambahkan' })
+    );
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Menyimpan...');
+    expect(screen.getByRole('button', { name: 'Menyimpan...' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Batal' })).toBeDisabled();
+    expect(apiClient.createExpenseItem).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveCreate({ data: makeItem(2) });
+    });
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('operasional-item-confirm')).not.toBeInTheDocument()
+    );
   });
 
   it('formats expense amounts and submits the numeric value', async () => {

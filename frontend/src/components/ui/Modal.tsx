@@ -11,6 +11,13 @@ import { Pagination } from './Pagination';
 import { CardHeader } from './Card';
 import { ShadcnInput } from './shadcn/input';
 import { ShadcnLabel } from './shadcn/label';
+import {
+  Dialog as ShadcnDialog,
+  DialogContent as ShadcnDialogContent,
+  DialogDescription as ShadcnDialogDescription,
+  DialogHeader as ShadcnDialogHeader,
+  DialogTitle as ShadcnDialogTitle,
+} from './shadcn/dialog';
 
 export interface ModalProps {
   isOpen: boolean;
@@ -409,6 +416,7 @@ export interface ConfirmDialogProps {
   confirmVariant?: ButtonVariant;
   testId?: string;
   loading?: boolean;
+  nested?: boolean;
   onConfirm: () => Promise<void> | void;
   onCancel: () => void;
 }
@@ -422,11 +430,60 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   confirmVariant = 'primary',
   testId = 'confirm-dialog',
   loading = false,
+  nested = false,
   onConfirm,
   onCancel,
 }) => {
   if (!isOpen) {
     return null;
+  }
+
+  if (nested) {
+    return (
+      <ShadcnDialog
+        open={isOpen}
+        onOpenChange={(open) => {
+          if (!open) onCancel();
+        }}
+      >
+        <ShadcnDialogContent
+          role="alertdialog"
+          className="z-[60] w-full max-w-md overflow-hidden p-0"
+          data-testid={testId}
+        >
+          <ShadcnDialogHeader className="border-b border-border px-6 py-4">
+            <ShadcnDialogTitle className="text-base font-bold tracking-tight">
+              {title}
+            </ShadcnDialogTitle>
+          </ShadcnDialogHeader>
+          <div className="px-6 py-4 text-sm text-muted-foreground">
+            <ShadcnDialogDescription>
+              {message}
+            </ShadcnDialogDescription>
+          </div>
+          <div className="flex justify-end gap-2.5 border-t border-border px-6 py-3.5">
+            <Button
+              type="button"
+              variant="secondary"
+              data-testid={`${testId}-cancel`}
+              disabled={loading}
+              onClick={onCancel}
+            >
+              {cancelLabel}
+            </Button>
+            <Button
+              type="button"
+              variant={confirmVariant}
+              data-testid={`${testId}-confirm`}
+              disabled={loading}
+              onClick={() => void onConfirm()}
+            >
+              {confirmLabel}
+            </Button>
+          </div>
+        </ShadcnDialogContent>
+      </ShadcnDialog>
+    );
   }
 
   return (

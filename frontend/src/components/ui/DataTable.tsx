@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { ArrowDown, ArrowDownUp, ArrowUp, Search } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import {
   ShadcnTable,
   ShadcnTableBody,
@@ -40,6 +41,7 @@ export interface DataTableProps<T> extends DataTableSearchProps {
   sortDirection?: 'asc' | 'desc';
   onSort?: (key: string) => void;
   stickyHeader?: boolean;
+  scrollContainerClassName?: string;
   showSearch?: boolean;
   scrollTestId?: string;
   hasMore?: boolean;
@@ -139,6 +141,7 @@ export function DataTable<T>({
   sortDirection,
   onSort,
   stickyHeader = false,
+  scrollContainerClassName,
   showSearch = true,
   searchValue,
   onSearchChange,
@@ -272,7 +275,10 @@ export function DataTable<T>({
           />
         )}
         <div
-          className="max-h-[calc(100dvh-20rem)] min-h-0 w-full flex-1 overflow-auto lg:max-h-[32rem]"
+          className={cn(
+            'max-h-[calc(100dvh-20rem)] min-h-0 w-full flex-1 overflow-auto lg:max-h-[32rem]',
+            scrollContainerClassName
+          )}
           data-testid={scrollTestId}
           ref={scrollContainerRef}
           onScroll={handleScroll}

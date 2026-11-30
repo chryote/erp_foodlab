@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { getApiErrorMessage } from '@/lib/apiErrors';
 import {
   QueryClient,
   useInfiniteQuery,
@@ -314,10 +315,7 @@ export function createAppQueryClient(): QueryClient {
 }
 
 function getErrorMessage(err: unknown, fallback: string): string | null {
-  if (!err) {
-    return null;
-  }
-  return err instanceof Error ? err.message : fallback;
+  return getApiErrorMessage(err, fallback);
 }
 
 export function useErpModulesQuery() {

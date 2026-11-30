@@ -1,6 +1,6 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import App from '../App';
 import * as apiClient from '../api/client';
 import { DEFAULT_CFO_MODULE } from '../modules/CFO/CfoModuleCard';
@@ -17,6 +17,11 @@ const CurrentPath = () => {
   return <output data-testid="current-path">{pathname}</output>;
 };
 
+const NavigateToNotFound = () => {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate('/404')}>Go to not found</button>;
+};
+
 const renderApp = (initialPath = '/dashboard-flow-simulator') =>
   render(
     <MemoryRouter initialEntries={[initialPath]}>
@@ -27,11 +32,31 @@ const renderApp = (initialPath = '/dashboard-flow-simulator') =>
 describe('App ERP Main Menu integration', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     window.localStorage.setItem('erp_foodlab.auth_token', 'test-token');
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     window.localStorage.clear();
+  });
+
+  it('scrolls to the top when the route changes', async () => {
+    const scrollTo = vi.mocked(window.scrollTo);
+
+    render(
+      <MemoryRouter initialEntries={['/dashboard-flow-simulator']}>
+        <NavigateToNotFound />
+        <App />
+      </MemoryRouter>
+    );
+
+    scrollTo.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Go to not found' }));
+
+    await waitFor(() => {
+      expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    });
   });
 
   it('loads a menu placeholder when opened through its direct route', async () => {

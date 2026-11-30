@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { getApiErrorMessage } from '@/lib/apiErrors';
 import {
   useInfiniteQuery,
   useMutation,
@@ -374,16 +375,7 @@ export interface ApiErrorInfo {
 }
 
 function getErrorMessage(err: unknown, fallback: string): string | null {
-  if (!err) {
-    return null;
-  }
-  if (err instanceof ApiRequestError && err.errors) {
-    const flat = Object.values(err.errors).flat().filter(Boolean);
-    if (flat.length > 0) {
-      return flat.join(' ');
-    }
-  }
-  return err instanceof Error ? err.message : fallback;
+  return getApiErrorMessage(err, fallback);
 }
 
 function extractApiErrorInfo(
@@ -397,13 +389,14 @@ function extractApiErrorInfo(
       ? Array.from(new Set(Object.values(fieldErrors).flat().filter(Boolean)))
       : [];
     const isValidation = err.status === 422 || flat.length > 0;
+    const humanMessage = getApiErrorMessage(err, fallback);
     return {
       id,
-      title: isValidation ? 'Validasi Backend Gagal' : 'Permintaan API Gagal',
+      title: isValidation ? 'Validasi Data Gagal' : 'Permintaan Tidak Dapat Diproses',
       message: isValidation
         ? 'Data ditolak oleh validasi server. Silakan periksa kembali kolom yang bermasalah:'
-        : err.message,
-      errors: flat.length > 0 ? flat : [err.message],
+        : humanMessage ?? fallback,
+      errors: flat.length > 0 ? flat : [humanMessage ?? fallback],
       fieldErrors,
     };
   }
