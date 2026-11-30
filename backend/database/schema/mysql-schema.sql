@@ -491,6 +491,64 @@ CREATE TABLE `items` (
   CONSTRAINT `items_packet_vendor_id_foreign` FOREIGN KEY (`packet_vendor_id`) REFERENCES `packet_vendors` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `kabupaten_kotas`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `kabupaten_kotas` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `provinsi_id` bigint unsigned NOT NULL,
+  `code` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `type` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Kabupaten',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `kabupaten_kotas_code_active_unique` (`code`,`active_flag`),
+  KEY `kabupaten_kotas_prov_del_name_id_idx` (`provinsi_id`,`deleted_at`,`name`,`id`),
+  KEY `kabupaten_kotas_del_name_id_idx` (`deleted_at`,`name`,`id`),
+  CONSTRAINT `kabupaten_kotas_provinsi_id_foreign` FOREIGN KEY (`provinsi_id`) REFERENCES `provinsi` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `kecamatans`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `kecamatans` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `kabupaten_kota_id` bigint unsigned NOT NULL,
+  `code` varchar(15) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `kecamatans_code_active_unique` (`code`,`active_flag`),
+  KEY `kecamatans_kab_del_name_id_idx` (`kabupaten_kota_id`,`deleted_at`,`name`,`id`),
+  KEY `kecamatans_del_name_id_idx` (`deleted_at`,`name`,`id`),
+  CONSTRAINT `kecamatans_kabupaten_kota_id_foreign` FOREIGN KEY (`kabupaten_kota_id`) REFERENCES `kabupaten_kotas` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `kelurahans`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `kelurahans` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `kecamatan_id` bigint unsigned NOT NULL,
+  `code` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `kelurahans_code_active_unique` (`code`,`active_flag`),
+  KEY `kelurahans_kec_del_name_id_idx` (`kecamatan_id`,`deleted_at`,`name`,`id`),
+  KEY `kelurahans_del_name_id_idx` (`deleted_at`,`name`,`id`),
+  CONSTRAINT `kelurahans_kecamatan_id_foreign` FOREIGN KEY (`kecamatan_id`) REFERENCES `kecamatans` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `lab_samples`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -728,6 +786,23 @@ CREATE TABLE `personal_access_tokens` (
   KEY `personal_access_tokens_expires_at_index` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `provinsi`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `provinsi` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `provinsi_code_active_unique` (`code`,`active_flag`),
+  KEY `provinsi_del_name_id_idx` (`deleted_at`,`name`,`id`),
+  KEY `provinsi_del_code_id_idx` (`deleted_at`,`code`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `tax_statuses`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -829,5 +904,9 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (59,'2026_11_26_100
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (60,'2026_11_26_110000_add_packet_vendor_ownership_to_items_and_item_packet',44);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (61,'2026_11_26_120000_update_default_packages_for_wizard_and_exclusive_owner',45);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (62,'2026_11_28_120000_add_company_owner_id_to_cpo_tables',46);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (63,'2026_11_30_100000_create_provinsi_table',47);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (64,'2026_11_30_100100_create_kabupaten_kotas_table',47);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (65,'2026_11_30_100200_create_kecamatans_table',47);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (66,'2026_11_30_100300_create_kelurahans_table',47);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

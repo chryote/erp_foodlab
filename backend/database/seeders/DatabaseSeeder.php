@@ -87,6 +87,8 @@ class DatabaseSeeder extends Seeder
             $this->seedCpoIngredients($primaryCompany, $defaultPackages, $items);
         });
 
+        $this->call(WilayahSeeder::class);
+
         Cache::flush();
     }
 
