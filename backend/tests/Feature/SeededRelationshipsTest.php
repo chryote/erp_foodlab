@@ -18,6 +18,8 @@ use App\Models\Item;
 use App\Models\ItemPacket;
 use App\Models\Packet;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketContract;
+use App\Models\PaymentPacketContractDocument;
 use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
 use App\Models\PayrollItem;
@@ -165,6 +167,8 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
         expect(PaymentPacketInvoice::query()->whereDoesntHave('companyOwner')->count())->toBe(0);
         expect(PaymentPacketInvoice::query()->whereDoesntHave('paymentPacket')->count())->toBe(0);
         expect(PaymentPacketInvoice::query()->whereDoesntHave('defaultPackage')->count())->toBe(0);
+        expect(PaymentPacketContract::query()->whereDoesntHave('paymentPacket')->count())->toBe(0);
+        expect(PaymentPacketContractDocument::query()->whereDoesntHave('contract')->count())->toBe(0);
 
         expect(
             PaymentPacket::query()
@@ -425,6 +429,14 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
         $this->getJson('/api/v1/modules/cmo/payment-packet-items?include=paymentPacket,item&page=1&per_page=10')
             ->assertOk()
             ->assertJsonStructure(['data' => [['id', 'payment_packet_id', 'item_id', 'quantity', 'price', 'total', 'payment_packet', 'item']]]);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packet-contracts?include=paymentPacket,primaryDocument,documents&page=1&per_page=10')
+            ->assertOk()
+            ->assertJsonStructure(['data' => [['id', 'payment_packet_id', 'payment_packet_contract_document_id', 'is_signed', 'payment_packet', 'primary_document', 'documents']]]);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packet-contract-documents?include=contract&page=1&per_page=10')
+            ->assertOk()
+            ->assertJsonStructure(['data' => [['id', 'payment_packet_contract_id', 'document_type', 'file_url', 'contract']]]);
 
         // Verify ?active_company=1 isolates seeded relationships to the requested active company
         $primaryCompany = Company::query()->where('name', 'PT. Slaras Nusa Foodlab')->firstOrFail();

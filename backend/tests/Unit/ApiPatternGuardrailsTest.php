@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ContractDocumentType;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Models\CapitalCompany;
 use App\Models\Company;
@@ -25,6 +26,8 @@ use App\Models\PacketCategory;
 use App\Models\PacketName;
 use App\Models\PacketVendor;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketContract;
+use App\Models\PaymentPacketContractDocument;
 use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
 use App\Models\PayrollGrade;
@@ -37,6 +40,8 @@ use App\Modules\CHO\Services\EmployeeService;
 use App\Modules\CHO\Services\PayrollItemService;
 use App\Modules\CHO\Services\PayrollRunService;
 use App\Modules\CMO\Services\ExpeditionService;
+use App\Modules\CMO\Services\PaymentPacketContractDocumentService;
+use App\Modules\CMO\Services\PaymentPacketContractService;
 use App\Modules\CMO\Services\PaymentPacketInvoiceService;
 use App\Modules\CMO\Services\PaymentPacketItemService;
 use App\Modules\CMO\Services\PaymentPacketService;
@@ -192,6 +197,8 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'payment_packets',
             'payment_packet_items',
             'payment_packet_invoices',
+            'payment_packet_contracts',
+            'payment_packet_contract_documents',
         ] as $table) {
             preg_match("/CREATE TABLE `{$table}` \\((.*?)\\) ENGINE=/s", $schemaSql, $matches);
             expect($matches)->toHaveCount(2, "Table {$table} missing from mysql-schema.sql");
@@ -2381,6 +2388,154 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
         $createdInv = PaymentPacketInvoice::query()->findOrFail($firstPost->json('data.id'));
         expect(fn () => app(PaymentPacketInvoiceService::class)->updatePaymentPacketInvoice($createdInv, [
             'payment_packet_id' => $packetA1->id,
+        ]))->toThrow(ValidationException::class);
+    });
+
+    it('enforces CMO PaymentPacketContract and PaymentPacketContractDocument speed, tenant, active_flag, and idempotency guardrails', function () {
+        $companyA = Company::factory()->create(['name' => 'PT. Contract Guard Alpha']);
+        $companyB = Company::factory()->create(['name' => 'PT. Contract Guard Beta']);
+
+        $packetA1 = PaymentPacket::factory()->create(['company_owner_id' => $companyA->id]);
+        $packetA2 = PaymentPacket::factory()->create(['company_owner_id' => $companyA->id]);
+        $packetA3 = PaymentPacket::factory()->create(['company_owner_id' => $companyA->id]);
+        $packetB = PaymentPacket::factory()->create(['company_owner_id' => $companyB->id]);
+
+        $contractA1 = PaymentPacketContract::factory()->create(['payment_packet_id' => $packetA1->id]);
+        $contractA2 = PaymentPacketContract::factory()->create(['payment_packet_id' => $packetA2->id]);
+        $contractB = PaymentPacketContract::factory()->create(['payment_packet_id' => $packetB->id]);
+
+        $docA1 = PaymentPacketContractDocument::factory()->create([
+            'payment_packet_contract_id' => $contractA1->id,
+            'document_type' => ContractDocumentType::AkadKredit,
+            'file_url' => '/storage/documents/contracts/100%_akad.pdf',
+        ]);
+        $contractA1->update(['payment_packet_contract_document_id' => $docA1->id, 'is_signed' => true, 'signed_at' => now()]);
+
+        PaymentPacketContractDocument::factory()->create([
+            'payment_packet_contract_id' => $contractA2->id,
+            'document_type' => ContractDocumentType::Ktp,
+            'file_url' => '/storage/documents/contracts/ktp_a2.pdf',
+        ]);
+        PaymentPacketContractDocument::factory()->create([
+            'payment_packet_contract_id' => $contractB->id,
+            'document_type' => ContractDocumentType::SuratPerjanjian,
+            'file_url' => '/storage/documents/contracts/sp_b.pdf',
+        ]);
+
+        // 1. per_page cap enforced on both endpoints
+        $this->getJson('/api/v1/modules/cmo/payment-packet-contracts?page=1&per_page=99999')
+            ->assertOk()
+            ->assertJsonPath('meta.per_page', IndexQuery::MAX_PER_PAGE);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packet-contract-documents?page=1&per_page=99999')
+            ->assertOk()
+            ->assertJsonPath('meta.per_page', IndexQuery::MAX_PER_PAGE);
+
+        // 2. Cold-cache query count bounded (no N+1, no SUM)
+        Cache::flush();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/v1/modules/cmo/payment-packet-contracts')->assertOk()->assertJsonCount(3, 'data');
+        $coldContractQueries = collect(DB::getQueryLog())
+            ->reject(fn ($q) => str_contains($q['query'], 'personal_access_tokens'));
+        DB::disableQueryLog();
+
+        expect($coldContractQueries->count())->toBeLessThanOrEqual(3);
+        expect($coldContractQueries->contains(fn ($q) => str_contains(strtoupper($q['query']), 'SUM(')))->toBeFalse();
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/v1/modules/cmo/payment-packet-contract-documents')->assertOk()->assertJsonCount(3, 'data');
+        $coldDocQueries = collect(DB::getQueryLog())
+            ->reject(fn ($q) => str_contains($q['query'], 'personal_access_tokens'));
+        DB::disableQueryLog();
+
+        expect($coldDocQueries->count())->toBeLessThanOrEqual(2);
+        expect($coldDocQueries->contains(fn ($q) => str_contains(strtoupper($q['query']), 'SUM(')))->toBeFalse();
+
+        // 3. Warm cache hits execute 0 SQL queries
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/v1/modules/cmo/payment-packet-contracts')->assertOk()->assertJsonCount(3, 'data');
+        $this->getJson('/api/v1/modules/cmo/payment-packet-contract-documents')->assertOk()->assertJsonCount(3, 'data');
+        $warmQueries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        expect($warmQueries)->toHaveCount(0);
+
+        // 4. Tenant-scoped ?active_company=1 filters through paymentPacket.company_owner_id
+        $this->getJson('/api/v1/modules/cmo/payment-packet-contracts?active_company=1', [
+            'X-Active-Company-Id' => (string) $companyA->id,
+        ])->assertOk()->assertJsonCount(2, 'data');
+
+        $this->getJson('/api/v1/modules/cmo/payment-packet-contract-documents?active_company=1', [
+            'X-Active-Company-Id' => (string) $companyB->id,
+        ])->assertOk()->assertJsonCount(1, 'data');
+
+        // 5. LIKE wildcard escaping & whitespace-only search on documents
+        $this->getJson('/api/v1/modules/cmo/payment-packet-contract-documents?filter[search]='.urlencode('100%'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $docA1->id);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packet-contract-documents?filter[document_type]=%20%20%20')
+            ->assertOk()
+            ->assertJsonCount(3, 'data');
+
+        // 6. Idempotency-Key deduplication, DB unique key, active_flag $hidden, and service guards
+        $contractHeaders = ['Idempotency-Key' => 'idem-cmo-ppc-001'];
+        $contractPost = $this->postJson('/api/v1/modules/cmo/payment-packet-contracts', [
+            'payment_packet_id' => $packetA3->id,
+        ], $contractHeaders)
+            ->assertCreated()
+            ->assertJsonMissingPath('data.active_flag');
+
+        $contractReplay = $this->postJson('/api/v1/modules/cmo/payment-packet-contracts', [
+            'payment_packet_id' => $packetA3->id,
+        ], $contractHeaders)->assertCreated();
+        expect($contractReplay->headers->get('X-Idempotency-Replayed'))->toBe('true');
+        expect($contractReplay->json('data.id'))->toBe($contractPost->json('data.id'));
+
+        $contractA3Id = (int) $contractPost->json('data.id');
+
+        $docHeaders = ['Idempotency-Key' => 'idem-cmo-ppcd-001'];
+        $docPayload = [
+            'payment_packet_contract_id' => $contractA3Id,
+            'document_type' => ContractDocumentType::BeritaAcara->value,
+            'file_url' => '  /storage/documents/contracts/ba_a3.pdf  ',
+        ];
+        $docPost = $this->postJson('/api/v1/modules/cmo/payment-packet-contract-documents', $docPayload, $docHeaders)
+            ->assertCreated()
+            ->assertJsonPath('data.file_url', '/storage/documents/contracts/ba_a3.pdf')
+            ->assertJsonMissingPath('data.active_flag');
+
+        $docReplay = $this->postJson('/api/v1/modules/cmo/payment-packet-contract-documents', $docPayload, $docHeaders)
+            ->assertCreated();
+        expect($docReplay->headers->get('X-Idempotency-Replayed'))->toBe('true');
+        expect($docReplay->json('data.id'))->toBe($docPost->json('data.id'));
+
+        $this->postJson('/api/v1/modules/cmo/payment-packet-contract-documents', [
+            ...$docPayload,
+            'file_url' => '/storage/documents/contracts/other.pdf',
+        ], $docHeaders)->assertUnprocessable()->assertJsonValidationErrors(['idempotency_key']);
+
+        expect(fn () => PaymentPacketContract::factory()->create([
+            'payment_packet_id' => $packetA3->id,
+        ]))->toThrow(QueryException::class);
+
+        expect(fn () => PaymentPacketContractDocument::factory()->create([
+            'payment_packet_contract_id' => $contractA3Id,
+            'document_type' => ContractDocumentType::BeritaAcara,
+        ]))->toThrow(QueryException::class);
+
+        expect(fn () => app(PaymentPacketContractService::class)->createPaymentPacketContract([
+            'payment_packet_id' => $packetA3->id,
+        ]))->toThrow(ValidationException::class);
+
+        expect(fn () => app(PaymentPacketContractDocumentService::class)->createPaymentPacketContractDocument([
+            'payment_packet_contract_id' => $contractA3Id,
+            'document_type' => ContractDocumentType::BeritaAcara->value,
+            'file_url' => '/storage/documents/contracts/dup.pdf',
         ]))->toThrow(ValidationException::class);
     });
 

@@ -70,6 +70,10 @@ final class IndexQuery
         'payment_status',
         'bank',
         'va_number',
+        'payment_packet_contract_document_id',
+        'is_signed',
+        'payment_packet_contract_id',
+        'document_type',
     ];
 
     /**

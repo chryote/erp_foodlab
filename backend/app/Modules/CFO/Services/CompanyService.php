@@ -10,6 +10,8 @@ use App\Models\ExpenseItem;
 use App\Models\Ingredient;
 use App\Models\Item;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketContract;
+use App\Models\PaymentPacketContractDocument;
 use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
 use App\Modules\CHO\Services\PayrollItemService;
@@ -220,6 +222,27 @@ class CompanyService
                         ->delete();
                 }
 
+                if ($packetIds !== [] && class_exists(PaymentPacketContract::class) && Schema::hasTable('payment_packet_contracts')) {
+                    $contractIds = PaymentPacketContract::query()
+                        ->whereIn('payment_packet_id', $packetIds)
+                        ->lockForUpdate()
+                        ->pluck('id')
+                        ->all();
+
+                    if ($contractIds !== [] && class_exists(PaymentPacketContractDocument::class) && Schema::hasTable('payment_packet_contract_documents')) {
+                        PaymentPacketContractDocument::query()
+                            ->whereIn('payment_packet_contract_id', $contractIds)
+                            ->lockForUpdate()
+                            ->delete();
+                    }
+
+                    if ($contractIds !== []) {
+                        PaymentPacketContract::query()
+                            ->whereIn('id', $contractIds)
+                            ->delete();
+                    }
+                }
+
                 if (class_exists(PaymentPacketInvoice::class) && Schema::hasTable('payment_packet_invoices')) {
                     PaymentPacketInvoice::query()
                         ->where(function ($invoiceQuery) use ($companyId, $packetIds): void {
@@ -320,6 +343,8 @@ class CompanyService
             'erp_foodlab:cmo:payment_packets:list',
             'erp_foodlab:cmo:payment_packet_items:list',
             'erp_foodlab:cmo:payment_packet_invoices:list',
+            'erp_foodlab:cmo:payment_packet_contracts:list',
+            'erp_foodlab:cmo:payment_packet_contract_documents:list',
             'erp_foodlab:module:cmo',
         ];
 
@@ -328,6 +353,8 @@ class CompanyService
             $keys[] = 'erp_foodlab:cmo:payment_packets:list:owner:'.$companyId;
             $keys[] = 'erp_foodlab:cmo:payment_packet_items:list:owner:'.$companyId;
             $keys[] = 'erp_foodlab:cmo:payment_packet_invoices:list:owner:'.$companyId;
+            $keys[] = 'erp_foodlab:cmo:payment_packet_contracts:list:owner:'.$companyId;
+            $keys[] = 'erp_foodlab:cmo:payment_packet_contract_documents:list:owner:'.$companyId;
         }
 
         foreach ($keys as $key) {

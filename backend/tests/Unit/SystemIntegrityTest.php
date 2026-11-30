@@ -26,6 +26,9 @@ use App\Models\PacketCategory;
 use App\Models\PacketName;
 use App\Models\PacketVendor;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketContract;
+use App\Models\PaymentPacketContractDocument;
+use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
 use App\Models\PayrollGrade;
 use App\Models\PayrollItem;
@@ -142,6 +145,9 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
             'expeditions' => Expedition::query()->count(),
             'payment_packets' => PaymentPacket::query()->count(),
             'payment_packet_items' => PaymentPacketItem::query()->count(),
+            'payment_packet_invoices' => PaymentPacketInvoice::query()->count(),
+            'payment_packet_contracts' => PaymentPacketContract::query()->count(),
+            'payment_packet_contract_documents' => PaymentPacketContractDocument::query()->count(),
             'lab_samples' => LabSample::query()->count(),
         ];
 
@@ -185,6 +191,9 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
             'expeditions' => Expedition::query()->count(),
             'payment_packets' => PaymentPacket::query()->count(),
             'payment_packet_items' => PaymentPacketItem::query()->count(),
+            'payment_packet_invoices' => PaymentPacketInvoice::query()->count(),
+            'payment_packet_contracts' => PaymentPacketContract::query()->count(),
+            'payment_packet_contract_documents' => PaymentPacketContractDocument::query()->count(),
             'lab_samples' => LabSample::query()->count(),
         ];
 

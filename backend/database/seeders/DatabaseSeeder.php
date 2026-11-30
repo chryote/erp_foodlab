@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Enums\Agama;
 use App\Enums\AttendanceStatusEnum;
 use App\Enums\CompanyType;
+use App\Enums\ContractDocumentType;
 use App\Enums\GolonganDarah;
 use App\Enums\ItemType;
 use App\Enums\JenisDokumen;
@@ -41,6 +42,8 @@ use App\Models\PacketCategory;
 use App\Models\PacketName;
 use App\Models\PacketVendor;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketContract;
+use App\Models\PaymentPacketContractDocument;
 use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
 use App\Models\PayrollGrade;
@@ -112,6 +115,8 @@ class DatabaseSeeder extends Seeder
                 $paymentPackets = $this->seedCmoPaymentPackets($primaryCompany, $defaultPackages, $expeditions);
                 $this->seedCmoPaymentPacketItems($primaryCompany, $paymentPackets, $items);
                 $this->seedCmoPaymentPacketInvoices($primaryCompany, $paymentPackets);
+                $contracts = $this->seedCmoPaymentPacketContracts($paymentPackets);
+                $this->seedCmoPaymentPacketContractDocuments($contracts);
             }
         });
 
@@ -2217,6 +2222,84 @@ class DatabaseSeeder extends Seeder
             $invoice->save();
 
             $existingByKey->put($key, $invoice);
+        }
+    }
+
+    /**
+     * @param  EloquentCollection<int, PaymentPacket>  $paymentPackets
+     * @return EloquentCollection<int, PaymentPacketContract>
+     */
+    private function seedCmoPaymentPacketContracts(EloquentCollection $paymentPackets): EloquentCollection
+    {
+        $existingByPacket = PaymentPacketContract::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy('payment_packet_id');
+
+        $seeded = new EloquentCollection;
+
+        foreach ($paymentPackets->values() as $packet) {
+            /** @var PaymentPacketContract $contract */
+            $contract = $existingByPacket->get($packet->id) ?? new PaymentPacketContract([
+                'payment_packet_id' => $packet->id,
+                'payment_packet_contract_document_id' => null,
+                'is_signed' => false,
+                'signed_at' => null,
+            ]);
+
+            $contract->deleted_at = null;
+            $contract->save();
+
+            $existingByPacket->put($packet->id, $contract);
+            $seeded->push($contract);
+        }
+
+        return $seeded;
+    }
+
+    /**
+     * @param  EloquentCollection<int, PaymentPacketContract>  $contracts
+     */
+    private function seedCmoPaymentPacketContractDocuments(EloquentCollection $contracts): void
+    {
+        $existingByKey = PaymentPacketContractDocument::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy(fn (PaymentPacketContractDocument $doc): string => $doc->payment_packet_contract_id.'|'.($doc->document_type instanceof \BackedEnum ? $doc->document_type->value : $doc->document_type));
+
+        $documentSpecs = [
+            ContractDocumentType::AkadKredit,
+            ContractDocumentType::Ktp,
+        ];
+
+        foreach ($contracts->values() as $index => $contract) {
+            $primaryDocument = null;
+
+            foreach ($documentSpecs as $docIndex => $docType) {
+                $key = $contract->id.'|'.$docType->value;
+                /** @var PaymentPacketContractDocument $document */
+                $document = $existingByKey->get($key) ?? new PaymentPacketContractDocument([
+                    'payment_packet_contract_id' => $contract->id,
+                    'document_type' => $docType,
+                ]);
+
+                $document->file_url = sprintf('/storage/documents/contracts/contract-%d-%s.pdf', $contract->id, $docType->value);
+                $document->deleted_at = null;
+                $document->save();
+
+                $existingByKey->put($key, $document);
+
+                if ($docIndex === 0) {
+                    $primaryDocument = $document;
+                }
+            }
+
+            $isSigned = $index % 2 === 0;
+            $contract->payment_packet_contract_document_id = $primaryDocument?->id;
+            $contract->is_signed = $isSigned;
+            $contract->signed_at = $isSigned ? ($contract->signed_at ?? now()->subDay()) : null;
+            $contract->deleted_at = null;
+            $contract->save();
         }
     }
 }

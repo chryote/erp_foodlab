@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PaymentPacket extends Model
@@ -94,5 +95,10 @@ class PaymentPacket extends Model
     public function invoices(): HasMany
     {
         return $this->hasMany(PaymentPacketInvoice::class, 'payment_packet_id');
+    }
+
+    public function contract(): HasOne
+    {
+        return $this->hasOne(PaymentPacketContract::class, 'payment_packet_id');
     }
 }
