@@ -57,43 +57,30 @@ describe('Dashboard menu pages', () => {
     ).not.toBeNull();
   });
 
-  it('places Kelola Vendor at CPO top level and groups package pages under Kelola paket awal', () => {
+  it('keeps the CPO menu flat with only the three active pages', () => {
     const cpoMenu = COMPANY_MENU_MODULES.find(
       (module) => module.code === 'CPO'
     );
-    const kelolaVendorItem = cpoMenu?.items.find(
-      (menuItem) => menuItem.code === 'KELOLA_VENDOR'
-    );
-    const paketMenu = cpoMenu?.items.find(
-      (menuItem) => menuItem.code === 'INPUT_PAKET'
-    );
-    const paketChildren = paketMenu?.children ?? [];
-    const paketAwalItem = paketChildren.find(
-      (childItem) => childItem.code === 'MASTER_PAKET_PAKET_AWAL'
-    );
+    expect(cpoMenu?.items.map(({ code, title, children }) => ({
+      code,
+      title,
+      hasChildren: Boolean(children?.length),
+    }))).toEqual([
+      { code: 'KELOLA_VENDOR', title: 'Kelola Vendor', hasChildren: false },
+      { code: 'INPUT_ITEM', title: 'Kelola Item', hasChildren: false },
+      { code: 'INPUT_PAKET', title: 'Kelola Paket Awal', hasChildren: false },
+    ]);
 
-    expect(kelolaVendorItem).toEqual({
-      code: 'KELOLA_VENDOR',
-      title: 'Kelola Vendor',
+    cpoMenu?.items.forEach((menuItem) => {
+      expect(
+        getDashboardMenuPage(getDashboardMenuRoute(1, 'CPO', menuItem))
+      ).not.toBeNull();
     });
     expect(
-      paketChildren.map((childItem) => childItem.code)
-    ).toEqual(['MASTER_PAKET_PAKET_AWAL', 'VIEW_PAKET_AWAL']);
-    expect(paketAwalItem?.title).toBe('Kelola paket awal');
-    expect(
-      paketMenu && paketAwalItem
-        ? getDashboardMenuPage(
-            getDashboardMenuRoute(1, 'CPO', paketMenu, paketAwalItem)
-          )
-        : null
-    ).not.toBeNull();
-    expect(
-      kelolaVendorItem
-        ? getDashboardMenuPage(
-            getDashboardMenuRoute(1, 'CPO', kelolaVendorItem)
-          )
-        : null
-    ).not.toBeNull();
+      getDashboardMenuPage(
+        '/dashboard/company/1/menu/CPO/INPUT_PAKET/daftar-paket-awal'
+      )
+    ).toBeNull();
   });
 
   it('places Input Ekspedisi under Master Ekspedisi in CMO and resolves its page', () => {

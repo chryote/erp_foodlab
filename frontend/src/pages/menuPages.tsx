@@ -24,8 +24,9 @@ const moduleMenuPages: Record<string, React.ComponentType> = {
   'CHO/INPUT_PRESENSI/master-data-presensi': menuPages['./menu/CHO/INPUT_PRESENSI/master-presensi.tsx']?.default,
   'CHO/INPUT_PRESENSI/input-presensi': menuPages['./menu/CHO/INPUT_PRESENSI/input-absensi.tsx']?.default,
   'CHO/INPUT_PENGGAJIAN/input-payroll': menuPages['./menu/CHO/INPUT_PENGGAJIAN/input-payroll.tsx']?.default,
+  'CPO/INPUT_ITEM/direct': menuPages['./menu/CPO/INPUT_ITEM/master-item.tsx']?.default,
+  'CPO/INPUT_PAKET/direct': menuPages['./menu/CPO/INPUT_PAKET/master-paket-paket-awal.tsx']?.default,
   'CPO/INPUT_PAKET/kelola-paket-awal': menuPages['./menu/CPO/INPUT_PAKET/master-paket-paket-awal.tsx']?.default,
-  'CPO/INPUT_PAKET/daftar-paket-awal': menuPages['./menu/CPO/INPUT_PAKET/view-paket-awal.tsx']?.default,
 };
 
 const toSlug = (value: string) =>

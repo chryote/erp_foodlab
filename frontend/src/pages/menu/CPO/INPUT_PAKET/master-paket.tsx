@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Pencil, Trash2 } from 'lucide-react';
 import type {
   DefaultPackage,
   DefaultPackageWizardPayload,
@@ -13,30 +14,44 @@ import {
   CrudModal,
   type CrudFieldConfig,
   DataTable,
+  DecimalInput,
+  SelectInput,
   type DataTableColumn,
+  SummaryBanner,
+  TextInput,
 } from '@/components/ui';
 import { DEFAULT_CPO_ENUMS, useMasterPaketCrudResource } from '@/lib/cpoResources';
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
 import { cn } from '@/lib/utils';
 import { useMenuCompany } from '@/lib/useMenuCompany';
+import { PacketVendorCombobox } from '../PacketVendorCombobox';
 import '../cpo-page.css';
 import './master-paket-pages.css';
 
 type MasterTab = 'vendor' | 'default-package';
 type PackageItemDraft = { item_id: number; quantity: string; price: string };
 
+const formatIdr = (value: number) =>
+  new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(value);
+
 export function MasterPaketPageContent({
   initialTab = 'vendor',
 }: {
   initialTab?: MasterTab;
 }) {
-  const { company, companies, loading: companyLoading, error: companyError } =
+  const { company, loading: companyLoading, error: companyError } =
     useMenuCompany();
   const [activeTab, setActiveTab] = useState<MasterTab>(initialTab);
   const [packetName, setPacketName] = useState('');
   const [categoryName, setCategoryName] = useState('');
   const [brandName, setBrandName] = useState('');
   const [ownerKey, setOwnerKey] = useState('');
+  const [selectedPacketVendor, setSelectedPacketVendor] =
+    useState<PacketVendor | null>(null);
   const [packagePrice, setPackagePrice] = useState('0');
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [itemId, setItemId] = useState('');
@@ -64,7 +79,7 @@ export function MasterPaketPageContent({
     createDefaultPackageWizard,
     updateDefaultPackageWizard,
     removeDefaultPackage,
-  } = useMasterPaketCrudResource(true, true, activeTab);
+  } = useMasterPaketCrudResource(true, true, activeTab, false);
 
   const vendorTypes =
     enums.packet_vendor_type?.length
@@ -89,39 +104,24 @@ export function MasterPaketPageContent({
     ],
     [defaultVendorType, vendorTypes]
   );
-  const ownerOptions = useMemo(() => {
-    const activeId = company?.id ?? getActiveCompanyId();
-    const vendors = activeId
-      ? allPacketVendors.filter(
-          (vendor) => Number(vendor.company_owner_id) === Number(activeId)
-        )
-      : allPacketVendors;
-    const companyOptions = activeId
-      ? companies.filter((candidate) => Number(candidate.id) === Number(activeId))
-      : companies;
-    return [
-      ...vendors.map((vendor) => ({
-        key: `vendor:${vendor.id}`,
-        label: `${vendor.name} (Vendor)`,
-        company_id: null as number | null,
-        packet_vendor_id: vendor.id,
-      })),
-      ...companyOptions.map((candidate) => ({
-        key: `company:${candidate.id}`,
-        label: `${candidate.name} (Perusahaan)`,
-        company_id: candidate.id,
-        packet_vendor_id: null as number | null,
-      })),
-    ];
-  }, [allPacketVendors, companies, company?.id]);
-  const selectedOwner = ownerOptions.find((option) => option.key === ownerKey);
+  const selectedOwner = useMemo(() => {
+    if (!ownerKey.startsWith('vendor:')) return undefined;
+    const vendorId = Number(ownerKey.slice('vendor:'.length));
+    return Number.isSafeInteger(vendorId)
+      ? { packet_vendor_id: vendorId }
+      : undefined;
+  }, [ownerKey]);
+  const totalDefaultPackageValue = useMemo(
+    () =>
+      allDefaultPackages.reduce(
+        (total, row) => total + (Number(row.price) || 0),
+        0
+      ),
+    [allDefaultPackages]
+  );
   const eligibleItems = useMemo(
     () =>
       allItems.filter((item) => {
-        if (selectedOwner?.company_id != null) {
-          return Number(item.company_id) === Number(selectedOwner.company_id) &&
-            item.packet_vendor_id == null;
-        }
         if (selectedOwner?.packet_vendor_id != null) {
           return Number(item.packet_vendor_id) === Number(selectedOwner.packet_vendor_id) &&
             item.company_id == null;
@@ -148,11 +148,9 @@ export function MasterPaketPageContent({
         render: (row) =>
           row.company?.name ??
           row.packet_vendor?.name ??
-          ownerOptions.find(
-            (option) =>
-              Number(option.company_id) === Number(row.company_id) ||
-              Number(option.packet_vendor_id) === Number(row.packet_vendor_id)
-          )?.label ??
+          (selectedPacketVendor?.id === Number(row.packet_vendor_id)
+            ? selectedPacketVendor.name
+            : null) ??
           '-',
       },
       {
@@ -182,6 +180,8 @@ export function MasterPaketPageContent({
           <div className="flex items-center gap-1">
             <Button
               variant="secondary"
+              className="h-9 w-9 p-0"
+              aria-label={`Edit ${String(row.id)}`}
               data-testid={`edit-row-${row.id}`}
               onClick={() => {
                 clearError();
@@ -191,11 +191,8 @@ export function MasterPaketPageContent({
                 setPacketName(row.packet?.name ?? String(row.packet_id ?? ''));
                 setCategoryName(row.packet_category?.name ?? String(row.packet_category_id ?? ''));
                 setBrandName(row.brand_name);
-                setOwnerKey(
-                  row.company_id != null
-                    ? `company:${row.company_id}`
-                    : `vendor:${row.packet_vendor_id}`
-                );
+                setOwnerKey(`vendor:${row.packet_vendor_id ?? ''}`);
+                setSelectedPacketVendor(row.packet_vendor ?? null);
                 setPackagePrice(String(row.price ?? 0));
                 const ingredientRows = allIngredients
                   .filter((ingredient) => Number(ingredient.default_package_id) === Number(row.id))
@@ -215,20 +212,29 @@ export function MasterPaketPageContent({
                 setActiveTab('default-package');
               }}
             >
-              Edit
+              <Pencil className="h-4 w-4" aria-hidden="true" />
             </Button>
             <Button
-              variant="ghost"
+              variant="secondary"
+              className="h-9 w-9 p-0"
+              aria-label={`Hapus ${String(row.id)}`}
               data-testid={`delete-row-${row.id}`}
               onClick={() => setPendingDelete(row)}
             >
-              Hapus
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
             </Button>
           </div>
         ),
       },
     ],
-    [allIngredients, allItemPackets, allPacketCategories, allPackets, clearError, ownerOptions]
+    [
+      allIngredients,
+      allItemPackets,
+      allPacketCategories,
+      allPackets,
+      clearError,
+      selectedPacketVendor,
+    ]
   );
 
   const resetForm = () => {
@@ -237,6 +243,7 @@ export function MasterPaketPageContent({
     setCategoryName('');
     setBrandName('');
     setOwnerKey('');
+    setSelectedPacketVendor(null);
     setPackagePrice('0');
     setItems([]);
     setItemId('');
@@ -292,9 +299,7 @@ export function MasterPaketPageContent({
       packet_name: packetName.trim(),
       packet_category: categoryName.trim(),
       brand_name: brandName.trim(),
-      ...(selectedOwner.company_id != null
-        ? { company_id: selectedOwner.company_id }
-        : { packet_vendor_id: selectedOwner.packet_vendor_id }),
+      packet_vendor_id: selectedOwner.packet_vendor_id,
       price: Math.round(price * 100) / 100,
       items: items.map((item) => ({
         item_id: item.item_id,
@@ -434,36 +439,72 @@ export function MasterPaketPageContent({
                 <div data-testid={`paket-awal-wizard-step-${wizardStep}`} className="flex flex-col gap-3">
                   {wizardStep === 1 && (
                     <>
-                      <label className="flex flex-col gap-1 text-sm">
-                        Nama Paket
-                        <input list="cpo-packet-names" value={packetName} onChange={(event) => setPacketName(event.target.value)} className="rounded-md border bg-background px-3 py-2" />
-                      </label>
-                      <datalist id="cpo-packet-names">{allPackets.map((packet) => <option key={packet.id} value={packet.name} />)}</datalist>
-                      <label className="flex flex-col gap-1 text-sm">
-                        Kategori Paket
-                        <input list="cpo-packet-categories" value={categoryName} onChange={(event) => setCategoryName(event.target.value)} className="rounded-md border bg-background px-3 py-2" />
-                      </label>
-                      <datalist id="cpo-packet-categories">{allPacketCategories.map((category) => <option key={category.id} value={category.name} />)}</datalist>
-                      <label className="flex flex-col gap-1 text-sm">
-                        Nama Brand
-                        <input value={brandName} onChange={(event) => setBrandName(event.target.value)} className="rounded-md border bg-background px-3 py-2" />
-                      </label>
-                      <label className="flex flex-col gap-1 text-sm">
-                        Vendor Paket
-                        <select value={ownerKey} onChange={(event) => { setOwnerKey(event.target.value); setItems([]); }} className="rounded-md border bg-background px-3 py-2">
-                          <option value="">Pilih vendor atau perusahaan...</option>
-                          {ownerOptions.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
-                        </select>
-                      </label>
+                      <TextInput
+                        id="cpo-packet-names"
+                        label="Nama Paket"
+                        labelPlacement="left"
+                        list="cpo-packet-names-list"
+                        placeholder="Pilih atau masukkan nama paket..."
+                        value={packetName}
+                        onChange={(event) => setPacketName(event.target.value)}
+                      />
+                      <datalist id="cpo-packet-names-list">{allPackets.map((packet) => <option key={packet.id} value={packet.name} />)}</datalist>
+                      <TextInput
+                        id="cpo-packet-categories"
+                        label="Kategori Paket"
+                        labelPlacement="left"
+                        list="cpo-packet-categories-list"
+                        placeholder="Pilih atau masukkan kategori paket..."
+                        value={categoryName}
+                        onChange={(event) => setCategoryName(event.target.value)}
+                      />
+                      <datalist id="cpo-packet-categories-list">{allPacketCategories.map((category) => <option key={category.id} value={category.name} />)}</datalist>
+                      <TextInput
+                        id="cpo-package-brand-name"
+                        label="Nama Brand"
+                        labelPlacement="left"
+                        placeholder="Masukkan nama brand..."
+                        value={brandName}
+                        onChange={(event) => setBrandName(event.target.value)}
+                      />
+                      <PacketVendorCombobox
+                        id="cpo-package-owner"
+                        label="Vendor Paket"
+                        labelPlacement="left"
+                        placeholder="Pilih vendor..."
+                        companyOwnerId={company?.id ?? getActiveCompanyId()}
+                        value={ownerKey}
+                        selectedLabel={
+                          selectedPacketVendor?.name ??
+                          editing?.packet_vendor?.name
+                        }
+                        onChange={(value, vendor) => {
+                          setOwnerKey(value);
+                          setSelectedPacketVendor(vendor ?? null);
+                          setItems([]);
+                        }}
+                      />
                     </>
                   )}
                   {wizardStep === 2 && (
                     <>
                       <div className="flex gap-2">
-                        <select aria-label="Pilih item" value={itemId} onChange={(event) => setItemId(event.target.value)} className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2">
-                          <option value="">Pilih item...</option>
-                          {eligibleItems.filter((item) => !items.some((entry) => entry.item_id === item.id)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                        </select>
+                        <div className="min-w-0 flex-1">
+                          <SelectInput
+                            id="cpo-package-item"
+                            label="Pilih Item"
+                            labelPlacement="left"
+                            placeholder="Pilih item..."
+                            options={eligibleItems
+                              .filter((item) => !items.some((entry) => entry.item_id === item.id))
+                              .map((item) => ({
+                                value: String(item.id),
+                                label: item.name,
+                              }))}
+                            value={itemId}
+                            onChange={(event) => setItemId(event.target.value)}
+                          />
+                        </div>
                         <Button type="button" variant="secondary" onClick={() => {
                           const id = Number(itemId);
                           if (Number.isSafeInteger(id) && !items.some((entry) => entry.item_id === id)) {
@@ -472,24 +513,65 @@ export function MasterPaketPageContent({
                           }
                         }}>Tambah Item</Button>
                       </div>
+                      {items.length > 0 && (
+                        <div
+                          className="grid grid-cols-[minmax(0,1fr)_70px_60px_90px_36px] items-center gap-2 px-1 text-xs font-medium text-muted-foreground"
+                          aria-hidden="true"
+                        >
+                          <span>Nama Bahan</span>
+                          <span>Kode</span>
+                          <span>Qty</span>
+                          <span>Harga</span>
+                          <span />
+                        </div>
+                      )}
                       {items.map((item) => {
                         const detail = allItems.find((candidate) => candidate.id === item.item_id);
+                        const itemName = detail?.name ?? `Item #${item.item_id}`;
                         return (
-                          <div key={item.item_id} className="grid grid-cols-[minmax(0,1fr)_70px_100px_auto] items-center gap-2 text-sm">
-                            <span className="truncate">{detail?.name ?? `Item #${item.item_id}`}</span>
-                            <input aria-label={`Quantity ${detail?.name ?? item.item_id}`} type="number" min="1" value={item.quantity} onChange={(event) => setItems((previous) => previous.map((entry) => entry.item_id === item.item_id ? { ...entry, quantity: event.target.value } : entry))} className="rounded-md border bg-background px-2 py-1" />
-                            <input aria-label={`Harga ${detail?.name ?? item.item_id}`} type="number" min="0" step="0.01" value={item.price} onChange={(event) => setItems((previous) => previous.map((entry) => entry.item_id === item.item_id ? { ...entry, price: event.target.value } : entry))} className="rounded-md border bg-background px-2 py-1" />
-                            <Button type="button" variant="ghost" onClick={() => setItems((previous) => previous.filter((entry) => entry.item_id !== item.item_id))}>Hapus</Button>
+                          <div
+                            key={item.item_id}
+                            className="grid grid-cols-[minmax(0,1fr)_70px_60px_90px_36px] items-center gap-2 text-sm"
+                          >
+                            <span className="truncate">{itemName}</span>
+                            <span className="truncate text-xs text-muted-foreground">
+                              {detail?.code || '-'}
+                            </span>
+                            <TextInput
+                              aria-label={`Qty ${itemName}`}
+                              type="number"
+                              min="1"
+                              value={item.quantity}
+                              onChange={(event) => setItems((previous) => previous.map((entry) => entry.item_id === item.item_id ? { ...entry, quantity: event.target.value } : entry))}
+                            />
+                            <DecimalInput
+                              aria-label={`Harga ${itemName}`}
+                              value={item.price}
+                              onChange={(value) => setItems((previous) => previous.map((entry) => entry.item_id === item.item_id ? { ...entry, price: value } : entry))}
+                            />
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              className="h-9 w-9 p-0"
+                              aria-label={`Hapus ${itemName}`}
+                              data-testid={`paket-awal-remove-item-${item.item_id}`}
+                              onClick={() => setItems((previous) => previous.filter((entry) => entry.item_id !== item.item_id))}
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            </Button>
                           </div>
                         );
                       })}
                     </>
                   )}
                   {wizardStep === 3 && (
-                    <label className="flex flex-col gap-1 text-sm">
-                      Total Harga Paket Awal
-                      <input type="number" min="0" step="0.01" value={packagePrice} onChange={(event) => setPackagePrice(event.target.value)} className="rounded-md border bg-background px-3 py-2" />
-                    </label>
+                    <DecimalInput
+                      id="cpo-package-total-price"
+                      label="Total Harga Paket Awal"
+                      labelPlacement="left"
+                      value={packagePrice}
+                      onChange={setPackagePrice}
+                    />
                   )}
                 </div>
                 {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
@@ -505,6 +587,11 @@ export function MasterPaketPageContent({
                 data-testid="master-paket-crud-modal-table-panel"
                 className="flex min-h-0 min-w-0 flex-col gap-4"
               >
+                <SummaryBanner
+                  label={`Nilai Paket Awal Dimuat (${allDefaultPackages.length} Paket)`}
+                  value={formatIdr(totalDefaultPackageValue)}
+                  testId="master-paket-default-packages-total-banner"
+                />
                 <DataTable
                   columns={packageColumns}
                   data={allDefaultPackages}

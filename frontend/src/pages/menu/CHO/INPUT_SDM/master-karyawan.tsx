@@ -19,6 +19,7 @@ import {
   TextInput,
   type DataTableColumn,
 } from '@/components/ui';
+import { Pencil, Trash2 } from 'lucide-react';
 import {
   useInfiniteEmployeePositionsQuery,
   useInfiniteEmploymentStatusesQuery,
@@ -224,24 +225,34 @@ export default function ChoMasterKaryawanPage() {
     key: 'actions',
     header: 'Aksi',
     sticky: true,
-    render: (row) => (
-      <div className="flex items-center gap-1">
-        <Button
-          variant="secondary"
-          className="h-8 px-3 text-xs"
-          onClick={() => startEdit(row)}
-        >
-          Ubah
-        </Button>
-        <Button
-          variant="ghost"
-          className="h-8 px-3 text-xs"
-          onClick={() => queueDelete(row)}
-        >
-          Hapus
-        </Button>
-      </div>
-    ),
+    render: (row) => {
+      const rowName =
+        'grade' in row ? `Grade ${row.grade}${row.sub_grade}` : row.name;
+      return (
+        <div className="flex items-center gap-1">
+          <Button
+            variant="secondary"
+            className="h-8 w-8 p-0"
+            aria-label={`Ubah ${rowName}`}
+            title={`Ubah ${rowName}`}
+            data-testid={`master-karyawan-edit-${row.id}`}
+            onClick={() => startEdit(row)}
+          >
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          <Button
+            variant="secondary"
+            className="h-8 w-8 p-0"
+            aria-label={`Hapus ${rowName}`}
+            title={`Hapus ${rowName}`}
+            data-testid={`master-karyawan-delete-${row.id}`}
+            onClick={() => queueDelete(row)}
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </div>
+      );
+    },
   });
 
   const positionColumns = useMemo<DataTableColumn<EmployeePosition>[]>(

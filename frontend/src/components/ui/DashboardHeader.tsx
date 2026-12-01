@@ -37,7 +37,6 @@ import {
   DEFAULT_CHO_MODULE,
 } from '@/modules/CHO/ChoModuleCard';
 import {
-  CPO_MENU_ITEMS,
   DEFAULT_CPO_MODULE,
 } from '@/modules/CPO/CpoModuleCard';
 import {
@@ -52,29 +51,8 @@ import { useTheme } from '@/lib/theme';
 
 const CPO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
   { code: 'KELOLA_VENDOR', title: 'Kelola Vendor' },
-  ...CPO_MENU_ITEMS.map((menuItem) =>
-    menuItem.code === 'INPUT_PAKET'
-      ? {
-          ...menuItem,
-          title: 'Kelola paket awal',
-          children: [
-            {
-              code: 'MASTER_PAKET_PAKET_AWAL',
-              title: 'Kelola paket awal',
-            },
-            ...(menuItem.children ?? []).filter(
-              (childItem) => childItem.code !== 'MASTER_PAKET'
-            ).map((childItem) =>
-              childItem.code === 'VIEW_PAKET_AWAL'
-                ? { ...childItem, title: 'Daftar paket awal' }
-                : childItem
-            ),
-          ],
-        }
-      : menuItem.code === 'INPUT_ITEM'
-      ? { ...menuItem, title: 'Kelola item' }
-      : menuItem
-  ),
+  { code: 'INPUT_ITEM', title: 'Kelola Item' },
+  { code: 'INPUT_PAKET', title: 'Kelola Paket Awal' },
 ];
 
 const CFO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [

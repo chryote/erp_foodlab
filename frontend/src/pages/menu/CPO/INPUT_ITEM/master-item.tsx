@@ -1,35 +1,23 @@
-import { useMemo, useState } from 'react';
-import type { Item, ItemPayload, ItemType, PacketVendor } from '@/api/client';
-import { CardHeader, CrudModal, type CrudFieldConfig } from '@/components/ui';
-import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
+import { useMemo } from 'react';
+import type { Item, ItemPayload, ItemType } from '@/api/client';
+import { CrudModal, type CrudFieldConfig } from '@/components/ui';
 import { DEFAULT_CPO_ENUMS, useItemCrudResource } from '@/lib/cpoResources';
-import { cn } from '@/lib/utils';
 import { useMenuCompany } from '@/lib/useMenuCompany';
+import { PacketVendorCombobox } from '../PacketVendorCombobox';
 import '../cpo-page.css';
 
-type ItemTab = 'vendor' | 'internal';
-
 export default function CpoMasterItemPage() {
-  const { company, loading: companyLoading, error: companyError } =
-    useMenuCompany();
-  const [activeTab, setActiveTab] = useState<ItemTab>('vendor');
-  const companyId = company?.id ?? getActiveCompanyId();
+  const { loading: companyLoading, error: companyError } = useMenuCompany();
   const {
     enums,
     allItems,
-    allPacketVendors,
     loading,
     error,
-    clearError,
     createItem,
     updateItem,
     removeItem,
     pageQuery,
-  } = useItemCrudResource(
-    true,
-    true,
-    activeTab === 'internal' ? companyId : null
-  );
+  } = useItemCrudResource(true, true, null, false);
   const itemTypes =
     enums.item_type.length > 0
       ? enums.item_type
@@ -43,46 +31,39 @@ export default function CpoMasterItemPage() {
     () => new Map(itemTypes.map(({ value, nama }) => [value, nama])),
     [itemTypes]
   );
-  const vendorNames = useMemo(() => {
-    const map = new Map<number, string>();
-    allPacketVendors.forEach((vendor: PacketVendor) => {
-      map.set(Number(vendor.id), vendor.name);
-    });
-    return map;
-  }, [allPacketVendors]);
-
   const fields = useMemo<CrudFieldConfig<Item>[]>(
     () => [
-      ...(activeTab === 'vendor'
-        ? [
-            {
-              key: 'packet_vendor_id' as const,
-              label: 'Pilih Vendor',
-              type: 'select' as const,
-              placeholder: 'Pilih vendor...',
-              options: allPacketVendors.map((vendor) => ({
-                value: String(vendor.id),
-                label: vendor.name,
-              })),
-              renderValue: (row: Item) =>
-                vendorNames.get(Number(row.packet_vendor_id)) ??
-                row.packet_vendor?.name ??
-                String(row.packet_vendor_id ?? '-'),
-            },
-          ]
-        : [
-            {
-              key: 'company_id' as const,
-              label: 'Pilih Perusahaan',
-              type: 'select' as const,
-              defaultValue: companyId ? String(companyId) : '',
-              disabled: true,
-              options: company
-                ? [{ value: String(company.id), label: company.name }]
-                : [],
-              renderValue: (row: Item) => row.company?.name ?? company?.name ?? '-',
-            },
-          ]),
+      {
+        key: 'packet_vendor_id',
+        label: 'Pilih Vendor',
+        placeholder: 'Pilih vendor...',
+        renderValue: (row) =>
+          row.packet_vendor?.name ??
+          String(row.packet_vendor_id ?? '-'),
+        renderControl: ({
+          id,
+          value,
+          disabled,
+          placeholder,
+          editingItem,
+          onChange,
+        }) => (
+          <PacketVendorCombobox
+            id={id}
+            value={value ? `vendor:${value}` : ''}
+            selectedLabel={editingItem?.packet_vendor?.name}
+            disabled={disabled}
+            placeholder={placeholder}
+            onChange={(selection) =>
+              onChange(
+                selection.startsWith('vendor:')
+                  ? selection.slice('vendor:'.length)
+                  : ''
+              )
+            }
+          />
+        ),
+      },
       {
         key: 'type',
         label: 'Tipe Item',
@@ -101,54 +82,31 @@ export default function CpoMasterItemPage() {
       {
         key: 'name',
         label: 'Nama Item',
-        placeholder:
-          activeTab === 'vendor'
-            ? 'Contoh: Kardus Kemasan 30x20'
-            : 'Contoh: Tepung Terigu 1kg',
+        placeholder: 'Contoh: Kardus Kemasan 30x20',
       },
     ],
-    [
-      activeTab,
-      allPacketVendors,
-      company,
-      companyId,
-      defaultItemType,
-      itemTypeOptions,
-      typeNames,
-      vendorNames,
-    ]
+    [defaultItemType, itemTypeOptions, typeNames]
   );
   const items = useMemo(
-    () =>
-      allItems.filter((item) =>
-        activeTab === 'vendor'
-          ? item.packet_vendor_id != null
-          : item.company_id != null && item.packet_vendor_id == null
-      ),
-    [activeTab, allItems]
+    () => allItems.filter((item) => item.packet_vendor_id != null),
+    [allItems]
   );
 
   const parsePayload = (values: Record<string, string>): ItemPayload | null => {
     const name = values.name?.trim();
     if (!name) return null;
+    const vendorId = Number(values.packet_vendor_id);
+    if (!Number.isSafeInteger(vendorId)) return null;
     const payload: ItemPayload = {
+      packet_vendor_id: vendorId,
       code: values.code?.trim() || null,
       name,
       type:
         itemTypes.find((option) => option.value === values.type)?.value ??
         defaultItemType,
     };
-    if (activeTab === 'vendor') {
-      const vendorId = Number(values.packet_vendor_id);
-      if (!Number.isSafeInteger(vendorId)) return null;
-      payload.packet_vendor_id = vendorId;
-    } else {
-      if (!companyId) return null;
-      payload.company_id = companyId;
-    }
     return payload;
   };
-
   if (companyLoading) {
     return <p className="py-8 text-center text-sm text-muted-foreground">Memuat data perusahaan...</p>;
   }
@@ -158,53 +116,13 @@ export default function CpoMasterItemPage() {
 
   return (
     <div className="cpo-page">
-      <CardHeader
-        eyebrow="CPO / Kelola item"
-        title="Master Item"
-      />
       <CrudModal
         isOpen
         pageMode
+        eyebrow="CPO / Kelola item"
         title="Master Item"
-        subtitle="Kelola item vendor dan item internal berdasarkan tipe item"
         testId="master-item-crud-modal"
-        resetKey={`${activeTab}-${companyId ?? 0}`}
-        tabs={
-          <div
-            role="tablist"
-            aria-label="Tab Master Item"
-            data-testid="master-item-tabs"
-            className="flex flex-wrap items-end gap-1 border-b border-border pl-1"
-          >
-            {([
-              ['vendor', 'Item Vendor'],
-              ['internal', 'Item Internal'],
-            ] as const).map(([tab, label]) => {
-              const selected = tab === activeTab;
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  data-testid={`master-item-tab-${tab}`}
-                  onClick={() => {
-                    clearError();
-                    setActiveTab(tab);
-                  }}
-                  className={cn(
-                    'cursor-pointer rounded-t-lg border px-4 py-1.5 text-xs transition-colors',
-                    selected
-                      ? 'relative z-10 -mb-px border-border border-b-card bg-card font-bold text-primary shadow-2xs'
-                      : 'border-transparent bg-muted/60 font-medium text-muted-foreground hover:bg-muted hover:text-foreground'
-                  )}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        }
+        resetKey="vendor"
         layout="split"
         labelPlacement="left"
         modalSize="expanded"
@@ -212,11 +130,7 @@ export default function CpoMasterItemPage() {
         fields={fields}
         items={items}
         displayItems={items}
-        emptyMessage={
-          activeTab === 'vendor'
-            ? 'Belum ada data item vendor.'
-            : 'Belum ada data item internal.'
-        }
+        emptyMessage="Belum ada data item vendor."
         loading={loading}
         error={error}
         hasMore={Boolean(pageQuery.hasNextPage)}

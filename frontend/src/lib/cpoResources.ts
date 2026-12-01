@@ -117,7 +117,9 @@ export function useInfiniteItemsQuery(
 
 export function useInfinitePacketVendorsQuery(
   sort: string,
-  enabled = true
+  enabled = true,
+  search = '',
+  companyOwnerId?: number
 ) {
   const activeCompanyId = getActiveCompanyId();
   return useInfiniteQuery({
@@ -126,11 +128,17 @@ export function useInfinitePacketVendorsQuery(
       'infinite',
       activeCompanyId,
       sort,
+      search,
+      companyOwnerId,
     ],
     queryFn: ({ pageParam }) =>
       fetchPacketVendors({
         page: pageParam,
         per_page: CPO_LIST_PAGE_SIZE,
+        ...(search.trim() ? { search: search.trim() } : {}),
+        ...(companyOwnerId != null
+          ? { company_owner_id: companyOwnerId }
+          : {}),
         sort,
       }),
     initialPageParam: 1,
@@ -348,7 +356,8 @@ function useItemsCore(
 export function useItemCrudResource(
   enabled: boolean,
   pageMode = false,
-  companyId: number | null = null
+  companyId: number | null = null,
+  loadPacketVendors = true
 ) {
   const [mutationError, setMutationError] = useState<string | null>(null);
   const enumsResource = useCpoEnumsResource(enabled);
@@ -360,7 +369,7 @@ export function useItemCrudResource(
       const res = await fetchPacketVendors();
       return res?.data ?? [];
     },
-    enabled,
+    enabled: enabled && loadPacketVendors,
   });
 
   const runMutation = useCallback(
@@ -387,7 +396,9 @@ export function useItemCrudResource(
     error:
       mutationError ??
       getErrorMessage(itemsCore.error, 'Gagal memuat data item.') ??
-      getErrorMessage(packetVendorsQuery.error, 'Gagal memuat data vendor.'),
+      (loadPacketVendors
+        ? getErrorMessage(packetVendorsQuery.error, 'Gagal memuat data vendor.')
+        : null),
     clearError: useCallback(() => setMutationError(null), []),
     createItem: itemsCore.createItem,
     updateItem: itemsCore.updateItem,
@@ -777,7 +788,8 @@ function useNamedCpoEntity<T extends { id: number; name: string }>(
 export function useMasterPaketCrudResource(
   enabled: boolean,
   pageMode = false,
-  activeTab: 'vendor' | 'default-package' = 'vendor'
+  activeTab: 'vendor' | 'default-package' = 'vendor',
+  loadPacketVendorList = true
 ) {
   const queryClient = useQueryClient();
   const [mutationError, setMutationError] = useState<string | null>(null);
@@ -830,7 +842,7 @@ export function useMasterPaketCrudResource(
       remove: 'Gagal menghapus vendor paket.',
     },
     runMutation,
-    !pageMode || activeTab !== 'vendor'
+    !pageMode || (activeTab !== 'vendor' && loadPacketVendorList)
   );
 
   const packetCategories = useNamedCpoEntity<PacketCategory>(

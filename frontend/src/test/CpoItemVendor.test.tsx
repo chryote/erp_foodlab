@@ -38,7 +38,7 @@ describe('CPO Input Item consolidated Master Item flow', () => {
     window.localStorage.clear();
   });
 
-  it('opens Input Item -> Master Item with Item Vendor and Item Internal tabs, ItemType select options, and full CRUD for both', async () => {
+  it('opens Input Item -> Master Item with only Item Vendor, ItemType options, and vendor CRUD', async () => {
     vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
       data: [
         DEFAULT_CFO_MODULE,
@@ -231,7 +231,7 @@ describe('CPO Input Item consolidated Master Item flow', () => {
       within(submenu).queryByTestId('horizontal-menu-card-MASTER_ITEM_INTERNAL')
     ).not.toBeInTheDocument();
 
-    // 3. Click Master Item -> displays consolidated split CRUD modal with Item Vendor & Item Internal tabs
+    // 3. Click Master Item -> displays the vendor-only split CRUD modal
     fireEvent.click(masterItemCard);
     const modal = await screen.findByTestId('master-item-crud-modal');
     expect(modal).toBeInTheDocument();
@@ -248,9 +248,10 @@ describe('CPO Input Item consolidated Master Item flow', () => {
     );
 
     const tabVendor = screen.getByTestId('master-item-tab-vendor');
-    const tabInternal = screen.getByTestId('master-item-tab-internal');
     expect(tabVendor).toHaveAttribute('aria-selected', 'true');
-    expect(tabInternal).toHaveAttribute('aria-selected', 'false');
+    expect(
+      screen.queryByTestId('master-item-tab-internal')
+    ).not.toBeInTheDocument();
 
     // Item Vendor tab: shows vendor items of all ItemTypes, hiding Company items
     const tablePanel = screen.getByTestId('master-item-crud-modal-table-panel');
@@ -349,89 +350,6 @@ describe('CPO Input Item consolidated Master Item flow', () => {
       ).not.toBeInTheDocument();
     });
 
-    // 4. Switch to Item Internal tab inside the same modal
-    fireEvent.click(tabInternal);
-    expect(tabInternal).toHaveAttribute('aria-selected', 'true');
-
-    expect(
-      await within(tablePanel).findByText('Apple Utama Non-Vendor')
-    ).toBeInTheDocument();
-    expect(
-      within(tablePanel).getByText('Gula Company Bahan')
-    ).toBeInTheDocument();
-    expect(
-      within(tablePanel).queryByText('Tepung Terigu Premium')
-    ).not.toBeInTheDocument();
-
-    const companySelect = within(modal).getByLabelText(
-      'Pilih Perusahaan'
-    ) as HTMLSelectElement;
-    expect(companySelect).toBeDisabled();
-    expect(companySelect.value).toBe('1');
-    expect(Array.from(companySelect.options).map((o) => o.textContent)).toEqual([
-      'Pilih perusahaan...',
-      'PT. Slaras Nusa Foodlab',
-    ]);
-
-    const internalTypeSelect = within(modal).getByLabelText(
-      'Tipe Item'
-    ) as HTMLSelectElement;
-    expect(internalTypeSelect).not.toBeDisabled();
-    expect(internalTypeSelect.value).toBe('Bahan');
-    expect(
-      Array.from(internalTypeSelect.options).map((o) => o.textContent)
-    ).toEqual(['Pilih tipe item...', 'Bahan', 'Kelengkapan', 'Sarpras']);
-
-    // Create internal item with ItemType Sarpras
-    fireEvent.change(internalTypeSelect, { target: { value: 'Sarpras' } });
-    fireEvent.change(within(modal).getByLabelText('Kode Item'), {
-      target: { value: 'INT-SRP-02' },
-    });
-    fireEvent.change(within(modal).getByLabelText('Nama Item'), {
-      target: { value: 'Timbangan Digital Internal' },
-    });
-    fireEvent.click(within(modal).getByRole('button', { name: 'Tambah' }));
-    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
-
-    await waitFor(() => {
-      expect(apiClient.createItem).toHaveBeenCalledWith({
-        company_id: 1,
-        code: 'INT-SRP-02',
-        name: 'Timbangan Digital Internal',
-        type: 'Sarpras',
-      });
-      expect(
-        within(tablePanel).getByText('Timbangan Digital Internal')
-      ).toBeInTheDocument();
-    });
-
-    // Update internal item
-    fireEvent.click(within(modal).getByTestId('edit-row-202'));
-    fireEvent.change(internalTypeSelect, { target: { value: 'Kelengkapan' } });
-    fireEvent.change(within(modal).getByLabelText('Nama Item'), {
-      target: { value: 'Kardus Packing Internal' },
-    });
-    fireEvent.click(within(modal).getByRole('button', { name: 'Perbarui' }));
-    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
-
-    await waitFor(() => {
-      expect(apiClient.updateItem).toHaveBeenCalledWith(202, {
-        company_id: 1,
-        code: 'INT-SRP-02',
-        name: 'Kardus Packing Internal',
-        type: 'Kelengkapan',
-      });
-    });
-
-    // Delete internal item
-    fireEvent.click(within(modal).getByTestId('delete-row-202'));
-    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
-
-    await waitFor(() => {
-      expect(apiClient.deleteItem).toHaveBeenCalledWith(202);
-    });
-
-    // Close modal
     fireEvent.click(
       within(modal).getByRole('button', { name: 'Tutup Modal' })
     );

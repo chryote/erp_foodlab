@@ -83,6 +83,16 @@ describe('Master Karyawan page', () => {
 
     const form = screen.getByTestId('master-karyawan-form');
     await screen.findByText('Analis');
+    const positionEditButton = screen.getByRole('button', {
+      name: 'Ubah Analis',
+    });
+    const positionDeleteButton = screen.getByRole('button', {
+      name: 'Hapus Analis',
+    });
+    expect(positionEditButton).toHaveClass('h-8', 'w-8', 'p-0');
+    expect(positionDeleteButton).toHaveClass('h-8', 'w-8', 'p-0');
+    expect(positionEditButton.querySelector('svg')).toBeInTheDocument();
+    expect(positionDeleteButton.querySelector('svg')).toBeInTheDocument();
     fireEvent.change(within(form).getByTestId('master-karyawan-code'), {
       target: { value: 'POS-NEW' },
     });
