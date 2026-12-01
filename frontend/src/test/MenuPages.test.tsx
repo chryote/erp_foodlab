@@ -117,4 +117,24 @@ describe('Dashboard menu pages', () => {
     );
     expect(getDashboardMenuPage(route)).not.toBeNull();
   });
+
+  it('places Paket Usaha in CMO and resolves its page', () => {
+    const cmoMenu = COMPANY_MENU_MODULES.find(
+      (module) => module.code === 'CMO'
+    );
+    const paketUsahaMenu = cmoMenu?.items.find(
+      (menuItem) => menuItem.code === 'PAKET_USAHA'
+    );
+
+    expect(paketUsahaMenu).toEqual({
+      code: 'PAKET_USAHA',
+      title: 'Paket Usaha',
+    });
+
+    const route = paketUsahaMenu
+      ? getDashboardMenuRoute(1, 'CMO', paketUsahaMenu)
+      : '';
+    expect(route).toBe('/dashboard/company/1/menu/CMO/PAKET_USAHA/direct');
+    expect(getDashboardMenuPage(route)).not.toBeNull();
+  });
 });

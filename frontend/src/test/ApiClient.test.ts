@@ -14,7 +14,6 @@ import {
   createItemPacket,
   createPacket,
   createPacketCategory,
-  createPacketName,
   createPacketVendor,
   deleteCapitalCompany,
   deleteCompany,
@@ -28,12 +27,12 @@ import {
   deleteItemPacket,
   deletePacket,
   deletePacketCategory,
-  deletePacketName,
   deletePacketVendor,
   fetchActiveCompanyEmployees,
   fetchCapitalCompanies,
   fetchCfoEnums,
   fetchChoEnums,
+  fetchCmoEnums,
   fetchCompanies,
   fetchCpoEnums,
   fetchDefaultPackages,
@@ -49,7 +48,6 @@ import {
   fetchItems,
   fetchLabSamples,
   fetchPacketCategories,
-  fetchPacketNames,
   fetchPackets,
   fetchPacketVendors,
   syncActiveCompany,
@@ -65,7 +63,6 @@ import {
   updateItemPacket,
   updatePacket,
   updatePacketCategory,
-  updatePacketName,
   updatePacketVendor,
 } from '../api/client';
 import {
@@ -307,17 +304,12 @@ describe('General API Client Contract & Error Handling', () => {
     expect(String(calls[11][0])).toContain('/v1/modules/cpo/item-packets/7');
   });
 
-  it('calls CPO paket master endpoints for packet-names, packet-vendors, and packet-categories', async () => {
+  it('calls CPO paket master endpoints for packet-vendors and packet-categories', async () => {
     vi.mocked(globalThis.fetch).mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => ({ data: [] }),
     } as Response);
-
-    await fetchPacketNames();
-    await createPacketName({ name: 'Paket Starter' });
-    await updatePacketName(1, { name: 'Paket Starter Pro' });
-    await deletePacketName(1);
 
     await fetchPacketVendors();
     await createPacketVendor({ name: 'Vendor A' });
@@ -330,13 +322,11 @@ describe('General API Client Contract & Error Handling', () => {
     await deletePacketCategory(3);
 
     const calls = vi.mocked(globalThis.fetch).mock.calls;
-    expect(calls).toHaveLength(12);
-    expect(String(calls[0][0])).toContain('/v1/modules/cpo/packet-names');
-    expect(String(calls[2][0])).toContain('/v1/modules/cpo/packet-names/1');
-    expect(String(calls[4][0])).toContain('/v1/modules/cpo/packet-vendors');
-    expect(String(calls[6][0])).toContain('/v1/modules/cpo/packet-vendors/2');
-    expect(String(calls[8][0])).toContain('/v1/modules/cpo/packet-categories');
-    expect(String(calls[10][0])).toContain(
+    expect(calls).toHaveLength(8);
+    expect(String(calls[0][0])).toContain('/v1/modules/cpo/packet-vendors');
+    expect(String(calls[2][0])).toContain('/v1/modules/cpo/packet-vendors/2');
+    expect(String(calls[4][0])).toContain('/v1/modules/cpo/packet-categories');
+    expect(String(calls[6][0])).toContain(
       '/v1/modules/cpo/packet-categories/3'
     );
   });
@@ -351,7 +341,7 @@ describe('General API Client Contract & Error Handling', () => {
     await fetchDefaultPackages();
     await createDefaultPackage({
       brand_name: 'Brand Hemat',
-      packet_name_id: 1,
+      packet_id: 1,
       packet_vendor_id: 2,
       packet_category_id: 3,
       item_packet_id: 4,
@@ -359,7 +349,7 @@ describe('General API Client Contract & Error Handling', () => {
     });
     await updateDefaultPackage(9, {
       brand_name: 'Brand Hemat Pro',
-      packet_name_id: 1,
+      packet_id: 1,
       packet_vendor_id: 2,
       packet_category_id: 3,
       item_packet_id: 4,
@@ -527,5 +517,28 @@ describe('General API Client Contract & Error Handling', () => {
     expect((calls[2][1] as RequestInit).method).toBe('PUT');
     expect(String(calls[3][0])).toContain('/v1/modules/cmo/expeditions/4');
     expect((calls[3][1] as RequestInit).method).toBe('DELETE');
+  });
+
+  it('fetches CMO enums and filters DefaultPackage by company_owner_id with active company header', async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: [] }),
+    } as Response);
+
+    await fetchCmoEnums();
+    await fetchDefaultPackages({ company_owner_id: 21 });
+
+    const calls = vi.mocked(globalThis.fetch).mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(String(calls[0][0])).toContain('/v1/modules/cmo/enums');
+
+    const dpUrl = new URL(String(calls[1][0]), 'http://localhost');
+    expect(dpUrl.pathname).toContain('/v1/modules/cpo/default-packages');
+    expect(dpUrl.searchParams.get('filter[company_owner_id]')).toBe('21');
+    expect(
+      (calls[1][1] as RequestInit & { headers: Record<string, string> })
+        .headers['X-Active-Company-Id']
+    ).toBe('21');
   });
 });

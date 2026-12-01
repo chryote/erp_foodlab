@@ -7,19 +7,85 @@ import {
 } from '@tanstack/react-query';
 import {
   ApiRequestError,
+  type CmoEnums,
+  type DefaultPackage,
+  type EnumOption,
   type Expedition,
   type ExpeditionPayload,
   createExpedition,
   deleteExpedition,
+  fetchCmoEnums,
+  fetchDefaultPackages,
   fetchExpeditions,
   updateExpedition,
 } from '@/api/client';
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
 import { cfoQueryKeys } from '@/lib/cfoResources';
 
-export const cmoQueryKeys = {
-  expeditions: ['cmo', 'expeditions'] as const,
+export const DEFAULT_CMO_ENUMS: CmoEnums = {
+  payment_type: [
+    { value: 'DP', nama: 'DP' },
+    { value: 'Pelunasan', nama: 'Pelunasan' },
+    { value: 'Langsung Lunas', nama: 'Langsung Lunas' },
+  ],
 };
+
+export const cmoQueryKeys = {
+  enums: ['cmo', 'enums'] as const,
+  expeditions: ['cmo', 'expeditions'] as const,
+  paketUsahaPackages: ['cmo', 'paket-usaha-packages'] as const,
+};
+
+export function getPaymentTypeMenuTitle(option: EnumOption): string {
+  switch (option.value) {
+    case 'DP':
+    case 'Pelunasan':
+      return `Input ${option.nama}`;
+    default:
+      return option.nama;
+  }
+}
+
+export function groupDefaultPackagesByBrand(
+  packages: DefaultPackage[],
+  companyOwnerId: number | null
+): {
+  brandNames: string[];
+  packagesByBrand: Map<string, DefaultPackage[]>;
+} {
+  const packagesByBrand = new Map<string, DefaultPackage[]>();
+  const seenNormalizedBrands = new Map<string, string>();
+
+  for (const pkg of packages) {
+    if (
+      companyOwnerId !== null &&
+      pkg.company_owner_id !== undefined &&
+      pkg.company_owner_id !== null &&
+      pkg.company_owner_id !== companyOwnerId
+    ) {
+      continue;
+    }
+
+    const brandName = pkg.brand_name?.trim();
+    if (!brandName) {
+      continue;
+    }
+
+    const normalizedKey = brandName.toLowerCase();
+    const canonicalBrand = seenNormalizedBrands.get(normalizedKey) ?? brandName;
+    if (!seenNormalizedBrands.has(normalizedKey)) {
+      seenNormalizedBrands.set(normalizedKey, canonicalBrand);
+      packagesByBrand.set(canonicalBrand, []);
+    }
+
+    packagesByBrand.get(canonicalBrand)!.push(pkg);
+  }
+
+  return {
+    brandNames: Array.from(packagesByBrand.keys()),
+    packagesByBrand,
+  };
+}
 
 export const CMO_LIST_PAGE_SIZE = 10;
 
@@ -225,5 +291,69 @@ export function useExpeditionCrudResource(
     createExpedition: addExpedition,
     updateExpedition: editExpedition,
     removeExpedition,
+  };
+}
+
+export function useCmoEnumsResource(enabled = true) {
+  const enumsQuery = useQuery<CmoEnums>({
+    queryKey: cmoQueryKeys.enums,
+    queryFn: async () => {
+      const res = await fetchCmoEnums();
+      return res?.data ?? DEFAULT_CMO_ENUMS;
+    },
+    enabled,
+  });
+
+  const paymentTypes =
+    enumsQuery.data?.payment_type && enumsQuery.data.payment_type.length > 0
+      ? enumsQuery.data.payment_type
+      : DEFAULT_CMO_ENUMS.payment_type;
+
+  return {
+    enums: { payment_type: paymentTypes },
+    loading: enumsQuery.isLoading,
+    error: getErrorMessage(enumsQuery.error, 'Gagal memuat enum CMO.'),
+  };
+}
+
+export function usePaketUsahaPackagesResource(
+  companyOwnerId: number | null = null,
+  enabled = true
+) {
+  const effectiveCompanyOwnerId = companyOwnerId ?? getActiveCompanyId();
+
+  const packagesQuery = useQuery<DefaultPackage[]>({
+    queryKey: [...cmoQueryKeys.paketUsahaPackages, effectiveCompanyOwnerId],
+    queryFn: async () => {
+      if (effectiveCompanyOwnerId === null) {
+        return [];
+      }
+      const res = await fetchDefaultPackages({
+        company_owner_id: effectiveCompanyOwnerId,
+      });
+      return res?.data ?? [];
+    },
+    enabled: enabled && effectiveCompanyOwnerId !== null,
+  });
+
+  const { brandNames, packagesByBrand } = useMemo(
+    () =>
+      groupDefaultPackagesByBrand(
+        packagesQuery.data ?? [],
+        effectiveCompanyOwnerId
+      ),
+    [effectiveCompanyOwnerId, packagesQuery.data]
+  );
+
+  return {
+    effectiveCompanyOwnerId,
+    packages: packagesQuery.data ?? [],
+    brandNames,
+    packagesByBrand,
+    loading: packagesQuery.isLoading,
+    error: getErrorMessage(
+      packagesQuery.error,
+      'Gagal memuat daftar Paket Usaha.'
+    ),
   };
 }

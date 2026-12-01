@@ -5,11 +5,15 @@ import {
   syncActiveCompany,
 } from '@/api/client';
 import {
+  Badge,
   type HorizontalMenuItem,
   Button,
+  Card,
+  CardHeader,
   ConfirmDialog,
   PageHeader,
 } from '@/components/ui';
+import { getPaymentTypeMenuTitle } from '@/lib/cmoResources';
 import { setActiveCompanyId } from '@/lib/activeCompanyStorage';
 import {
   useCompanyCrudResource,
@@ -41,6 +45,7 @@ import {
   CmoHorizontalMenu,
   CmoModuleCard,
 } from '@/modules/CMO/CmoModuleCard';
+import type { PaketUsahaSelection } from '@/modules/CMO/PaketUsahaMenu';
 import { InputEkspedisiCrudModal } from '@/modules/CMO/InputEkspedisiCrudModal';
 import {
   CpoHorizontalMenu,
@@ -66,6 +71,8 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
     useState<HorizontalMenuItem | null>(null);
   const [selectedChildSubMenu, setSelectedChildSubMenu] =
     useState<HorizontalMenuItem | null>(null);
+  const [selectedPaketUsaha, setSelectedPaketUsaha] =
+    useState<PaketUsahaSelection | null>(null);
   const companyResource = useCompanyCrudResource(true);
 
   useEffect(() => {
@@ -92,6 +99,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
     setSelectedModule(null);
     setSelectedSubMenu(null);
     setSelectedChildSubMenu(null);
+    setSelectedPaketUsaha(null);
   }, [companyResource.companies, selectedCompany]);
 
   useEffect(() => {
@@ -103,6 +111,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
     setSelectedModule(null);
     setSelectedSubMenu(null);
     setSelectedChildSubMenu(null);
+    setSelectedPaketUsaha(null);
     setActiveCompanyId(null);
     void Promise.resolve(syncActiveCompany(null)).catch(() => undefined);
   }, []);
@@ -115,6 +124,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
         setSelectedModule(null);
         setSelectedSubMenu(null);
         setSelectedChildSubMenu(null);
+        setSelectedPaketUsaha(null);
       }
       return company;
     });
@@ -125,6 +135,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
       if (prev?.code !== mod.code) {
         setSelectedSubMenu(null);
         setSelectedChildSubMenu(null);
+        setSelectedPaketUsaha(null);
       }
       return mod;
     });
@@ -134,6 +145,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
     setSelectedSubMenu((prev) => {
       if (prev?.code !== item.code) {
         setSelectedChildSubMenu(null);
+        setSelectedPaketUsaha(null);
       }
       return item;
     });
@@ -229,13 +241,33 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
             )}
 
             {selectedModule?.code === 'CMO' && (
-              <section aria-label="CMO Module Navigation">
+              <section aria-label="CMO Module Navigation" className="space-y-4">
                 <CmoHorizontalMenu
+                  companyOwnerId={selectedCompany.id}
                   selectedCode={selectedSubMenu?.code ?? null}
                   selectedChildCode={selectedChildSubMenu?.code ?? null}
                   onSelect={handleSelectSubMenu}
                   onSelectChild={setSelectedChildSubMenu}
+                  onSelectPaketUsaha={setSelectedPaketUsaha}
                 />
+
+                {selectedSubMenu?.code === 'PAKET_USAHA' &&
+                  selectedPaketUsaha && (
+                    <Card data-testid="cmo-paket-usaha-selection-card">
+                      <CardHeader
+                        eyebrow="CMO / Paket Usaha"
+                        title={selectedPaketUsaha.brandName}
+                        subtitle={selectedCompany.name}
+                        actions={
+                          <Badge variant="ok">
+                            {getPaymentTypeMenuTitle(
+                              selectedPaketUsaha.paymentType
+                            )}
+                          </Badge>
+                        }
+                      />
+                    </Card>
+                  )}
               </section>
             )}
 

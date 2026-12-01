@@ -218,10 +218,12 @@ export const ViewPaketAwalModal: React.FC<ViewPaketAwalModalProps> = ({
   const computedColumns = useMemo<CrudComputedColumnConfig<DefaultPackage>[]>(
     () => [
       {
-        key: 'packet_name_id',
+        key: 'packet_id',
         label: 'Nama Paket',
         render: (row) =>
-          row.packet_name?.name ?? String(row.packet_name_id),
+          row.packet?.name ??
+          row.item_packet?.packet?.name ??
+          String(row.packet_id),
       },
       {
         key: 'packet_category_id',
@@ -284,7 +286,8 @@ export const ViewPaketAwalModal: React.FC<ViewPaketAwalModalProps> = ({
 
   const detailSubtitle = selectedPackage
     ? [
-        selectedPackage.packet_name?.name,
+        selectedPackage.packet?.name ??
+          selectedPackage.item_packet?.packet?.name,
         resolveOwnerName(selectedPackage),
         selectedPackage.packet_category?.name,
       ]
@@ -374,8 +377,9 @@ export const ViewPaketAwalModal: React.FC<ViewPaketAwalModalProps> = ({
                 ['Nama Brand', selectedPackage.brand_name],
                 [
                   'Nama Paket',
-                  selectedPackage.packet_name?.name ??
-                    String(selectedPackage.packet_name_id),
+                  selectedPackage.packet?.name ??
+                    selectedPackage.item_packet?.packet?.name ??
+                    String(selectedPackage.packet_id),
                 ],
                 [
                   'Kategori Paket',
@@ -383,12 +387,6 @@ export const ViewPaketAwalModal: React.FC<ViewPaketAwalModalProps> = ({
                     String(selectedPackage.packet_category_id),
                 ],
                 ['Pemilik', resolveOwnerName(selectedPackage)],
-                [
-                  'Paket',
-                  selectedPackage.packet?.name ??
-                    selectedPackage.item_packet?.packet?.name ??
-                    '-',
-                ],
                 ['Jumlah Item', `${selectedDetailItems.length} item`],
               ].map(([label, value]) => (
                 <div

@@ -832,33 +832,6 @@ export interface ItemPacketsListResponse {
   };
 }
 
-export interface PacketName {
-  id: number;
-  company_owner_id?: number | null;
-  name: string;
-  company_owner?: Company | null;
-  created_at?: string;
-  updated_at?: string;
-  deleted_at?: string | null;
-}
-
-export interface PacketNamePayload {
-  company_owner_id?: number | null;
-  name: string;
-}
-
-export interface PacketNamesListResponse {
-  data: PacketName[];
-  meta: {
-    count: number;
-    total?: number;
-    page?: number;
-    per_page?: number;
-    last_page?: number;
-    cache_key?: string;
-  };
-}
-
 export interface PacketVendor {
   id: number;
   company_owner_id?: number | null;
@@ -919,15 +892,13 @@ export interface DefaultPackage {
   id: number;
   company_owner_id?: number | null;
   brand_name: string;
-  packet_name_id: number;
   company_id?: number | null;
   packet_vendor_id?: number | null;
   packet_category_id: number;
-  packet_id?: number | null;
+  packet_id: number;
   item_packet_id?: number | null;
   price: number;
   company_owner?: Company | null;
-  packet_name?: PacketName | null;
   company?: Company | null;
   packet_vendor?: PacketVendor | null;
   packet_category?: PacketCategory | null;
@@ -941,7 +912,6 @@ export interface DefaultPackage {
 export interface DefaultPackagePayload {
   company_owner_id?: number | null;
   brand_name: string;
-  packet_name_id: number;
   company_id?: number | null;
   packet_vendor_id?: number | null;
   packet_category_id: number;
@@ -1010,6 +980,16 @@ export interface IngredientsListResponse {
     last_page?: number;
     cache_key?: string;
   };
+}
+
+export type PaymentType =
+  | 'DP'
+  | 'Pelunasan'
+  | 'Langsung Lunas'
+  | (string & {});
+
+export interface CmoEnums {
+  payment_type: EnumOption[];
 }
 
 export interface Expedition {
@@ -2221,53 +2201,6 @@ export async function deleteItemPacket(
   );
 }
 
-export async function fetchPacketNames(): Promise<PacketNamesListResponse> {
-  return requestJson<PacketNamesListResponse>(
-    '/v1/modules/cpo/packet-names',
-    {},
-    'Failed to fetch packet names'
-  );
-}
-
-export async function createPacketName(
-  payload: PacketNamePayload
-): Promise<{ data: PacketName }> {
-  return requestJson<{ data: PacketName }>(
-    '/v1/modules/cpo/packet-names',
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    },
-    'Failed to create packet name'
-  );
-}
-
-export async function updatePacketName(
-  id: number,
-  payload: PacketNamePayload
-): Promise<{ data: PacketName }> {
-  return requestJson<{ data: PacketName }>(
-    `/v1/modules/cpo/packet-names/${id}`,
-    {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    },
-    'Failed to update packet name'
-  );
-}
-
-export async function deletePacketName(
-  id: number
-): Promise<{ message: string }> {
-  return requestJson<{ message: string }>(
-    `/v1/modules/cpo/packet-names/${id}`,
-    { method: 'DELETE' },
-    'Failed to delete packet name'
-  );
-}
-
 export async function fetchPacketVendors(
   params?: ListRequestParams
 ): Promise<PacketVendorsListResponse> {
@@ -2369,7 +2302,13 @@ export async function fetchDefaultPackages(
 ): Promise<DefaultPackagesListResponse> {
   return requestJson<DefaultPackagesListResponse>(
     `/v1/modules/cpo/default-packages${buildListQuery(params)}`,
-    {},
+    params?.company_owner_id !== undefined
+      ? {
+          headers: {
+            'X-Active-Company-Id': String(params.company_owner_id),
+          },
+        }
+      : {},
     'Failed to fetch default packages'
   );
 }
@@ -2535,5 +2474,13 @@ export async function deleteExpedition(
     `/v1/modules/cmo/expeditions/${id}`,
     { method: 'DELETE' },
     'Failed to delete expedition'
+  );
+}
+
+export async function fetchCmoEnums(): Promise<{ data: CmoEnums }> {
+  return requestJson<{ data: CmoEnums }>(
+    '/v1/modules/cmo/enums',
+    {},
+    'Failed to fetch CMO enums'
   );
 }

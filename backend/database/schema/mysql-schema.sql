@@ -94,11 +94,10 @@ CREATE TABLE `default_packages` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `company_owner_id` bigint unsigned DEFAULT NULL,
   `brand_name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `packet_name_id` bigint unsigned NOT NULL,
   `company_id` bigint unsigned DEFAULT NULL,
   `packet_vendor_id` bigint unsigned DEFAULT NULL,
   `packet_category_id` bigint unsigned NOT NULL,
-  `packet_id` bigint unsigned DEFAULT NULL,
+  `packet_id` bigint unsigned NOT NULL,
   `item_packet_id` bigint unsigned DEFAULT NULL,
   `price` decimal(18,2) NOT NULL DEFAULT '0.00',
   `created_at` timestamp NULL DEFAULT NULL,
@@ -106,11 +105,10 @@ CREATE TABLE `default_packages` (
   `deleted_at` timestamp NULL DEFAULT NULL,
   `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `dp_owner_brand_vend_cat_ip_active_unique` (`company_owner_id`,`brand_name`,`packet_name_id`,`packet_vendor_id`,`packet_category_id`,`item_packet_id`,`active_flag`),
-  UNIQUE KEY `dp_owner_brand_comp_cat_ip_active_unique` (`company_owner_id`,`brand_name`,`packet_name_id`,`company_id`,`packet_category_id`,`item_packet_id`,`active_flag`),
-  UNIQUE KEY `dp_owner_brand_vend_cat_pkt_active_unique` (`company_owner_id`,`brand_name`,`packet_name_id`,`packet_vendor_id`,`packet_category_id`,`packet_id`,`active_flag`),
-  UNIQUE KEY `dp_owner_brand_comp_cat_pkt_active_unique` (`company_owner_id`,`brand_name`,`packet_name_id`,`company_id`,`packet_category_id`,`packet_id`,`active_flag`),
-  KEY `default_packages_packet_name_id_foreign` (`packet_name_id`),
+  UNIQUE KEY `dp_owner_brand_vend_cat_ip_active_unique` (`company_owner_id`,`brand_name`,`packet_vendor_id`,`packet_category_id`,`item_packet_id`,`active_flag`),
+  UNIQUE KEY `dp_owner_brand_comp_cat_ip_active_unique` (`company_owner_id`,`brand_name`,`company_id`,`packet_category_id`,`item_packet_id`,`active_flag`),
+  UNIQUE KEY `dp_owner_brand_vend_cat_pkt_active_unique` (`company_owner_id`,`brand_name`,`packet_vendor_id`,`packet_category_id`,`packet_id`,`active_flag`),
+  UNIQUE KEY `dp_owner_brand_comp_cat_pkt_active_unique` (`company_owner_id`,`brand_name`,`company_id`,`packet_category_id`,`packet_id`,`active_flag`),
   KEY `default_packages_packet_vendor_id_foreign` (`packet_vendor_id`),
   KEY `default_packages_packet_category_id_foreign` (`packet_category_id`),
   KEY `default_packages_item_packet_id_foreign` (`item_packet_id`),
@@ -125,7 +123,6 @@ CREATE TABLE `default_packages` (
   CONSTRAINT `default_packages_item_packet_id_foreign` FOREIGN KEY (`item_packet_id`) REFERENCES `item_packet` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `default_packages_packet_category_id_foreign` FOREIGN KEY (`packet_category_id`) REFERENCES `packet_categories` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `default_packages_packet_id_foreign` FOREIGN KEY (`packet_id`) REFERENCES `packets` (`id`) ON DELETE RESTRICT,
-  CONSTRAINT `default_packages_packet_name_id_foreign` FOREIGN KEY (`packet_name_id`) REFERENCES `packet_names` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `default_packages_packet_vendor_id_foreign` FOREIGN KEY (`packet_vendor_id`) REFERENCES `packet_vendors` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -620,24 +617,6 @@ CREATE TABLE `packet_categories` (
   CONSTRAINT `packet_categories_company_owner_id_foreign` FOREIGN KEY (`company_owner_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-DROP TABLE IF EXISTS `packet_names`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
-CREATE TABLE `packet_names` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `company_owner_id` bigint unsigned DEFAULT NULL,
-  `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  `deleted_at` timestamp NULL DEFAULT NULL,
-  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `packet_names_owner_name_active_unique` (`company_owner_id`,`name`,`active_flag`),
-  KEY `packet_names_del_name_id_idx` (`deleted_at`,`name`,`id`),
-  KEY `packet_names_owner_del_name_id_idx` (`company_owner_id`,`deleted_at`,`name`,`id`),
-  CONSTRAINT `packet_names_company_owner_id_foreign` FOREIGN KEY (`company_owner_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `packet_vendors`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -1080,5 +1059,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (71,'2026_11_30_150
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (72,'2026_11_30_160000_create_payment_packet_contracts_table',53);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (73,'2026_11_30_170000_create_payment_packet_contract_documents_table',53);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (74,'2026_11_30_170100_add_primary_document_fk_to_payment_packet_contracts_table',53);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (75,'2026_12_01_100000_consolidate_packet_names_into_packets',54);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

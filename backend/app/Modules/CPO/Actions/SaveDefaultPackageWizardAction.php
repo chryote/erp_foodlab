@@ -8,7 +8,6 @@ use App\Models\Item;
 use App\Models\ItemPacket;
 use App\Models\Packet;
 use App\Models\PacketCategory;
-use App\Models\PacketName;
 use App\Modules\CPO\Services\DefaultPackageService;
 use App\Support\CompanyOwnerScope;
 use App\Support\ExclusiveOwner;
@@ -21,7 +20,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Atomically persists (create or update) the multi-step "Paket Awal" wizard across
- * PacketName, PacketCategory, Packet, ItemPacket, DefaultPackage, and Ingredient.
+ * PacketCategory, Packet, ItemPacket, DefaultPackage, and Ingredient.
  */
 class SaveDefaultPackageWizardAction
 {
@@ -89,8 +88,6 @@ class SaveDefaultPackageWizardAction
 
             $normalizedRows = $this->normalizeAndValidateItems($itemsInput, $companyId, $packetVendorId);
 
-            /** @var PacketName $packetNameRecord */
-            $packetNameRecord = $this->firstOrCreateActiveByName(PacketName::class, $packetName, $companyOwnerId);
             /** @var PacketCategory $packetCategoryRecord */
             $packetCategoryRecord = $this->firstOrCreateActiveByName(PacketCategory::class, $packetCategory, $companyOwnerId);
             /** @var Packet $packetRecord */
@@ -105,13 +102,12 @@ class SaveDefaultPackageWizardAction
                 $brandName,
                 [
                     ...CompanyOwnerScope::scopeFilters($companyOwnerId),
-                    'packet_name_id' => (int) $packetNameRecord->getKey(),
                     ...$ownerScope,
                     'packet_category_id' => (int) $packetCategoryRecord->getKey(),
                     'packet_id' => $targetPacketId,
                 ],
                 'brand_name',
-                'Paket default dengan kombinasi merek, nama paket, pemilik, kategori, dan paket yang sama sudah terdaftar.',
+                'Paket default dengan kombinasi merek, pemilik, kategori, dan paket yang sama sudah terdaftar.',
                 $lockedExisting?->getKey(),
                 true
             );
@@ -157,7 +153,6 @@ class SaveDefaultPackageWizardAction
             $packageAttributes = [
                 'company_owner_id' => $companyOwnerId,
                 'brand_name' => $brandName,
-                'packet_name_id' => (int) $packetNameRecord->getKey(),
                 'company_id' => $companyId,
                 'packet_vendor_id' => $packetVendorId,
                 'packet_category_id' => (int) $packetCategoryRecord->getKey(),
@@ -204,7 +199,6 @@ class SaveDefaultPackageWizardAction
         $this->defaultPackageService->forgetDependentCaches($companyOwnerId);
 
         return $defaultPackage->refresh()->load([
-            'packetName',
             'company',
             'packetVendor',
             'packetCategory',

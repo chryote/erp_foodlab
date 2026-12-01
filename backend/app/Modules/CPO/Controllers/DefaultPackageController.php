@@ -59,7 +59,7 @@ class DefaultPackageController extends Controller
     public function show(DefaultPackage $defaultPackage): JsonResponse
     {
         return (new DefaultPackageResource(
-            $defaultPackage->load(['packetName', 'company', 'packetVendor', 'packetCategory', 'packet', 'itemPacket'])
+            $defaultPackage->load(['company', 'packetVendor', 'packetCategory', 'packet', 'itemPacket'])
         ))->response();
     }
 

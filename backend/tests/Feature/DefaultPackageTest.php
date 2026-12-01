@@ -8,14 +8,12 @@ use App\Models\Item;
 use App\Models\ItemPacket;
 use App\Models\Packet;
 use App\Models\PacketCategory;
-use App\Models\PacketName;
 use App\Models\PacketVendor;
 use App\Modules\CPO\Services\CpoService;
 use App\Modules\CPO\Services\DefaultPackageService;
 use App\Modules\CPO\Services\IngredientService;
 use App\Modules\CPO\Services\ItemPacketService;
 use App\Modules\CPO\Services\PacketCategoryService;
-use App\Modules\CPO\Services\PacketNameService;
 use App\Modules\CPO\Services\PacketService;
 use App\Modules\CPO\Services\PacketVendorService;
 use App\Support\IndexQuery;
@@ -30,22 +28,21 @@ describe('DefaultPackage CPO module', function () {
 
     it('supports CRUD, QueryBuilder filtering/sorting/includes/pagination, caching, and JsonResource structure', function () {
         $company = Company::factory()->create(['name' => 'PT. DefaultPackage Foodlab']);
-        $packet = Packet::factory()->create(['name' => 'Paket Dasar']);
+        $packetA = Packet::factory()->create(['name' => 'Paket A']);
+        $packetB = Packet::factory()->create(['name' => 'Paket B']);
         $item = Item::factory()->create(['company_id' => $company->id, 'name' => 'Bahan Dasar']);
         $itemPacketA = ItemPacket::factory()->create([
             'company_id' => $company->id,
-            'packet_id' => $packet->id,
+            'packet_id' => $packetA->id,
             'item_id' => $item->id,
             'quantity' => 2,
         ]);
         $itemPacketB = ItemPacket::factory()->create([
             'company_id' => $company->id,
-            'packet_id' => $packet->id,
+            'packet_id' => $packetB->id,
             'quantity' => 4,
         ]);
 
-        $packetNameA = PacketName::factory()->create(['name' => 'Paket A']);
-        $packetNameB = PacketName::factory()->create(['name' => 'Paket B']);
         $packetVendorA = PacketVendor::factory()->create(['name' => 'Vendor A']);
         $packetVendorB = PacketVendor::factory()->create(['name' => 'Vendor B']);
         $packetCategoryA = PacketCategory::factory()->create(['name' => 'Kategori A']);
@@ -53,12 +50,12 @@ describe('DefaultPackage CPO module', function () {
 
         // Warm dependent caches to confirm writes invalidate them
         $this->getJson('/api/v1/modules/cpo')->assertOk();
-        $this->getJson('/api/v1/modules/cpo/packet-names')->assertOk();
+        $this->getJson('/api/v1/modules/cpo/packets')->assertOk();
         $this->getJson('/api/v1/modules/cpo/packet-vendors')->assertOk();
         $this->getJson('/api/v1/modules/cpo/packet-categories')->assertOk();
         $this->getJson('/api/v1/modules/cpo/item-packets')->assertOk();
         expect(Cache::has(CpoService::CACHE_KEY))->toBeTrue();
-        expect(Cache::has(PacketNameService::CACHE_KEY_LIST))->toBeTrue();
+        expect(Cache::has(PacketService::CACHE_KEY_LIST))->toBeTrue();
         expect(Cache::has(PacketVendorService::CACHE_KEY_LIST))->toBeTrue();
         expect(Cache::has(PacketCategoryService::CACHE_KEY_LIST))->toBeTrue();
         expect(Cache::has(ItemPacketService::CACHE_KEY_LIST))->toBeTrue();
@@ -66,7 +63,7 @@ describe('DefaultPackage CPO module', function () {
         // Create via SaveDefaultPackageRequest + DB::transaction (omitted price defaults to 0.00)
         $createDefaultPriceRes = $this->postJson('/api/v1/modules/cpo/default-packages', [
             'brand_name' => '  Brand   100%  Hemat  ',
-            'packet_name_id' => $packetNameA->id,
+            'packet_id' => $packetA->id,
             'packet_vendor_id' => $packetVendorA->id,
             'packet_category_id' => $packetCategoryA->id,
             'item_packet_id' => $itemPacketA->id,
@@ -77,12 +74,12 @@ describe('DefaultPackage CPO module', function () {
                 'data' => [
                     'id',
                     'brand_name',
-                    'packet_name_id',
+                    'packet_id',
                     'packet_vendor_id',
                     'packet_category_id',
                     'item_packet_id',
                     'price',
-                    'packet_name' => ['id', 'name'],
+                    'packet' => ['id', 'name'],
                     'packet_vendor' => ['id', 'name'],
                     'packet_category' => ['id', 'name'],
                     'item_packet' => ['id', 'company_id', 'packet_id', 'item_id', 'quantity'],
@@ -95,13 +92,13 @@ describe('DefaultPackage CPO module', function () {
             ->assertJsonMissingPath('data.ingredients')
             ->assertJsonPath('data.brand_name', 'Brand 100% Hemat')
             ->assertJsonPath('data.price', 0)
-            ->assertJsonPath('data.packet_name.name', 'Paket A')
+            ->assertJsonPath('data.packet.name', 'Paket A')
             ->assertJsonPath('data.packet_vendor.name', 'Vendor A')
             ->assertJsonPath('data.packet_category.name', 'Kategori A')
             ->assertJsonPath('data.item_packet.id', $itemPacketA->id);
 
         expect(Cache::has(CpoService::CACHE_KEY))->toBeFalse();
-        expect(Cache::has(PacketNameService::CACHE_KEY_LIST))->toBeFalse();
+        expect(Cache::has(PacketService::CACHE_KEY_LIST))->toBeFalse();
         expect(Cache::has(PacketVendorService::CACHE_KEY_LIST))->toBeFalse();
         expect(Cache::has(PacketCategoryService::CACHE_KEY_LIST))->toBeFalse();
         expect(Cache::has(ItemPacketService::CACHE_KEY_LIST))->toBeFalse();
@@ -110,7 +107,7 @@ describe('DefaultPackage CPO module', function () {
 
         $secondRes = $this->postJson('/api/v1/modules/cpo/default-packages', [
             'brand_name' => 'Brand Alpha_Lab',
-            'packet_name_id' => $packetNameB->id,
+            'packet_id' => $packetB->id,
             'packet_vendor_id' => $packetVendorA->id,
             'packet_category_id' => $packetCategoryB->id,
             'item_packet_id' => $itemPacketB->id,
@@ -119,7 +116,7 @@ describe('DefaultPackage CPO module', function () {
 
         $thirdRes = $this->postJson('/api/v1/modules/cpo/default-packages', [
             'brand_name' => 'Brand Beta',
-            'packet_name_id' => $packetNameB->id,
+            'packet_id' => $packetB->id,
             'packet_vendor_id' => $packetVendorB->id,
             'packet_category_id' => $packetCategoryB->id,
             'item_packet_id' => $itemPacketB->id,
@@ -157,7 +154,7 @@ describe('DefaultPackage CPO module', function () {
             ->assertOk()
             ->assertJsonCount(3, 'data');
 
-        $this->getJson("/api/v1/modules/cpo/default-packages?filter[packet_name_id]={$packetNameA->id}")
+        $this->getJson("/api/v1/modules/cpo/default-packages?filter[packet_id]={$packetA->id}")
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $firstId);
@@ -206,21 +203,21 @@ describe('DefaultPackage CPO module', function () {
 
         $this->getJson('/api/v1/modules/cpo/default-packages?include=itemPacket.packet,itemPacket.item')
             ->assertOk()
-            ->assertJsonPath('data.0.item_packet.packet.name', 'Paket Dasar')
+            ->assertJsonPath('data.0.item_packet.packet.name', 'Paket A')
             ->assertJsonPath('data.0.item_packet.item.name', 'Bahan Dasar')
-            ->assertJsonMissingPath('data.0.packet_name');
+            ->assertJsonMissingPath('data.0.packet');
 
         // Show single default package
         $this->getJson("/api/v1/modules/cpo/default-packages/{$firstId}")
             ->assertOk()
             ->assertJsonPath('data.id', $firstId)
             ->assertJsonPath('data.brand_name', 'Brand 100% Hemat')
-            ->assertJsonPath('data.packet_name.name', 'Paket A');
+            ->assertJsonPath('data.packet.name', 'Paket A');
 
         // PUT update keeping same combination and updating price
         $this->putJson("/api/v1/modules/cpo/default-packages/{$firstId}", [
             'brand_name' => 'Brand 100% Hemat',
-            'packet_name_id' => $packetNameA->id,
+            'packet_id' => $packetA->id,
             'packet_vendor_id' => $packetVendorA->id,
             'packet_category_id' => $packetCategoryA->id,
             'item_packet_id' => $itemPacketA->id,
@@ -241,7 +238,7 @@ describe('DefaultPackage CPO module', function () {
             'price' => 22500.75,
         ])->assertOk()
             ->assertJsonPath('data.brand_name', 'Brand 100% Hemat')
-            ->assertJsonPath('data.packet_name_id', $packetNameA->id)
+            ->assertJsonPath('data.packet_id', $packetA->id)
             ->assertJsonPath('data.price', 22500.75);
 
         // Partial PATCH updating brand_name normalizes whitespace
@@ -269,7 +266,7 @@ describe('DefaultPackage CPO module', function () {
 
     it('enforces decimal bounds, inactive/missing parent rejection, active-duplicate rejection (case & whitespace), and re-create after soft delete', function () {
         $itemPacket = ItemPacket::factory()->create();
-        $packetName = PacketName::factory()->create(['name' => 'Paket Utama']);
+        $packet = Packet::factory()->create(['name' => 'Paket Utama']);
         $packetVendor = PacketVendor::factory()->create(['name' => 'Vendor Utama']);
         $packetCategory = PacketCategory::factory()->create(['name' => 'Kategori Utama']);
         $packetCategoryAlt = PacketCategory::factory()->create(['name' => 'Kategori Alternatif']);
@@ -279,16 +276,16 @@ describe('DefaultPackage CPO module', function () {
             ->assertUnprocessable()
             ->assertJsonValidationErrors([
                 'brand_name',
-                'packet_name_id',
                 'company_id',
                 'packet_vendor_id',
                 'packet_category_id',
+                'item_packet_id',
             ]);
 
         // Whitespace-only & >150-char brand_name fail with 422
         $this->postJson('/api/v1/modules/cpo/default-packages', [
             'brand_name' => '   ',
-            'packet_name_id' => $packetName->id,
+            'packet_id' => $packet->id,
             'packet_vendor_id' => $packetVendor->id,
             'packet_category_id' => $packetCategory->id,
             'item_packet_id' => $itemPacket->id,
@@ -297,7 +294,7 @@ describe('DefaultPackage CPO module', function () {
 
         $this->postJson('/api/v1/modules/cpo/default-packages', [
             'brand_name' => str_repeat('B', 151),
-            'packet_name_id' => $packetName->id,
+            'packet_id' => $packet->id,
             'packet_vendor_id' => $packetVendor->id,
             'packet_category_id' => $packetCategory->id,
             'item_packet_id' => $itemPacket->id,
@@ -308,7 +305,7 @@ describe('DefaultPackage CPO module', function () {
         foreach ([-1, 100.123, '99999999999999999.99', null] as $invalidPrice) {
             $this->postJson('/api/v1/modules/cpo/default-packages', [
                 'brand_name' => 'Brand Valid',
-                'packet_name_id' => $packetName->id,
+                'packet_id' => $packet->id,
                 'packet_vendor_id' => $packetVendor->id,
                 'packet_category_id' => $packetCategory->id,
                 'item_packet_id' => $itemPacket->id,
@@ -319,20 +316,20 @@ describe('DefaultPackage CPO module', function () {
         // Missing / soft-deleted parents fail with 422
         $this->postJson('/api/v1/modules/cpo/default-packages', [
             'brand_name' => 'Brand Missing FKs',
-            'packet_name_id' => 999999,
+            'packet_id' => 999999,
             'packet_vendor_id' => 999999,
             'packet_category_id' => 999999,
             'item_packet_id' => 999999,
             'price' => 5000,
         ])->assertUnprocessable()->assertJsonValidationErrors([
-            'packet_name_id',
+            'packet_id',
             'packet_vendor_id',
             'packet_category_id',
             'item_packet_id',
         ]);
 
-        $deletedName = PacketName::factory()->create();
-        $deletedName->delete();
+        $deletedPacket = Packet::factory()->create();
+        $deletedPacket->delete();
         $deletedVendor = PacketVendor::factory()->create();
         $deletedVendor->delete();
         $deletedCategory = PacketCategory::factory()->create();
@@ -342,13 +339,13 @@ describe('DefaultPackage CPO module', function () {
 
         $this->postJson('/api/v1/modules/cpo/default-packages', [
             'brand_name' => 'Brand Deleted Parents',
-            'packet_name_id' => $deletedName->id,
+            'packet_id' => $deletedPacket->id,
             'packet_vendor_id' => $deletedVendor->id,
             'packet_category_id' => $deletedCategory->id,
             'item_packet_id' => $deletedItemPacket->id,
             'price' => 5000,
         ])->assertUnprocessable()->assertJsonValidationErrors([
-            'packet_name_id',
+            'packet_id',
             'packet_vendor_id',
             'packet_category_id',
             'item_packet_id',
@@ -357,7 +354,7 @@ describe('DefaultPackage CPO module', function () {
         // Create active default package with normalized spacing
         $first = $this->postJson('/api/v1/modules/cpo/default-packages', [
             'brand_name' => '  Brand   Bundling  ',
-            'packet_name_id' => $packetName->id,
+            'packet_id' => $packet->id,
             'packet_vendor_id' => $packetVendor->id,
             'packet_category_id' => $packetCategory->id,
             'item_packet_id' => $itemPacket->id,
@@ -371,7 +368,7 @@ describe('DefaultPackage CPO module', function () {
         foreach (['Brand Bundling', 'brand bundling', '  BRAND   BUNDLING '] as $duplicateBrand) {
             $this->postJson('/api/v1/modules/cpo/default-packages', [
                 'brand_name' => $duplicateBrand,
-                'packet_name_id' => $packetName->id,
+                'packet_id' => $packet->id,
                 'packet_vendor_id' => $packetVendor->id,
                 'packet_category_id' => $packetCategory->id,
                 'item_packet_id' => $itemPacket->id,
@@ -382,7 +379,7 @@ describe('DefaultPackage CPO module', function () {
         // Different category with same brand_name is allowed
         $second = $this->postJson('/api/v1/modules/cpo/default-packages', [
             'brand_name' => 'Brand Bundling',
-            'packet_name_id' => $packetName->id,
+            'packet_id' => $packet->id,
             'packet_vendor_id' => $packetVendor->id,
             'packet_category_id' => $packetCategoryAlt->id,
             'item_packet_id' => $itemPacket->id,
@@ -394,7 +391,7 @@ describe('DefaultPackage CPO module', function () {
         // Updating via PUT or partial PATCH into colliding tuple fails with 422
         $this->putJson("/api/v1/modules/cpo/default-packages/{$secondId}", [
             'brand_name' => 'brand bundling',
-            'packet_name_id' => $packetName->id,
+            'packet_id' => $packet->id,
             'packet_vendor_id' => $packetVendor->id,
             'packet_category_id' => $packetCategory->id,
             'item_packet_id' => $itemPacket->id,
@@ -410,7 +407,7 @@ describe('DefaultPackage CPO module', function () {
 
         $recreated = $this->postJson('/api/v1/modules/cpo/default-packages', [
             'brand_name' => 'Brand Bundling',
-            'packet_name_id' => $packetName->id,
+            'packet_id' => $packet->id,
             'packet_vendor_id' => $packetVendor->id,
             'packet_category_id' => $packetCategory->id,
             'item_packet_id' => $itemPacket->id,
@@ -422,7 +419,7 @@ describe('DefaultPackage CPO module', function () {
     });
 
     it('cascades parent soft-deletes to dependent DefaultPackage rows and clears caches', function () {
-        $packetName = PacketName::factory()->create();
+        $packetDirect = Packet::factory()->create();
         $packetVendor = PacketVendor::factory()->create();
         $packetCategory = PacketCategory::factory()->create();
         $itemPacket1 = ItemPacket::factory()->create();
@@ -430,19 +427,19 @@ describe('DefaultPackage CPO module', function () {
         $itemPacket3 = ItemPacket::factory()->create();
         $itemPacket4 = ItemPacket::factory()->create();
 
-        $dpByName = DefaultPackage::factory()->create(['packet_name_id' => $packetName->id]);
+        $dpByDirectPacket = DefaultPackage::factory()->create(['packet_id' => $packetDirect->id, 'item_packet_id' => null]);
         $dpByVendor = DefaultPackage::factory()->create(['packet_vendor_id' => $packetVendor->id]);
         $dpByCategory = DefaultPackage::factory()->create(['packet_category_id' => $packetCategory->id]);
         $dpByItemPacket = DefaultPackage::factory()->create(['item_packet_id' => $itemPacket1->id]);
         $dpByItem = DefaultPackage::factory()->create(['item_packet_id' => $itemPacket2->id]);
-        $dpByPacket = DefaultPackage::factory()->create(['item_packet_id' => $itemPacket3->id]);
+        $dpByPacket = DefaultPackage::factory()->create(['packet_id' => $itemPacket3->packet_id, 'item_packet_id' => $itemPacket3->id]);
         $dpByCompany = DefaultPackage::factory()->create(['item_packet_id' => $itemPacket4->id]);
 
         $this->getJson('/api/v1/modules/cpo/default-packages')->assertOk()->assertJsonCount(7, 'data');
         expect(Cache::has(DefaultPackageService::CACHE_KEY_LIST))->toBeTrue();
 
-        $this->deleteJson("/api/v1/modules/cpo/packet-names/{$packetName->id}")->assertOk();
-        $this->assertSoftDeleted('default_packages', ['id' => $dpByName->id]);
+        $this->deleteJson("/api/v1/modules/cpo/packets/{$packetDirect->id}")->assertOk();
+        $this->assertSoftDeleted('default_packages', ['id' => $dpByDirectPacket->id]);
         expect(Cache::has(DefaultPackageService::CACHE_KEY_LIST))->toBeFalse();
 
         $this->getJson('/api/v1/modules/cpo/default-packages')->assertOk();
@@ -487,7 +484,7 @@ describe('DefaultPackage CPO module', function () {
             ->toHaveKeys([
                 'id',
                 'brand_name',
-                'packet_name_id',
+                'packet_id',
                 'packet_vendor_id',
                 'packet_category_id',
                 'item_packet_id',
@@ -496,16 +493,16 @@ describe('DefaultPackage CPO module', function () {
                 'updated_at',
                 'deleted_at',
             ])
-            ->not->toHaveKey('packet_name')
+            ->not->toHaveKey('packet')
             ->not->toHaveKey('packet_vendor')
             ->not->toHaveKey('packet_category')
             ->not->toHaveKey('item_packet')
             ->not->toHaveKey('ingredients');
 
-        $defaultPackage->load(['packetName', 'packetVendor', 'packetCategory', 'itemPacket']);
+        $defaultPackage->load(['packet', 'packetVendor', 'packetCategory', 'itemPacket']);
         $defaultPackage->setRelation('ingredients', collect([['id' => 1, 'name' => 'Sample Ingredient']]));
         $loaded = (new DefaultPackageResource($defaultPackage))->resolve(Request::create('/'));
-        expect($loaded['packet_name'])->not->toBeNull();
+        expect($loaded['packet'])->not->toBeNull();
         expect($loaded['packet_vendor'])->not->toBeNull();
         expect($loaded['packet_category'])->not->toBeNull();
         expect($loaded['item_packet'])->not->toBeNull();
@@ -546,14 +543,13 @@ describe('DefaultPackage CPO module', function () {
 
         // Warm all dependent caches to confirm wizard clears them
         $this->getJson('/api/v1/modules/cpo')->assertOk();
-        $this->getJson('/api/v1/modules/cpo/packet-names')->assertOk();
         $this->getJson('/api/v1/modules/cpo/packet-categories')->assertOk();
         $this->getJson('/api/v1/modules/cpo/packets')->assertOk();
         $this->getJson('/api/v1/modules/cpo/item-packets')->assertOk();
         $this->getJson('/api/v1/modules/cpo/default-packages')->assertOk();
         $this->getJson('/api/v1/modules/cpo/ingredients')->assertOk();
 
-        // 1. Cross-owner item in wizard fails with 422 and rolls back PacketName/PacketCategory/Packet cleanly
+        // 1. Cross-owner item in wizard fails with 422 and rolls back PacketCategory/Packet cleanly
         $this->postJson('/api/v1/modules/cpo/default-packages/wizard', [
             'packet_name' => 'Paket Rollback Uji',
             'packet_category' => 'Kategori Rollback Uji',
@@ -566,7 +562,6 @@ describe('DefaultPackage CPO module', function () {
             ],
         ])->assertUnprocessable()->assertJsonValidationErrors(['items.1.item_id']);
 
-        expect(PacketName::query()->where('name', 'Paket Rollback Uji')->exists())->toBeFalse();
         expect(PacketCategory::query()->where('name', 'Kategori Rollback Uji')->exists())->toBeFalse();
         expect(Packet::query()->where('name', 'Paket Rollback Uji')->exists())->toBeFalse();
         expect(DefaultPackage::query()->where('brand_name', 'Brand Rollback')->exists())->toBeFalse();
@@ -620,7 +615,7 @@ describe('DefaultPackage CPO module', function () {
             'items' => [['item_id' => $vendorBItem->id, 'quantity' => 1, 'price' => -10]],
         ])->assertUnprocessable()->assertJsonValidationErrors(['items.0.price']);
 
-        // 3. Company-owned wizard submission creates PacketName, PacketCategory, Packet, ItemPackets, DefaultPackage, and Ingredients (with per-item price, leaving DefaultPackage.price untouched) atomically
+        // 3. Company-owned wizard submission creates PacketCategory, Packet, ItemPackets, DefaultPackage, and Ingredients (with per-item price, leaving DefaultPackage.price untouched) atomically
         $idemHeaders = ['Idempotency-Key' => 'idem-wizard-company-001'];
         $companyWizardPayload = [
             'packet_name' => '  Paket   Internal Hemat  ',
@@ -640,7 +635,6 @@ describe('DefaultPackage CPO module', function () {
             ->assertJsonPath('data.company_id', $company->id)
             ->assertJsonPath('data.packet_vendor_id', null)
             ->assertJsonPath('data.price', 20000)
-            ->assertJsonPath('data.packet_name.name', 'Paket Internal Hemat')
             ->assertJsonPath('data.packet_category.name', 'Kategori Internal')
             ->assertJsonPath('data.packet.name', 'Paket Internal Hemat')
             ->assertJsonCount(2, 'data.ingredients')
@@ -653,7 +647,6 @@ describe('DefaultPackage CPO module', function () {
         expect($replayWizardRes->json('data.id'))->toBe($companyWizardRes->json('data.id'));
 
         expect(Cache::has(CpoService::CACHE_KEY))->toBeFalse();
-        expect(Cache::has(PacketNameService::CACHE_KEY_LIST))->toBeFalse();
         expect(Cache::has(PacketCategoryService::CACHE_KEY_LIST))->toBeFalse();
         expect(Cache::has(PacketService::CACHE_KEY_LIST))->toBeFalse();
         expect(Cache::has(ItemPacketService::CACHE_KEY_LIST))->toBeFalse();
@@ -664,8 +657,8 @@ describe('DefaultPackage CPO module', function () {
         expect(ItemPacket::query()->where('company_id', $company->id)->count())->toBe(2);
         expect(Ingredient::query()->where('default_package_id', $companyDpId)->count())->toBe(2);
 
-        // 4. PacketVendor wizard submission reuses existing PacketName & PacketCategory (case-insensitive) and creates vendor ItemPackets + Ingredients
-        $existingVendorName = PacketName::factory()->create(['name' => 'Paket Vendor Kopi']);
+        // 4. PacketVendor wizard submission reuses existing Packet & PacketCategory (case-insensitive) and creates vendor ItemPackets + Ingredients
+        $existingVendorPacket = Packet::factory()->create(['name' => 'Paket Vendor Kopi']);
         $existingVendorCat = PacketCategory::factory()->create(['name' => 'Kategori Minuman']);
 
         $vendorWizardRes = $this->postJson('/api/v1/modules/cpo/default-packages/wizard', [
@@ -681,14 +674,14 @@ describe('DefaultPackage CPO module', function () {
         ])->assertCreated()
             ->assertJsonPath('data.company_id', null)
             ->assertJsonPath('data.packet_vendor_id', $vendorA->id)
-            ->assertJsonPath('data.packet_name_id', $existingVendorName->id)
+            ->assertJsonPath('data.packet_id', $existingVendorPacket->id)
             ->assertJsonPath('data.packet_category_id', $existingVendorCat->id)
             ->assertJsonPath('data.price', 25000)
             ->assertJsonCount(2, 'data.ingredients')
             ->assertJsonPath('data.ingredients.0.price', 0)
             ->assertJsonPath('data.ingredients.1.price', 0);
 
-        expect(PacketName::query()->whereRaw('LOWER(name) = ?', ['paket vendor kopi'])->count())->toBe(1);
+        expect(Packet::query()->whereRaw('LOWER(name) = ?', ['paket vendor kopi'])->count())->toBe(1);
         expect(PacketCategory::query()->whereRaw('LOWER(name) = ?', ['kategori minuman'])->count())->toBe(1);
         expect(ItemPacket::query()->where('packet_vendor_id', $vendorA->id)->count())->toBe(2);
 
@@ -732,7 +725,6 @@ describe('DefaultPackage CPO module', function () {
         // 6b. Colliding with ANOTHER active DefaultPackage fails 422 and rolls back changes
         $existingVendorDp = DefaultPackage::query()->where('brand_name', 'Brand Kopi Nusantara')->firstOrFail();
         $existingVendorDp->update(['company_owner_id' => $company->id]);
-        PacketName::query()->whereKey($existingVendorDp->packet_name_id)->update(['company_owner_id' => $company->id]);
         PacketCategory::query()->whereKey($existingVendorDp->packet_category_id)->update(['company_owner_id' => $company->id]);
         Packet::query()->whereKey($existingVendorDp->packet_id)->update(['company_owner_id' => $company->id]);
 

@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('cmo')->group(function () {
     Route::get('/', [CmoController::class, 'index'])->name('api.modules.cmo.index');
+    Route::get('/enums', [CmoController::class, 'enums'])->name('api.modules.cmo.enums');
 
     Route::get('/expeditions', [ExpeditionController::class, 'index'])->name('api.modules.cmo.expeditions.index');
     Route::post('/expeditions', [ExpeditionController::class, 'store'])->name('api.modules.cmo.expeditions.store');

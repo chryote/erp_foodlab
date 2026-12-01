@@ -23,7 +23,6 @@ use App\Models\ItemPacket;
 use App\Models\LabSample;
 use App\Models\Packet;
 use App\Models\PacketCategory;
-use App\Models\PacketName;
 use App\Models\PacketVendor;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketContract;
@@ -50,7 +49,6 @@ use App\Modules\CPO\Services\IngredientService;
 use App\Modules\CPO\Services\ItemPacketService;
 use App\Modules\CPO\Services\ItemService;
 use App\Modules\CPO\Services\PacketCategoryService;
-use App\Modules\CPO\Services\PacketNameService;
 use App\Modules\CPO\Services\PacketService;
 use App\Modules\CPO\Services\PacketVendorService;
 use App\Modules\HR\Actions\RecordAttendanceAction;
@@ -635,7 +633,6 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'items' => Item::class,
             'packets' => Packet::class,
             'packet_categories' => PacketCategory::class,
-            'packet_names' => PacketName::class,
             'packet_vendors' => PacketVendor::class,
             'item_packet' => ItemPacket::class,
             'default_packages' => DefaultPackage::class,
@@ -678,7 +675,6 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'Modules/CPO/Requests/SaveItemRequest.php',
             'Modules/CPO/Requests/SavePacketRequest.php',
             'Modules/CPO/Requests/SavePacketCategoryRequest.php',
-            'Modules/CPO/Requests/SavePacketNameRequest.php',
             'Modules/CPO/Requests/SavePacketVendorRequest.php',
             'Modules/CPO/Requests/SaveItemPacketRequest.php',
             'Modules/CPO/Requests/SaveDefaultPackageRequest.php',
@@ -717,7 +713,6 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'Modules/CPO/Services/ItemService.php',
             'Modules/CPO/Services/PacketService.php',
             'Modules/CPO/Services/PacketCategoryService.php',
-            'Modules/CPO/Services/PacketNameService.php',
             'Modules/CPO/Services/PacketVendorService.php',
             'Modules/CPO/Services/ItemPacketService.php',
             'Modules/CPO/Services/DefaultPackageService.php',
@@ -1366,97 +1361,6 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
         ]))->toThrow(ValidationException::class);
     });
 
-    it('enforces CPO PacketNames speed, cache, pagination, and anti-duplication guardrails', function () {
-        $companyA = Company::factory()->create(['name' => 'PT. CPO PacketName Alpha']);
-        $companyB = Company::factory()->create(['name' => 'PT. CPO PacketName Beta']);
-
-        PacketName::factory()->count(4)->create(['company_owner_id' => $companyA->id]);
-        $specialPacketName = PacketName::factory()->create([
-            'company_owner_id' => $companyA->id,
-            'name' => 'Paket Nama 100% Organik',
-        ]);
-
-        // 1. Pagination cap prevents unbounded ?per_page=99999 dumps
-        $this->getJson('/api/v1/modules/cpo/packet-names?page=1&per_page=99999')
-            ->assertOk()
-            ->assertJsonPath('meta.per_page', IndexQuery::MAX_PER_PAGE);
-
-        // 2. Cold-cache query count is bounded (no N+1, no SUM())
-        Cache::flush();
-
-        DB::flushQueryLog();
-        DB::enableQueryLog();
-        $this->getJson('/api/v1/modules/cpo/packet-names')->assertOk()->assertJsonCount(5, 'data');
-        $coldQueries = collect(DB::getQueryLog())
-            ->reject(fn ($q) => str_contains($q['query'], 'personal_access_tokens'));
-        DB::disableQueryLog();
-
-        expect($coldQueries->count())->toBeLessThanOrEqual(2);
-        expect($coldQueries->contains(fn ($q) => str_contains(strtoupper($q['query']), 'SUM(')))->toBeFalse();
-
-        // 3. Warm cache hit executes 0 SQL queries
-        DB::flushQueryLog();
-        DB::enableQueryLog();
-        $this->getJson('/api/v1/modules/cpo/packet-names')->assertOk()->assertJsonCount(5, 'data');
-        $warmQueries = DB::getQueryLog();
-        DB::disableQueryLog();
-
-        expect($warmQueries)->toHaveCount(0);
-
-        // 4. Tenant-scoped ?active_company=1 filters packet names to the active company owner
-        $this->getJson('/api/v1/modules/cpo/packet-names?active_company=1', [
-            'X-Active-Company-Id' => (string) $companyA->id,
-        ])->assertOk()->assertJsonCount(5, 'data');
-
-        $this->getJson('/api/v1/modules/cpo/packet-names?active_company=1', [
-            'X-Active-Company-Id' => (string) $companyB->id,
-        ])->assertOk()->assertJsonCount(0, 'data');
-
-        // 5. LIKE wildcard escaping & whitespace-only search
-        $this->getJson('/api/v1/modules/cpo/packet-names?filter[search]='.urlencode('100%'))
-            ->assertOk()
-            ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.id', $specialPacketName->id);
-
-        $this->getJson('/api/v1/modules/cpo/packet-names?filter[name]=%20%20%20')
-            ->assertOk()
-            ->assertJsonCount(5, 'data');
-
-        // 6. Direct DB bypass hits packet_names_owner_name_active_unique, service sharedLock throws ValidationException, and Idempotency-Key deduplicates POSTs
-        $idemHeaders = ['Idempotency-Key' => 'idem-cpo-packet-name-001'];
-        $packetNamePayload = [
-            'company_owner_id' => $companyA->id,
-            'name' => '  Paket   Sarapan  ',
-        ];
-
-        $firstPost = $this->postJson('/api/v1/modules/cpo/packet-names', $packetNamePayload, $idemHeaders)
-            ->assertCreated()
-            ->assertJsonPath('data.name', 'Paket Sarapan')
-            ->assertJsonMissingPath('data.active_flag');
-
-        $replayPost = $this->postJson('/api/v1/modules/cpo/packet-names', $packetNamePayload, $idemHeaders)
-            ->assertCreated();
-
-        expect($replayPost->headers->get('X-Idempotency-Replayed'))->toBe('true');
-        expect($replayPost->json('data.id'))->toBe($firstPost->json('data.id'));
-        expect(PacketName::query()->where('name', 'Paket Sarapan')->count())->toBe(1);
-
-        $this->postJson('/api/v1/modules/cpo/packet-names', [
-            'company_owner_id' => $companyA->id,
-            'name' => 'Paket Makan Siang',
-        ], $idemHeaders)->assertUnprocessable()->assertJsonValidationErrors(['idempotency_key']);
-
-        expect(fn () => PacketName::factory()->create([
-            'company_owner_id' => $companyA->id,
-            'name' => 'Paket Sarapan',
-        ]))->toThrow(QueryException::class);
-
-        expect(fn () => app(PacketNameService::class)->createPacketName([
-            'company_owner_id' => $companyA->id,
-            'name' => 'paket sarapan',
-        ]))->toThrow(ValidationException::class);
-    });
-
     it('enforces CPO PacketVendors speed, cache, pagination, and anti-duplication guardrails', function () {
         $companyA = Company::factory()->create(['name' => 'PT. CPO PacketVendor Alpha']);
         $companyB = Company::factory()->create(['name' => 'PT. CPO PacketVendor Beta']);
@@ -1646,19 +1550,18 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'company_id' => $company->id,
             'packet_id' => $packet->id,
         ]);
-        $packetName = PacketName::factory()->create(['name' => 'Nama Paket DP']);
         $packetVendor = PacketVendor::factory()->create(['name' => 'Vendor Paket DP']);
         $packetCategory = PacketCategory::factory()->create(['name' => 'Kategori Paket DP']);
 
         DefaultPackage::factory()->count(4)->create([
-            'packet_name_id' => $packetName->id,
+            'packet_id' => $packet->id,
             'packet_vendor_id' => $packetVendor->id,
             'packet_category_id' => $packetCategory->id,
             'item_packet_id' => $itemPacket->id,
         ]);
         $specialDefaultPackage = DefaultPackage::factory()->create([
             'brand_name' => 'Brand 100% Murni',
-            'packet_name_id' => $packetName->id,
+            'packet_id' => $packet->id,
             'packet_vendor_id' => $packetVendor->id,
             'packet_category_id' => $packetCategory->id,
             'item_packet_id' => $itemPacket->id,
@@ -1680,7 +1583,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             ->reject(fn ($q) => str_contains($q['query'], 'personal_access_tokens'));
         DB::disableQueryLog();
 
-        // 1 default_packages select + 4 eager loads (packetName, packetVendor, packetCategory, itemPacket) = <= 5 queries
+        // 1 default_packages select + 4 eager loads (packetVendor, packetCategory, packet, itemPacket) = <= 5 queries
         expect($coldQueries->count())->toBeLessThanOrEqual(5);
         expect($coldQueries->contains(fn ($q) => str_contains(strtoupper($q['query']), 'SUM(')))->toBeFalse();
 
@@ -1708,12 +1611,12 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             ->assertOk()
             ->assertJsonCount(5, 'data');
 
-        // 5. Direct DB bypass hits default_packages_brand_pkt_vend_cat_ip_active_unique, service sharedLock throws ValidationException, and Idempotency-Key deduplicates POSTs
+        // 5. Direct DB bypass hits dp_owner_brand_vend_cat_ip_active_unique, service sharedLock throws ValidationException, and Idempotency-Key deduplicates POSTs
         $idemHeaders = ['Idempotency-Key' => 'idem-cpo-default-package-001'];
         $dpPayload = [
             'company_owner_id' => $company->id,
             'brand_name' => '  Brand   Nusantara  ',
-            'packet_name_id' => $packetName->id,
+            'packet_id' => $packet->id,
             'packet_vendor_id' => $packetVendor->id,
             'packet_category_id' => $packetCategory->id,
             'item_packet_id' => $itemPacket->id,
@@ -1741,7 +1644,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
         expect(fn () => DefaultPackage::factory()->create([
             'company_owner_id' => $company->id,
             'brand_name' => 'Brand Nusantara',
-            'packet_name_id' => $packetName->id,
+            'packet_id' => $packet->id,
             'packet_vendor_id' => $packetVendor->id,
             'packet_category_id' => $packetCategory->id,
             'item_packet_id' => $itemPacket->id,
@@ -1750,7 +1653,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
         expect(fn () => app(DefaultPackageService::class)->createDefaultPackage([
             'company_owner_id' => $company->id,
             'brand_name' => 'brand nusantara',
-            'packet_name_id' => $packetName->id,
+            'packet_id' => $packet->id,
             'packet_vendor_id' => $packetVendor->id,
             'packet_category_id' => $packetCategory->id,
             'item_packet_id' => $itemPacket->id,
@@ -1760,7 +1663,6 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
         // 6. Company-owned DefaultPackage works exclusively and rejects dual/missing owner
         $companyDp = app(DefaultPackageService::class)->createDefaultPackage([
             'brand_name' => 'Brand Internal Guardrail',
-            'packet_name_id' => $packetName->id,
             'company_id' => $company->id,
             'packet_category_id' => $packetCategory->id,
             'packet_id' => $packet->id,
@@ -1771,7 +1673,6 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
 
         expect(fn () => app(DefaultPackageService::class)->createDefaultPackage([
             'brand_name' => 'Brand Dual Owner',
-            'packet_name_id' => $packetName->id,
             'company_id' => $company->id,
             'packet_vendor_id' => $packetVendor->id,
             'packet_category_id' => $packetCategory->id,

@@ -54,6 +54,7 @@ export interface HorizontalMenuProps {
   ariaLabel?: string;
   testId?: string;
   onSelect?: (item: HorizontalMenuItem) => void;
+  renderItemOverlay?: (item: HorizontalMenuItem) => React.ReactNode;
 }
 
 export const HorizontalMenu: React.FC<HorizontalMenuProps> = ({
@@ -63,6 +64,7 @@ export const HorizontalMenu: React.FC<HorizontalMenuProps> = ({
   ariaLabel = 'Module Horizontal Submenu',
   testId = 'horizontal-menu',
   onSelect,
+  renderItemOverlay,
 }) => {
   return (
     <nav
@@ -70,16 +72,29 @@ export const HorizontalMenu: React.FC<HorizontalMenuProps> = ({
       data-testid={testId}
       className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-6"
     >
-      {items.map((item) => (
-        <HorizontalMenuCard
-          key={item.code}
-          code={item.code}
-          title={item.title}
-          accent={accent}
-          isSelected={selectedCode === item.code}
-          onClick={() => onSelect?.(item)}
-        />
-      ))}
+      {items.map((item) => {
+        const card = (
+          <HorizontalMenuCard
+            key={item.code}
+            code={item.code}
+            title={item.title}
+            accent={accent}
+            isSelected={selectedCode === item.code}
+            onClick={() => onSelect?.(item)}
+          />
+        );
+
+        if (!renderItemOverlay) {
+          return card;
+        }
+
+        return (
+          <div key={item.code} className="relative flex flex-col">
+            {card}
+            {renderItemOverlay(item)}
+          </div>
+        );
+      })}
     </nav>
   );
 };
@@ -112,6 +127,7 @@ export interface CascadingHorizontalMenuProps {
   subMenuTestId?: string;
   onSelect?: (item: HorizontalMenuItem) => void;
   onSelectChild?: (item: HorizontalMenuItem) => void;
+  renderItemOverlay?: (item: HorizontalMenuItem) => React.ReactNode;
 }
 
 export const CascadingHorizontalMenu: React.FC<CascadingHorizontalMenuProps> = ({
@@ -125,6 +141,7 @@ export const CascadingHorizontalMenu: React.FC<CascadingHorizontalMenuProps> = (
   subMenuTestId,
   onSelect,
   onSelectChild,
+  renderItemOverlay,
 }) => {
   const [internalSelectedCode, setInternalSelectedCode] = useState<string | null>(
     null
@@ -166,6 +183,7 @@ export const CascadingHorizontalMenu: React.FC<CascadingHorizontalMenuProps> = (
         ariaLabel={ariaLabel}
         testId={testId}
         onSelect={handleSelectPrimary}
+        renderItemOverlay={renderItemOverlay}
       />
 
       {activeItem?.children && activeItem.children.length > 0 && (

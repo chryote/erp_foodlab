@@ -39,7 +39,6 @@ use App\Models\ItemPacket;
 use App\Models\LabSample;
 use App\Models\Packet;
 use App\Models\PacketCategory;
-use App\Models\PacketName;
 use App\Models\PacketVendor;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketContract;
@@ -99,10 +98,9 @@ class DatabaseSeeder extends Seeder
             $packetVendors = $this->seedCpoPacketVendors($primaryCompany);
             $items = $this->seedCpoItems($companies, $packetVendors);
             $packets = $this->seedCpoPackets($primaryCompany);
-            $packetNames = $this->seedCpoPacketNames($primaryCompany);
             $packetCategories = $this->seedCpoPacketCategories($primaryCompany);
             $itemPackets = $this->seedCpoItemPackets($primaryCompany, $items, $packets);
-            $defaultPackages = $this->seedCpoDefaultPackages($primaryCompany, $packetNames, $packetVendors, $packetCategories, $itemPackets);
+            $defaultPackages = $this->seedCpoDefaultPackages($primaryCompany, $packetVendors, $packetCategories, $itemPackets);
             $this->seedCpoIngredients($primaryCompany, $defaultPackages, $items);
 
             $expeditions = $this->seedCmoExpeditions($primaryCompany);
@@ -1581,32 +1579,6 @@ class DatabaseSeeder extends Seeder
     }
 
     /**
-     * @return EloquentCollection<int, PacketName>
-     */
-    private function seedCpoPacketNames(Company $primaryCompany): EloquentCollection
-    {
-        $existingByName = PacketName::query()->withTrashed()->get()->keyBy('name');
-
-        $names = ['Paket A', 'Paket B'];
-        for ($i = 1; $i <= self::MIN_SEED_ROWS; $i++) {
-            $names[] = sprintf('Paket Nama %03d', $i);
-        }
-
-        $packetNames = new EloquentCollection;
-        foreach ($names as $name) {
-            /** @var PacketName $packetName */
-            $packetName = $existingByName->get($name) ?? new PacketName;
-            $packetName->company_owner_id = $primaryCompany->id;
-            $packetName->name = $name;
-            $packetName->deleted_at = null;
-            $packetName->save();
-            $packetNames->push($packetName);
-        }
-
-        return $packetNames;
-    }
-
-    /**
      * @return EloquentCollection<int, PacketVendor>
      */
     private function seedCpoPacketVendors(Company $primaryCompany): EloquentCollection
@@ -1768,7 +1740,6 @@ class DatabaseSeeder extends Seeder
     }
 
     /**
-     * @param  EloquentCollection<int, PacketName>  $packetNames
      * @param  EloquentCollection<int, PacketVendor>  $packetVendors
      * @param  EloquentCollection<int, PacketCategory>  $packetCategories
      * @param  EloquentCollection<int, ItemPacket>  $itemPackets
@@ -1776,7 +1747,6 @@ class DatabaseSeeder extends Seeder
      */
     private function seedCpoDefaultPackages(
         Company $primaryCompany,
-        EloquentCollection $packetNames,
         EloquentCollection $packetVendors,
         EloquentCollection $packetCategories,
         EloquentCollection $itemPackets
@@ -1786,13 +1756,11 @@ class DatabaseSeeder extends Seeder
             ->get()
             ->keyBy(fn (DefaultPackage $dp): string => implode('|', [
                 $dp->brand_name,
-                $dp->packet_name_id,
                 $dp->company_id !== null ? 'c'.$dp->company_id : 'v'.$dp->packet_vendor_id,
                 $dp->packet_category_id,
                 $dp->item_packet_id ?? $dp->packet_id ?? '',
             ]));
 
-        $canonicalName = $packetNames->firstWhere('name', 'Paket A') ?? $packetNames->firstOrFail();
         $canonicalVendor = $packetVendors->firstWhere('name', 'Vendor A') ?? $packetVendors->firstOrFail();
         $canonicalCategory = $packetCategories->firstWhere('name', 'Kategori A') ?? $packetCategories->firstOrFail();
         $canonicalItemPacket = $itemPackets
@@ -1804,11 +1772,10 @@ class DatabaseSeeder extends Seeder
         $seeded->push($this->upsertDefaultPackage(
             $existingByKey,
             'Brand A',
-            $canonicalName->id,
             null,
             $canonicalVendor->id,
             $canonicalCategory->id,
-            $canonicalItemPacket->packet_id,
+            (int) $canonicalItemPacket->packet_id,
             $canonicalItemPacket->id,
             15000.00
         ));
@@ -1816,23 +1783,19 @@ class DatabaseSeeder extends Seeder
         $seeded->push($this->upsertDefaultPackage(
             $existingByKey,
             'Brand Internal A',
-            $canonicalName->id,
             $primaryCompany->id,
             null,
             $canonicalCategory->id,
-            $canonicalItemPacket->packet_id,
+            (int) $canonicalItemPacket->packet_id,
             $canonicalItemPacket->id,
             18000.00
         ));
 
-        $nameList = $packetNames->values();
         $vendorList = $packetVendors->values();
         $categoryList = $packetCategories->values();
         $itemPacketList = $itemPackets->values();
 
         for ($i = 1; $i <= self::MIN_SEED_ROWS; $i++) {
-            /** @var PacketName $pktName */
-            $pktName = $nameList[($i - 1) % $nameList->count()];
             /** @var PacketVendor $pktVendor */
             $pktVendor = $vendorList[($i - 1) % $vendorList->count()];
             /** @var PacketCategory $pktCategory */
@@ -1843,11 +1806,10 @@ class DatabaseSeeder extends Seeder
             $seeded->push($this->upsertDefaultPackage(
                 $existingByKey,
                 sprintf('Brand Paket %03d', $i),
-                $pktName->id,
                 null,
                 $pktVendor->id,
                 $pktCategory->id,
-                $itemPacket->packet_id,
+                (int) $itemPacket->packet_id,
                 $itemPacket->id,
                 round(10000.00 + ($i * 2500.00), 2)
             ));
@@ -1862,27 +1824,24 @@ class DatabaseSeeder extends Seeder
     private function upsertDefaultPackage(
         EloquentCollection $existingByKey,
         string $brandName,
-        int $packetNameId,
         ?int $companyId,
         ?int $packetVendorId,
         int $packetCategoryId,
-        ?int $packetId,
+        int $packetId,
         ?int $itemPacketId,
         float $price
     ): DefaultPackage {
         $ownerKey = $companyId !== null ? 'c'.$companyId : 'v'.$packetVendorId;
         $key = implode('|', [
             $brandName,
-            $packetNameId,
             $ownerKey,
             $packetCategoryId,
-            $itemPacketId ?? $packetId ?? '',
+            $itemPacketId ?? $packetId,
         ]);
 
         /** @var DefaultPackage $defaultPackage */
         $defaultPackage = $existingByKey->get($key) ?? new DefaultPackage([
             'brand_name' => $brandName,
-            'packet_name_id' => $packetNameId,
             'company_id' => $companyId,
             'packet_vendor_id' => $packetVendorId,
             'packet_category_id' => $packetCategoryId,

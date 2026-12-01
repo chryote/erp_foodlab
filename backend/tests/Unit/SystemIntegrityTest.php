@@ -23,7 +23,6 @@ use App\Models\ItemPacket;
 use App\Models\LabSample;
 use App\Models\Packet;
 use App\Models\PacketCategory;
-use App\Models\PacketName;
 use App\Models\PacketVendor;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketContract;
@@ -137,7 +136,6 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
             'items' => Item::query()->count(),
             'packets' => Packet::query()->count(),
             'packet_categories' => PacketCategory::query()->count(),
-            'packet_names' => PacketName::query()->count(),
             'packet_vendors' => PacketVendor::query()->count(),
             'item_packet' => ItemPacket::query()->count(),
             'default_packages' => DefaultPackage::query()->count(),
@@ -183,7 +181,6 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
             'items' => Item::query()->count(),
             'packets' => Packet::query()->count(),
             'packet_categories' => PacketCategory::query()->count(),
-            'packet_names' => PacketName::query()->count(),
             'packet_vendors' => PacketVendor::query()->count(),
             'item_packet' => ItemPacket::query()->count(),
             'default_packages' => DefaultPackage::query()->count(),

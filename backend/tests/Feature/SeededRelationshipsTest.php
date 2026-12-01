@@ -358,7 +358,6 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
             '/api/v1/modules/cpo/items',
             '/api/v1/modules/cpo/packets',
             '/api/v1/modules/cpo/packet-categories',
-            '/api/v1/modules/cpo/packet-names',
             '/api/v1/modules/cpo/packet-vendors',
             '/api/v1/modules/cpo/item-packets',
             '/api/v1/modules/cpo/default-packages',
@@ -410,9 +409,9 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
             ->assertOk()
             ->assertJsonStructure(['data' => [['id', 'name', 'items']]]);
 
-        $this->getJson('/api/v1/modules/cpo/default-packages?include=packetName,packetVendor,packetCategory,itemPacket,ingredients&page=1&per_page=10')
+        $this->getJson('/api/v1/modules/cpo/default-packages?include=packet,packetVendor,packetCategory,itemPacket,ingredients&page=1&per_page=10')
             ->assertOk()
-            ->assertJsonStructure(['data' => [['id', 'brand_name', 'packet_name', 'packet_vendor', 'packet_category', 'item_packet', 'ingredients']]]);
+            ->assertJsonStructure(['data' => [['id', 'brand_name', 'packet', 'packet_vendor', 'packet_category', 'item_packet', 'ingredients']]]);
 
         $this->getJson('/api/v1/modules/cpo/ingredients?include=defaultPackage,item&page=1&per_page=10')
             ->assertOk()

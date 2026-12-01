@@ -6,7 +6,6 @@ use App\Models\DefaultPackage;
 use App\Models\ItemPacket;
 use App\Models\Packet;
 use App\Models\PacketCategory;
-use App\Models\PacketName;
 use App\Support\CompanyOwnerScope;
 use App\Support\ExclusiveOwner;
 use App\Support\InputNormalizer;
@@ -30,7 +29,7 @@ class SaveDefaultPackageRequest extends FormRequest
             $normalized['brand_name'] = InputNormalizer::text($this->input('brand_name'));
         }
 
-        foreach (['packet_name_id', 'company_id', 'packet_vendor_id', 'packet_category_id', 'packet_id', 'item_packet_id', 'price'] as $field) {
+        foreach (['company_id', 'packet_vendor_id', 'packet_category_id', 'packet_id', 'item_packet_id', 'price'] as $field) {
             if ($this->has($field) && is_string($this->input($field))) {
                 $normalized[$field] = InputNormalizer::text($this->input($field));
             }
@@ -56,11 +55,6 @@ class SaveDefaultPackageRequest extends FormRequest
                 Rule::exists('companies', 'id')->whereNull('deleted_at'),
             ],
             'brand_name' => [...$presence, 'string', 'max:150'],
-            'packet_name_id' => [
-                ...$presence,
-                'integer',
-                Rule::exists('packet_names', 'id')->whereNull('deleted_at'),
-            ],
             'company_id' => [
                 'sometimes',
                 'nullable',
@@ -136,10 +130,6 @@ class SaveDefaultPackageRequest extends FormRequest
                     ? InputNormalizer::text((string) $this->input('brand_name'))
                     : $routeDefaultPackage?->brand_name;
 
-                $effectivePacketNameId = $this->filled('packet_name_id')
-                    ? (int) $this->input('packet_name_id')
-                    : (int) ($routeDefaultPackage?->packet_name_id ?? 0);
-
                 $effectivePacketCategoryId = $this->filled('packet_category_id')
                     ? (int) $this->input('packet_category_id')
                     : (int) ($routeDefaultPackage?->packet_category_id ?? 0);
@@ -164,7 +154,6 @@ class SaveDefaultPackageRequest extends FormRequest
                 }
 
                 $parentChecks = [
-                    'packet_name_id' => [PacketName::class, $effectivePacketNameId, 'The selected packet name is invalid or has been deleted.'],
                     'packet_category_id' => [PacketCategory::class, $effectivePacketCategoryId, 'The selected packet category is invalid or has been deleted.'],
                     'packet_id' => [Packet::class, $effectivePacketId ?? 0, 'The selected packet is invalid or has been deleted.'],
                     'item_packet_id' => [ItemPacket::class, $effectiveItemPacketId ?? 0, 'The selected item packet is invalid or has been deleted.'],
@@ -186,7 +175,6 @@ class SaveDefaultPackageRequest extends FormRequest
                 if (
                     ! $validator->errors()->hasAny([
                         'brand_name',
-                        'packet_name_id',
                         'company_id',
                         'packet_vendor_id',
                         'packet_category_id',
@@ -195,7 +183,6 @@ class SaveDefaultPackageRequest extends FormRequest
                     ])
                     && $effectiveBrandName !== null
                     && $effectiveBrandName !== ''
-                    && $effectivePacketNameId > 0
                     && ($effectiveCompanyId !== null || $effectiveVendorId !== null)
                     && $effectivePacketCategoryId > 0
                 ) {
@@ -212,7 +199,6 @@ class SaveDefaultPackageRequest extends FormRequest
                     $ownerScope = ExclusiveOwner::scopeFilters($effectiveCompanyId, $effectiveVendorId);
                     $baseScope = [
                         ...CompanyOwnerScope::scopeFilters($companyOwnerId),
-                        'packet_name_id' => $effectivePacketNameId,
                         ...$ownerScope,
                         'packet_category_id' => $effectivePacketCategoryId,
                     ];
@@ -236,7 +222,7 @@ class SaveDefaultPackageRequest extends FormRequest
                     if ($duplicateByItemPacket || $duplicateByPacket) {
                         $validator->errors()->add(
                             'brand_name',
-                            'Paket default dengan kombinasi merek, nama paket, pemilik, kategori, dan item paket yang sama sudah terdaftar.'
+                            'Paket default dengan kombinasi merek, pemilik, kategori, dan item paket yang sama sudah terdaftar.'
                         );
                     }
                 }
@@ -264,10 +250,8 @@ class SaveDefaultPackageRequest extends FormRequest
             $validated['brand_name'] = InputNormalizer::text((string) $validated['brand_name']) ?? '';
         }
 
-        foreach (['packet_name_id', 'packet_category_id'] as $intField) {
-            if (array_key_exists($intField, $validated)) {
-                $validated[$intField] = (int) $validated[$intField];
-            }
+        if (array_key_exists('packet_category_id', $validated)) {
+            $validated['packet_category_id'] = (int) $validated['packet_category_id'];
         }
 
         foreach (['packet_id', 'item_packet_id'] as $nullableIntField) {

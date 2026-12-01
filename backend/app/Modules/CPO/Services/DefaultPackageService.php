@@ -6,7 +6,6 @@ use App\Models\DefaultPackage;
 use App\Models\ItemPacket;
 use App\Models\Packet;
 use App\Models\PacketCategory;
-use App\Models\PacketName;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketInvoice;
 use App\Support\CompanyOwnerScope;
@@ -35,7 +34,6 @@ class DefaultPackageService
      * @var array<int, string>
      */
     private const RELATIONS = [
-        'packetName',
         'company',
         'packetVendor',
         'packetCategory',
@@ -73,7 +71,6 @@ class DefaultPackageService
     public function createDefaultPackage(array $attributes): DefaultPackage
     {
         $attributes['brand_name'] = InputNormalizer::text((string) $attributes['brand_name']) ?? '';
-        $attributes['packet_name_id'] = (int) $attributes['packet_name_id'];
         $attributes['packet_category_id'] = (int) $attributes['packet_category_id'];
         $attributes['packet_id'] = isset($attributes['packet_id']) ? (int) $attributes['packet_id'] : null;
         $attributes['item_packet_id'] = isset($attributes['item_packet_id']) ? (int) $attributes['item_packet_id'] : null;
@@ -93,7 +90,6 @@ class DefaultPackageService
             CompanyOwnerScope::assertActiveOwner($companyOwnerId);
 
             $resolvedPacketId = $this->assertActiveParents(
-                $attributes['packet_name_id'],
                 $companyId,
                 $vendorId,
                 $attributes['packet_category_id'],
@@ -106,7 +102,6 @@ class DefaultPackageService
             $this->assertCombinationUnique(
                 $companyOwnerId,
                 $attributes['brand_name'],
-                $attributes['packet_name_id'],
                 $companyId,
                 $vendorId,
                 $attributes['packet_category_id'],
@@ -131,10 +126,8 @@ class DefaultPackageService
             $attributes['brand_name'] = InputNormalizer::text((string) $attributes['brand_name']) ?? '';
         }
 
-        foreach (['packet_name_id', 'packet_category_id'] as $intField) {
-            if (array_key_exists($intField, $attributes)) {
-                $attributes[$intField] = (int) $attributes[$intField];
-            }
+        if (array_key_exists('packet_category_id', $attributes)) {
+            $attributes['packet_category_id'] = (int) $attributes['packet_category_id'];
         }
 
         foreach (['packet_id', 'item_packet_id'] as $nullableIntField) {
@@ -167,7 +160,6 @@ class DefaultPackageService
             CompanyOwnerScope::assertActiveOwner($targetOwnerId);
 
             $targetBrandName = (string) ($attributes['brand_name'] ?? $locked->brand_name);
-            $targetPacketNameId = (int) ($attributes['packet_name_id'] ?? $locked->packet_name_id);
             $targetPacketCategoryId = (int) ($attributes['packet_category_id'] ?? $locked->packet_category_id);
             $targetPacketId = array_key_exists('packet_id', $attributes)
                 ? $attributes['packet_id']
@@ -177,7 +169,6 @@ class DefaultPackageService
                 : ($locked->item_packet_id !== null ? (int) $locked->item_packet_id : null);
 
             $resolvedPacketId = $this->assertActiveParents(
-                $targetPacketNameId,
                 $targetCompanyId,
                 $targetVendorId,
                 $targetPacketCategoryId,
@@ -192,7 +183,6 @@ class DefaultPackageService
             $this->assertCombinationUnique(
                 $targetOwnerId,
                 $targetBrandName,
-                $targetPacketNameId,
                 $targetCompanyId,
                 $targetVendorId,
                 $targetPacketCategoryId,
@@ -349,7 +339,7 @@ class DefaultPackageService
                     $query->where(function (Builder $searchQuery) use ($escaped): void {
                         IndexQuery::whereLike($searchQuery, 'brand_name', $escaped);
                         $searchQuery->orWhereHas(
-                            'packetName',
+                            'packet',
                             fn (Builder $q) => IndexQuery::whereLike($q, 'name', $escaped)
                         );
                         $searchQuery->orWhereHas(
@@ -367,7 +357,6 @@ class DefaultPackageService
                     });
                 }),
                 AllowedFilter::exact('company_owner_id'),
-                AllowedFilter::exact('packet_name_id'),
                 AllowedFilter::exact('company_id'),
                 AllowedFilter::exact('packet_vendor_id'),
                 AllowedFilter::exact('packet_category_id'),
@@ -403,7 +392,6 @@ class DefaultPackageService
 
         $availableIncludes = array_values(array_filter([
             'companyOwner',
-            'packetName',
             'company',
             'packetVendor',
             'packetCategory',
@@ -422,24 +410,17 @@ class DefaultPackageService
     }
 
     private function assertActiveParents(
-        int $packetNameId,
         ?int $companyId,
         ?int $packetVendorId,
         int $packetCategoryId,
         ?int $packetId,
         ?int $itemPacketId
-    ): ?int {
+    ): int {
         ExclusiveOwner::assertActiveOwner($companyId, $packetVendorId);
 
         if ($packetId === null && $itemPacketId === null) {
             throw ValidationException::withMessages([
                 'item_packet_id' => ['Paket atau item paket wajib dipilih.'],
-            ]);
-        }
-
-        if (! PacketName::query()->whereNull('deleted_at')->sharedLock()->whereKey($packetNameId)->exists()) {
-            throw ValidationException::withMessages([
-                'packet_name_id' => ['The selected packet name is invalid or has been deleted.'],
             ]);
         }
 
@@ -469,13 +450,18 @@ class DefaultPackageService
             }
         }
 
+        if ($derivedPacketId === null) {
+            throw ValidationException::withMessages([
+                'packet_id' => ['Paket atau item paket wajib dipilih.'],
+            ]);
+        }
+
         return $derivedPacketId;
     }
 
     private function assertCombinationUnique(
         ?int $companyOwnerId,
         string $brandName,
-        int $packetNameId,
         ?int $companyId,
         ?int $packetVendorId,
         int $packetCategoryId,
@@ -485,7 +471,6 @@ class DefaultPackageService
     ): void {
         $baseScope = [
             ...CompanyOwnerScope::scopeFilters($companyOwnerId),
-            'packet_name_id' => $packetNameId,
             ...ExclusiveOwner::scopeFilters($companyId, $packetVendorId),
             'packet_category_id' => $packetCategoryId,
         ];
@@ -497,7 +482,7 @@ class DefaultPackageService
                 $brandName,
                 [...$baseScope, 'item_packet_id' => $itemPacketId],
                 'brand_name',
-                'Paket default dengan kombinasi merek, nama paket, pemilik, kategori, dan item paket yang sama sudah terdaftar.',
+                'Paket default dengan kombinasi merek, pemilik, kategori, dan item paket yang sama sudah terdaftar.',
                 $ignoreKey,
                 true
             );
@@ -510,7 +495,7 @@ class DefaultPackageService
                 $brandName,
                 [...$baseScope, 'packet_id' => $packetId],
                 'brand_name',
-                'Paket default dengan kombinasi merek, nama paket, pemilik, kategori, dan item paket yang sama sudah terdaftar.',
+                'Paket default dengan kombinasi merek, pemilik, kategori, dan item paket yang sama sudah terdaftar.',
                 $ignoreKey,
                 true
             );
@@ -521,7 +506,6 @@ class DefaultPackageService
     {
         CompanyOwnerScope::forgetListCache(self::CACHE_KEY_LIST, $ownerId);
         Cache::forget(CpoService::CACHE_KEY);
-        CompanyOwnerScope::forgetListCache(PacketNameService::CACHE_KEY_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(PacketVendorService::CACHE_KEY_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(PacketCategoryService::CACHE_KEY_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(PacketService::CACHE_KEY_LIST, $ownerId);

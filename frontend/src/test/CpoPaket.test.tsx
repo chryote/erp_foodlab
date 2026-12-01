@@ -65,7 +65,7 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
       data: companiesStore.find((c) => c.id === id) ?? null,
     }));
 
-    let packetNamesStore: apiClient.PacketName[] = [
+    let packetsStore: apiClient.Packet[] = [
       { id: 1, name: 'Paket Starter' },
     ];
     let packetVendorsStore: apiClient.PacketVendor[] = [
@@ -144,12 +144,12 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
       {
         id: 50,
         brand_name: 'Brand Awal',
-        packet_name_id: 1,
+        packet_id: 1,
         packet_vendor_id: 1,
         packet_category_id: 1,
         item_packet_id: 11,
         price: 120000,
-        packet_name: packetNamesStore[0],
+        packet: packetsStore[0],
         packet_vendor: packetVendorsStore[0],
         packet_category: packetCategoriesStore[0],
         item_packet: itemPacketsStore[1],
@@ -162,27 +162,27 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
       meta: { count: ingredientsStore.length },
     }));
 
-    vi.mocked(apiClient.fetchPacketNames).mockImplementation(async () => ({
-      data: [...packetNamesStore],
-      meta: { count: packetNamesStore.length },
+    vi.mocked(apiClient.fetchPackets).mockImplementation(async () => ({
+      data: [...packetsStore],
+      meta: { count: packetsStore.length },
     }));
-    vi.mocked(apiClient.createPacketName).mockImplementation(async (payload) => {
-      const created: apiClient.PacketName = { id: 2, name: payload.name };
-      packetNamesStore = [created, ...packetNamesStore];
+    vi.mocked(apiClient.createPacket).mockImplementation(async (payload) => {
+      const created: apiClient.Packet = { id: 2, name: payload.name };
+      packetsStore = [created, ...packetsStore];
       return { data: created };
     });
-    vi.mocked(apiClient.updatePacketName).mockImplementation(
+    vi.mocked(apiClient.updatePacket).mockImplementation(
       async (id, payload) => {
-        const updated: apiClient.PacketName = { id, name: payload.name };
-        packetNamesStore = packetNamesStore.map((row) =>
+        const updated: apiClient.Packet = { id, name: payload.name };
+        packetsStore = packetsStore.map((row) =>
           row.id === id ? updated : row
         );
         return { data: updated };
       }
     );
-    vi.mocked(apiClient.deletePacketName).mockImplementation(async (id) => {
-      packetNamesStore = packetNamesStore.filter((row) => row.id !== id);
-      return { message: 'Packet name deleted successfully.' };
+    vi.mocked(apiClient.deletePacket).mockImplementation(async (id) => {
+      packetsStore = packetsStore.filter((row) => row.id !== id);
+      return { message: 'Packet deleted successfully.' };
     });
 
     vi.mocked(apiClient.fetchPacketVendors).mockImplementation(async () => ({
@@ -306,6 +306,20 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
     vi.mocked(apiClient.createDefaultPackageWizard).mockImplementation(
       async (payload) => {
         const totalPrice = payload.price;
+        const matchedPacket =
+          packetsStore.find(
+            (n) =>
+              n.name.trim().toLowerCase() ===
+              payload.packet_name.trim().toLowerCase()
+          ) ??
+          (() => {
+            const added = {
+              id: packetsStore.length + 10,
+              name: payload.packet_name,
+            };
+            packetsStore = [...packetsStore, added];
+            return added;
+          })();
         const createdItemPackets: apiClient.ItemPacket[] = payload.items.map(
           (row, idx) => {
             const matchedItem = itemsCatalogStore.find(
@@ -315,7 +329,7 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
               id: 100 + idx,
               company_id: payload.company_id ?? null,
               packet_vendor_id: payload.packet_vendor_id ?? null,
-              packet_id: 25,
+              packet_id: matchedPacket.id,
               item_id: row.item_id,
               quantity: row.quantity,
               company:
@@ -324,7 +338,7 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
                 packetVendorsStore.find(
                   (v) => v.id === payload.packet_vendor_id
                 ) ?? null,
-              packet: { id: 25, name: payload.packet_name },
+              packet: matchedPacket,
               item: matchedItem
                 ? {
                     id: matchedItem.id,
@@ -340,20 +354,6 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
         );
         itemPacketsStore = [...itemPacketsStore, ...createdItemPackets];
 
-        const matchedName =
-          packetNamesStore.find(
-            (n) =>
-              n.name.trim().toLowerCase() ===
-              payload.packet_name.trim().toLowerCase()
-          ) ??
-          (() => {
-            const added = {
-              id: packetNamesStore.length + 10,
-              name: payload.packet_name,
-            };
-            packetNamesStore = [...packetNamesStore, added];
-            return added;
-          })();
         const matchedCat =
           packetCategoriesStore.find(
             (c) =>
@@ -372,14 +372,13 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
         const created: apiClient.DefaultPackage = {
           id: 51,
           brand_name: payload.brand_name,
-          packet_name_id: matchedName.id,
           company_id: payload.company_id ?? null,
           packet_vendor_id: payload.packet_vendor_id ?? null,
           packet_category_id: matchedCat.id,
-          packet_id: 25,
+          packet_id: matchedPacket.id,
           item_packet_id: createdItemPackets[0]?.id ?? 10,
           price: totalPrice,
-          packet_name: matchedName,
+          packet: matchedPacket,
           company:
             companiesStore.find((c) => c.id === payload.company_id) ?? null,
           packet_vendor:
@@ -408,8 +407,21 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
     vi.mocked(apiClient.updateDefaultPackageWizard).mockImplementation(
       async (id, payload) => {
         const totalPrice = payload.price;
-        const existing = defaultPackagesStore.find((dp) => dp.id === id);
-        const packetId = existing?.packet_id ?? 20;
+        const matchedPacket =
+          packetsStore.find(
+            (n) =>
+              n.name.trim().toLowerCase() ===
+              payload.packet_name.trim().toLowerCase()
+          ) ??
+          (() => {
+            const added = {
+              id: packetsStore.length + 10,
+              name: payload.packet_name,
+            };
+            packetsStore = [...packetsStore, added];
+            return added;
+          })();
+        const packetId = matchedPacket.id;
 
         const updatedItemPackets: apiClient.ItemPacket[] = payload.items.map(
           (row, idx) => {
@@ -429,7 +441,7 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
                 packetVendorsStore.find(
                   (v) => v.id === payload.packet_vendor_id
                 ) ?? null,
-              packet: { id: packetId, name: payload.packet_name },
+              packet: matchedPacket,
               item: matchedItem
                 ? {
                     id: matchedItem.id,
@@ -448,20 +460,6 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
           ...updatedItemPackets,
         ];
 
-        const matchedName =
-          packetNamesStore.find(
-            (n) =>
-              n.name.trim().toLowerCase() ===
-              payload.packet_name.trim().toLowerCase()
-          ) ??
-          (() => {
-            const added = {
-              id: packetNamesStore.length + 10,
-              name: payload.packet_name,
-            };
-            packetNamesStore = [...packetNamesStore, added];
-            return added;
-          })();
         const matchedCat =
           packetCategoriesStore.find(
             (c) =>
@@ -480,14 +478,13 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
         const updated: apiClient.DefaultPackage = {
           id,
           brand_name: payload.brand_name,
-          packet_name_id: matchedName.id,
           company_id: payload.company_id ?? null,
           packet_vendor_id: payload.packet_vendor_id ?? null,
           packet_category_id: matchedCat.id,
           packet_id: packetId,
           item_packet_id: updatedItemPackets[0]?.id ?? 10,
           price: totalPrice,
-          packet_name: matchedName,
+          packet: matchedPacket,
           company:
             companiesStore.find((c) => c.id === payload.company_id) ?? null,
           packet_vendor:
@@ -516,17 +513,16 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
     );
     vi.mocked(apiClient.createDefaultPackage).mockImplementation(
       async (payload) => {
+        const packetId = payload.packet_id ?? 1;
         const created: apiClient.DefaultPackage = {
           id: 51,
           brand_name: payload.brand_name,
-          packet_name_id: payload.packet_name_id,
+          packet_id: packetId,
           packet_vendor_id: payload.packet_vendor_id,
           packet_category_id: payload.packet_category_id,
           item_packet_id: payload.item_packet_id,
           price: payload.price ?? 0,
-          packet_name:
-            packetNamesStore.find((p) => p.id === payload.packet_name_id) ??
-            null,
+          packet: packetsStore.find((p) => p.id === packetId) ?? null,
           packet_vendor:
             packetVendorsStore.find((v) => v.id === payload.packet_vendor_id) ??
             null,
@@ -544,17 +540,16 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
     );
     vi.mocked(apiClient.updateDefaultPackage).mockImplementation(
       async (id, payload) => {
+        const packetId = payload.packet_id ?? 1;
         const updated: apiClient.DefaultPackage = {
           id,
           brand_name: payload.brand_name,
-          packet_name_id: payload.packet_name_id,
+          packet_id: packetId,
           packet_vendor_id: payload.packet_vendor_id,
           packet_category_id: payload.packet_category_id,
           item_packet_id: payload.item_packet_id,
           price: payload.price ?? 0,
-          packet_name:
-            packetNamesStore.find((p) => p.id === payload.packet_name_id) ??
-            null,
+          packet: packetsStore.find((p) => p.id === packetId) ?? null,
           packet_vendor:
             packetVendorsStore.find((v) => v.id === payload.packet_vendor_id) ??
             null,
@@ -1048,14 +1043,12 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
       {
         id: 50,
         brand_name: 'Brand Satu',
-        packet_name_id: 1,
         company_id: 1,
         packet_vendor_id: null,
         packet_category_id: 1,
         packet_id: 20,
         item_packet_id: 10,
         price: 100000,
-        packet_name: { id: 1, name: 'Paket Starter' },
         company: companiesStore[0],
         packet_category: { id: 1, name: 'Kategori Reguler' },
         packet: { id: 20, name: 'Paket Starter Pack' },
@@ -1064,14 +1057,12 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
       {
         id: 51,
         brand_name: 'Brand Dua',
-        packet_name_id: 2,
         company_id: null,
         packet_vendor_id: 1,
         packet_category_id: 2,
         packet_id: 21,
         item_packet_id: 12,
         price: 150000,
-        packet_name: { id: 2, name: 'Paket Pro' },
         packet_vendor: { id: 1, name: 'Vendor Utama' },
         packet_category: { id: 2, name: 'Kategori Premium' },
         packet: { id: 21, name: 'Paket Pro Pack' },
@@ -1155,7 +1146,7 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
 
     // DefaultPackage rows & total summary banner
     expect(await within(viewModal).findByText('Brand Satu')).toBeInTheDocument();
-    expect(within(viewModal).getByText('Paket Starter')).toBeInTheDocument();
+    expect(within(viewModal).getByText('Paket Starter Pack')).toBeInTheDocument();
     expect(within(viewModal).getByText('Kategori Reguler')).toBeInTheDocument();
     expect(
       within(viewModal).getByText('PT. Slaras Nusa Foodlab')

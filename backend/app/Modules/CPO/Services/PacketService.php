@@ -165,6 +165,7 @@ class PacketService
             'companyOwner',
             class_exists('App\\Models\\ItemPacket') ? 'itemPackets' : null,
             class_exists('App\\Models\\ItemPacket') ? 'items' : null,
+            class_exists('App\\Models\\DefaultPackage') ? 'defaultPackages' : null,
         ]));
 
         if ($availableIncludes !== []) {

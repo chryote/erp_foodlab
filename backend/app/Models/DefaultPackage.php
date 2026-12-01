@@ -17,7 +17,6 @@ class DefaultPackage extends Model
     protected $fillable = [
         'company_owner_id',
         'brand_name',
-        'packet_name_id',
         'company_id',
         'packet_vendor_id',
         'packet_category_id',
@@ -34,7 +33,6 @@ class DefaultPackage extends Model
     {
         return [
             'company_owner_id' => 'integer',
-            'packet_name_id' => 'integer',
             'company_id' => 'integer',
             'packet_vendor_id' => 'integer',
             'packet_category_id' => 'integer',
@@ -47,11 +45,6 @@ class DefaultPackage extends Model
     public function companyOwner(): BelongsTo
     {
         return $this->belongsTo(Company::class, 'company_owner_id');
-    }
-
-    public function packetName(): BelongsTo
-    {
-        return $this->belongsTo(PacketName::class);
     }
 
     public function company(): BelongsTo

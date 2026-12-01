@@ -5,8 +5,8 @@ namespace Database\Factories;
 use App\Models\Company;
 use App\Models\DefaultPackage;
 use App\Models\ItemPacket;
+use App\Models\Packet;
 use App\Models\PacketCategory;
-use App\Models\PacketName;
 use App\Models\PacketVendor;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -26,13 +26,12 @@ class DefaultPackageFactory extends Factory
         return [
             'company_owner_id' => Company::factory(),
             'brand_name' => 'Brand '.ucfirst($this->faker->unique()->word()).' #'.$seq,
-            'packet_name_id' => PacketName::factory(),
             'company_id' => null,
             'packet_vendor_id' => fn (array $attributes): mixed => ($attributes['company_id'] ?? null) !== null
                 ? null
                 : PacketVendor::factory(),
             'packet_category_id' => PacketCategory::factory(),
-            'packet_id' => null,
+            'packet_id' => Packet::factory(),
             'item_packet_id' => ItemPacket::factory(),
             'price' => round($this->faker->randomFloat(2, 1000, 100000), 2),
         ];
