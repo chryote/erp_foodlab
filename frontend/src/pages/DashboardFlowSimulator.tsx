@@ -37,7 +37,11 @@ import { InputPayrollModal } from '@/modules/CHO/InputPayrollModal';
 import { MasterKaryawanCrudModal } from '@/modules/CHO/MasterKaryawanCrudModal';
 import { MasterPresensiCrudModal } from '@/modules/CHO/MasterPresensiCrudModal';
 import { ViewKaryawanModal } from '@/modules/CHO/ViewKaryawanModal';
-import { CmoModuleCard } from '@/modules/CMO/CmoModuleCard';
+import {
+  CmoHorizontalMenu,
+  CmoModuleCard,
+} from '@/modules/CMO/CmoModuleCard';
+import { InputEkspedisiCrudModal } from '@/modules/CMO/InputEkspedisiCrudModal';
 import {
   CpoHorizontalMenu,
   CpoModuleCard,
@@ -224,6 +228,17 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
               </section>
             )}
 
+            {selectedModule?.code === 'CMO' && (
+              <section aria-label="CMO Module Navigation">
+                <CmoHorizontalMenu
+                  selectedCode={selectedSubMenu?.code ?? null}
+                  selectedChildCode={selectedChildSubMenu?.code ?? null}
+                  onSelect={handleSelectSubMenu}
+                  onSelectChild={setSelectedChildSubMenu}
+                />
+              </section>
+            )}
+
             <CompanyCrudModal
               isOpen={selectedChildSubMenu?.code === 'PERUSAHAAN'}
               companyResource={companyResource}
@@ -331,6 +346,13 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
 
             <MasterItemInternalCrudModal
               isOpen={selectedChildSubMenu?.code === 'MASTER_ITEM_INTERNAL'}
+              company={selectedCompany}
+              companies={companyResource.companies}
+              onClose={() => setSelectedChildSubMenu(null)}
+            />
+
+            <InputEkspedisiCrudModal
+              isOpen={selectedChildSubMenu?.code === 'INPUT_EKSPEDISI'}
               company={selectedCompany}
               companies={companyResource.companies}
               onClose={() => setSelectedChildSubMenu(null)}

@@ -5,6 +5,7 @@ import {
   createCompany,
   createDefaultPackage,
   createEmployee,
+  createExpedition,
   createExpenseCategory,
   createExpenseItem,
   createExpenseType,
@@ -18,6 +19,7 @@ import {
   deleteCapitalCompany,
   deleteCompany,
   deleteDefaultPackage,
+  deleteExpedition,
   deleteExpenseCategory,
   deleteExpenseItem,
   deleteExpenseType,
@@ -36,6 +38,7 @@ import {
   fetchCpoEnums,
   fetchDefaultPackages,
   fetchErpModules,
+  fetchExpeditions,
   fetchExpenseCategories,
   fetchExpenseItems,
   fetchExpenseTypes,
@@ -53,6 +56,7 @@ import {
   updateCapitalCompany,
   updateCompany,
   updateDefaultPackage,
+  updateExpedition,
   updateExpenseCategory,
   updateExpenseItem,
   updateExpenseType,
@@ -478,5 +482,50 @@ describe('General API Client Contract & Error Handling', () => {
     expect(employeeUrl.pathname).toContain('/v1/modules/cho/employees');
     expect(employeeUrl.searchParams.get('filter[search]')).toBe('Budi');
     expect(employeeUrl.searchParams.has('search')).toBe(false);
+  });
+
+  it('calls CMO expeditions endpoints for CRUD with list filters', async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: [], meta: { count: 0 } }),
+    } as Response);
+
+    await fetchExpeditions({
+      page: 2,
+      per_page: 10,
+      company_owner_id: 21,
+      search: 'JNE',
+      sort: '-delivery_fee,id',
+    });
+    await createExpedition({
+      company_owner_id: 21,
+      name: 'JNE Express',
+      delivery_fee: 15000,
+    });
+    await updateExpedition(4, {
+      company_owner_id: 21,
+      name: 'JNE Cargo',
+      delivery_fee: 25000.5,
+    });
+    await deleteExpedition(4);
+
+    const calls = vi.mocked(globalThis.fetch).mock.calls;
+    expect(calls).toHaveLength(4);
+
+    const listUrl = new URL(String(calls[0][0]), 'http://localhost');
+    expect(listUrl.pathname).toContain('/v1/modules/cmo/expeditions');
+    expect(listUrl.searchParams.get('page')).toBe('2');
+    expect(listUrl.searchParams.get('per_page')).toBe('10');
+    expect(listUrl.searchParams.get('filter[company_owner_id]')).toBe('21');
+    expect(listUrl.searchParams.get('filter[search]')).toBe('JNE');
+    expect(listUrl.searchParams.get('sort')).toBe('-delivery_fee,id');
+
+    expect(String(calls[1][0])).toContain('/v1/modules/cmo/expeditions');
+    expect((calls[1][1] as RequestInit).method).toBe('POST');
+    expect(String(calls[2][0])).toContain('/v1/modules/cmo/expeditions/4');
+    expect((calls[2][1] as RequestInit).method).toBe('PUT');
+    expect(String(calls[3][0])).toContain('/v1/modules/cmo/expeditions/4');
+    expect((calls[3][1] as RequestInit).method).toBe('DELETE');
   });
 });

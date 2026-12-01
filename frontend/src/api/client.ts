@@ -1012,6 +1012,35 @@ export interface IngredientsListResponse {
   };
 }
 
+export interface Expedition {
+  id: number;
+  company_owner_id?: number | null;
+  name: string;
+  delivery_fee: number;
+  company_owner?: Company | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface ExpeditionPayload {
+  company_owner_id?: number | null;
+  name: string;
+  delivery_fee?: number;
+}
+
+export interface ExpeditionsListResponse {
+  data: Expedition[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
 function resolveApiBaseUrl(): string {
   const configured = import.meta.env.VITE_API_BASE_URL?.trim();
   if (configured) {
@@ -1143,6 +1172,7 @@ interface ListRequestParams {
   search?: string;
   sort?: string;
   company_id?: number;
+  company_owner_id?: number;
   series?: number;
   expense_category_id?: number;
   expense_type_id?: number;
@@ -1174,6 +1204,9 @@ function buildListQuery(params?: ListRequestParams): string {
   }
   if (params.company_id !== undefined) {
     query.set('filter[company_id]', String(params.company_id));
+  }
+  if (params.company_owner_id !== undefined) {
+    query.set('filter[company_owner_id]', String(params.company_owner_id));
   }
   if (params.expense_category_id !== undefined) {
     query.set(
@@ -2453,5 +2486,54 @@ export async function deleteIngredient(
     `/v1/modules/cpo/ingredients/${id}`,
     { method: 'DELETE' },
     'Failed to delete ingredient'
+  );
+}
+
+export async function fetchExpeditions(
+  params?: ListRequestParams
+): Promise<ExpeditionsListResponse> {
+  return requestJson<ExpeditionsListResponse>(
+    `/v1/modules/cmo/expeditions${buildListQuery(params)}`,
+    {},
+    'Failed to fetch expeditions'
+  );
+}
+
+export async function createExpedition(
+  payload: ExpeditionPayload
+): Promise<{ data: Expedition }> {
+  return requestJson<{ data: Expedition }>(
+    '/v1/modules/cmo/expeditions',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create expedition'
+  );
+}
+
+export async function updateExpedition(
+  id: number,
+  payload: ExpeditionPayload
+): Promise<{ data: Expedition }> {
+  return requestJson<{ data: Expedition }>(
+    `/v1/modules/cmo/expeditions/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update expedition'
+  );
+}
+
+export async function deleteExpedition(
+  id: number
+): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cmo/expeditions/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete expedition'
   );
 }

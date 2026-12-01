@@ -1,10 +1,21 @@
 import React from 'react';
 import type { ErpModuleOverview } from '../../api/client';
 import { ModuleLauncherCard } from '../../components/ui/ModuleLauncherCard';
-import type { HorizontalMenuItem } from '../../components/ui/HorizontalMenuCard';
+import {
+  CascadingHorizontalMenu,
+  type HorizontalMenuItem,
+} from '../../components/ui/HorizontalMenuCard';
+
+export const CMO_MASTER_EKSPEDISI_ITEMS: HorizontalMenuItem[] = [
+  { code: 'INPUT_EKSPEDISI', title: 'Input Ekspedisi' },
+];
 
 export const CMO_MENU_ITEMS: HorizontalMenuItem[] = [
-  { code: 'OVERVIEW', title: 'Overview' },
+  {
+    code: 'MASTER_EKSPEDISI',
+    title: 'Master Ekspedisi',
+    children: CMO_MASTER_EKSPEDISI_ITEMS,
+  },
 ];
 
 export const DEFAULT_CMO_MODULE: ErpModuleOverview = {
@@ -46,6 +57,33 @@ export const CmoModuleCard: React.FC<CmoModuleCardProps> = ({
       accent="cmo"
       isSelected={isSelected}
       onClick={() => onSelect?.(data)}
+    />
+  );
+};
+
+interface CmoHorizontalMenuProps {
+  selectedCode?: string | null;
+  selectedChildCode?: string | null;
+  onSelect?: (item: HorizontalMenuItem) => void;
+  onSelectChild?: (item: HorizontalMenuItem) => void;
+}
+
+export const CmoHorizontalMenu: React.FC<CmoHorizontalMenuProps> = ({
+  selectedCode,
+  selectedChildCode,
+  onSelect,
+  onSelectChild,
+}) => {
+  return (
+    <CascadingHorizontalMenu
+      items={CMO_MENU_ITEMS}
+      accent="cmo"
+      selectedCode={selectedCode}
+      selectedChildCode={selectedChildCode}
+      ariaLabel="CMO Submenu"
+      testId="cmo-horizontal-menu"
+      onSelect={onSelect}
+      onSelectChild={onSelectChild}
     />
   );
 };
