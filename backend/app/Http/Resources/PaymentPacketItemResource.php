@@ -20,6 +20,7 @@ class PaymentPacketItemResource extends JsonResource
             'id' => (int) $this->id,
             'payment_packet_id' => (int) $this->payment_packet_id,
             'item_id' => (int) $this->item_id,
+            'is_addition' => (bool) $this->is_addition,
             'quantity' => (int) $this->quantity,
             'price' => (float) $this->price,
             'total' => (float) $this->total,

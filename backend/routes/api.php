@@ -7,6 +7,7 @@ use App\Http\Controllers\ErpMenuController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LabSampleController;
 use App\Http\Controllers\MetricsController;
+use App\Http\Controllers\WilayahController;
 use App\Http\Middleware\ResolveActiveCompany;
 use Illuminate\Support\Facades\Route;
 
@@ -45,5 +46,13 @@ Route::prefix('v1')->group(function () {
 
         // Document Uploads
         Route::post('/documents', [DocumentController::class, 'store'])->name('api.documents.store');
+
+        // Wilayah Master Lookup (Provinsi, Kabupaten/Kota, Kecamatan, Kelurahan)
+        Route::prefix('wilayah')->group(function () {
+            Route::get('/provinsi', [WilayahController::class, 'provinsi'])->name('api.wilayah.provinsi');
+            Route::get('/kabupaten-kotas', [WilayahController::class, 'kabupatenKotas'])->name('api.wilayah.kabupaten-kotas');
+            Route::get('/kecamatans', [WilayahController::class, 'kecamatans'])->name('api.wilayah.kecamatans');
+            Route::get('/kelurahans', [WilayahController::class, 'kelurahans'])->name('api.wilayah.kelurahans');
+        });
     });
 });

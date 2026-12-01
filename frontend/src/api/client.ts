@@ -904,6 +904,7 @@ export interface DefaultPackage {
   packet_category?: PacketCategory | null;
   packet?: Packet | null;
   item_packet?: ItemPacket | null;
+  ingredients?: Ingredient[];
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;
@@ -1019,6 +1020,175 @@ export interface ExpeditionsListResponse {
     last_page?: number;
     cache_key?: string;
   };
+}
+
+export interface Provinsi {
+  id: number;
+  code: string;
+  name: string;
+  sum_population?: number | null;
+}
+
+export interface KabupatenKota {
+  id: number;
+  provinsi_id: number;
+  code: string;
+  name: string;
+  type?: string;
+  sum_population?: number | null;
+}
+
+export interface Kecamatan {
+  id: number;
+  kabupaten_kota_id: number;
+  code: string;
+  name: string;
+  sum_population?: number | null;
+}
+
+export interface Kelurahan {
+  id: number;
+  kecamatan_id: number;
+  code: string;
+  name: string;
+  sum_population?: number | null;
+}
+
+export interface WilayahListResponse<T> {
+  data: T[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
+export interface PaymentPacketItem {
+  id: number;
+  payment_packet_id: number;
+  item_id: number;
+  is_addition: boolean;
+  quantity: number;
+  price: number;
+  total: number;
+  item?: Item | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface PaymentPacketInvoice {
+  id: number;
+  order_id: string;
+  company_owner_id: number;
+  payment_packet_id: number;
+  default_package_id: number;
+  default_package_name: string;
+  default_package_price: number;
+  additional_items_total: number;
+  expedition_delivery_fee: number;
+  payment_status: 'pending' | 'paid' | 'expired' | 'cancelled' | (string & {});
+  gross_amount: number;
+  bank?: string | null;
+  va_number?: string | null;
+  expires_at?: string | null;
+  paid_at?: string | null;
+  company_owner?: Company | null;
+  default_package?: DefaultPackage | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface PaymentPacket {
+  id: number;
+  company_owner_id: number;
+  default_package_id: number;
+  expedition_id?: number | null;
+  payment_type: PaymentType;
+  nik: string;
+  name: string;
+  jenis_kelamin: 'Laki-laki' | 'Perempuan' | (string & {});
+  email?: string | null;
+  phone_number: string;
+  wa_number?: string | null;
+  send_address: string;
+  provinsi_id: number;
+  kabupaten_kota_id: number;
+  kecamatan_id: number;
+  kelurahan_id: number;
+  latitude_longitude?: string | null;
+  company_owner?: Company | null;
+  default_package?: DefaultPackage | null;
+  expedition?: Expedition | null;
+  provinsi?: Provinsi | null;
+  kabupaten_kota?: KabupatenKota | null;
+  kecamatan?: Kecamatan | null;
+  kelurahan?: Kelurahan | null;
+  items?: PaymentPacketItem[];
+  invoices?: PaymentPacketInvoice[];
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface PaymentPacketPayload {
+  company_owner_id?: number | null;
+  default_package_id: number;
+  expedition_id?: number | null;
+  payment_type: PaymentType;
+  nik: string;
+  name: string;
+  jenis_kelamin: string;
+  email?: string | null;
+  phone_number: string;
+  wa_number?: string | null;
+  send_address: string;
+  provinsi_id: number;
+  kabupaten_kota_id: number;
+  kecamatan_id: number;
+  kelurahan_id: number;
+  latitude_longitude?: string | null;
+}
+
+export interface PaymentPacketListParams extends ListRequestParams {
+  brand_name?: string;
+  payment_type?: string;
+  include?: string;
+}
+
+export interface PaymentPacketsListResponse {
+  data: PaymentPacket[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
+export interface SyncPaymentPacketItemInput {
+  item_id: number;
+  is_addition: boolean;
+  quantity: number;
+  price: number;
+}
+
+export interface GeneratePaymentPacketInvoicePayload {
+  bank?: string | null;
+  va_number?: string | null;
+}
+
+export interface UpdatePaymentPacketInvoicePayload {
+  payment_status?: 'pending' | 'paid' | 'expired' | 'cancelled' | (string & {});
+  bank?: string | null;
+  va_number?: string | null;
+  paid_at?: string | null;
 }
 
 function resolveApiBaseUrl(): string {
@@ -1164,6 +1334,7 @@ interface ListRequestParams {
   per_page?: number;
   search?: string;
   sort?: string;
+  include?: string;
   company_id?: number;
   company_owner_id?: number;
   series?: number;
@@ -1191,6 +1362,9 @@ function buildListQuery(params?: ListRequestParams): string {
   }
   if (params.sort) {
     query.set('sort', params.sort);
+  }
+  if (params.include) {
+    query.set('include', params.include);
   }
   if (params.series !== undefined) {
     query.set('filter[series]', String(params.series));
@@ -2495,5 +2669,224 @@ export async function fetchCmoEnums(): Promise<{ data: CmoEnums }> {
     '/v1/modules/cmo/enums',
     {},
     'Failed to fetch CMO enums'
+  );
+}
+
+export async function fetchProvinsi(
+  params?: ListRequestParams
+): Promise<WilayahListResponse<Provinsi>> {
+  return requestJson<WilayahListResponse<Provinsi>>(
+    `/v1/wilayah/provinsi${buildListQuery(params)}`,
+    {},
+    'Failed to fetch provinsi'
+  );
+}
+
+export async function fetchKabupatenKotas(params: {
+  provinsi_id?: number;
+  search?: string;
+}): Promise<WilayahListResponse<KabupatenKota>> {
+  const query = new URLSearchParams();
+  if (params.provinsi_id !== undefined) {
+    query.set('filter[provinsi_id]', String(params.provinsi_id));
+  }
+  if (params.search?.trim()) {
+    query.set('filter[search]', params.search.trim());
+  }
+  const qs = query.toString();
+  return requestJson<WilayahListResponse<KabupatenKota>>(
+    `/v1/wilayah/kabupaten-kotas${qs ? `?${qs}` : ''}`,
+    {},
+    'Failed to fetch kabupaten/kota'
+  );
+}
+
+export async function fetchKecamatans(params: {
+  kabupaten_kota_id?: number;
+  provinsi_id?: number;
+  search?: string;
+}): Promise<WilayahListResponse<Kecamatan>> {
+  const query = new URLSearchParams();
+  if (params.kabupaten_kota_id !== undefined) {
+    query.set('filter[kabupaten_kota_id]', String(params.kabupaten_kota_id));
+  }
+  if (params.provinsi_id !== undefined) {
+    query.set('filter[provinsi_id]', String(params.provinsi_id));
+  }
+  if (params.search?.trim()) {
+    query.set('filter[search]', params.search.trim());
+  }
+  const qs = query.toString();
+  return requestJson<WilayahListResponse<Kecamatan>>(
+    `/v1/wilayah/kecamatans${qs ? `?${qs}` : ''}`,
+    {},
+    'Failed to fetch kecamatan'
+  );
+}
+
+export async function fetchKelurahans(params: {
+  kecamatan_id?: number;
+  search?: string;
+}): Promise<WilayahListResponse<Kelurahan>> {
+  const query = new URLSearchParams();
+  if (params.kecamatan_id !== undefined) {
+    query.set('filter[kecamatan_id]', String(params.kecamatan_id));
+  }
+  if (params.search?.trim()) {
+    query.set('filter[search]', params.search.trim());
+  }
+  const qs = query.toString();
+  return requestJson<WilayahListResponse<Kelurahan>>(
+    `/v1/wilayah/kelurahans${qs ? `?${qs}` : ''}`,
+    {},
+    'Failed to fetch kelurahan'
+  );
+}
+
+export async function fetchPaymentPackets(
+  params?: PaymentPacketListParams
+): Promise<PaymentPacketsListResponse> {
+  const query = new URLSearchParams();
+  if (params?.page !== undefined) {
+    query.set('page', String(params.page));
+  }
+  if (params?.per_page !== undefined) {
+    query.set('per_page', String(params.per_page));
+  }
+  if (params?.search?.trim()) {
+    query.set('filter[search]', params.search.trim());
+  }
+  if (params?.sort) {
+    query.set('sort', params.sort);
+  }
+  if (params?.company_owner_id !== undefined) {
+    query.set('filter[company_owner_id]', String(params.company_owner_id));
+  }
+  if (params?.brand_name?.trim()) {
+    query.set('filter[brand_name]', params.brand_name.trim());
+  }
+  if (params?.payment_type?.trim()) {
+    query.set('filter[payment_type]', params.payment_type.trim());
+  }
+  if (params?.include?.trim()) {
+    query.set('include', params.include.trim());
+  }
+  const qs = query.toString();
+
+  return requestJson<PaymentPacketsListResponse>(
+    `/v1/modules/cmo/payment-packets${qs ? `?${qs}` : ''}`,
+    params?.company_owner_id !== undefined
+      ? { headers: { 'X-Active-Company-Id': String(params.company_owner_id) } }
+      : {},
+    'Failed to fetch payment packets'
+  );
+}
+
+export async function fetchPaymentPacket(
+  id: number
+): Promise<{ data: PaymentPacket }> {
+  return requestJson<{ data: PaymentPacket }>(
+    `/v1/modules/cmo/payment-packets/${id}`,
+    {},
+    'Failed to fetch payment packet detail'
+  );
+}
+
+export async function createPaymentPacket(
+  payload: PaymentPacketPayload
+): Promise<{ data: PaymentPacket }> {
+  return requestJson<{ data: PaymentPacket }>(
+    '/v1/modules/cmo/payment-packets',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create payment packet'
+  );
+}
+
+export async function updatePaymentPacket(
+  id: number,
+  payload: PaymentPacketPayload
+): Promise<{ data: PaymentPacket }> {
+  return requestJson<{ data: PaymentPacket }>(
+    `/v1/modules/cmo/payment-packets/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update payment packet'
+  );
+}
+
+export async function patchPaymentPacket(
+  id: number,
+  payload: Partial<PaymentPacketPayload>
+): Promise<{ data: PaymentPacket }> {
+  return requestJson<{ data: PaymentPacket }>(
+    `/v1/modules/cmo/payment-packets/${id}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update payment packet'
+  );
+}
+
+export async function deletePaymentPacket(
+  id: number
+): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cmo/payment-packets/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete payment packet'
+  );
+}
+
+export async function syncPaymentPacketItems(
+  paymentPacketId: number,
+  items: SyncPaymentPacketItemInput[]
+): Promise<{ data: PaymentPacket }> {
+  return requestJson<{ data: PaymentPacket }>(
+    `/v1/modules/cmo/payment-packets/${paymentPacketId}/sync-items`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items }),
+    },
+    'Failed to sync payment packet items'
+  );
+}
+
+export async function generatePaymentPacketInvoice(
+  paymentPacketId: number,
+  payload: GeneratePaymentPacketInvoicePayload = {}
+): Promise<{ data: PaymentPacketInvoice }> {
+  return requestJson<{ data: PaymentPacketInvoice }>(
+    `/v1/modules/cmo/payment-packets/${paymentPacketId}/generate-invoice`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to generate payment packet invoice'
+  );
+}
+
+export async function updatePaymentPacketInvoice(
+  invoiceId: number,
+  payload: UpdatePaymentPacketInvoicePayload
+): Promise<{ data: PaymentPacketInvoice }> {
+  return requestJson<{ data: PaymentPacketInvoice }>(
+    `/v1/modules/cmo/payment-packet-invoices/${invoiceId}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update payment packet invoice'
   );
 }

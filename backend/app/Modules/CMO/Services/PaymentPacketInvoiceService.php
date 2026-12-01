@@ -6,6 +6,7 @@ use App\Enums\PaymentInvoiceStatus;
 use App\Models\DefaultPackage;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketInvoice;
+use App\Models\PaymentPacketItem;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
@@ -93,6 +94,14 @@ class PaymentPacketInvoiceService
 
             if (! array_key_exists('default_package_price', $attributes)) {
                 $attributes['default_package_price'] = round((float) ($defaultPackage->price ?? 0), 2);
+            }
+
+            if (! array_key_exists('additional_items_total', $attributes)) {
+                $attributes['additional_items_total'] = round((float) PaymentPacketItem::query()
+                    ->where('payment_packet_id', $paymentPacketId)
+                    ->where('is_addition', true)
+                    ->whereNull('deleted_at')
+                    ->sum('total'), 2);
             }
 
             if (! array_key_exists('expedition_delivery_fee', $attributes)) {
@@ -269,7 +278,7 @@ class PaymentPacketInvoiceService
             }
         }
 
-        foreach (['default_package_price', 'expedition_delivery_fee'] as $decimalField) {
+        foreach (['default_package_price', 'additional_items_total', 'expedition_delivery_fee'] as $decimalField) {
             if (array_key_exists($decimalField, $attributes) && $attributes[$decimalField] !== null) {
                 $attributes[$decimalField] = round((float) $attributes[$decimalField], 2);
             }
@@ -305,6 +314,7 @@ class PaymentPacketInvoiceService
 
         $shouldCompute = $existing === null
             || array_key_exists('default_package_price', $attributes)
+            || array_key_exists('additional_items_total', $attributes)
             || array_key_exists('expedition_delivery_fee', $attributes);
 
         if (! $shouldCompute) {
@@ -312,10 +322,15 @@ class PaymentPacketInvoiceService
         }
 
         $packagePrice = (float) ($attributes['default_package_price'] ?? $existing?->default_package_price ?? 0);
+        $additionalItemsTotal = (float) ($attributes['additional_items_total'] ?? $existing?->additional_items_total ?? 0);
         $deliveryFee = (float) ($attributes['expedition_delivery_fee'] ?? $existing?->expedition_delivery_fee ?? 0);
 
         if (extension_loaded('bcmath')) {
-            $computedStr = bcadd(number_format($packagePrice, 2, '.', ''), number_format($deliveryFee, 2, '.', ''), 2);
+            $computedStr = bcadd(
+                bcadd(number_format($packagePrice, 2, '.', ''), number_format($additionalItemsTotal, 2, '.', ''), 2),
+                number_format($deliveryFee, 2, '.', ''),
+                2
+            );
             if (bccomp($computedStr, '9999999999999999.99', 2) === 1) {
                 throw ValidationException::withMessages([
                     'gross_amount' => ['The computed gross amount exceeds the maximum supported decimal(18,2) amount.'],
@@ -323,7 +338,7 @@ class PaymentPacketInvoiceService
             }
             $gross = (float) $computedStr;
         } else {
-            $gross = round($packagePrice + $deliveryFee, 2);
+            $gross = round($packagePrice + $additionalItemsTotal + $deliveryFee, 2);
             if ($gross > self::MAX_DECIMAL_18_2) {
                 throw ValidationException::withMessages([
                     'gross_amount' => ['The computed gross amount exceeds the maximum supported decimal(18,2) amount.'],

@@ -57,6 +57,8 @@ final class IndexQuery
         'expedition_id',
         'payment_type',
         'payment_packet_id',
+        'is_addition',
+        'email',
         'min_total',
         'max_total',
         'nik',

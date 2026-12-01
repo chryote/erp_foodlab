@@ -68,10 +68,11 @@ class PaymentPacketItemService
         $attributes = $this->normalizeAttributes($attributes);
         $paymentPacketId = (int) ($attributes['payment_packet_id'] ?? 0);
         $itemId = (int) ($attributes['item_id'] ?? 0);
+        $isAddition = (bool) ($attributes['is_addition'] ?? false);
 
-        ['item' => $created, 'owner_id' => $ownerId] = DB::transaction(function () use ($attributes, $paymentPacketId, $itemId): array {
+        ['item' => $created, 'owner_id' => $ownerId] = DB::transaction(function () use ($attributes, $paymentPacketId, $itemId, $isAddition): array {
             $paymentPacket = $this->assertActiveParentsAndTenant($paymentPacketId, $itemId);
-            $this->assertPairUnique($paymentPacketId, $itemId);
+            $this->assertPairUnique($paymentPacketId, $itemId, $isAddition);
 
             $payload = $this->withComputedTotal($attributes);
             $created = PaymentPacketItem::query()->create($payload);
@@ -108,9 +109,12 @@ class PaymentPacketItemService
 
             $targetPacketId = (int) $locked->payment_packet_id;
             $targetItemId = (int) ($attributes['item_id'] ?? $locked->item_id);
+            $targetIsAddition = array_key_exists('is_addition', $attributes)
+                ? (bool) $attributes['is_addition']
+                : (bool) $locked->is_addition;
 
             $paymentPacket = $this->assertActiveParentsAndTenant($targetPacketId, $targetItemId);
-            $this->assertPairUnique($targetPacketId, $targetItemId, $locked->getKey());
+            $this->assertPairUnique($targetPacketId, $targetItemId, $targetIsAddition, $locked->getKey());
 
             $locked->update($this->withComputedTotal($attributes, $locked));
 
@@ -148,6 +152,7 @@ class PaymentPacketItemService
             ->allowedFilters([
                 AllowedFilter::exact('payment_packet_id'),
                 AllowedFilter::exact('item_id'),
+                AllowedFilter::exact('is_addition'),
                 AllowedFilter::callback('min_total', function (Builder $query, mixed $value): void {
                     if (is_array($value)) {
                         return;
@@ -188,6 +193,10 @@ class PaymentPacketItemService
             if (array_key_exists($intField, $attributes) && $attributes[$intField] !== null) {
                 $attributes[$intField] = (int) $attributes[$intField];
             }
+        }
+
+        if (array_key_exists('is_addition', $attributes) && $attributes['is_addition'] !== null) {
+            $attributes['is_addition'] = filter_var($attributes['is_addition'], FILTER_VALIDATE_BOOLEAN);
         }
 
         if (array_key_exists('price', $attributes) && $attributes['price'] !== null) {
@@ -288,13 +297,16 @@ class PaymentPacketItemService
         return $paymentPacket;
     }
 
-    private function assertPairUnique(int $paymentPacketId, int $itemId, mixed $ignoreKey = null): void
+    private function assertPairUnique(int $paymentPacketId, int $itemId, bool $isAddition = false, mixed $ignoreKey = null): void
     {
         WriteGuard::assertUniqueActive(
             PaymentPacketItem::query(),
             'item_id',
             (string) $itemId,
-            ['payment_packet_id' => $paymentPacketId],
+            [
+                'payment_packet_id' => $paymentPacketId,
+                'is_addition' => $isAddition ? 1 : 0,
+            ],
             'item_id',
             'Item sudah terdaftar pada paket pembayaran ini.',
             $ignoreKey,

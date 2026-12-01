@@ -24,6 +24,7 @@ class PaymentPacketInvoiceResource extends JsonResource
             'default_package_id' => (int) $this->default_package_id,
             'default_package_name' => $this->default_package_name,
             'default_package_price' => (float) $this->default_package_price,
+            'additional_items_total' => (float) $this->additional_items_total,
             'expedition_delivery_fee' => (float) $this->expedition_delivery_fee,
             'payment_status' => $this->payment_status instanceof \BackedEnum ? $this->payment_status->value : $this->payment_status,
             'gross_amount' => (float) $this->gross_amount,

@@ -16,6 +16,7 @@ class PaymentPacketItem extends Model
     protected $fillable = [
         'payment_packet_id',
         'item_id',
+        'is_addition',
         'quantity',
         'price',
         'total',
@@ -30,6 +31,7 @@ class PaymentPacketItem extends Model
         return [
             'payment_packet_id' => 'integer',
             'item_id' => 'integer',
+            'is_addition' => 'boolean',
             'quantity' => 'integer',
             'price' => 'float',
             'total' => 'float',

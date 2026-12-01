@@ -202,12 +202,27 @@ class PaymentPacketService
                 AllowedFilter::exact('kabupaten_kota_id'),
                 AllowedFilter::exact('kecamatan_id'),
                 AllowedFilter::exact('kelurahan_id'),
-                ...$this->likeFilters(['nik', 'name', 'phone_number', 'wa_number']),
+                ...$this->likeFilters(['nik', 'name', 'email', 'phone_number', 'wa_number']),
+                AllowedFilter::callback('brand_name', function (Builder $query, mixed $value): void {
+                    if (is_array($value)) {
+                        return;
+                    }
+
+                    $trimmed = InputNormalizer::nullableText((string) $value);
+                    if ($trimmed === null) {
+                        return;
+                    }
+
+                    $query->whereHas('defaultPackage', static function (Builder $dpQuery) use ($trimmed): void {
+                        $dpQuery->whereRaw('LOWER(brand_name) = ?', [mb_strtolower($trimmed)]);
+                    });
+                }),
                 AllowedFilter::callback('search', function (Builder $query, mixed $value) use ($request): void {
                     IndexQuery::applySearch($query, $value, function (Builder $searchQuery, string $escaped): void {
                         $searchQuery->where(function (Builder $likeQuery) use ($escaped): void {
                             IndexQuery::whereLike($likeQuery, 'name', $escaped);
                             IndexQuery::orWhereLike($likeQuery, 'nik', $escaped);
+                            IndexQuery::orWhereLike($likeQuery, 'email', $escaped);
                             IndexQuery::orWhereLike($likeQuery, 'phone_number', $escaped);
                             IndexQuery::orWhereLike($likeQuery, 'wa_number', $escaped);
                         });
@@ -219,8 +234,17 @@ class PaymentPacketService
 
         $availableIncludes = array_values(array_filter([
             ...self::RELATIONS,
+            'defaultPackage.company',
+            'defaultPackage.packetVendor',
+            'defaultPackage.packetCategory',
+            'defaultPackage.packet',
+            'defaultPackage.itemPacket',
+            'defaultPackage.ingredients',
+            'defaultPackage.ingredients.item',
             class_exists('App\\Models\\PaymentPacketItem') ? 'items' : null,
+            class_exists('App\\Models\\PaymentPacketItem') ? 'items.item' : null,
             class_exists('App\\Models\\PaymentPacketInvoice') ? 'invoices' : null,
+            class_exists('App\\Models\\PaymentPacketInvoice') ? 'invoices.defaultPackage' : null,
             class_exists('App\\Models\\PaymentPacketContract') ? 'contract' : null,
         ]));
 
@@ -264,11 +288,15 @@ class PaymentPacketService
             }
         }
 
-        foreach (['wa_number', 'latitude_longitude'] as $nullableField) {
+        foreach (['email', 'wa_number', 'latitude_longitude'] as $nullableField) {
             if (array_key_exists($nullableField, $attributes)) {
-                $attributes[$nullableField] = $attributes[$nullableField] !== null
+                $normalizedValue = $attributes[$nullableField] !== null
                     ? InputNormalizer::nullableText((string) $attributes[$nullableField])
                     : null;
+
+                $attributes[$nullableField] = $nullableField === 'email' && $normalizedValue !== null
+                    ? mb_strtolower($normalizedValue)
+                    : $normalizedValue;
             }
         }
 
