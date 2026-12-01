@@ -28,61 +28,110 @@ describe('Dashboard menu pages', () => {
     });
   });
 
-  it('resolves CDO and CMO overview routes', () => {
+  it('removes Daftar Karyawan navigation and route', () => {
+    const inputSdmMenu = COMPANY_MENU_MODULES.find(
+      (module) => module.code === 'CHO'
+    )?.items.find((menuItem) => menuItem.code === 'INPUT_SDM');
+
+    expect(inputSdmMenu?.children?.map((item) => item.code)).toEqual([
+      'MASTER_KARYAWAN',
+      'INPUT_KARYAWAN',
+    ]);
+    expect(
+      getDashboardMenuPage(
+        '/dashboard/company/1/menu/CHO/INPUT_SDM/daftar-karyawan'
+      )
+    ).toBeNull();
+  });
+
+  it('resolves CDO overview route', () => {
     const cdoMenu = COMPANY_MENU_MODULES.find(
       (module) => module.code === 'CDO'
     )?.items[0];
-    const cmoMenu = COMPANY_MENU_MODULES.find(
-      (module) => module.code === 'CMO'
-    )?.items[0];
-    if (!cdoMenu || !cmoMenu) {
-      throw new Error('CDO and CMO overview menus must be configured');
+    if (!cdoMenu) {
+      throw new Error('CDO overview menu must be configured');
     }
 
     expect(
       getDashboardMenuPage(getDashboardMenuRoute(1, 'CDO', cdoMenu))
     ).not.toBeNull();
-    expect(
-      getDashboardMenuPage(getDashboardMenuRoute(1, 'CMO', cmoMenu))
-    ).not.toBeNull();
   });
 
-  it('places Kelola Vendor at CPO top level and groups package pages under Input Paket', () => {
+  it('keeps the CPO menu flat with only the three active pages', () => {
     const cpoMenu = COMPANY_MENU_MODULES.find(
       (module) => module.code === 'CPO'
     );
-    const kelolaVendorItem = cpoMenu?.items.find(
-      (menuItem) => menuItem.code === 'KELOLA_VENDOR'
-    );
-    const paketMenu = cpoMenu?.items.find(
-      (menuItem) => menuItem.code === 'INPUT_PAKET'
-    );
-    const paketChildren = paketMenu?.children ?? [];
-    const paketAwalItem = paketChildren.find(
-      (childItem) => childItem.code === 'MASTER_PAKET_PAKET_AWAL'
-    );
+    expect(cpoMenu?.items.map(({ code, title, children }) => ({
+      code,
+      title,
+      hasChildren: Boolean(children?.length),
+    }))).toEqual([
+      { code: 'KELOLA_VENDOR', title: 'Kelola Vendor', hasChildren: false },
+      { code: 'INPUT_ITEM', title: 'Kelola Item', hasChildren: false },
+      { code: 'INPUT_PAKET', title: 'Kelola Paket Awal', hasChildren: false },
+    ]);
 
-    expect(kelolaVendorItem).toEqual({
-      code: 'KELOLA_VENDOR',
-      title: 'Kelola Vendor',
+    cpoMenu?.items.forEach((menuItem) => {
+      expect(
+        getDashboardMenuPage(getDashboardMenuRoute(1, 'CPO', menuItem))
+      ).not.toBeNull();
     });
     expect(
-      paketChildren.map((childItem) => childItem.code)
-    ).toEqual(['MASTER_PAKET_PAKET_AWAL', 'VIEW_PAKET_AWAL']);
-    expect(paketAwalItem?.title).toBe('Master Paket - Paket Awal');
-    expect(
-      paketMenu && paketAwalItem
-        ? getDashboardMenuPage(
-            getDashboardMenuRoute(1, 'CPO', paketMenu, paketAwalItem)
+      getDashboardMenuPage(
+        '/dashboard/company/1/menu/CPO/INPUT_PAKET/daftar-paket-awal'
+      )
+    ).toBeNull();
+  });
+
+  it('places Input Ekspedisi under Master Ekspedisi in CMO and resolves its page', () => {
+    const cmoMenu = COMPANY_MENU_MODULES.find(
+      (module) => module.code === 'CMO'
+    );
+    const masterEkspedisiMenu = cmoMenu?.items.find(
+      (menuItem) => menuItem.code === 'MASTER_EKSPEDISI'
+    );
+    const inputEkspedisiItem = masterEkspedisiMenu?.children?.find(
+      (childItem) => childItem.code === 'INPUT_EKSPEDISI'
+    );
+
+    expect(masterEkspedisiMenu?.title).toBe('Master Ekspedisi');
+    expect(inputEkspedisiItem).toEqual({
+      code: 'INPUT_EKSPEDISI',
+      title: 'Input Ekspedisi',
+    });
+
+    const route =
+      masterEkspedisiMenu && inputEkspedisiItem
+        ? getDashboardMenuRoute(
+            1,
+            'CMO',
+            masterEkspedisiMenu,
+            inputEkspedisiItem
           )
-        : null
-    ).not.toBeNull();
-    expect(
-      kelolaVendorItem
-        ? getDashboardMenuPage(
-            getDashboardMenuRoute(1, 'CPO', kelolaVendorItem)
-          )
-        : null
-    ).not.toBeNull();
+        : '';
+    expect(route).toBe(
+      '/dashboard/company/1/menu/CMO/MASTER_EKSPEDISI/input-ekspedisi'
+    );
+    expect(getDashboardMenuPage(route)).not.toBeNull();
+  });
+
+  it('places Paket Usaha in CMO and resolves its page', () => {
+    const cmoMenu = COMPANY_MENU_MODULES.find(
+      (module) => module.code === 'CMO'
+    );
+    const paketUsahaMenu = cmoMenu?.items.find(
+      (menuItem) => menuItem.code === 'PAKET_USAHA'
+    );
+
+    expect(paketUsahaMenu).toEqual({
+      code: 'PAKET_USAHA',
+      title: 'Paket Usaha',
+    });
+
+    const route = paketUsahaMenu
+      ? getDashboardMenuRoute(1, 'CMO', paketUsahaMenu)
+      : '';
+    expect(route).toBe('/dashboard/company/1/menu/CMO/PAKET_USAHA/direct');
+    expect(getDashboardMenuPage(route)).not.toBeNull();
   });
 });

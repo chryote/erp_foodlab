@@ -72,8 +72,8 @@ describe('DashboardHeader', () => {
 
     await user.keyboard('{ArrowDown}{ArrowRight}{ArrowRight}');
 
-    expect(await screen.findByText('View Modal')).toBeInTheDocument();
-    expect(screen.queryByText('Master Modal')).not.toBeInTheDocument();
+    expect(await screen.findByText('Daftar pemegang saham')).toBeInTheDocument();
+    expect(screen.getByText('Kelola pemegang saham')).toBeInTheDocument();
     expect(onSelectCompany).not.toHaveBeenCalled();
     expect(onSelectModule).not.toHaveBeenCalled();
     expect(onSelectSubMenu).not.toHaveBeenCalled();
@@ -89,11 +89,11 @@ describe('DashboardHeader', () => {
       expect.objectContaining({ code: 'CFO' })
     );
     expect(onSelectSubMenu).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'INPUT_MODAL', title: 'Input Modal' })
+      expect.objectContaining({ code: 'INPUT_MODAL', title: 'Kelola pemegang saham' })
     );
     expect(onSelectChildSubMenu).toHaveBeenCalledWith({
       code: 'DAFTAR_KAPITAL_PERUSAHAAN',
-      title: 'View Modal',
+      title: 'Daftar pemegang saham',
     });
   });
 
@@ -109,9 +109,9 @@ describe('DashboardHeader', () => {
     await user.click(screen.getByTestId('dashboard-company-tab-1'));
     await user.hover(screen.getByText('CHO'));
 
-    expect(await screen.findByText('Input SDM')).toBeInTheDocument();
-    expect(screen.getByText('Input Presensi')).toBeInTheDocument();
-    expect(screen.queryByText('Input Modal')).not.toBeInTheDocument();
+    expect(await screen.findByText('Kelola karyawan (SDM)')).toBeInTheDocument();
+    expect(screen.getByText('Kelola presensi')).toBeInTheDocument();
+    expect(screen.queryByText('Kelola pemegang saham')).not.toBeInTheDocument();
   });
 
   it('shows the admin master modal navigation only to admin users', async () => {
@@ -224,7 +224,7 @@ describe('DashboardHeader', () => {
     );
     expect(onSelectSubMenu).toHaveBeenCalledWith({
       code: 'ARUS_KAS',
-      title: 'Arus Kas',
+      title: 'Arus kas',
     });
     expect(onSelectChildSubMenu).not.toHaveBeenCalled();
   });

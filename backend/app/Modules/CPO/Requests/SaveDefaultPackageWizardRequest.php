@@ -6,7 +6,6 @@ use App\Models\DefaultPackage;
 use App\Models\Item;
 use App\Models\Packet;
 use App\Models\PacketCategory;
-use App\Models\PacketName;
 use App\Support\CompanyOwnerScope;
 use App\Support\ExclusiveOwner;
 use App\Support\InputNormalizer;
@@ -182,13 +181,11 @@ class SaveDefaultPackageWizardRequest extends FormRequest
                 $routeDefaultPackage = $this->route('defaultPackage');
                 $companyOwnerId = CompanyOwnerScope::resolveForRequest($this, $routeDefaultPackage) ?? $companyId;
 
-                $existingNameId = $this->findActiveIdByName(PacketName::query(), $packetNameText, $companyOwnerId);
                 $existingCategoryId = $this->findActiveIdByName(PacketCategory::query(), $packetCategoryText, $companyOwnerId);
                 $existingPacketId = $this->findActiveIdByName(Packet::query(), $packetNameText, $companyOwnerId);
 
                 if (
-                    $existingNameId !== null
-                    && $existingCategoryId !== null
+                    $existingCategoryId !== null
                     && $existingPacketId !== null
                     && WriteGuard::existsCaseInsensitive(
                         DefaultPackage::query(),
@@ -196,7 +193,6 @@ class SaveDefaultPackageWizardRequest extends FormRequest
                         $brandNameText,
                         [
                             ...CompanyOwnerScope::scopeFilters($companyOwnerId),
-                            'packet_name_id' => $existingNameId,
                             ...ExclusiveOwner::scopeFilters($companyId, $vendorId),
                             'packet_category_id' => $existingCategoryId,
                             'packet_id' => $existingPacketId,
@@ -206,7 +202,7 @@ class SaveDefaultPackageWizardRequest extends FormRequest
                 ) {
                     $validator->errors()->add(
                         'brand_name',
-                        'Paket default dengan kombinasi merek, nama paket, pemilik, kategori, dan paket yang sama sudah terdaftar.'
+                        'Paket default dengan kombinasi merek, pemilik, kategori, dan paket yang sama sudah terdaftar.'
                     );
                 }
             },

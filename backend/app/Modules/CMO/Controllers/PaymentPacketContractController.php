@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Modules\CMO\Controllers;
+
+use App\Http\Controllers\Concerns\RespondsWithApiList;
+use App\Http\Controllers\Controller;
+use App\Http\Resources\PaymentPacketContractResource;
+use App\Models\PaymentPacketContract;
+use App\Modules\CMO\Requests\SavePaymentPacketContractRequest;
+use App\Modules\CMO\Services\PaymentPacketContractService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class PaymentPacketContractController extends Controller
+{
+    use RespondsWithApiList;
+
+    public function __construct(
+        protected PaymentPacketContractService $paymentPacketContractService,
+    ) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->respondWithList(
+            PaymentPacketContractResource::class,
+            $this->paymentPacketContractService->list($request),
+            ['cache_key' => PaymentPacketContractService::CACHE_KEY_LIST]
+        );
+    }
+
+    public function store(SavePaymentPacketContractRequest $request): JsonResponse
+    {
+        $contract = $this->paymentPacketContractService->createPaymentPacketContract($request->payload());
+
+        return (new PaymentPacketContractResource($contract))
+            ->response()
+            ->setStatusCode(201);
+    }
+
+    public function show(PaymentPacketContract $paymentPacketContract): JsonResponse
+    {
+        return (new PaymentPacketContractResource(
+            $paymentPacketContract->load(['paymentPacket', 'primaryDocument', 'documents'])
+        ))->response();
+    }
+
+    public function update(SavePaymentPacketContractRequest $request, PaymentPacketContract $paymentPacketContract): JsonResponse
+    {
+        $updated = $this->paymentPacketContractService->updatePaymentPacketContract(
+            $paymentPacketContract,
+            $request->payload()
+        );
+
+        return (new PaymentPacketContractResource($updated))->response();
+    }
+
+    public function destroy(PaymentPacketContract $paymentPacketContract): JsonResponse
+    {
+        $this->paymentPacketContractService->deletePaymentPacketContract($paymentPacketContract);
+
+        return response()->json([
+            'message' => 'Payment packet contract deleted successfully.',
+        ]);
+    }
+}

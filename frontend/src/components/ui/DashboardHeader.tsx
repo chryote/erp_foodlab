@@ -1,11 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { LogOut } from 'lucide-react';
-import type {
-  AuthUser,
-  Company,
-  ErpModuleCode,
-  ErpModuleOverview,
+import {
+  fetchCmoEnums,
+  fetchDefaultPackages,
+  type AuthUser,
+  type Company,
+  type DefaultPackage,
+  type EnumOption,
+  type ErpModuleCode,
+  type ErpModuleOverview,
 } from '@/api/client';
+import {
+  DEFAULT_CMO_ENUMS,
+  getPaymentTypeMenuTitle,
+  groupDefaultPackagesByBrand,
+} from '@/lib/cmoResources';
 import { Button } from './Button';
 import { ConfirmDialog } from './Modal';
 import { ThemeToggle } from './ThemeToggle';
@@ -22,15 +31,12 @@ import {
 } from './shadcn/menubar';
 import type { HorizontalMenuItem } from './HorizontalMenuCard';
 import {
-  CFO_MENU_ITEMS,
   DEFAULT_CFO_MODULE,
 } from '@/modules/CFO/CfoModuleCard';
 import {
-  CHO_MENU_ITEMS,
   DEFAULT_CHO_MODULE,
 } from '@/modules/CHO/ChoModuleCard';
 import {
-  CPO_MENU_ITEMS,
   DEFAULT_CPO_MODULE,
 } from '@/modules/CPO/CpoModuleCard';
 import {
@@ -45,22 +51,61 @@ import { useTheme } from '@/lib/theme';
 
 const CPO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
   { code: 'KELOLA_VENDOR', title: 'Kelola Vendor' },
-  ...CPO_MENU_ITEMS.map((menuItem) =>
-    menuItem.code === 'INPUT_PAKET'
-      ? {
-          ...menuItem,
-          children: [
-            {
-              code: 'MASTER_PAKET_PAKET_AWAL',
-              title: 'Master Paket - Paket Awal',
-            },
-            ...(menuItem.children ?? []).filter(
-              (childItem) => childItem.code !== 'MASTER_PAKET'
-            ),
-          ],
-        }
-      : menuItem
-  ),
+  { code: 'INPUT_ITEM', title: 'Kelola Item' },
+  { code: 'INPUT_PAKET', title: 'Kelola Paket Awal' },
+];
+
+const CFO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
+  {
+    code: 'INPUT_MODAL',
+    title: 'Kelola pemegang saham',
+    children: [
+      { code: 'PERUSAHAAN', title: 'Kelola pemegang saham' },
+      { code: 'DAFTAR_KAPITAL_PERUSAHAAN', title: 'Daftar pemegang saham' },
+    ],
+  },
+  {
+    code: 'INPUT_OPERASIONAL',
+    title: 'Kelola data operasional',
+    children: [
+      { code: 'MASTER_OPERASIONAL', title: 'Kelola kategori dan tipe' },
+      { code: 'ITEM_OPERASIONAL', title: 'Kelola item operasional' },
+      { code: 'VIEW_OPERASIONAL', title: 'Ringkasan pengeluaran' },
+    ],
+  },
+  { code: 'INPUT_ASET', title: 'Kelola asset', children: [
+    { code: 'MASTER_ASET', title: 'Master data asset' },
+    { code: 'VIEW_ASET', title: 'Ringkasan asset' },
+  ] },
+  { code: 'ARUS_KAS', title: 'Arus kas' },
+  { code: 'LABA_RUGI', title: 'Laba dan rugi' },
+  { code: 'NERACA', title: 'Neraca' },
+];
+
+const CHO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
+  {
+    code: 'INPUT_SDM',
+    title: 'Kelola karyawan (SDM)',
+    children: [
+      { code: 'MASTER_KARYAWAN', title: 'Master data karyawan' },
+      { code: 'INPUT_KARYAWAN', title: 'Input karyawan' },
+    ],
+  },
+  {
+    code: 'INPUT_PRESENSI',
+    title: 'Kelola presensi',
+    children: [
+      { code: 'MASTER_PRESENSI', title: 'Master data presensi' },
+      { code: 'INPUT_ABSENSI', title: 'Input presensi' },
+    ],
+  },
+  {
+    code: 'INPUT_PENGGAJIAN',
+    title: 'Kelola penggajian',
+    children: [
+      { code: 'INPUT_PAYROLL', title: 'Input payroll' },
+    ],
+  },
 ];
 
 export const COMPANY_MENU_MODULES: Array<{
@@ -68,8 +113,8 @@ export const COMPANY_MENU_MODULES: Array<{
   fallback: ErpModuleOverview;
   items: HorizontalMenuItem[];
 }> = [
-  { code: 'CFO', fallback: DEFAULT_CFO_MODULE, items: CFO_MENU_ITEMS },
-  { code: 'CHO', fallback: DEFAULT_CHO_MODULE, items: CHO_MENU_ITEMS },
+  { code: 'CFO', fallback: DEFAULT_CFO_MODULE, items: CFO_DASHBOARD_MENU_ITEMS },
+  { code: 'CHO', fallback: DEFAULT_CHO_MODULE, items: CHO_DASHBOARD_MENU_ITEMS },
   { code: 'CPO', fallback: DEFAULT_CPO_MODULE, items: CPO_DASHBOARD_MENU_ITEMS },
   { code: 'CDO', fallback: DEFAULT_CDO_MODULE, items: CDO_MENU_ITEMS },
   { code: 'CMO', fallback: DEFAULT_CMO_MODULE, items: CMO_MENU_ITEMS },
@@ -96,10 +141,169 @@ export interface DashboardHeaderProps {
     menuItem: HorizontalMenuItem,
     childItem?: HorizontalMenuItem
   ) => void;
+  onSelectPaketUsahaItem?: (
+    company: Company,
+    menuItem: HorizontalMenuItem,
+    brandName: string,
+    paymentType: EnumOption
+  ) => void;
   onNavigateAdminMasterModal?: () => void;
   isAdminMasterModalActive?: boolean;
   onLogout?: () => void | Promise<void>;
 }
+
+interface PaketUsahaHeaderSubMenuProps {
+  company: Company;
+  module: ErpModuleOverview;
+  menuItem: HorizontalMenuItem;
+  theme: string;
+  selectedSubMenuCode: string | null;
+  onSelectCompany?: (company: Company) => void;
+  onSelectModule?: (module: ErpModuleOverview) => void;
+  onSelectSubMenu?: (item: HorizontalMenuItem) => void;
+  onSelectChildSubMenu?: (item: HorizontalMenuItem) => void;
+  onSelectItem?: (
+    company: Company,
+    moduleCode: ErpModuleCode,
+    menuItem: HorizontalMenuItem,
+    childItem?: HorizontalMenuItem
+  ) => void;
+  onSelectPaketUsahaItem?: (
+    company: Company,
+    menuItem: HorizontalMenuItem,
+    brandName: string,
+    paymentType: EnumOption
+  ) => void;
+}
+
+const PaketUsahaHeaderSubMenu: React.FC<PaketUsahaHeaderSubMenuProps> = ({
+  company,
+  module,
+  menuItem,
+  theme,
+  selectedSubMenuCode,
+  onSelectCompany,
+  onSelectModule,
+  onSelectSubMenu,
+  onSelectChildSubMenu,
+  onSelectItem,
+  onSelectPaketUsahaItem,
+}) => {
+  const [packages, setPackages] = useState<DefaultPackage[]>([]);
+  const [paymentTypes, setPaymentTypes] = useState<EnumOption[]>(
+    DEFAULT_CMO_ENUMS.payment_type
+  );
+  const [loading, setLoading] = useState(false);
+  const [loadedCompanyId, setLoadedCompanyId] = useState<number | null>(null);
+
+  const loadPaketUsaha = React.useCallback(() => {
+    if (loadedCompanyId === company.id) {
+      return;
+    }
+
+    setLoading(true);
+    Promise.allSettled([
+      fetchDefaultPackages({ company_owner_id: company.id }),
+      fetchCmoEnums(),
+    ])
+      .then(([packagesResult, enumsResult]) => {
+        if (packagesResult.status === 'fulfilled') {
+          setPackages(packagesResult.value?.data ?? []);
+        } else {
+          setPackages([]);
+        }
+        if (
+          enumsResult.status === 'fulfilled' &&
+          enumsResult.value?.data?.payment_type?.length
+        ) {
+          setPaymentTypes(enumsResult.value.data.payment_type);
+        }
+        setLoadedCompanyId(company.id);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [company.id, loadedCompanyId]);
+
+  useEffect(() => {
+    loadPaketUsaha();
+  }, [loadPaketUsaha]);
+
+  const handleOpenChange = (open: boolean) => {
+    if (open) {
+      loadPaketUsaha();
+    }
+  };
+
+  const { brandNames } = useMemo(
+    () => groupDefaultPackagesByBrand(packages, company.id),
+    [packages, company.id]
+  );
+
+  const contentBorderClass =
+    theme === 'dark' ? 'border-gray-800' : 'border-gray-200';
+
+  return (
+    <MenubarSub onOpenChange={handleOpenChange}>
+      <MenubarSubTrigger
+        className="border-b last:border-none border-border"
+        aria-current={
+          selectedSubMenuCode === menuItem.code ? 'page' : undefined
+        }
+      >
+        {menuItem.title}
+      </MenubarSubTrigger>
+      <MenubarSubContent className={`w-max ${contentBorderClass}`}>
+        {loading ? (
+          <MenubarItem disabled>Memuat paket usaha...</MenubarItem>
+        ) : brandNames.length === 0 ? (
+          <MenubarItem disabled>Belum ada paket usaha</MenubarItem>
+        ) : (
+          brandNames.map((brandName) => (
+            <MenubarSub key={brandName}>
+              <MenubarSubTrigger className="border-b last:border-none border-border">
+                {brandName}
+              </MenubarSubTrigger>
+              <MenubarSubContent className={`w-max ${contentBorderClass}`}>
+                {paymentTypes.map((option) => {
+                  const title = getPaymentTypeMenuTitle(option);
+                  const childItem: HorizontalMenuItem = {
+                    code: `PAKET_USAHA_${option.value.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`,
+                    title: `${brandName} - ${title}`,
+                  };
+                  return (
+                    <MenubarItem
+                      key={option.value}
+                      className="border-b last:border-none border-border"
+                      onSelect={() => {
+                        onSelectCompany?.(company);
+                        onSelectModule?.(module);
+                        onSelectSubMenu?.(menuItem);
+                        onSelectChildSubMenu?.(childItem);
+                        if (onSelectPaketUsahaItem) {
+                          onSelectPaketUsahaItem(
+                            company,
+                            menuItem,
+                            brandName,
+                            option
+                          );
+                        } else {
+                          onSelectItem?.(company, 'CMO', menuItem);
+                        }
+                      }}
+                    >
+                      {title}
+                    </MenubarItem>
+                  );
+                })}
+              </MenubarSubContent>
+            </MenubarSub>
+          ))
+        )}
+      </MenubarSubContent>
+    </MenubarSub>
+  );
+};
 
 export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   companies,
@@ -117,6 +321,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   onSelectSubMenu,
   onSelectChildSubMenu,
   onSelectItem,
+  onSelectPaketUsahaItem,
   onNavigateAdminMasterModal,
   isAdminMasterModalActive = false,
   onLogout,
@@ -242,7 +447,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                     : ''
                 )}
               >
-                Master Modal
+                Kelola Perusahaan
               </button>
             )}
           </div>
@@ -351,8 +556,24 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                             {moduleConfig.code}
                           </MenubarSubTrigger>
                           <MenubarSubContent className={`w-max ${theme === "dark" ? 'border-gray-800' : 'border-gray-200'}`}>
-                            {menuItems.map((menuItem) => (
-                              menuItem.children?.length ? (
+                            {menuItems.map((menuItem) =>
+                              moduleConfig.code === 'CMO' &&
+                              menuItem.code === 'PAKET_USAHA' ? (
+                                <PaketUsahaHeaderSubMenu
+                                  key={menuItem.code}
+                                  company={company}
+                                  module={module}
+                                  menuItem={menuItem}
+                                  theme={theme}
+                                  selectedSubMenuCode={selectedSubMenuCode}
+                                  onSelectCompany={onSelectCompany}
+                                  onSelectModule={onSelectModule}
+                                  onSelectSubMenu={onSelectSubMenu}
+                                  onSelectChildSubMenu={onSelectChildSubMenu}
+                                  onSelectItem={onSelectItem}
+                                  onSelectPaketUsahaItem={onSelectPaketUsahaItem}
+                                />
+                              ) : menuItem.children?.length ? (
                                 <MenubarSub key={menuItem.code}>
                                   <MenubarSubTrigger
                                     className="border-b last:border-none border-border"
@@ -411,7 +632,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                                   {menuItem.title}
                                 </MenubarItem>
                               )
-                            ))}
+                            )}
                           </MenubarSubContent>
                         </MenubarSub>
                       );

@@ -9,6 +9,11 @@ use App\Models\Employee;
 use App\Models\ExpenseItem;
 use App\Models\Ingredient;
 use App\Models\Item;
+use App\Models\PaymentPacket;
+use App\Models\PaymentPacketContract;
+use App\Models\PaymentPacketContractDocument;
+use App\Models\PaymentPacketInvoice;
+use App\Models\PaymentPacketItem;
 use App\Modules\CHO\Services\PayrollItemService;
 use App\Modules\CHO\Services\PayrollRunService;
 use App\Support\ActiveCompany;
@@ -82,7 +87,7 @@ class CompanyService
             ]);
         });
 
-        $this->forgetCaches();
+        $this->forgetCaches((int) $company->getKey());
 
         return $company;
     }
@@ -133,7 +138,7 @@ class CompanyService
             ActiveCompany::set($refreshed);
         }
 
-        $this->forgetCaches();
+        $this->forgetCaches((int) $refreshed->getKey());
 
         return $refreshed;
     }
@@ -203,6 +208,72 @@ class CompanyService
             }
             $locked->items()->delete();
 
+            if (class_exists(PaymentPacket::class) && Schema::hasTable('payment_packets')) {
+                $packetIds = PaymentPacket::query()
+                    ->where('company_owner_id', $companyId)
+                    ->lockForUpdate()
+                    ->pluck('id')
+                    ->all();
+
+                if ($packetIds !== [] && class_exists(PaymentPacketItem::class) && Schema::hasTable('payment_packet_items')) {
+                    PaymentPacketItem::query()
+                        ->whereIn('payment_packet_id', $packetIds)
+                        ->lockForUpdate()
+                        ->delete();
+                }
+
+                if ($packetIds !== [] && class_exists(PaymentPacketContract::class) && Schema::hasTable('payment_packet_contracts')) {
+                    $contractIds = PaymentPacketContract::query()
+                        ->whereIn('payment_packet_id', $packetIds)
+                        ->lockForUpdate()
+                        ->pluck('id')
+                        ->all();
+
+                    if ($contractIds !== [] && class_exists(PaymentPacketContractDocument::class) && Schema::hasTable('payment_packet_contract_documents')) {
+                        PaymentPacketContractDocument::query()
+                            ->whereIn('payment_packet_contract_id', $contractIds)
+                            ->lockForUpdate()
+                            ->delete();
+                    }
+
+                    if ($contractIds !== []) {
+                        PaymentPacketContract::query()
+                            ->whereIn('id', $contractIds)
+                            ->delete();
+                    }
+                }
+
+                if (class_exists(PaymentPacketInvoice::class) && Schema::hasTable('payment_packet_invoices')) {
+                    PaymentPacketInvoice::query()
+                        ->where(function ($invoiceQuery) use ($companyId, $packetIds): void {
+                            $invoiceQuery->where('company_owner_id', $companyId);
+                            if ($packetIds !== []) {
+                                $invoiceQuery->orWhereIn('payment_packet_id', $packetIds);
+                            }
+                        })
+                        ->lockForUpdate()
+                        ->delete();
+                }
+
+                if ($companyItemIds !== [] && class_exists(PaymentPacketItem::class) && Schema::hasTable('payment_packet_items')) {
+                    PaymentPacketItem::query()
+                        ->whereIn('item_id', $companyItemIds)
+                        ->lockForUpdate()
+                        ->delete();
+                }
+
+                if ($packetIds !== []) {
+                    PaymentPacket::query()
+                        ->whereIn('id', $packetIds)
+                        ->delete();
+                }
+            } elseif ($companyItemIds !== [] && class_exists(PaymentPacketItem::class) && Schema::hasTable('payment_packet_items')) {
+                PaymentPacketItem::query()
+                    ->whereIn('item_id', $companyItemIds)
+                    ->lockForUpdate()
+                    ->delete();
+            }
+
             $locked->delete();
         });
 
@@ -218,7 +289,7 @@ class CompanyService
             ActiveCompany::clear();
         }
 
-        $this->forgetCaches();
+        $this->forgetCaches($companyId);
 
         if (in_array((string) config('scout.driver', 'null'), ['meilisearch', 'collection'], true)) {
             ExpenseItem::onlyTrashed()->where('company_id', $companyId)->unsearchable();
@@ -247,7 +318,7 @@ class CompanyService
             ->defaultSort('-id');
     }
 
-    private function forgetCaches(): void
+    private function forgetCaches(?int $companyId = null): void
     {
         $keys = [
             self::CACHE_KEY_LIST,
@@ -268,7 +339,23 @@ class CompanyService
             'erp_foodlab:cpo:default_packages:list',
             'erp_foodlab:cpo:ingredients:list',
             'erp_foodlab:module:cpo',
+            'erp_foodlab:cmo:expeditions:list',
+            'erp_foodlab:cmo:payment_packets:list',
+            'erp_foodlab:cmo:payment_packet_items:list',
+            'erp_foodlab:cmo:payment_packet_invoices:list',
+            'erp_foodlab:cmo:payment_packet_contracts:list',
+            'erp_foodlab:cmo:payment_packet_contract_documents:list',
+            'erp_foodlab:module:cmo',
         ];
+
+        if ($companyId !== null) {
+            $keys[] = 'erp_foodlab:cmo:expeditions:list:owner:'.$companyId;
+            $keys[] = 'erp_foodlab:cmo:payment_packets:list:owner:'.$companyId;
+            $keys[] = 'erp_foodlab:cmo:payment_packet_items:list:owner:'.$companyId;
+            $keys[] = 'erp_foodlab:cmo:payment_packet_invoices:list:owner:'.$companyId;
+            $keys[] = 'erp_foodlab:cmo:payment_packet_contracts:list:owner:'.$companyId;
+            $keys[] = 'erp_foodlab:cmo:payment_packet_contract_documents:list:owner:'.$companyId;
+        }
 
         foreach ($keys as $key) {
             Cache::forget($key);

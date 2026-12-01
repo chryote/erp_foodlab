@@ -236,6 +236,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
             )
           );
         }}
+        onSelectPaketUsahaItem={(company, menuItem, brandName, paymentType) => {
+          const baseRoute = getDashboardMenuRoute(company.id, 'CMO', menuItem);
+          navigate(
+            `${baseRoute}?brand=${encodeURIComponent(brandName)}&payment_type=${encodeURIComponent(paymentType.value)}`
+          );
+        }}
         onLogout={onLogout}
       />
 

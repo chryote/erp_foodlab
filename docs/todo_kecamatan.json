@@ -1,0 +1,25 @@
+{
+    "total": 2,
+    "items": [
+        {
+            "id": 6608,
+            "code": "92.02.32",
+            "name": "Mokwam",
+            "kabupaten_kota_code": "92.02",
+            "kabupaten_kota_name": "Kabupaten Manokwari",
+            "provinsi_code": "92",
+            "provinsi_name": "Papua Barat",
+            "sum_population": null
+        },
+        {
+            "id": 6611,
+            "code": "92.02.35",
+            "name": "Moruj Mega",
+            "kabupaten_kota_code": "92.02",
+            "kabupaten_kota_name": "Kabupaten Manokwari",
+            "provinsi_code": "92",
+            "provinsi_name": "Papua Barat",
+            "sum_population": null
+        }
+    ]
+}

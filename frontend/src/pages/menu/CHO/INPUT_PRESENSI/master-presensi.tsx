@@ -5,7 +5,7 @@ import type {
   EmployeeShiftAssignmentPayload,
   EmployeeShiftPayload,
 } from '@/api/client';
-import { type CrudFieldConfig, CrudModal } from '@/components/ui';
+import { CardHeader, type CrudFieldConfig, CrudModal } from '@/components/ui';
 import { useMasterPresensiCrudResource } from '@/lib/choResources';
 import {
   useInfiniteEmployeeShiftAssignmentsQuery,
@@ -332,7 +332,7 @@ export default function ChoMasterPresensiPage() {
               'cursor-pointer rounded-t-lg border px-4 py-1.5 text-xs transition-colors',
               isSelected
                 ? 'relative z-10 -mb-px border-border border-b-card bg-card font-bold text-primary shadow-2xs'
-                : 'border-transparent bg-slate-200/60 font-medium text-muted-foreground hover:bg-slate-200 hover:text-foreground'
+                : 'border-transparent bg-muted/50 font-medium text-muted-foreground hover:bg-muted hover:text-foreground'
             )}
           >
             {tab.label}
@@ -345,8 +345,9 @@ export default function ChoMasterPresensiPage() {
   const commonCrudProps = {
     isOpen,
     pageMode: true,
-    title: 'Master Presensi',
-    subtitle: 'Kelola master shift kerja dan penugasan shift karyawan',
+    eyebrow: 'CHO / Kelola presensi',
+    title: 'Master data presensi',
+    subtitle: '',
     testId: 'master-presensi-crud-modal',
     tabs: tabsBar,
     layout: 'split' as const,
@@ -470,16 +471,22 @@ export default function ChoMasterPresensiPage() {
 
   if (loading) {
     return (
-      <p className="py-8 text-center text-sm text-muted-foreground">
-        Memuat data perusahaan...
-      </p>
+      <>
+        <CardHeader eyebrow="CHO / Kelola presensi" title="Master data presensi" />
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          Memuat data perusahaan...
+        </p>
+      </>
     );
   }
   if (companyError) {
     return (
-      <p role="alert" className="text-sm text-destructive">
-        {companyError}
-      </p>
+      <>
+        <CardHeader eyebrow="CHO / Kelola presensi" title="Master data presensi" />
+        <p role="alert" className="text-sm text-destructive">
+          {companyError}
+        </p>
+      </>
     );
   }
 
