@@ -28,6 +28,22 @@ describe('Dashboard menu pages', () => {
     });
   });
 
+  it('removes Daftar Karyawan navigation and route', () => {
+    const inputSdmMenu = COMPANY_MENU_MODULES.find(
+      (module) => module.code === 'CHO'
+    )?.items.find((menuItem) => menuItem.code === 'INPUT_SDM');
+
+    expect(inputSdmMenu?.children?.map((item) => item.code)).toEqual([
+      'MASTER_KARYAWAN',
+      'INPUT_KARYAWAN',
+    ]);
+    expect(
+      getDashboardMenuPage(
+        '/dashboard/company/1/menu/CHO/INPUT_SDM/daftar-karyawan'
+      )
+    ).toBeNull();
+  });
+
   it('resolves CDO overview route', () => {
     const cdoMenu = COMPANY_MENU_MODULES.find(
       (module) => module.code === 'CDO'

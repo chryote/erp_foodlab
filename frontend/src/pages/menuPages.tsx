@@ -21,7 +21,6 @@ const moduleMenuPages: Record<string, React.ComponentType> = {
   'CFO/INPUT_ASET/ringkasan-asset': menuPages['./menu/CFO/INPUT_ASET/view-aset.tsx']?.default,
   'CHO/INPUT_SDM/master-data-karyawan': menuPages['./menu/CHO/INPUT_SDM/master-karyawan.tsx']?.default,
   'CHO/INPUT_SDM/input-karyawan': menuPages['./menu/CHO/INPUT_SDM/input-karyawan.tsx']?.default,
-  'CHO/INPUT_SDM/daftar-karyawan': menuPages['./menu/CHO/INPUT_SDM/view-karyawan.tsx']?.default,
   'CHO/INPUT_PRESENSI/master-data-presensi': menuPages['./menu/CHO/INPUT_PRESENSI/master-presensi.tsx']?.default,
   'CHO/INPUT_PRESENSI/input-presensi': menuPages['./menu/CHO/INPUT_PRESENSI/input-absensi.tsx']?.default,
   'CHO/INPUT_PENGGAJIAN/input-payroll': menuPages['./menu/CHO/INPUT_PENGGAJIAN/input-payroll.tsx']?.default,

@@ -122,6 +122,7 @@ export default function ChoMasterKaryawanPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [name, setName] = useState('');
+  const [code, setCode] = useState('');
   const [grade, setGrade] = useState('');
   const [subGrade, setSubGrade] = useState('');
   const [levelLabel, setLevelLabel] = useState('');
@@ -175,6 +176,7 @@ export default function ChoMasterKaryawanPage() {
   const resetForm = () => {
     setEditingId(null);
     setName('');
+    setCode('');
     setGrade('');
     setSubGrade('');
     setLevelLabel('');
@@ -190,6 +192,7 @@ export default function ChoMasterKaryawanPage() {
   };
   const startEdit = (row: MasterRow) => {
     setEditingId(row.id);
+    setCode('code' in row ? row.code ?? '' : '');
     if (activeTab === 'grade' && 'grade' in row) {
       setGrade(String(row.grade));
       setSubGrade(row.sub_grade);
@@ -246,7 +249,6 @@ export default function ChoMasterKaryawanPage() {
       {
         key: 'code',
         header: 'Kode',
-        sortable: true,
         render: (row) => row.code ?? '-',
       },
       {
@@ -283,7 +285,13 @@ export default function ChoMasterKaryawanPage() {
         key: 'grade',
         header: 'Grade',
         sortable: true,
-        render: (row) => `${row.grade}${row.sub_grade}`,
+        render: (row) => row.grade,
+      },
+      {
+        key: 'sub_grade',
+        header: 'Sub Grade',
+        sortable: true,
+        render: (row) => row.sub_grade,
       },
       {
         key: 'level_label',
@@ -378,19 +386,19 @@ export default function ChoMasterKaryawanPage() {
       setPendingAction({
         kind: 'save-position',
         id: editingId ?? undefined,
-        payload: { name: trimmedName },
+        payload: { code: code.trim() || null, name: trimmedName },
       });
     } else if (activeTab === 'status') {
       setPendingAction({
         kind: 'save-status',
         id: editingId ?? undefined,
-        payload: { name: trimmedName },
+        payload: { code: code.trim() || null, name: trimmedName },
       });
     } else {
       setPendingAction({
         kind: 'save-tax',
         id: editingId ?? undefined,
-        payload: { name: trimmedName },
+        payload: { code: code.trim() || null, name: trimmedName },
       });
     }
   };
@@ -514,19 +522,27 @@ export default function ChoMasterKaryawanPage() {
           />
         </>
       ) : (
-        <TextInput
-          label={
-            activeTab === 'jabatan'
-              ? 'Nama Jabatan'
-              : activeTab === 'status'
-                ? 'Nama Status'
-                : 'Nama Status Pajak'
-          }
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          required
-          data-testid="master-karyawan-name"
-        />
+        <>
+          <TextInput
+            label="Kode"
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+            data-testid="master-karyawan-code"
+          />
+          <TextInput
+            label={
+              activeTab === 'jabatan'
+                ? 'Nama Jabatan'
+                : activeTab === 'status'
+                  ? 'Nama Status'
+                  : 'Nama Status Pajak'
+            }
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            required
+            data-testid="master-karyawan-name"
+          />
+        </>
       )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary" disabled={resource.loading}>

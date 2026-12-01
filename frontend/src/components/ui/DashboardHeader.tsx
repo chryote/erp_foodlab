@@ -111,7 +111,6 @@ const CHO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
     children: [
       { code: 'MASTER_KARYAWAN', title: 'Master data karyawan' },
       { code: 'INPUT_KARYAWAN', title: 'Input karyawan' },
-      { code: 'VIEW_KARYAWAN', title: 'Daftar karyawan' },
     ],
   },
   {

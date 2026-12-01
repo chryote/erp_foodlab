@@ -5,6 +5,7 @@ import type {
   EmployeeShift,
 } from '@/api/client';
 import {
+  CardHeader,
   type CrudComputedColumnConfig,
   type CrudFieldConfig,
   CrudModal,
@@ -263,16 +264,22 @@ export default function ChoInputAbsensiPage() {
 
   if (companyLoading) {
     return (
-      <p className="py-8 text-center text-sm text-muted-foreground">
-        Memuat data perusahaan...
-      </p>
+      <>
+        <CardHeader eyebrow="CHO / Kelola presensi" title="Input presensi" />
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          Memuat data perusahaan...
+        </p>
+      </>
     );
   }
   if (companyError) {
     return (
-      <p role="alert" className="text-sm text-destructive">
-        {companyError}
-      </p>
+      <>
+        <CardHeader eyebrow="CHO / Kelola presensi" title="Input presensi" />
+        <p role="alert" className="text-sm text-destructive">
+          {companyError}
+        </p>
+      </>
     );
   }
 
@@ -281,6 +288,7 @@ export default function ChoInputAbsensiPage() {
       resetKey={`input-absensi-${company?.id ?? 0}`}
       isOpen={isOpen}
       pageMode
+      eyebrow="CHO / Kelola presensi"
       title="Input presensi"
       subtitle=""
       testId="input-absensi-crud-modal"
