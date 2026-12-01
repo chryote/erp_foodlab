@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Eye, Pencil, Trash2, X } from 'lucide-react';
 import type { CapitalCompany, Company } from '@/api/client';
 import {
@@ -37,6 +38,8 @@ type StakeholderPendingAction =
   | { type: 'delete'; id: number; name: string };
 
 export default function CfoMasterModalPage() {
+  const location = useLocation();
+  const isAdminMasterModal = location.pathname === '/dashboard/admin/master-modal';
   const {
     loading,
     error,
@@ -471,9 +474,8 @@ export default function CfoMasterModalPage() {
             data-testid="perusahaan-crud-page"
           >
             <CardHeader
-              eyebrow="CFO / Input Modal"
-              title="Manajemen Perusahaan"
-              subtitle="Kelola data perusahaan pada modul CFO"
+              eyebrow={isAdminMasterModal ? 'Dashboard Admin / Kelola Perusahaan' : 'CFO / Kelola pemegang saham'}
+              title={isAdminMasterModal ? 'Kelola Perusahaan' : 'Kelola pemegang saham'}
             />
             <div className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
               {error && (

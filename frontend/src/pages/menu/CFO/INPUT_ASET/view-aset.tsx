@@ -118,9 +118,8 @@ export default function CfoViewAsetPage() {
   return (
     <div className="flex flex-col gap-5">
       <CardHeader
-        eyebrow={`CFO / Input Aset${company ? ` / ${company.name}` : ''}`}
-        title="View Aset"
-        subtitle="Daftar aset untuk perusahaan yang dipilih."
+        eyebrow="CFO / Kelola asset"
+        title="Ringkasan asset"
       />
 
       {errorMessage && (

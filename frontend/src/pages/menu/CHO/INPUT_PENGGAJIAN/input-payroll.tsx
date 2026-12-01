@@ -660,8 +660,8 @@ export default function ChoInputPayrollPage() {
         data-testid="input-payroll-page"
       >
         <CardHeader
-          eyebrow={`CHO / Input Penggajian / ${company.name}`}
-          title={`Input Payroll ${company.name}`}
+          eyebrow="CHO / Kelola penggajian"
+          title="Input payroll"
         />
 
         {error && (

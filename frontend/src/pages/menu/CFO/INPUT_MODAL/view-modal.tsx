@@ -363,11 +363,11 @@ export default function CfoViewModalPage() {
           }
         >
           <CardHeader
-            eyebrow="CFO / Input Modal"
+            eyebrow="CFO / Kelola pemegang saham"
             title={
               selectedCompany
-                ? `Pemegang Saham ${selectedCompany.name}`
-                : 'Pemegang Saham'
+                ? 'Kelola pemegang saham'
+                : 'Kelola pemegang saham'
             }
           />
 

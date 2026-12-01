@@ -5,7 +5,7 @@ export const CMOOverviewPage = () => {
     <>
       <CardHeader
         eyebrow="CMO / Overview"
-        title="Halaman CMO"
+        title="Overview"
       />
       <div className="space-y-6">
         Halaman CMO akan ditampilkan di sini.

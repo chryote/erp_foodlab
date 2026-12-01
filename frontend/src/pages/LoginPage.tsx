@@ -39,9 +39,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
       </div>
       <Card className="w-full max-w-md" aria-label="Login ERP FoodLab">
         <CardHeader
-          eyebrow="ENTERPRISE RESOURCE PLANNING"
-          title="Masuk ke ERP FoodLab"
-          subtitle="Gunakan akun ERP untuk mengakses data perusahaan."
+          eyebrow="FOODLAB ERP"
+          title="Masuk"
         />
 
         <form

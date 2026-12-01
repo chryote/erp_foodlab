@@ -357,9 +357,8 @@ export default function CfoMasterAsetPage() {
   return (
     <div className="flex flex-col gap-5">
       <CardHeader
-        eyebrow={`CFO / Input Aset${selectedCompany ? ` / ${selectedCompany.name}` : ''}`}
-        title="Master Aset"
-        subtitle="Kelola daftar aset perusahaan."
+        eyebrow="CFO / Kelola asset"
+        title="Kelola asset"
       />
 
       {errorMessage && (
