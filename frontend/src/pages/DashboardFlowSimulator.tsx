@@ -51,8 +51,7 @@ import {
   CpoHorizontalMenu,
   CpoModuleCard,
 } from '@/modules/CPO/CpoModuleCard';
-import { MasterItemInternalCrudModal } from '@/modules/CPO/MasterItemInternalCrudModal';
-import { MasterItemVendorCrudModal } from '@/modules/CPO/MasterItemVendorCrudModal';
+import { MasterItemCrudModal } from '@/modules/CPO/MasterItemCrudModal';
 import { MasterPaketCrudModal } from '@/modules/CPO/MasterPaketCrudModal';
 import { ViewPaketAwalModal } from '@/modules/CPO/ViewPaketAwalModal';
 
@@ -369,15 +368,8 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
               onClose={() => setSelectedChildSubMenu(null)}
             />
 
-            <MasterItemVendorCrudModal
-              isOpen={selectedChildSubMenu?.code === 'MASTER_ITEM_VENDOR'}
-              company={selectedCompany}
-              companies={companyResource.companies}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <MasterItemInternalCrudModal
-              isOpen={selectedChildSubMenu?.code === 'MASTER_ITEM_INTERNAL'}
+            <MasterItemCrudModal
+              isOpen={selectedChildSubMenu?.code === 'MASTER_ITEM'}
               company={selectedCompany}
               companies={companyResource.companies}
               onClose={() => setSelectedChildSubMenu(null)}

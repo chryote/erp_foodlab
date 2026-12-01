@@ -386,7 +386,7 @@ export function useItemCrudResource(
     loading: itemsCore.isLoading || packetVendorsQuery.isLoading,
     error:
       mutationError ??
-      getErrorMessage(itemsCore.error, 'Gagal memuat data item vendor.') ??
+      getErrorMessage(itemsCore.error, 'Gagal memuat data item.') ??
       getErrorMessage(packetVendorsQuery.error, 'Gagal memuat data vendor.'),
     clearError: useCallback(() => setMutationError(null), []),
     createItem: itemsCore.createItem,

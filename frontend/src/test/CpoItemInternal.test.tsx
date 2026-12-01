@@ -2,11 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '../api/client';
-import { MasterItemInternalCrudModal } from '../modules/CPO/MasterItemInternalCrudModal';
+import { MasterItemCrudModal } from '../modules/CPO/MasterItemCrudModal';
 
 vi.mock('../api/client');
 
-describe('MasterItemInternalCrudModal active company lock', () => {
+describe('MasterItemCrudModal internal tab & ItemType select', () => {
   const companies: apiClient.Company[] = [
     { id: 1, name: 'PT. Slaras Nusa Foodlab', series: 1, type: 'Utama' },
     { id: 2, name: 'PT. Sejahtera', series: 1, type: 'Bahan' },
@@ -23,20 +23,24 @@ describe('MasterItemInternalCrudModal active company lock', () => {
         ],
       },
     });
+    vi.mocked(apiClient.fetchPacketVendors).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
     vi.mocked(apiClient.fetchItems).mockResolvedValue({
       data: [],
       meta: { count: 0 },
     });
   });
 
-  it('locks Pilih Perusahaan select to the active company only across Bahan, Kelengkapan, and Sarpras tabs', async () => {
+  it('locks Pilih Perusahaan select to the active company only and exposes ItemType options in Tipe Item select', async () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
 
     render(
       <QueryClientProvider client={queryClient}>
-        <MasterItemInternalCrudModal
+        <MasterItemCrudModal
           isOpen={true}
           pageMode
           company={companies[0]}
@@ -48,25 +52,47 @@ describe('MasterItemInternalCrudModal active company lock', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByTestId('master-item-internal-crud-modal-page')
+        screen.getByTestId('master-item-crud-modal-page')
       ).toBeInTheDocument();
     });
 
-    for (const tab of ['Bahan', 'Kelengkapan', 'Sarpras']) {
-      fireEvent.click(screen.getByTestId(`master-item-internal-tab-${tab}`));
+    // Tipe Item select on Item Vendor tab includes all ItemType options
+    const vendorTypeSelect = screen.getByLabelText(
+      'Tipe Item'
+    ) as HTMLSelectElement;
+    expect(vendorTypeSelect).not.toBeDisabled();
+    expect(Array.from(vendorTypeSelect.options).map((o) => o.value)).toEqual([
+      '',
+      'Bahan',
+      'Kelengkapan',
+      'Sarpras',
+    ]);
 
-      const companySelect = screen.getByLabelText(
-        'Pilih Perusahaan'
-      ) as HTMLSelectElement;
-      expect(companySelect).toBeDisabled();
-      expect(companySelect.value).toBe('1');
+    // Switch to Item Internal tab
+    fireEvent.click(screen.getByTestId('master-item-tab-internal'));
 
-      const optionValues = Array.from(companySelect.options).map(
-        (opt) => opt.value
-      );
-      expect(optionValues).toEqual(['', '1']);
-      expect(companySelect.options[1]?.text).toBe('PT. Slaras Nusa Foodlab');
-    }
+    const companySelect = screen.getByLabelText(
+      'Pilih Perusahaan'
+    ) as HTMLSelectElement;
+    expect(companySelect).toBeDisabled();
+    expect(companySelect.value).toBe('1');
+
+    const optionValues = Array.from(companySelect.options).map(
+      (opt) => opt.value
+    );
+    expect(optionValues).toEqual(['', '1']);
+    expect(companySelect.options[1]?.text).toBe('PT. Slaras Nusa Foodlab');
+
+    const internalTypeSelect = screen.getByLabelText(
+      'Tipe Item'
+    ) as HTMLSelectElement;
+    expect(internalTypeSelect).not.toBeDisabled();
+    expect(Array.from(internalTypeSelect.options).map((o) => o.value)).toEqual([
+      '',
+      'Bahan',
+      'Kelengkapan',
+      'Sarpras',
+    ]);
   });
 
   it('loads internal items incrementally without pagination', async () => {
@@ -113,7 +139,7 @@ describe('MasterItemInternalCrudModal active company lock', () => {
 
     render(
       <QueryClientProvider client={queryClient}>
-        <MasterItemInternalCrudModal
+        <MasterItemCrudModal
           isOpen
           pageMode
           company={companies[0]}
@@ -123,6 +149,8 @@ describe('MasterItemInternalCrudModal active company lock', () => {
       </QueryClientProvider>
     );
 
+    fireEvent.click(await screen.findByTestId('master-item-tab-internal'));
+
     expect(await screen.findByText('Item halaman pertama')).toBeInTheDocument();
     expect(apiClient.fetchItems).toHaveBeenCalledWith({
       page: 1,
@@ -131,11 +159,11 @@ describe('MasterItemInternalCrudModal active company lock', () => {
       sort: 'name,id',
     });
     expect(
-      screen.queryByTestId('master-item-internal-crud-modal-pagination-info')
+      screen.queryByTestId('master-item-crud-modal-pagination-info')
     ).not.toBeInTheDocument();
 
     const scrollContainer = screen.getByTestId(
-      'master-item-internal-crud-modal-table-scroll'
+      'master-item-crud-modal-table-scroll'
     );
     Object.defineProperties(scrollContainer, {
       scrollHeight: { configurable: true, value: 1000 },

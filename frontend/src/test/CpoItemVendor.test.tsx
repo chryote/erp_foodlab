@@ -26,7 +26,7 @@ function renderApp() {
   );
 }
 
-describe('CPO Input Item vendor flow: Master Item Vendor', () => {
+describe('CPO Input Item consolidated Master Item flow', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     clearActiveCompanyId();
@@ -38,7 +38,7 @@ describe('CPO Input Item vendor flow: Master Item Vendor', () => {
     window.localStorage.clear();
   });
 
-  it('opens Input Item vendor -> Master Item Vendor with Bahan tab only (hiding Kelengkapan & Sarpras), PacketVendor.type=Bahan Pilih Vendor, and packet_vendor_id Item CRUD', async () => {
+  it('opens Input Item -> Master Item with Item Vendor and Item Internal tabs, ItemType select options, and full CRUD for both', async () => {
     vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
       data: [
         DEFAULT_CFO_MODULE,
@@ -108,7 +108,7 @@ describe('CPO Input Item vendor flow: Master Item Vendor', () => {
         packet_vendor_id: null,
         code: 'CMP-BHN-001',
         name: 'Gula Company Bahan',
-        type: 'Bahan',
+        type: 'Kelengkapan',
         company: companiesStore[1],
         packet_vendor: null,
       },
@@ -217,115 +217,113 @@ describe('CPO Input Item vendor flow: Master Item Vendor', () => {
       screen.queryByTestId('horizontal-submenu-INPUT_ITEM')
     ).not.toBeInTheDocument();
 
-    // 2. Click Input Item -> displays Master Item Vendor & Master Item Internal children
+    // 2. Click Input Item -> displays single consolidated Master Item child
     fireEvent.click(inputItemCard);
     const submenu = screen.getByTestId('horizontal-submenu-INPUT_ITEM');
-    const masterItemVendorCard = within(submenu).getByTestId(
-      'horizontal-menu-card-MASTER_ITEM_VENDOR'
+    const masterItemCard = within(submenu).getByTestId(
+      'horizontal-menu-card-MASTER_ITEM'
     );
-    expect(masterItemVendorCard).toHaveTextContent('Master Item Vendor');
+    expect(masterItemCard).toHaveTextContent('Master Item');
     expect(
-      within(submenu).getByTestId('horizontal-menu-card-MASTER_ITEM_INTERNAL')
-    ).toHaveTextContent('Master Item Internal');
+      within(submenu).queryByTestId('horizontal-menu-card-MASTER_ITEM_VENDOR')
+    ).not.toBeInTheDocument();
+    expect(
+      within(submenu).queryByTestId('horizontal-menu-card-MASTER_ITEM_INTERNAL')
+    ).not.toBeInTheDocument();
 
-    // 3. Click Master Item Vendor -> displays split CRUD modal with only Bahan tab visible
-    fireEvent.click(masterItemVendorCard);
-    const modal = await screen.findByTestId('master-item-vendor-crud-modal');
+    // 3. Click Master Item -> displays consolidated split CRUD modal with Item Vendor & Item Internal tabs
+    fireEvent.click(masterItemCard);
+    const modal = await screen.findByTestId('master-item-crud-modal');
     expect(modal).toBeInTheDocument();
     expect(modal).toHaveClass('max-w-[95vw]', 'h-[92vh]', 'max-h-[92vh]');
     expect(
-      screen.getByTestId('master-item-vendor-crud-modal-split-layout')
+      screen.getByTestId('master-item-crud-modal-split-layout')
     ).toContainElement(
-      screen.getByTestId('master-item-vendor-crud-modal-form-panel')
+      screen.getByTestId('master-item-crud-modal-form-panel')
     );
     expect(
-      screen.getByTestId('master-item-vendor-crud-modal-split-layout')
+      screen.getByTestId('master-item-crud-modal-split-layout')
     ).toContainElement(
-      screen.getByTestId('master-item-vendor-crud-modal-table-panel')
+      screen.getByTestId('master-item-crud-modal-table-panel')
     );
-    expect(
-      screen.getByTestId(
-        'master-item-vendor-crud-modal-packet_vendor_id-input-field'
-      )
-    ).toHaveClass('sm:grid-cols-[140px_minmax(0,1fr)]');
 
-    const tabBahan = screen.getByTestId('master-item-vendor-tab-Bahan');
-    expect(tabBahan).toHaveAttribute('aria-selected', 'true');
-    expect(
-      screen.queryByTestId('master-item-vendor-tab-Kelengkapan')
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId('master-item-vendor-tab-Sarpras')
-    ).not.toBeInTheDocument();
+    const tabVendor = screen.getByTestId('master-item-tab-vendor');
+    const tabInternal = screen.getByTestId('master-item-tab-internal');
+    expect(tabVendor).toHaveAttribute('aria-selected', 'true');
+    expect(tabInternal).toHaveAttribute('aria-selected', 'false');
 
-    // Tab Bahan: shows only Bahan items owned by PacketVendor(type='Bahan'), hiding Company items and non-Bahan items
-    const tablePanel = screen.getByTestId(
-      'master-item-vendor-crud-modal-table-panel'
-    );
+    // Item Vendor tab: shows vendor items of all ItemTypes, hiding Company items
+    const tablePanel = screen.getByTestId('master-item-crud-modal-table-panel');
     expect(
       await within(tablePanel).findByText('Tepung Terigu Premium')
     ).toBeInTheDocument();
-    expect(within(tablePanel).getByText('CV. Vendor Bahan A')).toBeInTheDocument();
+    expect(within(tablePanel).getByText('Cup Sealer 16oz')).toBeInTheDocument();
+    expect(
+      within(tablePanel).getByText('Booth Gerobak Portable')
+    ).toBeInTheDocument();
     expect(
       within(tablePanel).queryByText('Apple Utama Non-Vendor')
     ).not.toBeInTheDocument();
     expect(
       within(tablePanel).queryByText('Gula Company Bahan')
     ).not.toBeInTheDocument();
-    expect(
-      within(tablePanel).queryByText('Cup Sealer 16oz')
-    ).not.toBeInTheDocument();
-    expect(
-      within(tablePanel).queryByText('Booth Gerobak Portable')
-    ).not.toBeInTheDocument();
 
-    const bahanVendorSelect = within(modal).getByLabelText(
+    const vendorSelect = within(modal).getByLabelText(
       'Pilih Vendor'
     ) as HTMLSelectElement;
     expect(
-      Array.from(bahanVendorSelect.options).map((opt) => opt.textContent)
-    ).toEqual(['Pilih vendor...', 'CV. Vendor Bahan A', 'CV. Vendor Bahan B']);
-    expect(bahanVendorSelect.value).toBe('');
+      Array.from(vendorSelect.options).map((opt) => opt.textContent)
+    ).toEqual([
+      'Pilih vendor...',
+      'CV. Vendor Bahan A',
+      'CV. Vendor Bahan B',
+      'CV. Vendor Kelengkapan',
+      'CV. Vendor Sarpras',
+    ]);
+    expect(vendorSelect.value).toBe('');
 
+    const vendorTypeSelect = within(modal).getByLabelText(
+      'Tipe Item'
+    ) as HTMLSelectElement;
+    expect(vendorTypeSelect).not.toBeDisabled();
+    expect(vendorTypeSelect.value).toBe('Bahan');
     expect(
-      within(modal).queryByLabelText('Tipe Item')
-    ).not.toBeInTheDocument();
-    expect(within(modal).getByLabelText('Kode Item')).toBeInTheDocument();
-    expect(
-      within(tablePanel).getByRole('columnheader', { name: 'Kode Item' })
-    ).toBeInTheDocument();
+      Array.from(vendorTypeSelect.options).map((opt) => opt.textContent)
+    ).toEqual(['Pilih tipe item...', 'Bahan', 'Kelengkapan', 'Sarpras']);
 
-    // Create Bahan item sending packet_vendor_id (no company_id)
-    fireEvent.change(bahanVendorSelect, { target: { value: '11' } });
+    // Create vendor item with selected ItemType Kelengkapan
+    fireEvent.change(vendorSelect, { target: { value: '12' } });
+    fireEvent.change(vendorTypeSelect, { target: { value: 'Kelengkapan' } });
     fireEvent.change(within(modal).getByLabelText('Kode Item'), {
-      target: { value: 'BHN-002' },
+      target: { value: 'KLP-002' },
     });
     fireEvent.change(within(modal).getByLabelText('Nama Item'), {
-      target: { value: 'Gula Aren Cair' },
+      target: { value: 'Sedotan Steril' },
     });
     fireEvent.click(within(modal).getByRole('button', { name: 'Tambah' }));
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
 
     await waitFor(() => {
       expect(apiClient.createItem).toHaveBeenCalledWith({
-        packet_vendor_id: 11,
-        code: 'BHN-002',
-        name: 'Gula Aren Cair',
-        type: 'Bahan',
+        packet_vendor_id: 12,
+        code: 'KLP-002',
+        name: 'Sedotan Steril',
+        type: 'Kelengkapan',
       });
       expect(
-        within(tablePanel).getByText('Gula Aren Cair')
+        within(tablePanel).getByText('Sedotan Steril')
       ).toBeInTheDocument();
     });
 
-    // Update Bahan item sending packet_vendor_id (including switching vendor)
+    // Update vendor item including switching vendor & ItemType
     fireEvent.click(within(modal).getByTestId('edit-row-201'));
-    fireEvent.change(bahanVendorSelect, { target: { value: '10' } });
+    fireEvent.change(vendorSelect, { target: { value: '10' } });
+    fireEvent.change(vendorTypeSelect, { target: { value: 'Sarpras' } });
     fireEvent.change(within(modal).getByLabelText('Kode Item'), {
       target: { value: '' },
     });
     fireEvent.change(within(modal).getByLabelText('Nama Item'), {
-      target: { value: 'Gula Aren Organik' },
+      target: { value: 'Rak Stainless' },
     });
     fireEvent.click(within(modal).getByRole('button', { name: 'Perbarui' }));
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
@@ -334,194 +332,37 @@ describe('CPO Input Item vendor flow: Master Item Vendor', () => {
       expect(apiClient.updateItem).toHaveBeenCalledWith(201, {
         packet_vendor_id: 10,
         code: null,
-        name: 'Gula Aren Organik',
-        type: 'Bahan',
+        name: 'Rak Stainless',
+        type: 'Sarpras',
       });
-      expect(
-        within(tablePanel).getByText('Gula Aren Organik')
-      ).toBeInTheDocument();
+      expect(within(tablePanel).getByText('Rak Stainless')).toBeInTheDocument();
     });
 
-    // Delete Bahan item
+    // Delete vendor item
     fireEvent.click(within(modal).getByTestId('delete-row-201'));
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
 
     await waitFor(() => {
       expect(apiClient.deleteItem).toHaveBeenCalledWith(201);
       expect(
-        within(tablePanel).queryByText('Gula Aren Organik')
+        within(tablePanel).queryByText('Rak Stainless')
       ).not.toBeInTheDocument();
     });
 
-    // Close modal
-    fireEvent.click(
-      within(modal).getByRole('button', { name: 'Tutup Modal' })
-    );
+    // 4. Switch to Item Internal tab inside the same modal
+    fireEvent.click(tabInternal);
+    expect(tabInternal).toHaveAttribute('aria-selected', 'true');
+
     expect(
-      screen.queryByTestId('master-item-vendor-crud-modal')
-    ).not.toBeInTheDocument();
-  });
-
-  it('opens Input Item -> Master Item Internal with all ItemType tabs, company_id Pilih Perusahaan, and company_id Item CRUD', async () => {
-    vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
-      data: [DEFAULT_CPO_MODULE],
-      meta: { count: 1 },
-    });
-
-    const companiesStore: apiClient.Company[] = [
-      { id: 1, name: 'PT. Slaras Nusa Foodlab', series: 1, type: 'Utama' },
-      { id: 2, name: 'PT. Kemasan Nusantara', series: 1, type: 'Packing' },
-    ];
-
-    const packetVendorsStore: apiClient.PacketVendor[] = [
-      { id: 10, name: 'CV. Vendor Bahan A', type: 'Bahan' },
-    ];
-
-    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
-      data: [...companiesStore],
-      meta: { count: companiesStore.length },
-    });
-    vi.mocked(apiClient.fetchPacketVendors).mockResolvedValue({
-      data: [...packetVendorsStore],
-      meta: { count: packetVendorsStore.length },
-    });
-    vi.mocked(apiClient.syncActiveCompany).mockImplementation(async (id) => ({
-      data: companiesStore.find((c) => c.id === id) ?? null,
-    }));
-    vi.mocked(apiClient.fetchCpoEnums).mockResolvedValue({
-      data: {
-        item_type: [
-          { value: 'Bahan', nama: 'Bahan' },
-          { value: 'Kelengkapan', nama: 'Kelengkapan' },
-          { value: 'Sarpras', nama: 'Sarpras' },
-        ],
-      },
-    });
-
-    let itemsStore: apiClient.Item[] = [
-      {
-        id: 300,
-        company_id: 1,
-        packet_vendor_id: null,
-        code: 'INT-BHN-01',
-        name: 'Tepung Internal Utama',
-        type: 'Bahan',
-        company: companiesStore[0],
-        packet_vendor: null,
-      },
-      {
-        id: 301,
-        company_id: 2,
-        packet_vendor_id: null,
-        code: 'INT-KLP-01',
-        name: 'Kardus Packing Internal',
-        type: 'Kelengkapan',
-        company: companiesStore[1],
-        packet_vendor: null,
-      },
-      {
-        id: 302,
-        company_id: 1,
-        packet_vendor_id: null,
-        code: 'INT-SRP-01',
-        name: 'Timbangan Internal',
-        type: 'Sarpras',
-        company: companiesStore[0],
-        packet_vendor: null,
-      },
-      {
-        id: 303,
-        company_id: null,
-        packet_vendor_id: 10,
-        code: 'VND-BHN-01',
-        name: 'Gula Vendor Bahan',
-        type: 'Bahan',
-        company: null,
-        packet_vendor: packetVendorsStore[0],
-      },
-    ];
-
-    vi.mocked(apiClient.fetchItems).mockImplementation(async () => ({
-      data: [...itemsStore],
-      meta: { count: itemsStore.length },
-    }));
-
-    let nextId = 400;
-    vi.mocked(apiClient.createItem).mockImplementation(async (payload) => {
-      nextId += 1;
-      const created: apiClient.Item = {
-        id: nextId,
-        company_id: payload.company_id ?? null,
-        packet_vendor_id: payload.packet_vendor_id ?? null,
-        code: payload.code ?? null,
-        name: payload.name,
-        type: payload.type,
-        company:
-          companiesStore.find((c) => c.id === payload.company_id) ?? null,
-        packet_vendor: null,
-      };
-      itemsStore = [created, ...itemsStore];
-      return { data: created };
-    });
-
-    vi.mocked(apiClient.updateItem).mockImplementation(async (id, payload) => {
-      const updated: apiClient.Item = {
-        id,
-        company_id: payload.company_id ?? null,
-        packet_vendor_id: payload.packet_vendor_id ?? null,
-        code: payload.code ?? null,
-        name: payload.name,
-        type: payload.type,
-        company:
-          companiesStore.find((c) => c.id === payload.company_id) ?? null,
-        packet_vendor: null,
-      };
-      itemsStore = itemsStore.map((item) => (item.id === id ? updated : item));
-      return { data: updated };
-    });
-
-    vi.mocked(apiClient.deleteItem).mockImplementation(async (id) => {
-      itemsStore = itemsStore.filter((item) => item.id !== id);
-      return { message: 'Item deleted successfully.' };
-    });
-
-    renderApp();
-
-    fireEvent.click(await screen.findByTestId('company-tab-1'));
-    fireEvent.click(screen.getByTestId('module-card-CPO'));
-
-    const cpoMenu = await screen.findByTestId('cpo-horizontal-menu');
-    fireEvent.click(within(cpoMenu).getByTestId('horizontal-menu-card-INPUT_ITEM'));
-    const submenu = screen.getByTestId('horizontal-submenu-INPUT_ITEM');
-    fireEvent.click(
-      within(submenu).getByTestId('horizontal-menu-card-MASTER_ITEM_INTERNAL')
-    );
-
-    const modal = await screen.findByTestId('master-item-internal-crud-modal');
-    expect(modal).toBeInTheDocument();
-
-    const tabBahan = screen.getByTestId('master-item-internal-tab-Bahan');
-    const tabKelengkapan = screen.getByTestId(
-      'master-item-internal-tab-Kelengkapan'
-    );
-    const tabSarpras = screen.getByTestId('master-item-internal-tab-Sarpras');
-    expect(tabBahan).toHaveAttribute('aria-selected', 'true');
-
-    // Shows company_id Bahan items only (excludes PacketVendor items and other ItemTypes)
-    const tablePanel = screen.getByTestId(
-      'master-item-internal-crud-modal-table-panel'
-    );
-    expect(
-      await within(tablePanel).findByText('Tepung Internal Utama')
+      await within(tablePanel).findByText('Apple Utama Non-Vendor')
     ).toBeInTheDocument();
     expect(
-      within(tablePanel).queryByText('Gula Vendor Bahan')
-    ).not.toBeInTheDocument();
+      within(tablePanel).getByText('Gula Company Bahan')
+    ).toBeInTheDocument();
     expect(
-      within(tablePanel).queryByText('Kardus Packing Internal')
+      within(tablePanel).queryByText('Tepung Terigu Premium')
     ).not.toBeInTheDocument();
 
-    // Pilih Perusahaan is locked to active company 1 only
     const companySelect = within(modal).getByLabelText(
       'Pilih Perusahaan'
     ) as HTMLSelectElement;
@@ -532,12 +373,22 @@ describe('CPO Input Item vendor flow: Master Item Vendor', () => {
       'PT. Slaras Nusa Foodlab',
     ]);
 
-    // Create internal Bahan item sending active company_id (no packet_vendor_id)
+    const internalTypeSelect = within(modal).getByLabelText(
+      'Tipe Item'
+    ) as HTMLSelectElement;
+    expect(internalTypeSelect).not.toBeDisabled();
+    expect(internalTypeSelect.value).toBe('Bahan');
+    expect(
+      Array.from(internalTypeSelect.options).map((o) => o.textContent)
+    ).toEqual(['Pilih tipe item...', 'Bahan', 'Kelengkapan', 'Sarpras']);
+
+    // Create internal item with ItemType Sarpras
+    fireEvent.change(internalTypeSelect, { target: { value: 'Sarpras' } });
     fireEvent.change(within(modal).getByLabelText('Kode Item'), {
-      target: { value: 'INT-BHN-02' },
+      target: { value: 'INT-SRP-02' },
     });
     fireEvent.change(within(modal).getByLabelText('Nama Item'), {
-      target: { value: 'Gula Pasir Internal' },
+      target: { value: 'Timbangan Digital Internal' },
     });
     fireEvent.click(within(modal).getByRole('button', { name: 'Tambah' }));
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
@@ -545,49 +396,47 @@ describe('CPO Input Item vendor flow: Master Item Vendor', () => {
     await waitFor(() => {
       expect(apiClient.createItem).toHaveBeenCalledWith({
         company_id: 1,
-        code: 'INT-BHN-02',
-        name: 'Gula Pasir Internal',
-        type: 'Bahan',
+        code: 'INT-SRP-02',
+        name: 'Timbangan Digital Internal',
+        type: 'Sarpras',
       });
       expect(
-        within(tablePanel).getByText('Gula Pasir Internal')
+        within(tablePanel).getByText('Timbangan Digital Internal')
       ).toBeInTheDocument();
     });
 
     // Update internal item
-    fireEvent.click(within(modal).getByTestId('edit-row-401'));
+    fireEvent.click(within(modal).getByTestId('edit-row-202'));
+    fireEvent.change(internalTypeSelect, { target: { value: 'Kelengkapan' } });
     fireEvent.change(within(modal).getByLabelText('Nama Item'), {
-      target: { value: 'Gula Halus Internal' },
+      target: { value: 'Kardus Packing Internal' },
     });
     fireEvent.click(within(modal).getByRole('button', { name: 'Perbarui' }));
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
 
     await waitFor(() => {
-      expect(apiClient.updateItem).toHaveBeenCalledWith(401, {
+      expect(apiClient.updateItem).toHaveBeenCalledWith(202, {
         company_id: 1,
-        code: 'INT-BHN-02',
-        name: 'Gula Halus Internal',
-        type: 'Bahan',
+        code: 'INT-SRP-02',
+        name: 'Kardus Packing Internal',
+        type: 'Kelengkapan',
       });
     });
 
     // Delete internal item
-    fireEvent.click(within(modal).getByTestId('delete-row-401'));
+    fireEvent.click(within(modal).getByTestId('delete-row-202'));
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
 
     await waitFor(() => {
-      expect(apiClient.deleteItem).toHaveBeenCalledWith(401);
+      expect(apiClient.deleteItem).toHaveBeenCalledWith(202);
     });
 
-    // Switching to Kelengkapan & Sarpras tabs displays internal company items for those types
-    fireEvent.click(tabKelengkapan);
+    // Close modal
+    fireEvent.click(
+      within(modal).getByRole('button', { name: 'Tutup Modal' })
+    );
     expect(
-      await within(tablePanel).findByText('Kardus Packing Internal')
-    ).toBeInTheDocument();
-
-    fireEvent.click(tabSarpras);
-    expect(
-      await within(tablePanel).findByText('Timbangan Internal')
-    ).toBeInTheDocument();
+      screen.queryByTestId('master-item-crud-modal')
+    ).not.toBeInTheDocument();
   });
 });
