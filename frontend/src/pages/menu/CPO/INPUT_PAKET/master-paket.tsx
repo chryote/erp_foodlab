@@ -335,7 +335,7 @@ export function MasterPaketPageContent({
     <>
       <div className="cpo-page cpo-master-paket-page">
         <CardHeader
-          eyebrow={`CPO / Kelola paket awal${company ? ` / ${company.name}` : ''}`}
+          eyebrow="CPO / Kelola paket awal"
           title="Kelola paket awal"
         />
         <div

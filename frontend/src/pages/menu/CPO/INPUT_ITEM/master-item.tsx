@@ -159,7 +159,7 @@ export default function CpoMasterItemPage() {
   return (
     <div className="cpo-page">
       <CardHeader
-        eyebrow={`CPO / Master item${company ? ` / ${company.name}` : ''}`}
+        eyebrow="CPO / Kelola item"
         title="Master Item"
       />
       <CrudModal

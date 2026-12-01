@@ -229,7 +229,7 @@ export default function CfoViewOperasionalPage() {
   return (
     <div className="flex flex-col gap-5">
       <CardHeader
-        eyebrow={`CFO / Kelola data operasional${company ? ` / ${company.name}` : ''}`}
+        eyebrow="CFO / Kelola data operasional"
         title="Ringkasan pengeluaran"
       />
       <div className="grid gap-3 pb-5 sm:grid-cols-2">

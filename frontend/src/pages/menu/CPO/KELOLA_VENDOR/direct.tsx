@@ -6,7 +6,7 @@ import { useMenuCompany } from '@/lib/useMenuCompany';
 import '../cpo-page.css';
 
 export default function CpoKelolaVendorPage() {
-  const { company, loading: companyLoading, error: companyError } =
+  const { loading: companyLoading, error: companyError } =
     useMenuCompany();
   const {
     enums,
@@ -100,7 +100,7 @@ export default function CpoKelolaVendorPage() {
   return (
     <div className="cpo-page">
       <CardHeader
-        eyebrow={`CPO / Kelola vendor${company ? ` / ${company.name}` : ''}`}
+        eyebrow="CPO / Kelola vendor"
         title="Kelola vendor"
       />
       <CrudModal

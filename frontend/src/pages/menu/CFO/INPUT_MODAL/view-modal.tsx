@@ -363,7 +363,7 @@ export default function CfoViewModalPage() {
           }
         >
           <CardHeader
-            eyebrow={`CFO / Kelola pemegang saham${selectedCompany ? ` / ${selectedCompany.name}` : ''}`}
+            eyebrow="CFO / Kelola pemegang saham"
             title={
               selectedCompany
                 ? 'Kelola pemegang saham'

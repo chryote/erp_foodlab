@@ -174,7 +174,7 @@ export default function ChoInputKaryawanPage() {
   return (
     <div className="mx-auto flex max-w-340 flex-col">
       <CardHeader
-        eyebrow={`CHO / Kelola karyawan (SDM)${company ? ` / ${company.name}` : ''}`}
+        eyebrow="CHO / Kelola karyawan (SDM)"
         title="Input karyawan"
       />
 

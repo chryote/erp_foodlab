@@ -357,7 +357,7 @@ export default function CfoMasterAsetPage() {
   return (
     <div className="flex flex-col gap-5">
       <CardHeader
-        eyebrow={`CFO / Kelola asset${selectedCompany ? ` / ${selectedCompany.name}` : ''}`}
+        eyebrow="CFO / Kelola asset"
         title="Kelola asset"
       />
 

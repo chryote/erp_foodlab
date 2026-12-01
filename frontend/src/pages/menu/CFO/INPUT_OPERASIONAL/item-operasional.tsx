@@ -462,7 +462,7 @@ export default function CfoItemOperasionalPage() {
     <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
       <div className="flex flex-col gap-5">
       <CardHeader
-        eyebrow={`CFO / Kelola data operasional${company ? ` / ${company.name}` : ''}`}
+        eyebrow="CFO / Kelola data operasional"
         title="Kelola item operasional"
       />
 
