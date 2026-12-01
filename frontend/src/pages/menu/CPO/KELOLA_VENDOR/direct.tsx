@@ -1,5 +1,5 @@
 import { CardHeader } from '@/components/ui';
-import { MasterItemVendorCrudModal } from '@/modules/CPO/MasterItemVendorCrudModal';
+import { MasterItemCrudModal } from '@/modules/CPO/MasterItemCrudModal';
 import { useMenuCompany } from '@/lib/useMenuCompany';
 
 export default function CpoKelolaVendorPage() {
@@ -15,7 +15,7 @@ export default function CpoKelolaVendorPage() {
   return (
     <div className="cpo-page">
       <CardHeader eyebrow="CPO / Kelola vendor" title="Kelola vendor" />
-      <MasterItemVendorCrudModal
+      <MasterItemCrudModal
         isOpen
         pageMode
         company={company}

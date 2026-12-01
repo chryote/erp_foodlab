@@ -12,8 +12,7 @@ export const CPO_INPUT_PAKET_ITEMS: HorizontalMenuItem[] = [
 ];
 
 export const CPO_INPUT_ITEM_ITEMS: HorizontalMenuItem[] = [
-  { code: 'MASTER_ITEM_VENDOR', title: 'Master Item Vendor' },
-  { code: 'MASTER_ITEM_INTERNAL', title: 'Master Item Internal' },
+  { code: 'MASTER_ITEM', title: 'Master Item' },
 ];
 
 export const CPO_MENU_ITEMS: HorizontalMenuItem[] = [
