@@ -347,6 +347,16 @@ describe('CPO page lazy loading', () => {
     renderMasterPackagePages(
       '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
     );
+    expect(
+      screen.getByTestId('master-paket-crud-modal-split-layout')
+    ).toHaveClass('min-w-0');
+    expect(
+      screen.getByTestId('master-paket-crud-modal-form-panel')
+    ).toHaveClass('min-w-0', 'max-w-full');
+    expect(screen.getByLabelText('Nama Paket')).toHaveClass(
+      'min-w-0',
+      'max-w-full'
+    );
     fireEvent.click(screen.getByRole('combobox', { name: 'Pilih vendor' }));
     const vendorOptions = await screen.findByTestId('cpo-package-owner-options');
     fireEvent.click(await within(vendorOptions).findByText(vendors[0].name));

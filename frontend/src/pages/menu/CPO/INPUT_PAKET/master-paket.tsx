@@ -423,11 +423,11 @@ export function MasterPaketPageContent({
             {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</div>}
             <div
               data-testid="master-paket-crud-modal-split-layout"
-              className="grid min-h-0 grid-cols-1 gap-6 lg:grid-cols-[440px_minmax(0,1fr)] xl:grid-cols-[480px_minmax(0,1fr)]"
+              className="grid min-h-0 min-w-0 grid-cols-1 gap-6 lg:grid-cols-[440px_minmax(0,1fr)] xl:grid-cols-[480px_minmax(0,1fr)]"
             >
               <section
                 data-testid="master-paket-crud-modal-form-panel"
-                className="flex min-h-0 flex-col gap-3"
+                className="flex min-h-0 min-w-0 max-w-full flex-col gap-3"
               >
                 <div className="flex items-center justify-between border-b border-border pb-2">
                   <div>
@@ -436,7 +436,7 @@ export function MasterPaketPageContent({
                   </div>
                   <span data-testid="paket-awal-wizard-step-badge" className="rounded-full bg-muted px-2 py-1 text-xs">Screen {wizardStep}/3</span>
                 </div>
-                <div data-testid={`paket-awal-wizard-step-${wizardStep}`} className="flex flex-col gap-3">
+                <div data-testid={`paket-awal-wizard-step-${wizardStep}`} className="flex min-w-0 max-w-full flex-col gap-3">
                   {wizardStep === 1 && (
                     <>
                       <TextInput
@@ -446,6 +446,7 @@ export function MasterPaketPageContent({
                         list="cpo-packet-names-list"
                         placeholder="Pilih atau masukkan nama paket..."
                         value={packetName}
+                        className="min-w-0 max-w-full"
                         onChange={(event) => setPacketName(event.target.value)}
                       />
                       <datalist id="cpo-packet-names-list">{allPackets.map((packet) => <option key={packet.id} value={packet.name} />)}</datalist>
@@ -456,6 +457,7 @@ export function MasterPaketPageContent({
                         list="cpo-packet-categories-list"
                         placeholder="Pilih atau masukkan kategori paket..."
                         value={categoryName}
+                        className="min-w-0 max-w-full"
                         onChange={(event) => setCategoryName(event.target.value)}
                       />
                       <datalist id="cpo-packet-categories-list">{allPacketCategories.map((category) => <option key={category.id} value={category.name} />)}</datalist>
@@ -465,6 +467,7 @@ export function MasterPaketPageContent({
                         labelPlacement="left"
                         placeholder="Masukkan nama brand..."
                         value={brandName}
+                        className="min-w-0 max-w-full"
                         onChange={(event) => setBrandName(event.target.value)}
                       />
                       <PacketVendorCombobox
@@ -488,8 +491,8 @@ export function MasterPaketPageContent({
                   )}
                   {wizardStep === 2 && (
                     <>
-                      <div className="flex gap-2">
-                        <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 max-w-full gap-2">
+                        <div className="min-w-0 max-w-full flex-1">
                           <SelectInput
                             id="cpo-package-item"
                             label="Pilih Item"
@@ -502,6 +505,7 @@ export function MasterPaketPageContent({
                                 label: item.name,
                               }))}
                             value={itemId}
+                            className="min-w-0 max-w-full"
                             onChange={(event) => setItemId(event.target.value)}
                           />
                         </div>
@@ -515,7 +519,7 @@ export function MasterPaketPageContent({
                       </div>
                       {items.length > 0 && (
                         <div
-                          className="grid grid-cols-[minmax(0,1fr)_70px_60px_90px_36px] items-center gap-2 px-1 text-xs font-medium text-muted-foreground"
+                          className="grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)_70px_60px_90px_36px] items-center gap-2 px-1 text-xs font-medium text-muted-foreground"
                           aria-hidden="true"
                         >
                           <span>Nama Bahan</span>
@@ -531,7 +535,7 @@ export function MasterPaketPageContent({
                         return (
                           <div
                             key={item.item_id}
-                            className="grid grid-cols-[minmax(0,1fr)_70px_60px_90px_36px] items-center gap-2 text-sm"
+                            className="grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)_70px_60px_90px_36px] items-center gap-2 text-sm"
                           >
                             <span className="truncate">{itemName}</span>
                             <span className="truncate text-xs text-muted-foreground">
@@ -542,11 +546,13 @@ export function MasterPaketPageContent({
                               type="number"
                               min="1"
                               value={item.quantity}
+                              className="min-w-0 max-w-full"
                               onChange={(event) => setItems((previous) => previous.map((entry) => entry.item_id === item.item_id ? { ...entry, quantity: event.target.value } : entry))}
                             />
                             <DecimalInput
                               aria-label={`Harga ${itemName}`}
                               value={item.price}
+                              className="min-w-0 max-w-full"
                               onChange={(value) => setItems((previous) => previous.map((entry) => entry.item_id === item.item_id ? { ...entry, price: value } : entry))}
                             />
                             <Button
@@ -570,6 +576,7 @@ export function MasterPaketPageContent({
                       label="Total Harga Paket Awal"
                       labelPlacement="left"
                       value={packagePrice}
+                      className="min-w-0 max-w-full"
                       onChange={setPackagePrice}
                     />
                   )}

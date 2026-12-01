@@ -95,7 +95,7 @@ export function PacketVendorCombobox({
           aria-expanded={open}
           aria-label="Pilih vendor"
           disabled={disabled}
-          className="flex h-9 w-full items-center justify-between rounded-lg border border-input bg-background px-3 py-1.5 text-left text-sm text-foreground shadow-sm outline-none transition focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex h-9 w-full min-w-0 max-w-full items-center justify-between rounded-lg border border-input bg-background px-3 py-1.5 text-left text-sm text-foreground shadow-sm outline-none transition focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
         >
           <span
             className={cn(
