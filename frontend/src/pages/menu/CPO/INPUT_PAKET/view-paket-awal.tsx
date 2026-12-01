@@ -1,5 +1,6 @@
 import { ViewPaketAwalModal } from '@/modules/CPO/ViewPaketAwalModal';
 import { useMenuCompany } from '@/lib/useMenuCompany';
+import { CardHeader } from '@/components/ui';
 import '../cpo-page.css';
 
 export default function CpoViewPaketAwalPage() {
@@ -14,6 +15,7 @@ export default function CpoViewPaketAwalPage() {
 
   return (
     <div className="cpo-page">
+      <CardHeader eyebrow="CPO / Kelola paket awal" title="Daftar paket awal" />
       <ViewPaketAwalModal
         isOpen
         pageMode

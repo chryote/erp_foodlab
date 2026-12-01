@@ -467,7 +467,6 @@ export default function ChoMasterKaryawanPage() {
             ? `Ubah ${activeTab === 'grade' ? 'Payroll Grade' : 'Data'}`
             : `Tambah ${activeTab === 'grade' ? 'Payroll Grade' : 'Data'}`
         }
-        subtitle="Perubahan memerlukan konfirmasi sebelum disimpan."
       />
       {activeTab === 'grade' ? (
         <>
@@ -648,9 +647,8 @@ export default function ChoMasterKaryawanPage() {
   return (
     <div className="mx-auto flex max-w-340 flex-col gap-5">
       <CardHeader
-        eyebrow="CHO / Input SDM"
-        title="Master Karyawan"
-        subtitle="Kelola jabatan, status karyawan, payroll grade, dan status pajak."
+        eyebrow="CHO / Kelola karyawan (SDM)"
+        title="Master data karyawan"
       />
 
       <div
@@ -715,7 +713,6 @@ export default function ChoMasterKaryawanPage() {
                     ? 'Daftar Payroll Grade'
                     : 'Daftar Status Pajak'
             }
-            subtitle="Daftar dimuat bertahap dari server."
           />
           <div className="mb-2 flex items-center justify-between gap-3">
             <DataTableSearch

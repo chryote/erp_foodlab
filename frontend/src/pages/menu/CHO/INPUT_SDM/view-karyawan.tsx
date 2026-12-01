@@ -134,8 +134,8 @@ export default function ChoViewKaryawanPage() {
   return (
     <div className="mx-auto flex max-w-340 flex-col">
       <CardHeader
-        eyebrow={`CHO / Input SDM${company ? ` / ${company.name}` : ''}`}
-        title={company ? `Karyawan ${company.name}` : 'Daftar Karyawan'}
+        eyebrow={`CHO / Kelola karyawan (SDM)${company ? ` / ${company.name}` : ''}`}
+        title="Daftar karyawan"
       />
 
       {companyResource.loading && (

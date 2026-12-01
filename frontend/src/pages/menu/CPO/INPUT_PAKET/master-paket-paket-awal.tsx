@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { MasterPaketCrudModal } from '@/modules/CPO/MasterPaketCrudModal';
 import { useMenuCompany } from '@/lib/useMenuCompany';
+import { CardHeader } from '@/components/ui';
 import '../cpo-page.css';
 import './master-paket-pages.css';
 
@@ -31,6 +32,7 @@ export default function CpoMasterPaketAwalPage() {
 
   return (
     <div ref={pageRef} className="cpo-page cpo-master-paket-page">
+      <CardHeader eyebrow="CPO / Kelola paket awal" title="Kelola paket awal" />
       <MasterPaketCrudModal
         isOpen
         pageMode

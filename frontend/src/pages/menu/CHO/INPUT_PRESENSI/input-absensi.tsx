@@ -281,8 +281,8 @@ export default function ChoInputAbsensiPage() {
       resetKey={`input-absensi-${company?.id ?? 0}`}
       isOpen={isOpen}
       pageMode
-      title="Input Absensi"
-      subtitle="Kelola data kehadiran, jam masuk, jam pulang, dan status absensi karyawan"
+      title="Input presensi"
+      subtitle=""
       testId="input-absensi-crud-modal"
       layout="split"
       labelPlacement="left"

@@ -1,5 +1,6 @@
 import { MasterItemVendorCrudModal } from '@/modules/CPO/MasterItemVendorCrudModal';
 import { useMenuCompany } from '@/lib/useMenuCompany';
+import { CardHeader } from '@/components/ui';
 import '../cpo-page.css';
 
 export default function CpoMasterItemVendorPage() {
@@ -14,6 +15,7 @@ export default function CpoMasterItemVendorPage() {
 
   return (
     <div className="cpo-page">
+      <CardHeader eyebrow="CPO / Kelola item" title="Kelola item" />
       <MasterItemVendorCrudModal
         isOpen
         pageMode

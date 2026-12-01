@@ -345,8 +345,8 @@ export default function ChoMasterPresensiPage() {
   const commonCrudProps = {
     isOpen,
     pageMode: true,
-    title: 'Master Presensi',
-    subtitle: 'Kelola master shift kerja dan penugasan shift karyawan',
+    title: 'Master data presensi',
+    subtitle: '',
     testId: 'master-presensi-crud-modal',
     tabs: tabsBar,
     layout: 'split' as const,

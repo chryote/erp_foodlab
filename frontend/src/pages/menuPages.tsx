@@ -12,6 +12,21 @@ const menuPages = import.meta.glob<{ default: React.ComponentType }>(
 const moduleMenuPages: Record<string, React.ComponentType> = {
   'CDO/OVERVIEW/direct': CdoPages,
   'CMO/OVERVIEW/direct': CMOOverviewPage,
+  'CFO/INPUT_MODAL/kelola-pemegang-saham': menuPages['./menu/CFO/INPUT_MODAL/master-modal.tsx']?.default,
+  'CFO/INPUT_MODAL/daftar-pemegang-saham': menuPages['./menu/CFO/INPUT_MODAL/view-modal.tsx']?.default,
+  'CFO/INPUT_OPERASIONAL/kelola-kategori-dan-tipe': menuPages['./menu/CFO/INPUT_OPERASIONAL/master-operasional.tsx']?.default,
+  'CFO/INPUT_OPERASIONAL/kelola-item-operasional': menuPages['./menu/CFO/INPUT_OPERASIONAL/item-operasional.tsx']?.default,
+  'CFO/INPUT_OPERASIONAL/ringkasan-pengeluaran': menuPages['./menu/CFO/INPUT_OPERASIONAL/view-operasional.tsx']?.default,
+  'CFO/INPUT_ASET/master-data-asset': menuPages['./menu/CFO/INPUT_ASET/master-aset.tsx']?.default,
+  'CFO/INPUT_ASET/ringkasan-asset': menuPages['./menu/CFO/INPUT_ASET/view-aset.tsx']?.default,
+  'CHO/INPUT_SDM/master-data-karyawan': menuPages['./menu/CHO/INPUT_SDM/master-karyawan.tsx']?.default,
+  'CHO/INPUT_SDM/input-karyawan': menuPages['./menu/CHO/INPUT_SDM/input-karyawan.tsx']?.default,
+  'CHO/INPUT_SDM/daftar-karyawan': menuPages['./menu/CHO/INPUT_SDM/view-karyawan.tsx']?.default,
+  'CHO/INPUT_PRESENSI/master-data-presensi': menuPages['./menu/CHO/INPUT_PRESENSI/master-presensi.tsx']?.default,
+  'CHO/INPUT_PRESENSI/input-presensi': menuPages['./menu/CHO/INPUT_PRESENSI/input-absensi.tsx']?.default,
+  'CHO/INPUT_PENGGAJIAN/input-payroll': menuPages['./menu/CHO/INPUT_PENGGAJIAN/input-payroll.tsx']?.default,
+  'CPO/INPUT_PAKET/kelola-paket-awal': menuPages['./menu/CPO/INPUT_PAKET/master-paket-paket-awal.tsx']?.default,
+  'CPO/INPUT_PAKET/daftar-paket-awal': menuPages['./menu/CPO/INPUT_PAKET/view-paket-awal.tsx']?.default,
 };
 
 const toSlug = (value: string) =>
@@ -39,6 +54,13 @@ export const getDashboardMenuCompanyId = (pathname: string) => {
 };
 
 export const getDashboardMenuPage = (pathname: string) => {
+  if (/^\/dashboard\/company\/\d+\/menu\/CDO\/OVERVIEW\/direct$/.test(pathname)) {
+    return CdoPages;
+  }
+  if (/^\/dashboard\/company\/\d+\/menu\/CMO\/OVERVIEW\/direct$/.test(pathname)) {
+    return CMOOverviewPage;
+  }
+
   const [, , companySegment, companyId, menuSegment, moduleCode, menuCode, itemSlug] =
     pathname.split('/');
   if (
@@ -51,6 +73,13 @@ export const getDashboardMenuPage = (pathname: string) => {
     !itemSlug
   ) {
     return null;
+  }
+
+  if (moduleCode === 'CDO' && menuCode === 'OVERVIEW') {
+    return CdoPages;
+  }
+  if (moduleCode === 'CMO' && menuCode === 'OVERVIEW') {
+    return CMOOverviewPage;
   }
 
   return (

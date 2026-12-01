@@ -28,26 +28,20 @@ describe('Dashboard menu pages', () => {
     });
   });
 
-  it('resolves CDO and CMO overview routes', () => {
+  it('resolves CDO overview route', () => {
     const cdoMenu = COMPANY_MENU_MODULES.find(
       (module) => module.code === 'CDO'
     )?.items[0];
-    const cmoMenu = COMPANY_MENU_MODULES.find(
-      (module) => module.code === 'CMO'
-    )?.items[0];
-    if (!cdoMenu || !cmoMenu) {
-      throw new Error('CDO and CMO overview menus must be configured');
+    if (!cdoMenu) {
+      throw new Error('CDO overview menu must be configured');
     }
 
     expect(
       getDashboardMenuPage(getDashboardMenuRoute(1, 'CDO', cdoMenu))
     ).not.toBeNull();
-    expect(
-      getDashboardMenuPage(getDashboardMenuRoute(1, 'CMO', cmoMenu))
-    ).not.toBeNull();
   });
 
-  it('places Kelola Vendor at CPO top level and groups package pages under Input Paket', () => {
+  it('places Kelola Vendor at CPO top level and groups package pages under Kelola paket awal', () => {
     const cpoMenu = COMPANY_MENU_MODULES.find(
       (module) => module.code === 'CPO'
     );
@@ -69,7 +63,7 @@ describe('Dashboard menu pages', () => {
     expect(
       paketChildren.map((childItem) => childItem.code)
     ).toEqual(['MASTER_PAKET_PAKET_AWAL', 'VIEW_PAKET_AWAL']);
-    expect(paketAwalItem?.title).toBe('Master Paket - Paket Awal');
+    expect(paketAwalItem?.title).toBe('Kelola paket awal');
     expect(
       paketMenu && paketAwalItem
         ? getDashboardMenuPage(

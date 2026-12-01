@@ -229,9 +229,8 @@ export default function CfoViewOperasionalPage() {
   return (
     <div className="flex flex-col gap-5">
       <CardHeader
-        eyebrow={`CFO / Input Operasional${company ? ` / ${company.name}` : ''}`}
-        title="View Operasional"
-        subtitle="Ringkasan pengeluaran berdasarkan kategori dan tipe."
+        eyebrow={`CFO / Kelola data operasional${company ? ` / ${company.name}` : ''}`}
+        title="Ringkasan pengeluaran"
       />
       <div className="grid gap-3 pb-5 sm:grid-cols-2">
         <Dialog
@@ -374,7 +373,6 @@ export default function CfoViewOperasionalPage() {
         <>
           <CardHeader
             title="Ringkasan Kategori dan Tipe"
-            subtitle={dateRangeLabel}
           />
           <div className="flex flex-col gap-5 px-6 pb-6">
             {resource.loading && resource.categories.length === 0 ? (

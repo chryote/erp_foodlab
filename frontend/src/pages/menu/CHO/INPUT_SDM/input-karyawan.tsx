@@ -174,7 +174,8 @@ export default function ChoInputKaryawanPage() {
   return (
     <div className="mx-auto flex max-w-340 flex-col">
       <CardHeader
-        eyebrow={`CHO / Input SDM${company ? ` / ${company.name}` : ''}`}
+        eyebrow={`CHO / Kelola karyawan (SDM)${company ? ` / ${company.name}` : ''}`}
+        title="Input karyawan"
       />
 
       {companyResource.loading && (
@@ -210,7 +211,6 @@ export default function ChoInputKaryawanPage() {
           >
             <CardHeader
               title="Daftar Karyawan"
-              subtitle="Data dimuat bertahap dari server saat Anda menggulir."
             />
 
             {error && (

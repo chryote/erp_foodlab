@@ -16,7 +16,6 @@ export const MenuPlaceholderPage: React.FC<MenuPlaceholderPageProps> = ({
     <CardHeader
       eyebrow={`${moduleCode} / ${menuTitle}`}
       title={itemTitle}
-      subtitle="Halaman ini disiapkan sebagai placeholder untuk menu ini."
     />
     <div className="px-6 pb-6 text-sm text-muted-foreground">
       Konten {itemTitle} akan tersedia di sini.
