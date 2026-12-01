@@ -6,8 +6,8 @@ use App\Models\DefaultPackage;
 use App\Models\Ingredient;
 use App\Models\Item;
 use App\Models\ItemPacket;
+use App\Models\Packet;
 use App\Models\PacketCategory;
-use App\Models\PacketName;
 use App\Models\PacketVendor;
 use App\Modules\CPO\Services\CpoService;
 use App\Modules\CPO\Services\DefaultPackageService;
@@ -305,7 +305,7 @@ describe('Ingredient CPO module', function () {
     });
 
     it('cascades parent soft-deletes to dependent Ingredient rows and clears caches', function () {
-        $packetName = PacketName::factory()->create();
+        $packetDirect = Packet::factory()->create();
         $packetVendor = PacketVendor::factory()->create();
         $packetCategory = PacketCategory::factory()->create();
         $itemPacket1 = ItemPacket::factory()->create();
@@ -314,12 +314,12 @@ describe('Ingredient CPO module', function () {
         $itemPacket4 = ItemPacket::factory()->create();
 
         $dpDirect = DefaultPackage::factory()->create();
-        $dpByName = DefaultPackage::factory()->create(['packet_name_id' => $packetName->id]);
+        $dpByDirectPacket = DefaultPackage::factory()->create(['packet_id' => $packetDirect->id, 'item_packet_id' => null]);
         $dpByVendor = DefaultPackage::factory()->create(['packet_vendor_id' => $packetVendor->id]);
         $dpByCategory = DefaultPackage::factory()->create(['packet_category_id' => $packetCategory->id]);
         $dpByItemPacket = DefaultPackage::factory()->create(['item_packet_id' => $itemPacket1->id]);
         $dpByItemPacketItem = DefaultPackage::factory()->create(['item_packet_id' => $itemPacket2->id]);
-        $dpByPacket = DefaultPackage::factory()->create(['item_packet_id' => $itemPacket3->id]);
+        $dpByPacket = DefaultPackage::factory()->create(['packet_id' => $itemPacket3->packet_id, 'item_packet_id' => $itemPacket3->id]);
         $dpByCompany = DefaultPackage::factory()->create(['item_packet_id' => $itemPacket4->id]);
 
         $directItem = Item::factory()->create();
@@ -327,7 +327,7 @@ describe('Ingredient CPO module', function () {
 
         $ingByDp = Ingredient::factory()->create(['default_package_id' => $dpDirect->id]);
         $ingByDirectItem = Ingredient::factory()->create(['default_package_id' => DefaultPackage::factory()->create()->id, 'item_id' => $directItem->id]);
-        $ingByName = Ingredient::factory()->create(['default_package_id' => $dpByName->id]);
+        $ingByDirectPacket = Ingredient::factory()->create(['default_package_id' => $dpByDirectPacket->id]);
         $ingByVendor = Ingredient::factory()->create(['default_package_id' => $dpByVendor->id]);
         $ingByCategory = Ingredient::factory()->create(['default_package_id' => $dpByCategory->id]);
         $ingByItemPacket = Ingredient::factory()->create(['default_package_id' => $dpByItemPacket->id]);
@@ -349,8 +349,8 @@ describe('Ingredient CPO module', function () {
         expect(Cache::has(IngredientService::CACHE_KEY_LIST))->toBeFalse();
 
         $this->getJson('/api/v1/modules/cpo/ingredients')->assertOk();
-        $this->deleteJson("/api/v1/modules/cpo/packet-names/{$packetName->id}")->assertOk();
-        $this->assertSoftDeleted('ingredients', ['id' => $ingByName->id]);
+        $this->deleteJson("/api/v1/modules/cpo/packets/{$packetDirect->id}")->assertOk();
+        $this->assertSoftDeleted('ingredients', ['id' => $ingByDirectPacket->id]);
         expect(Cache::has(IngredientService::CACHE_KEY_LIST))->toBeFalse();
 
         $this->getJson('/api/v1/modules/cpo/ingredients')->assertOk();

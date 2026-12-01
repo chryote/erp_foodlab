@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Enums\Agama;
 use App\Enums\AttendanceStatusEnum;
 use App\Enums\CompanyType;
+use App\Enums\ContractDocumentType;
 use App\Enums\GolonganDarah;
 use App\Enums\ItemType;
 use App\Enums\JenisDokumen;
@@ -14,6 +15,8 @@ use App\Enums\PacketVendorType;
 use App\Enums\PayrollGroup;
 use App\Enums\PayrollItemStatus;
 use App\Enums\PayrollRunStatus;
+use App\Enums\PaymentInvoiceStatus;
+use App\Enums\PaymentType;
 use App\Enums\ShiftStatusEnum;
 use App\Models\CapitalCompany;
 use App\Models\Company;
@@ -26,6 +29,7 @@ use App\Models\EmployeePosition;
 use App\Models\EmployeeShift;
 use App\Models\EmployeeShiftAssignment;
 use App\Models\EmploymentStatus;
+use App\Models\Expedition;
 use App\Models\ExpenseCategory;
 use App\Models\ExpenseItem;
 use App\Models\ExpenseType;
@@ -35,11 +39,16 @@ use App\Models\ItemPacket;
 use App\Models\LabSample;
 use App\Models\Packet;
 use App\Models\PacketCategory;
-use App\Models\PacketName;
 use App\Models\PacketVendor;
+use App\Models\PaymentPacket;
+use App\Models\PaymentPacketContract;
+use App\Models\PaymentPacketContractDocument;
+use App\Models\PaymentPacketInvoice;
+use App\Models\PaymentPacketItem;
 use App\Models\PayrollGrade;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
+use App\Models\Kelurahan;
 use App\Models\TaxStatus;
 use App\Models\User;
 use App\Modules\CHO\Services\PayrollItemService;
@@ -56,7 +65,16 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
-        DB::transaction(function (): void {
+        /** @var Company|null $primaryCompany */
+        $primaryCompany = null;
+        /** @var EloquentCollection<int, Item>|null $items */
+        $items = null;
+        /** @var EloquentCollection<int, DefaultPackage>|null $defaultPackages */
+        $defaultPackages = null;
+        /** @var EloquentCollection<int, Expedition>|null $expeditions */
+        $expeditions = null;
+
+        DB::transaction(function () use (&$primaryCompany, &$items, &$defaultPackages, &$expeditions): void {
             $users = $this->seedUsers();
             $this->seedLabSamples();
 
@@ -80,11 +98,24 @@ class DatabaseSeeder extends Seeder
             $packetVendors = $this->seedCpoPacketVendors($primaryCompany);
             $items = $this->seedCpoItems($companies, $packetVendors);
             $packets = $this->seedCpoPackets($primaryCompany);
-            $packetNames = $this->seedCpoPacketNames($primaryCompany);
             $packetCategories = $this->seedCpoPacketCategories($primaryCompany);
             $itemPackets = $this->seedCpoItemPackets($primaryCompany, $items, $packets);
-            $defaultPackages = $this->seedCpoDefaultPackages($primaryCompany, $packetNames, $packetVendors, $packetCategories, $itemPackets);
+            $defaultPackages = $this->seedCpoDefaultPackages($primaryCompany, $packetVendors, $packetCategories, $itemPackets);
             $this->seedCpoIngredients($primaryCompany, $defaultPackages, $items);
+
+            $expeditions = $this->seedCmoExpeditions($primaryCompany);
+        });
+
+        $this->call(WilayahSeeder::class);
+
+        DB::transaction(function () use ($primaryCompany, $items, $defaultPackages, $expeditions): void {
+            if ($primaryCompany !== null && $items !== null && $defaultPackages !== null && $expeditions !== null) {
+                $paymentPackets = $this->seedCmoPaymentPackets($primaryCompany, $defaultPackages, $expeditions);
+                $this->seedCmoPaymentPacketItems($primaryCompany, $paymentPackets, $items);
+                $this->seedCmoPaymentPacketInvoices($primaryCompany, $paymentPackets);
+                $contracts = $this->seedCmoPaymentPacketContracts($paymentPackets);
+                $this->seedCmoPaymentPacketContractDocuments($contracts);
+            }
         });
 
         Cache::flush();
@@ -1548,32 +1579,6 @@ class DatabaseSeeder extends Seeder
     }
 
     /**
-     * @return EloquentCollection<int, PacketName>
-     */
-    private function seedCpoPacketNames(Company $primaryCompany): EloquentCollection
-    {
-        $existingByName = PacketName::query()->withTrashed()->get()->keyBy('name');
-
-        $names = ['Paket A', 'Paket B'];
-        for ($i = 1; $i <= self::MIN_SEED_ROWS; $i++) {
-            $names[] = sprintf('Paket Nama %03d', $i);
-        }
-
-        $packetNames = new EloquentCollection;
-        foreach ($names as $name) {
-            /** @var PacketName $packetName */
-            $packetName = $existingByName->get($name) ?? new PacketName;
-            $packetName->company_owner_id = $primaryCompany->id;
-            $packetName->name = $name;
-            $packetName->deleted_at = null;
-            $packetName->save();
-            $packetNames->push($packetName);
-        }
-
-        return $packetNames;
-    }
-
-    /**
      * @return EloquentCollection<int, PacketVendor>
      */
     private function seedCpoPacketVendors(Company $primaryCompany): EloquentCollection
@@ -1735,7 +1740,6 @@ class DatabaseSeeder extends Seeder
     }
 
     /**
-     * @param  EloquentCollection<int, PacketName>  $packetNames
      * @param  EloquentCollection<int, PacketVendor>  $packetVendors
      * @param  EloquentCollection<int, PacketCategory>  $packetCategories
      * @param  EloquentCollection<int, ItemPacket>  $itemPackets
@@ -1743,7 +1747,6 @@ class DatabaseSeeder extends Seeder
      */
     private function seedCpoDefaultPackages(
         Company $primaryCompany,
-        EloquentCollection $packetNames,
         EloquentCollection $packetVendors,
         EloquentCollection $packetCategories,
         EloquentCollection $itemPackets
@@ -1753,13 +1756,11 @@ class DatabaseSeeder extends Seeder
             ->get()
             ->keyBy(fn (DefaultPackage $dp): string => implode('|', [
                 $dp->brand_name,
-                $dp->packet_name_id,
                 $dp->company_id !== null ? 'c'.$dp->company_id : 'v'.$dp->packet_vendor_id,
                 $dp->packet_category_id,
                 $dp->item_packet_id ?? $dp->packet_id ?? '',
             ]));
 
-        $canonicalName = $packetNames->firstWhere('name', 'Paket A') ?? $packetNames->firstOrFail();
         $canonicalVendor = $packetVendors->firstWhere('name', 'Vendor A') ?? $packetVendors->firstOrFail();
         $canonicalCategory = $packetCategories->firstWhere('name', 'Kategori A') ?? $packetCategories->firstOrFail();
         $canonicalItemPacket = $itemPackets
@@ -1771,11 +1772,10 @@ class DatabaseSeeder extends Seeder
         $seeded->push($this->upsertDefaultPackage(
             $existingByKey,
             'Brand A',
-            $canonicalName->id,
             null,
             $canonicalVendor->id,
             $canonicalCategory->id,
-            $canonicalItemPacket->packet_id,
+            (int) $canonicalItemPacket->packet_id,
             $canonicalItemPacket->id,
             15000.00
         ));
@@ -1783,23 +1783,19 @@ class DatabaseSeeder extends Seeder
         $seeded->push($this->upsertDefaultPackage(
             $existingByKey,
             'Brand Internal A',
-            $canonicalName->id,
             $primaryCompany->id,
             null,
             $canonicalCategory->id,
-            $canonicalItemPacket->packet_id,
+            (int) $canonicalItemPacket->packet_id,
             $canonicalItemPacket->id,
             18000.00
         ));
 
-        $nameList = $packetNames->values();
         $vendorList = $packetVendors->values();
         $categoryList = $packetCategories->values();
         $itemPacketList = $itemPackets->values();
 
         for ($i = 1; $i <= self::MIN_SEED_ROWS; $i++) {
-            /** @var PacketName $pktName */
-            $pktName = $nameList[($i - 1) % $nameList->count()];
             /** @var PacketVendor $pktVendor */
             $pktVendor = $vendorList[($i - 1) % $vendorList->count()];
             /** @var PacketCategory $pktCategory */
@@ -1810,11 +1806,10 @@ class DatabaseSeeder extends Seeder
             $seeded->push($this->upsertDefaultPackage(
                 $existingByKey,
                 sprintf('Brand Paket %03d', $i),
-                $pktName->id,
                 null,
                 $pktVendor->id,
                 $pktCategory->id,
-                $itemPacket->packet_id,
+                (int) $itemPacket->packet_id,
                 $itemPacket->id,
                 round(10000.00 + ($i * 2500.00), 2)
             ));
@@ -1829,27 +1824,24 @@ class DatabaseSeeder extends Seeder
     private function upsertDefaultPackage(
         EloquentCollection $existingByKey,
         string $brandName,
-        int $packetNameId,
         ?int $companyId,
         ?int $packetVendorId,
         int $packetCategoryId,
-        ?int $packetId,
+        int $packetId,
         ?int $itemPacketId,
         float $price
     ): DefaultPackage {
         $ownerKey = $companyId !== null ? 'c'.$companyId : 'v'.$packetVendorId;
         $key = implode('|', [
             $brandName,
-            $packetNameId,
             $ownerKey,
             $packetCategoryId,
-            $itemPacketId ?? $packetId ?? '',
+            $itemPacketId ?? $packetId,
         ]);
 
         /** @var DefaultPackage $defaultPackage */
         $defaultPackage = $existingByKey->get($key) ?? new DefaultPackage([
             'brand_name' => $brandName,
-            'packet_name_id' => $packetNameId,
             'company_id' => $companyId,
             'packet_vendor_id' => $packetVendorId,
             'packet_category_id' => $packetCategoryId,
@@ -1927,5 +1919,346 @@ class DatabaseSeeder extends Seeder
         $ingredient->deleted_at = null;
         $ingredient->save();
         $existingByKey->put($key, $ingredient);
+    }
+
+    /**
+     * @return EloquentCollection<int, Expedition>
+     */
+    private function seedCmoExpeditions(Company $primaryCompany): EloquentCollection
+    {
+        $existingByKey = Expedition::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy(fn (Expedition $expedition): string => ($expedition->company_owner_id ?? '').'|'.$expedition->name);
+
+        $entries = [
+            ['name' => 'JNE', 'delivery_fee' => 15000.00],
+            ['name' => 'J&T', 'delivery_fee' => 14000.00],
+            ['name' => 'SiCepat', 'delivery_fee' => 13500.00],
+            ['name' => 'Internal Kurir', 'delivery_fee' => 0.00],
+        ];
+
+        for ($i = 1; $i <= self::MIN_SEED_ROWS; $i++) {
+            $entries[] = [
+                'name' => sprintf('Ekspedisi Uji %03d', $i),
+                'delivery_fee' => round(10000.00 + ($i * 2500.00), 2),
+            ];
+        }
+
+        $seeded = new EloquentCollection;
+
+        foreach ($entries as $entry) {
+            $key = $primaryCompany->id.'|'.$entry['name'];
+            /** @var Expedition $expedition */
+            $expedition = $existingByKey->get($key) ?? new Expedition([
+                'company_owner_id' => $primaryCompany->id,
+                'name' => $entry['name'],
+            ]);
+            $expedition->delivery_fee = $entry['delivery_fee'];
+            $expedition->deleted_at = null;
+            $expedition->save();
+            $existingByKey->put($key, $expedition);
+            $seeded->push($expedition);
+        }
+
+        return $seeded;
+    }
+
+    /**
+     * @param  EloquentCollection<int, DefaultPackage>  $defaultPackages
+     * @param  EloquentCollection<int, Expedition>  $expeditions
+     * @return EloquentCollection<int, PaymentPacket>
+     */
+    private function seedCmoPaymentPackets(
+        Company $primaryCompany,
+        EloquentCollection $defaultPackages,
+        EloquentCollection $expeditions
+    ): EloquentCollection {
+        $kelurahan = Kelurahan::query()
+            ->with('kecamatan.kabupatenKota')
+            ->where('code', '32.73.01.1001')
+            ->first()
+            ?? Kelurahan::query()->with('kecamatan.kabupatenKota')->firstOrFail();
+
+        $kecamatan = $kelurahan->kecamatan;
+        $kabupatenKota = $kecamatan->kabupatenKota;
+        $provinsiId = (int) $kabupatenKota->provinsi_id;
+
+        $firstPackage = $defaultPackages->firstOrFail();
+        $firstExpedition = $expeditions->firstOrFail();
+
+        $existingByKey = PaymentPacket::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy(fn (PaymentPacket $packet): string => $packet->company_owner_id.'|'.$packet->nik.'|'.($packet->payment_type instanceof PaymentType ? $packet->payment_type->value : (string) $packet->payment_type));
+
+        $entries = [
+            [
+                'payment_type' => PaymentType::Dp,
+                'nik' => '3273010101900001',
+                'name' => 'Budi Santoso',
+                'jenis_kelamin' => 'Laki-laki',
+                'phone_number' => '081234567801',
+                'wa_number' => '081234567801',
+                'send_address' => 'Jl. Merdeka No. 10, Bandung',
+                'latitude_longitude' => '-6.917464, 107.619123',
+                'expedition_id' => $firstExpedition->id,
+            ],
+            [
+                'payment_type' => PaymentType::Pelunasan,
+                'nik' => '3273010101920002',
+                'name' => 'Siti Rahmawati',
+                'jenis_kelamin' => 'Perempuan',
+                'phone_number' => '081234567802',
+                'wa_number' => '081234567802',
+                'send_address' => 'Jl. Asia Afrika No. 25, Bandung',
+                'latitude_longitude' => '-6.921857, 107.607058',
+                'expedition_id' => $firstExpedition->id,
+            ],
+            [
+                'payment_type' => PaymentType::LangsungLunas,
+                'nik' => '3273010101950003',
+                'name' => 'Agus Wijaya',
+                'jenis_kelamin' => 'Laki-laki',
+                'phone_number' => '081234567803',
+                'wa_number' => null,
+                'send_address' => 'Jl. Braga No. 88, Bandung',
+                'latitude_longitude' => null,
+                'expedition_id' => null,
+            ],
+        ];
+
+        $seeded = new EloquentCollection;
+
+        foreach ($entries as $entry) {
+            $key = $primaryCompany->id.'|'.$entry['nik'].'|'.$entry['payment_type']->value;
+            /** @var PaymentPacket $packet */
+            $packet = $existingByKey->get($key) ?? new PaymentPacket([
+                'company_owner_id' => $primaryCompany->id,
+                'nik' => $entry['nik'],
+                'payment_type' => $entry['payment_type'],
+            ]);
+
+            $packet->default_package_id = $firstPackage->id;
+            $packet->expedition_id = $entry['expedition_id'];
+            $packet->name = $entry['name'];
+            $packet->jenis_kelamin = $entry['jenis_kelamin'];
+            $packet->phone_number = $entry['phone_number'];
+            $packet->wa_number = $entry['wa_number'];
+            $packet->send_address = $entry['send_address'];
+            $packet->provinsi_id = $provinsiId;
+            $packet->kabupaten_kota_id = $kabupatenKota->id;
+            $packet->kecamatan_id = $kecamatan->id;
+            $packet->kelurahan_id = $kelurahan->id;
+            $packet->latitude_longitude = $entry['latitude_longitude'];
+            $packet->deleted_at = null;
+            $packet->save();
+
+            $existingByKey->put($key, $packet);
+            $seeded->push($packet);
+        }
+
+        return $seeded;
+    }
+
+    /**
+     * @param  EloquentCollection<int, PaymentPacket>  $paymentPackets
+     * @param  EloquentCollection<int, Item>  $items
+     */
+    private function seedCmoPaymentPacketItems(
+        Company $primaryCompany,
+        EloquentCollection $paymentPackets,
+        EloquentCollection $items
+    ): void {
+        $ownerItems = $items
+            ->filter(fn (Item $item): bool => $item->company_owner_id === null || (int) $item->company_owner_id === (int) $primaryCompany->id)
+            ->values();
+
+        if ($ownerItems->isEmpty()) {
+            $ownerItems = $items->values();
+        }
+
+        $existingByKey = PaymentPacketItem::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy(fn (PaymentPacketItem $line): string => $line->payment_packet_id.'|'.$line->item_id);
+
+        foreach ($paymentPackets->values() as $index => $packet) {
+            /** @var Item $item */
+            $item = $ownerItems[$index % $ownerItems->count()];
+            $quantity = $index + 1;
+            $price = round(25000.00 + ($index * 15000.00), 2);
+            $total = round($quantity * $price, 2);
+
+            $key = $packet->id.'|'.$item->id;
+            /** @var PaymentPacketItem $line */
+            $line = $existingByKey->get($key) ?? new PaymentPacketItem([
+                'payment_packet_id' => $packet->id,
+                'item_id' => $item->id,
+            ]);
+
+            $line->quantity = $quantity;
+            $line->price = $price;
+            $line->total = $total;
+            $line->deleted_at = null;
+            $line->save();
+
+            $existingByKey->put($key, $line);
+        }
+    }
+
+    /**
+     * @param  EloquentCollection<int, PaymentPacket>  $paymentPackets
+     */
+    private function seedCmoPaymentPacketInvoices(
+        Company $primaryCompany,
+        EloquentCollection $paymentPackets
+    ): void {
+        $paymentPackets->load(['defaultPackage', 'expedition']);
+
+        $existingByKey = PaymentPacketInvoice::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy(fn (PaymentPacketInvoice $invoice): string => $invoice->company_owner_id.'|'.$invoice->order_id);
+
+        $presets = [
+            [
+                'order_id' => 'INV-CMO-DP-0001',
+                'payment_status' => PaymentInvoiceStatus::Paid,
+                'bank' => 'BCA',
+                'va_number' => '880012340001',
+                'expires_at' => now()->addDays(2),
+                'paid_at' => now()->subHours(4),
+            ],
+            [
+                'order_id' => 'INV-CMO-PL-0002',
+                'payment_status' => PaymentInvoiceStatus::Pending,
+                'bank' => 'Mandiri',
+                'va_number' => '880012340002',
+                'expires_at' => now()->addDay(),
+                'paid_at' => null,
+            ],
+            [
+                'order_id' => 'INV-CMO-LL-0003',
+                'payment_status' => PaymentInvoiceStatus::Expired,
+                'bank' => 'BNI',
+                'va_number' => '880012340003',
+                'expires_at' => now()->subDay(),
+                'paid_at' => null,
+            ],
+        ];
+
+        foreach ($paymentPackets->values() as $index => $packet) {
+            $preset = $presets[$index % count($presets)];
+            $orderId = $index < count($presets)
+                ? $preset['order_id']
+                : sprintf('INV-CMO-%04d', $index + 1);
+
+            $package = $packet->defaultPackage;
+            $packagePrice = round((float) ($package?->price ?? 0), 2);
+            $deliveryFee = round((float) ($packet->expedition?->delivery_fee ?? 0), 2);
+            $grossAmount = round($packagePrice + $deliveryFee, 2);
+
+            $key = $primaryCompany->id.'|'.$orderId;
+            /** @var PaymentPacketInvoice $invoice */
+            $invoice = $existingByKey->get($key) ?? new PaymentPacketInvoice([
+                'company_owner_id' => $primaryCompany->id,
+                'order_id' => $orderId,
+            ]);
+
+            $invoice->payment_packet_id = $packet->id;
+            $invoice->default_package_id = $packet->default_package_id;
+            $invoice->default_package_name = (string) ($package?->brand_name ?? 'Paket Standar');
+            $invoice->default_package_price = $packagePrice;
+            $invoice->expedition_delivery_fee = $deliveryFee;
+            $invoice->payment_status = $preset['payment_status'];
+            $invoice->gross_amount = $grossAmount;
+            $invoice->bank = $preset['bank'];
+            $invoice->va_number = $preset['va_number'];
+            $invoice->expires_at = $preset['expires_at'];
+            $invoice->paid_at = $preset['paid_at'];
+            $invoice->deleted_at = null;
+            $invoice->save();
+
+            $existingByKey->put($key, $invoice);
+        }
+    }
+
+    /**
+     * @param  EloquentCollection<int, PaymentPacket>  $paymentPackets
+     * @return EloquentCollection<int, PaymentPacketContract>
+     */
+    private function seedCmoPaymentPacketContracts(EloquentCollection $paymentPackets): EloquentCollection
+    {
+        $existingByPacket = PaymentPacketContract::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy('payment_packet_id');
+
+        $seeded = new EloquentCollection;
+
+        foreach ($paymentPackets->values() as $packet) {
+            /** @var PaymentPacketContract $contract */
+            $contract = $existingByPacket->get($packet->id) ?? new PaymentPacketContract([
+                'payment_packet_id' => $packet->id,
+                'payment_packet_contract_document_id' => null,
+                'is_signed' => false,
+                'signed_at' => null,
+            ]);
+
+            $contract->deleted_at = null;
+            $contract->save();
+
+            $existingByPacket->put($packet->id, $contract);
+            $seeded->push($contract);
+        }
+
+        return $seeded;
+    }
+
+    /**
+     * @param  EloquentCollection<int, PaymentPacketContract>  $contracts
+     */
+    private function seedCmoPaymentPacketContractDocuments(EloquentCollection $contracts): void
+    {
+        $existingByKey = PaymentPacketContractDocument::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy(fn (PaymentPacketContractDocument $doc): string => $doc->payment_packet_contract_id.'|'.($doc->document_type instanceof \BackedEnum ? $doc->document_type->value : $doc->document_type));
+
+        $documentSpecs = [
+            ContractDocumentType::AkadKredit,
+            ContractDocumentType::Ktp,
+        ];
+
+        foreach ($contracts->values() as $index => $contract) {
+            $primaryDocument = null;
+
+            foreach ($documentSpecs as $docIndex => $docType) {
+                $key = $contract->id.'|'.$docType->value;
+                /** @var PaymentPacketContractDocument $document */
+                $document = $existingByKey->get($key) ?? new PaymentPacketContractDocument([
+                    'payment_packet_contract_id' => $contract->id,
+                    'document_type' => $docType,
+                ]);
+
+                $document->file_url = sprintf('/storage/documents/contracts/contract-%d-%s.pdf', $contract->id, $docType->value);
+                $document->deleted_at = null;
+                $document->save();
+
+                $existingByKey->put($key, $document);
+
+                if ($docIndex === 0) {
+                    $primaryDocument = $document;
+                }
+            }
+
+            $isSigned = $index % 2 === 0;
+            $contract->payment_packet_contract_document_id = $primaryDocument?->id;
+            $contract->is_signed = $isSigned;
+            $contract->signed_at = $isSigned ? ($contract->signed_at ?? now()->subDay()) : null;
+            $contract->deleted_at = null;
+            $contract->save();
+        }
     }
 }

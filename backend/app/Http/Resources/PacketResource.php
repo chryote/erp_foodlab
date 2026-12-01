@@ -29,6 +29,7 @@ class PacketResource extends JsonResource
                     : $this->itemPackets;
             }),
             'items' => ItemResource::collection($this->whenLoaded('items')),
+            'default_packages' => DefaultPackageResource::collection($this->whenLoaded('defaultPackages')),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
             'deleted_at' => $this->deleted_at?->toISOString(),

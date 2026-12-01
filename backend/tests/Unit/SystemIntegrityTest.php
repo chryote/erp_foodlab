@@ -13,6 +13,7 @@ use App\Models\EmployeePosition;
 use App\Models\EmployeeShift;
 use App\Models\EmployeeShiftAssignment;
 use App\Models\EmploymentStatus;
+use App\Models\Expedition;
 use App\Models\ExpenseCategory;
 use App\Models\ExpenseItem;
 use App\Models\ExpenseType;
@@ -22,8 +23,12 @@ use App\Models\ItemPacket;
 use App\Models\LabSample;
 use App\Models\Packet;
 use App\Models\PacketCategory;
-use App\Models\PacketName;
 use App\Models\PacketVendor;
+use App\Models\PaymentPacket;
+use App\Models\PaymentPacketContract;
+use App\Models\PaymentPacketContractDocument;
+use App\Models\PaymentPacketInvoice;
+use App\Models\PaymentPacketItem;
 use App\Models\PayrollGrade;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
@@ -131,11 +136,16 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
             'items' => Item::query()->count(),
             'packets' => Packet::query()->count(),
             'packet_categories' => PacketCategory::query()->count(),
-            'packet_names' => PacketName::query()->count(),
             'packet_vendors' => PacketVendor::query()->count(),
             'item_packet' => ItemPacket::query()->count(),
             'default_packages' => DefaultPackage::query()->count(),
             'ingredients' => Ingredient::query()->count(),
+            'expeditions' => Expedition::query()->count(),
+            'payment_packets' => PaymentPacket::query()->count(),
+            'payment_packet_items' => PaymentPacketItem::query()->count(),
+            'payment_packet_invoices' => PaymentPacketInvoice::query()->count(),
+            'payment_packet_contracts' => PaymentPacketContract::query()->count(),
+            'payment_packet_contract_documents' => PaymentPacketContractDocument::query()->count(),
             'lab_samples' => LabSample::query()->count(),
         ];
 
@@ -171,11 +181,16 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
             'items' => Item::query()->count(),
             'packets' => Packet::query()->count(),
             'packet_categories' => PacketCategory::query()->count(),
-            'packet_names' => PacketName::query()->count(),
             'packet_vendors' => PacketVendor::query()->count(),
             'item_packet' => ItemPacket::query()->count(),
             'default_packages' => DefaultPackage::query()->count(),
             'ingredients' => Ingredient::query()->count(),
+            'expeditions' => Expedition::query()->count(),
+            'payment_packets' => PaymentPacket::query()->count(),
+            'payment_packet_items' => PaymentPacketItem::query()->count(),
+            'payment_packet_invoices' => PaymentPacketInvoice::query()->count(),
+            'payment_packet_contracts' => PaymentPacketContract::query()->count(),
+            'payment_packet_contract_documents' => PaymentPacketContractDocument::query()->count(),
             'lab_samples' => LabSample::query()->count(),
         ];
 

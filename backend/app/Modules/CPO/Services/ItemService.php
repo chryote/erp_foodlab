@@ -201,6 +201,17 @@ class ItemService
             $locked = Item::query()->lockForUpdate()->findOrFail($item->getKey());
 
             if (
+                class_exists('App\\Models\\PaymentPacketItem')
+                && Schema::hasTable('payment_packet_items')
+                && method_exists($locked, 'paymentPacketItems')
+                && $locked->paymentPacketItems()->whereNull('deleted_at')->lockForUpdate()->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'item' => ['Item masih digunakan oleh item paket pembayaran aktif.'],
+                ]);
+            }
+
+            if (
                 class_exists('App\\Models\\ItemPacket')
                 && Schema::hasTable('item_packet')
                 && method_exists($locked, 'itemPackets')
@@ -327,6 +338,7 @@ class ItemService
         CompanyOwnerScope::forgetListCache(self::CACHE_KEY_PACKETS_LIST, $companyId);
         CompanyOwnerScope::forgetListCache(DefaultPackageService::CACHE_KEY_LIST, $companyId);
         CompanyOwnerScope::forgetListCache('erp_foodlab:cpo:ingredients:list', $companyId);
+        CompanyOwnerScope::forgetListCache('erp_foodlab:cmo:payment_packet_items:list', $companyId);
         ActiveCompany::forgetCompanyCache($companyId);
     }
 }

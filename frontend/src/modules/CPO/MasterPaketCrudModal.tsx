@@ -72,7 +72,7 @@ export const MasterPaketCrudModal: React.FC<MasterPaketCrudModalProps> = ({
 
   const {
     enums,
-    allPacketNames,
+    allPackets,
     allPacketVendors,
     allPacketCategories,
     allItems,
@@ -191,13 +191,12 @@ export const MasterPaketCrudModal: React.FC<MasterPaketCrudModalProps> = ({
         render: (row) => row.brand_name,
       },
       {
-        key: 'packet_name_id',
+        key: 'packet_id',
         header: 'Nama Paket',
         render: (row) =>
-          allPacketNames.find((p) => p.id === Number(row.packet_name_id))
-            ?.name ??
-          row.packet_name?.name ??
-          String(row.packet_name_id),
+          allPackets.find((p) => p.id === Number(row.packet_id))?.name ??
+          row.packet?.name ??
+          String(row.packet_id),
       },
       {
         key: 'owner',
@@ -267,7 +266,7 @@ export const MasterPaketCrudModal: React.FC<MasterPaketCrudModalProps> = ({
     ],
     [
       allPacketCategories,
-      allPacketNames,
+      allPackets,
       allPacketVendors,
       companies,
       pageMode,
@@ -346,7 +345,7 @@ export const MasterPaketCrudModal: React.FC<MasterPaketCrudModalProps> = ({
               )}
             >
               <DefaultPackageWizardPanel
-                allPacketNames={allPacketNames}
+                allPackets={allPackets}
                 allPacketCategories={allPacketCategories}
                 allPacketVendors={allPacketVendors}
                 activeCompany={activeCompany}

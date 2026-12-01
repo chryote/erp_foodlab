@@ -85,4 +85,56 @@ describe('Dashboard menu pages', () => {
         : null
     ).not.toBeNull();
   });
+
+  it('places Input Ekspedisi under Master Ekspedisi in CMO and resolves its page', () => {
+    const cmoMenu = COMPANY_MENU_MODULES.find(
+      (module) => module.code === 'CMO'
+    );
+    const masterEkspedisiMenu = cmoMenu?.items.find(
+      (menuItem) => menuItem.code === 'MASTER_EKSPEDISI'
+    );
+    const inputEkspedisiItem = masterEkspedisiMenu?.children?.find(
+      (childItem) => childItem.code === 'INPUT_EKSPEDISI'
+    );
+
+    expect(masterEkspedisiMenu?.title).toBe('Master Ekspedisi');
+    expect(inputEkspedisiItem).toEqual({
+      code: 'INPUT_EKSPEDISI',
+      title: 'Input Ekspedisi',
+    });
+
+    const route =
+      masterEkspedisiMenu && inputEkspedisiItem
+        ? getDashboardMenuRoute(
+            1,
+            'CMO',
+            masterEkspedisiMenu,
+            inputEkspedisiItem
+          )
+        : '';
+    expect(route).toBe(
+      '/dashboard/company/1/menu/CMO/MASTER_EKSPEDISI/input-ekspedisi'
+    );
+    expect(getDashboardMenuPage(route)).not.toBeNull();
+  });
+
+  it('places Paket Usaha in CMO and resolves its page', () => {
+    const cmoMenu = COMPANY_MENU_MODULES.find(
+      (module) => module.code === 'CMO'
+    );
+    const paketUsahaMenu = cmoMenu?.items.find(
+      (menuItem) => menuItem.code === 'PAKET_USAHA'
+    );
+
+    expect(paketUsahaMenu).toEqual({
+      code: 'PAKET_USAHA',
+      title: 'Paket Usaha',
+    });
+
+    const route = paketUsahaMenu
+      ? getDashboardMenuRoute(1, 'CMO', paketUsahaMenu)
+      : '';
+    expect(route).toBe('/dashboard/company/1/menu/CMO/PAKET_USAHA/direct');
+    expect(getDashboardMenuPage(route)).not.toBeNull();
+  });
 });

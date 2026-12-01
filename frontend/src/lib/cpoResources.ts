@@ -22,8 +22,6 @@ import {
   type Packet,
   type PacketCategory,
   type PacketCategoryPayload,
-  type PacketName,
-  type PacketNamePayload,
   type PacketPayload,
   type PacketVendor,
   type PacketVendorPayload,
@@ -34,7 +32,6 @@ import {
   createItemPacket,
   createPacket,
   createPacketCategory,
-  createPacketName,
   createPacketVendor,
   deleteDefaultPackage,
   deleteIngredient,
@@ -42,7 +39,6 @@ import {
   deleteItemPacket,
   deletePacket,
   deletePacketCategory,
-  deletePacketName,
   deletePacketVendor,
   fetchCpoEnums,
   fetchDefaultPackages,
@@ -50,7 +46,6 @@ import {
   fetchItemPackets,
   fetchItems,
   fetchPacketCategories,
-  fetchPacketNames,
   fetchPacketVendors,
   fetchPackets,
   updateDefaultPackage,
@@ -60,7 +55,6 @@ import {
   updateItemPacket,
   updatePacket,
   updatePacketCategory,
-  updatePacketName,
   updatePacketVendor,
 } from '@/api/client';
 
@@ -82,7 +76,6 @@ export const cpoQueryKeys = {
   items: ['cpo', 'items'] as const,
   packets: ['cpo', 'packets'] as const,
   itemPackets: ['cpo', 'item-packets'] as const,
-  packetNames: ['cpo', 'packet-names'] as const,
   packetVendors: ['cpo', 'packet-vendors'] as const,
   packetCategories: ['cpo', 'packet-categories'] as const,
   defaultPackages: ['cpo', 'default-packages'] as const,
@@ -803,19 +796,19 @@ export function useMasterPaketCrudResource(
     []
   );
 
-  const packetNames = useNamedCpoEntity<PacketName>(
-    cpoQueryKeys.packetNames,
+  const packets = useNamedCpoEntity<Packet>(
+    cpoQueryKeys.packets,
     enabled,
     {
-      fetchAll: fetchPacketNames,
-      create: (payload: PacketNamePayload) => createPacketName(payload),
-      update: (id, payload: PacketNamePayload) => updatePacketName(id, payload),
-      remove: deletePacketName,
+      fetchAll: () => fetchPackets(),
+      create: (payload: PacketPayload) => createPacket(payload),
+      update: (id, payload: PacketPayload) => updatePacket(id, payload),
+      remove: deletePacket,
     },
     {
-      create: 'Gagal menambahkan nama paket.',
-      update: 'Gagal memperbarui nama paket.',
-      remove: 'Gagal menghapus nama paket.',
+      create: 'Gagal menambahkan paket.',
+      update: 'Gagal memperbarui paket.',
+      remove: 'Gagal menghapus paket.',
     },
     runMutation,
     !pageMode || activeTab === 'default-package'
@@ -914,9 +907,6 @@ export function useMasterPaketCrudResource(
   const invalidateWizardQueries = useCallback(() => {
     void queryClient.invalidateQueries({
       queryKey: cpoQueryKeys.defaultPackages,
-    });
-    void queryClient.invalidateQueries({
-      queryKey: cpoQueryKeys.packetNames,
     });
     void queryClient.invalidateQueries({
       queryKey: cpoQueryKeys.packetCategories,
@@ -1062,7 +1052,7 @@ export function useMasterPaketCrudResource(
   );
 
   const loading =
-    packetNames.isLoading ||
+    packets.isLoading ||
     packetVendors.isLoading ||
     packetCategories.isLoading ||
     itemsQuery.isLoading ||
@@ -1080,7 +1070,7 @@ export function useMasterPaketCrudResource(
     deleteDefaultPackageMutation.isPending;
 
   const queryError =
-    packetNames.error ??
+    packets.error ??
     packetVendors.error ??
     packetCategories.error ??
     itemsQuery.error ??
@@ -1093,7 +1083,7 @@ export function useMasterPaketCrudResource(
 
   return {
     enums: enumsResource.enums,
-    allPacketNames: packetNames.items,
+    allPackets: packets.items,
     allPacketVendors:
       pageMode && activeTab === 'vendor'
         ? packetVendorPageItems
@@ -1115,9 +1105,9 @@ export function useMasterPaketCrudResource(
       mutationError ??
       getErrorMessage(queryError, 'Gagal memuat data master paket.'),
     clearError: useCallback(() => setMutationError(null), []),
-    createPacketName: packetNames.create,
-    updatePacketName: packetNames.update,
-    removePacketName: packetNames.remove,
+    createPacket: packets.create,
+    updatePacket: packets.update,
+    removePacket: packets.remove,
     createPacketVendor: packetVendors.create,
     updatePacketVendor: packetVendors.update,
     removePacketVendor: packetVendors.remove,

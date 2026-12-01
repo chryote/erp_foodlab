@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\PaymentType;
 use Illuminate\Support\Facades\Cache;
 
 describe('ERP Modules API (/api/v1/modules)', function () {
@@ -38,4 +39,11 @@ describe('ERP Modules API (/api/v1/modules)', function () {
         ['cdo', 'CDO', 'CDO (Pemasaran)'],
         ['cmo', 'CMO', 'CMO (Penjualan)'],
     ]);
+
+    it('returns CMO PaymentType enum options on /api/v1/modules/cmo/enums', function () {
+        $response = $this->getJson('/api/v1/modules/cmo/enums');
+
+        $response->assertOk()
+            ->assertJsonPath('data.payment_type', PaymentType::options());
+    });
 });

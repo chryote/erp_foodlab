@@ -3,15 +3,15 @@
 namespace Database\Factories;
 
 use App\Models\Company;
-use App\Models\PacketName;
+use App\Models\Expedition;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends Factory<PacketName>
+ * @extends Factory<Expedition>
  */
-class PacketNameFactory extends Factory
+class ExpeditionFactory extends Factory
 {
-    protected $model = PacketName::class;
+    protected $model = Expedition::class;
 
     private static int $sequence = 1;
 
@@ -21,7 +21,8 @@ class PacketNameFactory extends Factory
 
         return [
             'company_owner_id' => Company::factory(),
-            'name' => 'Paket '.ucfirst($this->faker->unique()->words(2, true)).' #'.$seq,
+            'name' => 'Ekspedisi '.ucfirst($this->faker->unique()->words(2, true)).' #'.$seq,
+            'delivery_fee' => round($this->faker->randomFloat(2, 5000, 50000), 2),
         ];
     }
 }

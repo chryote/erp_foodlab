@@ -1,8 +1,57 @@
 <?php
 
 use App\Modules\CMO\Controllers\CmoController;
+use App\Modules\CMO\Controllers\ExpeditionController;
+use App\Modules\CMO\Controllers\PaymentPacketContractController;
+use App\Modules\CMO\Controllers\PaymentPacketContractDocumentController;
+use App\Modules\CMO\Controllers\PaymentPacketController;
+use App\Modules\CMO\Controllers\PaymentPacketInvoiceController;
+use App\Modules\CMO\Controllers\PaymentPacketItemController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('cmo')->group(function () {
     Route::get('/', [CmoController::class, 'index'])->name('api.modules.cmo.index');
+    Route::get('/enums', [CmoController::class, 'enums'])->name('api.modules.cmo.enums');
+
+    Route::get('/expeditions', [ExpeditionController::class, 'index'])->name('api.modules.cmo.expeditions.index');
+    Route::post('/expeditions', [ExpeditionController::class, 'store'])->name('api.modules.cmo.expeditions.store');
+    Route::get('/expeditions/{expedition}', [ExpeditionController::class, 'show'])->name('api.modules.cmo.expeditions.show');
+    Route::put('/expeditions/{expedition}', [ExpeditionController::class, 'update'])->name('api.modules.cmo.expeditions.update');
+    Route::patch('/expeditions/{expedition}', [ExpeditionController::class, 'update'])->name('api.modules.cmo.expeditions.patch');
+    Route::delete('/expeditions/{expedition}', [ExpeditionController::class, 'destroy'])->name('api.modules.cmo.expeditions.destroy');
+
+    Route::get('/payment-packets', [PaymentPacketController::class, 'index'])->name('api.modules.cmo.payment-packets.index');
+    Route::post('/payment-packets', [PaymentPacketController::class, 'store'])->name('api.modules.cmo.payment-packets.store');
+    Route::get('/payment-packets/{paymentPacket}', [PaymentPacketController::class, 'show'])->name('api.modules.cmo.payment-packets.show');
+    Route::put('/payment-packets/{paymentPacket}', [PaymentPacketController::class, 'update'])->name('api.modules.cmo.payment-packets.update');
+    Route::patch('/payment-packets/{paymentPacket}', [PaymentPacketController::class, 'update'])->name('api.modules.cmo.payment-packets.patch');
+    Route::delete('/payment-packets/{paymentPacket}', [PaymentPacketController::class, 'destroy'])->name('api.modules.cmo.payment-packets.destroy');
+
+    Route::get('/payment-packet-items', [PaymentPacketItemController::class, 'index'])->name('api.modules.cmo.payment-packet-items.index');
+    Route::post('/payment-packet-items', [PaymentPacketItemController::class, 'store'])->name('api.modules.cmo.payment-packet-items.store');
+    Route::get('/payment-packet-items/{paymentPacketItem}', [PaymentPacketItemController::class, 'show'])->name('api.modules.cmo.payment-packet-items.show');
+    Route::put('/payment-packet-items/{paymentPacketItem}', [PaymentPacketItemController::class, 'update'])->name('api.modules.cmo.payment-packet-items.update');
+    Route::patch('/payment-packet-items/{paymentPacketItem}', [PaymentPacketItemController::class, 'update'])->name('api.modules.cmo.payment-packet-items.patch');
+    Route::delete('/payment-packet-items/{paymentPacketItem}', [PaymentPacketItemController::class, 'destroy'])->name('api.modules.cmo.payment-packet-items.destroy');
+
+    Route::get('/payment-packet-invoices', [PaymentPacketInvoiceController::class, 'index'])->name('api.modules.cmo.payment-packet-invoices.index');
+    Route::post('/payment-packet-invoices', [PaymentPacketInvoiceController::class, 'store'])->name('api.modules.cmo.payment-packet-invoices.store');
+    Route::get('/payment-packet-invoices/{paymentPacketInvoice}', [PaymentPacketInvoiceController::class, 'show'])->name('api.modules.cmo.payment-packet-invoices.show');
+    Route::put('/payment-packet-invoices/{paymentPacketInvoice}', [PaymentPacketInvoiceController::class, 'update'])->name('api.modules.cmo.payment-packet-invoices.update');
+    Route::patch('/payment-packet-invoices/{paymentPacketInvoice}', [PaymentPacketInvoiceController::class, 'update'])->name('api.modules.cmo.payment-packet-invoices.patch');
+    Route::delete('/payment-packet-invoices/{paymentPacketInvoice}', [PaymentPacketInvoiceController::class, 'destroy'])->name('api.modules.cmo.payment-packet-invoices.destroy');
+
+    Route::get('/payment-packet-contracts', [PaymentPacketContractController::class, 'index'])->name('api.modules.cmo.payment-packet-contracts.index');
+    Route::post('/payment-packet-contracts', [PaymentPacketContractController::class, 'store'])->name('api.modules.cmo.payment-packet-contracts.store');
+    Route::get('/payment-packet-contracts/{paymentPacketContract}', [PaymentPacketContractController::class, 'show'])->name('api.modules.cmo.payment-packet-contracts.show');
+    Route::put('/payment-packet-contracts/{paymentPacketContract}', [PaymentPacketContractController::class, 'update'])->name('api.modules.cmo.payment-packet-contracts.update');
+    Route::patch('/payment-packet-contracts/{paymentPacketContract}', [PaymentPacketContractController::class, 'update'])->name('api.modules.cmo.payment-packet-contracts.patch');
+    Route::delete('/payment-packet-contracts/{paymentPacketContract}', [PaymentPacketContractController::class, 'destroy'])->name('api.modules.cmo.payment-packet-contracts.destroy');
+
+    Route::get('/payment-packet-contract-documents', [PaymentPacketContractDocumentController::class, 'index'])->name('api.modules.cmo.payment-packet-contract-documents.index');
+    Route::post('/payment-packet-contract-documents', [PaymentPacketContractDocumentController::class, 'store'])->name('api.modules.cmo.payment-packet-contract-documents.store');
+    Route::get('/payment-packet-contract-documents/{paymentPacketContractDocument}', [PaymentPacketContractDocumentController::class, 'show'])->name('api.modules.cmo.payment-packet-contract-documents.show');
+    Route::put('/payment-packet-contract-documents/{paymentPacketContractDocument}', [PaymentPacketContractDocumentController::class, 'update'])->name('api.modules.cmo.payment-packet-contract-documents.update');
+    Route::patch('/payment-packet-contract-documents/{paymentPacketContractDocument}', [PaymentPacketContractDocumentController::class, 'update'])->name('api.modules.cmo.payment-packet-contract-documents.patch');
+    Route::delete('/payment-packet-contract-documents/{paymentPacketContractDocument}', [PaymentPacketContractDocumentController::class, 'destroy'])->name('api.modules.cmo.payment-packet-contract-documents.destroy');
 });

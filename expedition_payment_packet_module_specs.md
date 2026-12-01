@@ -1,0 +1,300 @@
+# ERP Feature Specs — Expedition & Payment Packet (CMO Module)
+
+Based on existing `mysql-schema.sql` conventions (`company_owner_id`, `provinsi_id`, `kabupaten_kota_id`, `kecamatan_id`, `kelurahan_id`, `default_packages`, `items`, and `active_flag` virtual columns).
+
+> **Note on Dependency Order:** `PaymentPacketContract` references `payment_packet_contract_document_id` while `PaymentPacketContractDocument` references `payment_packet_contract_id`. Create `payment_packet_contracts` first, then `payment_packet_contract_documents` with FK `payment_packet_contract_id`, or add the nullable `payment_packet_contract_document_id` FK in a follow-up `ALTER TABLE` migration to avoid circular FK creation errors.
+
+---
+
+## Feature: CMO / Expedition
+- **Table:** `expeditions`
+  - `id` (`bigint unsigned`, PK, auto-increment)
+  - `company_owner_id` (`bigint unsigned`, nullable, FK -> `companies.id` `restrictOnDelete()`)
+  - `name` (`varchar(150)`, not null)
+  - `delivery_fee` (`decimal(18, 2)`, not null, default `0.00`)
+  - `created_at` (`timestamp`, nullable)
+  - `updated_at` (`timestamp`, nullable)
+  - `deleted_at` (`timestamp`, nullable — `softDeletes()`)
+  - `active_flag` (`tinyint unsigned`, generated virtual: `CASE WHEN deleted_at IS NULL THEN 1 ELSE NULL END`)
+- **Schema & DB Guardrails:**
+  - **Money / Totals:** `delivery_fee` uses `decimal(18, 2)` (never `double` or `float`).
+  - **Tenant & FKs:** Scope to `company_owner_id` (matching CPO tables like `packet_vendors`, `packets`, `default_packages`); explicit FK to `companies(id)` with `restrictOnDelete()`.
+  - **Soft-Delete Uniqueness:** Virtual `active_flag` (`unsignedTinyInteger('active_flag')->nullable()->virtualAs('CASE WHEN deleted_at IS NULL THEN 1 ELSE NULL END')`, hidden in Model `$hidden`); unique key `unique(['company_owner_id', 'name', 'active_flag'], 'expeditions_owner_name_active_unique')`.
+  - **Indexing:** Composite `(company_owner_id, deleted_at, name, id)` and `(deleted_at, name, id)` matching `defaultSort('name')`; no standalone indexes on `created_at`, `updated_at`, or `deleted_at`.
+- **Enum (`app/Enums/`):** None required (or optional `ExpeditionStatus` if status is added later).
+- **Relations:**
+  - `belongsTo(Company::class, 'company_owner_id')`
+  - `hasMany(PaymentPacket::class, 'expedition_id')`
+- **Endpoints (`/api/v1/modules/cmo/expeditions`):** `index`, `store`, `show`, `update` (`PUT` + partial `PATCH`), `destroy`
+- **QueryBuilder & Speed Guardrails (`ExpeditionService::list`):**
+  - `filters=[company_owner_id, name, min_delivery_fee, max_delivery_fee]`, `sorts=[id, name, delivery_fee, created_at]`, `includes=[companyOwner, paymentPackets]`
+  - Cap pagination via `IndexQuery::paginate()` (`MAX_PER_PAGE = 100`).
+  - Support `?active_company=1` scoped to `company_owner_id` via `IndexQuery::applyActiveCompanyFilter()`.
+  - Use `IndexQuery::escapeLike()` + `IndexQuery::whereLike()` on `name` (skip whitespace-only terms; use exact/range filters on `delivery_fee`, never `LIKE`).
+  - Never run a duplicate uncached aggregate query (`SUM`/`COUNT`) on `index()`.
+  - Eager-load default relations via `IndexQuery::withDefaultRelations()` (`companyOwner`).
+- **Validation & Safety Rules (`FormRequest` + `Service`):**
+  - Normalize `name` via `App\Support\InputNormalizer` in `prepareForValidation()` and `payload()`.
+  - Validate active uniqueness of `(company_owner_id, name)` case-insensitively in `FormRequest::after()` (`WriteGuard::existsCaseInsensitive()`, with `PATCH` fallback) AND inside `DB::transaction()` via `WriteGuard::assertUniqueActive(..., sharedLock: true)`.
+  - Support partial `PATCH` updates (`sometimes`).
+  - Enforce numeric bounds on `delivery_fee` (`numeric`, `min:0`, `max:9999999999999999.99`, `decimal:0,2`).
+  - `DB::transaction()` on all writes; `lockForUpdate()` on updates/deletes; re-verify active `company_owner_id` inside transaction with `->whereNull('deleted_at')->sharedLock()`.
+  - On `update`, reject (`422`) reassigning `company_owner_id` while active `payment_packets` exist; on `destroy`, prevent delete or soft-delete dependent children and flush caches.
+  - Rely on global `EnforceIdempotencyKey` middleware on `POST`.
+- **Seeder (`database/seeders/DatabaseSeeder.php`):** Idempotent sample couriers (e.g. JNE, J&T, SiCepat, Internal Kurir) via `updateOrCreate` / `withTrashed()` inside `DB::transaction()`, ending with `Cache::flush()`; assert populated in `SystemIntegrityTest`.
+- **Pest Tests:**
+  - Feature test (`tests/Feature/ExpeditionTest.php`): CRUD (`PUT` + partial `PATCH`), filters/sorts/includes, 422 bounds/cross-company checks, soft delete, active-duplicate rejection (case & whitespace variants) + re-create after soft delete.
+  - Guardrail test (`tests/Unit/ApiPatternGuardrailsTest.php`): query-count/N+1 bounds, cache hit checks, `per_page` cap, `active_flag` & `$hidden`, Request/Service anti-duplication & `Idempotency-Key`.
+- **Verify:** `php artisan migrate:fresh --seed` (and repeat `db:seed`), `make schema-dump`, `make test-filter FILTER=ExpeditionTest`, `make test-filter FILTER=ApiPatternGuardrailsTest`
+
+---
+
+## Feature: CMO / PaymentPacket
+- **Table:** `payment_packets`
+  - `id` (`bigint unsigned`, PK, auto-increment)
+  - `company_owner_id` (`bigint unsigned`, not null, FK -> `companies.id` `restrictOnDelete()`)
+  - `default_package_id` (`bigint unsigned`, not null, FK -> `default_packages.id` `restrictOnDelete()`)
+  - `expedition_id` (`bigint unsigned`, nullable, FK -> `expeditions.id` `restrictOnDelete()`)
+  - `payment_type` (`varchar(30)`, not null — `DP` | `Pelunasan` | `Langsung Lunas`)
+  - `nik` (`varchar(16)`, not null)
+  - `name` (`varchar(150)`, not null)
+  - `jenis_kelamin` (`varchar(20)`, not null)
+  - `phone_number` (`varchar(30)`, not null)
+  - `wa_number` (`varchar(30)`, nullable)
+  - `send_address` (`text`, not null)
+  - `provinsi_id` (`bigint unsigned`, not null, FK -> `provinsi.id` `restrictOnDelete()`)
+  - `kabupaten_kota_id` (`bigint unsigned`, not null, FK -> `kabupaten_kotas.id` `restrictOnDelete()`)
+  - `kecamatan_id` (`bigint unsigned`, not null, FK -> `kecamatans.id` `restrictOnDelete()`)
+  - `kelurahan_id` (`bigint unsigned`, not null, FK -> `kelurahans.id` `restrictOnDelete()`)
+  - `latitude_longitude` (`varchar(100)`, nullable)
+  - `created_at` (`timestamp`, nullable)
+  - `updated_at` (`timestamp`, nullable)
+  - `deleted_at` (`timestamp`, nullable — `softDeletes()`)
+  - `active_flag` (`tinyint unsigned`, generated virtual: `CASE WHEN deleted_at IS NULL THEN 1 ELSE NULL END`)
+- **Schema & DB Guardrails:**
+  - **Money / Totals:** Any monetary fields stay on child items/invoices as `decimal(18, 2)`.
+  - **Tenant & FKs:** Scope to `company_owner_id`; explicit FK constraints on `company_owner_id`, `default_package_id`, `expedition_id`, `provinsi_id`, `kabupaten_kota_id`, `kecamatan_id`, and `kelurahan_id` with `restrictOnDelete()`.
+  - **Soft-Delete Uniqueness:** Virtual `active_flag` (`unsignedTinyInteger('active_flag')->nullable()->virtualAs('CASE WHEN deleted_at IS NULL THEN 1 ELSE NULL END')`, added to `$hidden`).
+  - **Indexing:** Composite `(company_owner_id, deleted_at, id)`, `(company_owner_id, deleted_at, payment_type, id)`, `(company_owner_id, deleted_at, nik)`, and `(deleted_at, created_at, id)` matching frequent filters and default sort.
+- **Enum (`app/Enums/PaymentType.php`):** `PaymentType: DP | Pelunasan | Langsung Lunas` (`string` backed enum: `Dp = 'DP'`, `Pelunasan = 'Pelunasan'`, `LangsungLunas = 'Langsung Lunas'`)
+- **Relations:**
+  - `belongsTo(Company::class, 'company_owner_id')`
+  - `belongsTo(DefaultPackage::class, 'default_package_id')`
+  - `belongsTo(Expedition::class, 'expedition_id')`
+  - `belongsTo(Provinsi::class, 'provinsi_id')`
+  - `belongsTo(KabupatenKota::class, 'kabupaten_kota_id')`
+  - `belongsTo(Kecamatan::class, 'kecamatan_id')`
+  - `belongsTo(Kelurahan::class, 'kelurahan_id')`
+  - `hasMany(PaymentPacketItem::class, 'payment_packet_id')`
+  - `hasMany(PaymentPacketInvoice::class, 'payment_packet_id')`
+  - `hasOne(PaymentPacketContract::class, 'payment_packet_id')`
+- **Endpoints (`/api/v1/modules/cmo/payment-packets`):** `index`, `store`, `show`, `update` (`PUT` + partial `PATCH`), `destroy`
+- **QueryBuilder & Speed Guardrails (`PaymentPacketService::list`):**
+  - `filters=[company_owner_id, default_package_id, expedition_id, payment_type, nik, name, phone_number, provinsi_id, kabupaten_kota_id, kecamatan_id, kelurahan_id]`, `sorts=[id, name, payment_type, created_at]`, `includes=[companyOwner, defaultPackage, expedition, provinsi, kabupatenKota, kecamatan, kelurahan, items, invoices, contract]`
+  - Cap pagination via `IndexQuery::paginate()` (`MAX_PER_PAGE = 100`).
+  - Support `?active_company=1` on `company_owner_id` via `IndexQuery::applyActiveCompanyFilter()`.
+  - Use `IndexQuery::escapeLike()` + `IndexQuery::whereLike()` for `name`, `nik`, `phone_number`, `wa_number` (skip whitespace-only terms).
+  - Never run duplicate uncached `SUM`/`COUNT` queries on `index()`.
+  - Eager-load default relations via `IndexQuery::withDefaultRelations()` (`companyOwner`, `defaultPackage`, `expedition`, `provinsi`, `kabupatenKota`, `kecamatan`, `kelurahan`).
+- **Validation & Safety Rules (`FormRequest` + `Service`):**
+  - Normalize `name`, `nik`, `phone_number`, `wa_number`, `send_address`, `latitude_longitude` via `App\Support\InputNormalizer` in `prepareForValidation()` and `payload()`.
+  - Validate `payment_type` against `Rule::enum(PaymentType::class)` (`DP`, `Pelunasan`, `Langsung Lunas`), `nik` (`digits:16`), `jenis_kelamin` (`in:Laki-laki,Perempuan`), and `latitude_longitude` format (`^-?\d{1,2}\.\d+,\s*-?\d{1,3}\.\d+$`).
+  - Support partial `PATCH` updates (`sometimes`).
+  - Enforce cross-field hierarchy & tenant ownership in `FormRequest::after()`:
+    - `default_package_id` and `expedition_id` must belong to the same `company_owner_id` (or global `company_owner_id IS NULL`).
+    - Wilayah hierarchy must match: `kabupaten_kota.provinsi_id == provinsi_id`, `kecamatan.kabupaten_kota_id == kabupaten_kota_id`, and `kelurahan.kecamatan_id == kecamatan_id`.
+  - `DB::transaction()` on all writes; `lockForUpdate()` on updates/deletes; re-verify all active parent rows (`company_owner_id`, `default_package_id`, `expedition_id`, wilayah IDs) inside transaction with `->whereNull('deleted_at')->sharedLock()`.
+  - On `update`, reject (`422`) reassigning `company_owner_id` while active child `items`, `invoices`, or `contract` exist; on `destroy`, soft-delete dependent `items`, `invoices`, `contract`, and `contract_documents`, and clear caches.
+  - Rely on global `EnforceIdempotencyKey` middleware on `POST`.
+- **Seeder (`database/seeders/DatabaseSeeder.php`):** Idempotent sample payment packets linked to seeded `DefaultPackage`, `Expedition`, and `Wilayah` records inside `DB::transaction()`, ending with `Cache::flush()`; assert populated in `SystemIntegrityTest`.
+- **Pest Tests:**
+  - Feature test (`tests/Feature/PaymentPacketTest.php`): CRUD (`PUT` + partial `PATCH`), filters/sorts/includes, 422 validation (invalid `payment_type`, mismatched wilayah hierarchy, cross-company `default_package_id`/`expedition_id`), soft delete cascading to children.
+  - Guardrail test (`tests/Unit/ApiPatternGuardrailsTest.php`): query-count/N+1 bounds, `per_page` cap, `active_flag` & `$hidden`, `Idempotency-Key`.
+- **Verify:** `php artisan migrate:fresh --seed` (and repeat `db:seed`), `make schema-dump`, `make test-filter FILTER=PaymentPacketTest`, `make test-filter FILTER=ApiPatternGuardrailsTest`
+
+---
+
+## Feature: CMO / PaymentPacketItem
+- **Table:** `payment_packet_items`
+  - `id` (`bigint unsigned`, PK, auto-increment)
+  - `payment_packet_id` (`bigint unsigned`, not null, FK -> `payment_packets.id` `restrictOnDelete()`)
+  - `item_id` (`bigint unsigned`, not null, FK -> `items.id` `restrictOnDelete()`)
+  - `quantity` (`int unsigned`, not null, default `1` — recommended alongside `price` & `total` for line-item integrity; defaults to `1` if omitted)
+  - `price` (`decimal(18, 2)`, not null, default `0.00`)
+  - `total` (`decimal(18, 2)`, not null, default `0.00`)
+  - `created_at` (`timestamp`, nullable)
+  - `updated_at` (`timestamp`, nullable)
+  - `deleted_at` (`timestamp`, nullable — `softDeletes()`)
+  - `active_flag` (`tinyint unsigned`, generated virtual: `CASE WHEN deleted_at IS NULL THEN 1 ELSE NULL END`)
+- **Schema & DB Guardrails:**
+  - **Money / Totals:** `price` and `total` strictly `decimal(18, 2)` (never `double` or `float`).
+  - **Tenant & FKs:** Scoped through parent `payment_packet_id` (and optionally denormalized `company_owner_id` if direct tenant query filtering is needed); explicit FKs to `payment_packets(id)` and `items(id)` with `restrictOnDelete()`.
+  - **Soft-Delete Uniqueness:** Virtual `active_flag` (`unsignedTinyInteger('active_flag')->nullable()->virtualAs('CASE WHEN deleted_at IS NULL THEN 1 ELSE NULL END')`, added to `$hidden`); unique key `unique(['payment_packet_id', 'item_id', 'active_flag'], 'ppi_packet_item_active_unique')`.
+  - **Indexing:** Composite `(payment_packet_id, deleted_at, id)` and `(item_id, deleted_at, id)` matching parent-scoped lookups and default sort.
+- **Enum (`app/Enums/`):** None required.
+- **Relations:**
+  - `belongsTo(PaymentPacket::class, 'payment_packet_id')`
+  - `belongsTo(Item::class, 'item_id')`
+- **Endpoints (`/api/v1/modules/cmo/payment-packet-items`):** `index`, `store`, `show`, `update` (`PUT` + partial `PATCH`), `destroy`
+- **QueryBuilder & Speed Guardrails (`PaymentPacketItemService::list`):**
+  - `filters=[payment_packet_id, item_id, min_total, max_total]`, `sorts=[id, price, total, created_at]`, `includes=[paymentPacket, item]`
+  - Cap pagination via `IndexQuery::paginate()` (`MAX_PER_PAGE = 100`).
+  - Support `?active_company=1` via `whereHas('paymentPacket', ...)` or `IndexQuery::applyActiveCompanyFilter()`.
+  - Never use `LIKE` on `price` or `total` (exact or range comparisons only); skip whitespace-only search terms.
+  - Never run duplicate uncached `SUM`/`COUNT` queries on `index()`.
+  - Eager-load default relations via `IndexQuery::withDefaultRelations()` (`paymentPacket`, `item`).
+- **Validation & Safety Rules (`FormRequest` + `Service`):**
+  - Validate active uniqueness of `(payment_packet_id, item_id)` in `FormRequest::after()` (`WriteGuard::existsCaseInsensitive()`, with `PATCH` fallback) AND inside `DB::transaction()` via `WriteGuard::assertUniqueActive(..., sharedLock: true)`.
+  - Support partial `PATCH` updates (`sometimes`) and fallback to existing model `price`/`quantity` when recomputing `total` (`price * quantity`).
+  - Enforce numeric bounds (`min:0`, `max:9999999999999999.99`, `decimal:0,2` on `price` and `total`; `min:1`, `max:4294967295` on `quantity`; verify derived `total <= 9999999999999999.99` in `after()`).
+  - Enforce cross-tenant rule in `FormRequest::after()`: `item_id` must belong to the same `company_owner_id` (or global `NULL`) as the parent `payment_packet_id`.
+  - `DB::transaction()` on all writes; `lockForUpdate()` on updates/deletes; re-verify active `payment_packet_id` and `item_id` inside transaction with `->whereNull('deleted_at')->sharedLock()`.
+  - Reject (`422`) reassigning `payment_packet_id` on `update`; rely on global `EnforceIdempotencyKey` middleware on `POST`.
+- **Seeder (`database/seeders/DatabaseSeeder.php`):** Idempotent sample line items attached to seeded `PaymentPacket` records via `updateOrCreate` / `withTrashed()` inside `DB::transaction()`, ending with `Cache::flush()`; assert populated in `SystemIntegrityTest`.
+- **Pest Tests:**
+  - Feature test (`tests/Feature/PaymentPacketItemTest.php`): CRUD (`PUT` + partial `PATCH` with `total` recalculation), filters/sorts/includes, 422 bounds/cross-company/duplicate `(payment_packet_id, item_id)`, soft delete + re-create.
+  - Guardrail test (`tests/Unit/ApiPatternGuardrailsTest.php`): query-count/N+1 bounds, `per_page` cap, `active_flag` & `$hidden`, `Idempotency-Key`.
+- **Verify:** `php artisan migrate:fresh --seed` (and repeat `db:seed`), `make schema-dump`, `make test-filter FILTER=PaymentPacketItemTest`, `make test-filter FILTER=ApiPatternGuardrailsTest`
+
+---
+
+## Feature: CMO / PaymentPacketInvoice
+- **Table:** `payment_packet_invoices`
+  - `id` (`bigint unsigned`, PK, auto-increment)
+  - `order_id` (`varchar(100)`, not null — external/payment gateway order reference)
+  - `company_owner_id` (`bigint unsigned`, not null, FK -> `companies.id` `restrictOnDelete()`)
+  - `payment_packet_id` (`bigint unsigned`, not null, FK -> `payment_packets.id` `restrictOnDelete()`)
+  - `default_package_id` (`bigint unsigned`, not null, FK -> `default_packages.id` `restrictOnDelete()`)
+  - `default_package_name` (`varchar(150)`, not null — snapshot at invoice creation)
+  - `default_package_price` (`decimal(18, 2)`, not null, default `0.00` — snapshot)
+  - `expedition_delivery_fee` (`decimal(18, 2)`, not null, default `0.00` — snapshot)
+  - `payment_status` (`varchar(30)`, not null, default `'pending'`)
+  - `gross_amount` (`decimal(18, 2)`, not null, default `0.00`)
+  - `bank` (`varchar(50)`, nullable)
+  - `va_number` (`varchar(100)`, nullable)
+  - `expires_at` (`timestamp`, nullable)
+  - `paid_at` (`timestamp`, nullable)
+  - `created_at` (`timestamp`, nullable)
+  - `updated_at` (`timestamp`, nullable)
+  - `deleted_at` (`timestamp`, nullable — `softDeletes()`)
+  - `active_flag` (`tinyint unsigned`, generated virtual: `CASE WHEN deleted_at IS NULL THEN 1 ELSE NULL END`)
+- **Schema & DB Guardrails:**
+  - **Money / Totals:** `default_package_price`, `expedition_delivery_fee`, and `gross_amount` strictly `decimal(18, 2)`.
+  - **Tenant & FKs:** Scope to `company_owner_id`; explicit FKs on `company_owner_id`, `payment_packet_id`, and `default_package_id` with `restrictOnDelete()`.
+  - **Soft-Delete Uniqueness:** Virtual `active_flag` (`unsignedTinyInteger('active_flag')->nullable()->virtualAs('CASE WHEN deleted_at IS NULL THEN 1 ELSE NULL END')`, added to `$hidden`); unique key `unique(['company_owner_id', 'order_id', 'active_flag'], 'ppi_owner_order_active_unique')`.
+  - **Indexing:** Composite `(company_owner_id, deleted_at, payment_status, id)`, `(company_owner_id, deleted_at, payment_packet_id, id)`, and `(deleted_at, created_at, id)` matching frequent filters and default sort.
+- **Enum (`app/Enums/PaymentInvoiceStatus.php`):** `PaymentInvoiceStatus: pending | paid | expired | failed | void`
+- **Relations:**
+  - `belongsTo(Company::class, 'company_owner_id')`
+  - `belongsTo(PaymentPacket::class, 'payment_packet_id')`
+  - `belongsTo(DefaultPackage::class, 'default_package_id')`
+- **Endpoints (`/api/v1/modules/cmo/payment-packet-invoices`):** `index`, `store`, `show`, `update` (`PUT` + partial `PATCH`), `destroy`
+- **QueryBuilder & Speed Guardrails (`PaymentPacketInvoiceService::list`):**
+  - `filters=[company_owner_id, payment_packet_id, default_package_id, order_id, payment_status, bank, va_number]`, `sorts=[id, order_id, gross_amount, payment_status, expires_at, paid_at, created_at]`, `includes=[companyOwner, paymentPacket, defaultPackage]`
+  - Cap pagination via `IndexQuery::paginate()` (`MAX_PER_PAGE = 100`).
+  - Support `?active_company=1` on `company_owner_id` via `IndexQuery::applyActiveCompanyFilter()`.
+  - Use `IndexQuery::escapeLike()` + `IndexQuery::whereLike()` on `order_id`, `default_package_name`, `bank`, `va_number` (skip whitespace-only terms; never use `LIKE` on `decimal` amount columns).
+  - Never run duplicate uncached `SUM`/`COUNT` queries on `index()`.
+  - Eager-load default relations via `IndexQuery::withDefaultRelations()` (`companyOwner`, `paymentPacket`, `defaultPackage`).
+- **Validation & Safety Rules (`FormRequest` + `Service`):**
+  - Normalize `order_id`, `default_package_name`, `bank`, `va_number` via `App\Support\InputNormalizer` in `prepareForValidation()` and `payload()`.
+  - Validate active uniqueness of `(company_owner_id, order_id)` case-insensitively in `FormRequest::after()` (`WriteGuard::existsCaseInsensitive()`, with `PATCH` fallback) AND inside `DB::transaction()` via `WriteGuard::assertUniqueActive(..., sharedLock: true)`.
+  - Support partial `PATCH` updates (`sometimes`) and fallback to existing model values when computing/verifying `gross_amount`.
+  - Enforce numeric bounds (`min:0`, `max:9999999999999999.99`, `decimal:0,2` on `default_package_price`, `expedition_delivery_fee`, `gross_amount`).
+  - Enforce cross-field & state rules in `FormRequest::after()`:
+    - `payment_packet_id` and `default_package_id` must belong to `company_owner_id` (and `default_package_id` should match `payment_packet.default_package_id`).
+    - If `payment_status === 'paid'`, require `paid_at` (or auto-stamp in service); if `expires_at` and `created_at` are set, `expires_at >= created_at`.
+  - `DB::transaction()` on all writes; `lockForUpdate()` on updates/deletes; re-verify active parent rows inside transaction with `->whereNull('deleted_at')->sharedLock()`.
+  - Reject (`422`) reassigning `company_owner_id` or `payment_packet_id` on `update`; rely on global `EnforceIdempotencyKey` middleware on `POST`.
+- **Seeder (`database/seeders/DatabaseSeeder.php`):** Idempotent sample invoices (e.g. `DP` pending/paid VA records) via `updateOrCreate` / `withTrashed()` inside `DB::transaction()`, ending with `Cache::flush()`; assert populated in `SystemIntegrityTest`.
+- **Pest Tests:**
+  - Feature test (`tests/Feature/PaymentPacketInvoiceTest.php`): CRUD (`PUT` + partial `PATCH`), filters/sorts/includes, 422 validation (duplicate `order_id`, bounds, cross-company packet/package, invalid status), soft delete + re-create.
+  - Guardrail test (`tests/Unit/ApiPatternGuardrailsTest.php`): query-count/N+1 bounds, `per_page` cap, `active_flag` & `$hidden`, `Idempotency-Key`.
+- **Verify:** `php artisan migrate:fresh --seed` (and repeat `db:seed`), `make schema-dump`, `make test-filter FILTER=PaymentPacketInvoiceTest`, `make test-filter FILTER=ApiPatternGuardrailsTest`
+
+---
+
+## Feature: CMO / PaymentPacketContract
+- **Table:** `payment_packet_contracts`
+  - `id` (`bigint unsigned`, PK, auto-increment)
+  - `payment_packet_id` (`bigint unsigned`, not null, FK -> `payment_packets.id` `restrictOnDelete()`)
+  - `payment_packet_contract_document_id` (`bigint unsigned`, nullable, FK -> `payment_packet_contract_documents.id` `restrictOnDelete()` — nullable on initial creation so the contract record can exist before its primary document is uploaded/attached)
+  - `is_signed` (`boolean` / `tinyint(1)`, not null, default `0`)
+  - `signed_at` (`timestamp`, nullable — recommended audit timestamp when `is_signed` becomes `true`)
+  - `created_at` (`timestamp`, nullable)
+  - `updated_at` (`timestamp`, nullable)
+  - `deleted_at` (`timestamp`, nullable — `softDeletes()`)
+  - `active_flag` (`tinyint unsigned`, generated virtual: `CASE WHEN deleted_at IS NULL THEN 1 ELSE NULL END`)
+- **Schema & DB Guardrails:**
+  - **Money / Totals:** N/A.
+  - **Tenant & FKs:** Scoped via `payment_packet_id`; explicit FKs to `payment_packets(id)` and `payment_packet_contract_documents(id)` with `restrictOnDelete()`.
+  - **Soft-Delete Uniqueness:** Virtual `active_flag` (`unsignedTinyInteger('active_flag')->nullable()->virtualAs('CASE WHEN deleted_at IS NULL THEN 1 ELSE NULL END')`, added to `$hidden`); unique key `unique(['payment_packet_id', 'active_flag'], 'ppc_packet_active_unique')` enforcing one active contract per payment packet.
+  - **Indexing:** Composite `(payment_packet_id, deleted_at, id)` and `(deleted_at, id)` matching primary lookups; avoid standalone indexes on low-cardinality `is_signed` or `deleted_at`.
+- **Enum (`app/Enums/`):** None required (uses boolean `is_signed`).
+- **Relations:**
+  - `belongsTo(PaymentPacket::class, 'payment_packet_id')`
+  - `belongsTo(PaymentPacketContractDocument::class, 'payment_packet_contract_document_id')` (primary/active document)
+  - `hasMany(PaymentPacketContractDocument::class, 'payment_packet_contract_id')` (all attached documents)
+- **Endpoints (`/api/v1/modules/cmo/payment-packet-contracts`):** `index`, `store`, `show`, `update` (`PUT` + partial `PATCH`), `destroy`
+- **QueryBuilder & Speed Guardrails (`PaymentPacketContractService::list`):**
+  - `filters=[payment_packet_id, payment_packet_contract_document_id, is_signed]`, `sorts=[id, is_signed, created_at]`, `includes=[paymentPacket, primaryDocument, documents]`
+  - Cap pagination via `IndexQuery::paginate()` (`MAX_PER_PAGE = 100`).
+  - Support `?active_company=1` scoped through `paymentPacket.company_owner_id`.
+  - Never run duplicate uncached `SUM`/`COUNT` queries on `index()`.
+  - Eager-load default relations via `IndexQuery::withDefaultRelations()` (`paymentPacket`, `primaryDocument`).
+- **Validation & Safety Rules (`FormRequest` + `Service`):**
+  - Validate active uniqueness of `payment_packet_id` in `FormRequest::after()` (`WriteGuard::existsCaseInsensitive()`, with `PATCH` fallback) AND inside `DB::transaction()` via `WriteGuard::assertUniqueActive(..., sharedLock: true)`.
+  - Support partial `PATCH` updates (`sometimes`).
+  - Enforce cross-field rules in `FormRequest::after()`:
+    - If `payment_packet_contract_document_id` is supplied, that document must belong to this `payment_packet_contract_id` (and not be soft-deleted).
+    - If `is_signed` is `true`, require `payment_packet_contract_document_id` (or at least one active document) to be attached.
+  - `DB::transaction()` on all writes; `lockForUpdate()` on updates/deletes; re-verify active `payment_packet_id` inside transaction with `->whereNull('deleted_at')->sharedLock()`.
+  - On `update`, reject (`422`) reassigning `payment_packet_id` while active child documents exist; on `destroy`, soft-delete all dependent `payment_packet_contract_documents` and flush caches.
+  - Rely on global `EnforceIdempotencyKey` middleware on `POST`.
+- **Seeder (`database/seeders/DatabaseSeeder.php`):** Idempotent sample contracts linked to seeded `PaymentPacket` records inside `DB::transaction()`, ending with `Cache::flush()`; assert populated in `SystemIntegrityTest`.
+- **Pest Tests:**
+  - Feature test (`tests/Feature/PaymentPacketContractTest.php`): CRUD (`PUT` + partial `PATCH`), filters/sorts/includes, 422 validation (duplicate active contract per packet, signing without attached document, mismatched document FK), soft delete cascading to documents.
+  - Guardrail test (`tests/Unit/ApiPatternGuardrailsTest.php`): query-count/N+1 bounds, `per_page` cap, `active_flag` & `$hidden`, `Idempotency-Key`.
+- **Verify:** `php artisan migrate:fresh --seed` (and repeat `db:seed`), `make schema-dump`, `make test-filter FILTER=PaymentPacketContractTest`, `make test-filter FILTER=ApiPatternGuardrailsTest`
+
+---
+
+## Feature: CMO / PaymentPacketContractDocument
+- **Table:** `payment_packet_contract_documents`
+  - `id` (`bigint unsigned`, PK, auto-increment)
+  - `payment_packet_contract_id` (`bigint unsigned`, not null, FK -> `payment_packet_contracts.id` `restrictOnDelete()`)
+  - `document_type` (`varchar(50)`, not null)
+  - `file_url` (`varchar(255)`, not null)
+  - `created_at` (`timestamp`, nullable)
+  - `updated_at` (`timestamp`, nullable)
+  - `deleted_at` (`timestamp`, nullable — `softDeletes()`)
+  - `active_flag` (`tinyint unsigned`, generated virtual: `CASE WHEN deleted_at IS NULL THEN 1 ELSE NULL END`)
+- **Schema & DB Guardrails:**
+  - **Money / Totals:** N/A.
+  - **Tenant & FKs:** Scoped via `payment_packet_contract_id`; explicit FK to `payment_packet_contracts(id)` with `restrictOnDelete()` (mirrors `employee_documents` structure while adhering to `restrictOnDelete()` guardrail).
+  - **Soft-Delete Uniqueness:** Virtual `active_flag` (`unsignedTinyInteger('active_flag')->nullable()->virtualAs('CASE WHEN deleted_at IS NULL THEN 1 ELSE NULL END')`, added to `$hidden`); unique key `unique(['payment_packet_contract_id', 'document_type', 'active_flag'], 'ppcd_contract_type_active_unique')`.
+  - **Indexing:** Composite `(payment_packet_contract_id, deleted_at, id)` and `(deleted_at, document_type, id)` matching contract lookups and type filters.
+- **Enum (`app/Enums/ContractDocumentType.php`):** `ContractDocumentType: akad_kredit | surat_perjanjian | ktp | berita_acara | other` (or string validation aligned with business document types)
+- **Relations:**
+  - `belongsTo(PaymentPacketContract::class, 'payment_packet_contract_id')`
+- **Endpoints (`/api/v1/modules/cmo/payment-packet-contract-documents`):** `index`, `store`, `show`, `update` (`PUT` + partial `PATCH`), `destroy`
+- **QueryBuilder & Speed Guardrails (`PaymentPacketContractDocumentService::list`):**
+  - `filters=[payment_packet_contract_id, document_type]`, `sorts=[id, document_type, created_at]`, `includes=[contract]`
+  - Cap pagination via `IndexQuery::paginate()` (`MAX_PER_PAGE = 100`).
+  - Support `?active_company=1` scoped through `contract.paymentPacket.company_owner_id`.
+  - Use `IndexQuery::escapeLike()` + `IndexQuery::whereLike()` on `document_type` (skip whitespace-only terms).
+  - Never run duplicate uncached `SUM`/`COUNT` queries on `index()`.
+  - Eager-load default relations via `IndexQuery::withDefaultRelations()` (`contract`).
+- **Validation & Safety Rules (`FormRequest` + `Service`):**
+  - Normalize `document_type` and `file_url` via `App\Support\InputNormalizer` in `prepareForValidation()` and `payload()`.
+  - Validate active uniqueness of `(payment_packet_contract_id, document_type)` case-insensitively in `FormRequest::after()` (`WriteGuard::existsCaseInsensitive()`, with `PATCH` fallback) AND inside `DB::transaction()` via `WriteGuard::assertUniqueActive(..., sharedLock: true)`.
+  - Support partial `PATCH` updates (`sometimes`).
+  - Validate `file_url` (`string`, `max:255`, valid URL or storage path) and `document_type` (`string`, `max:50`).
+  - `DB::transaction()` on all writes; `lockForUpdate()` on updates/deletes; re-verify active `payment_packet_contract_id` inside transaction with `->whereNull('deleted_at')->sharedLock()`.
+  - On `store`, if parent `payment_packet_contracts.payment_packet_contract_document_id` is `NULL`, optionally link it; on `destroy`, if this document is referenced as `payment_packet_contract_document_id` on the parent contract, clear or block (`422`) if `is_signed === true`.
+  - Rely on global `EnforceIdempotencyKey` middleware on `POST`.
+- **Seeder (`database/seeders/DatabaseSeeder.php`):** Idempotent sample contract documents linked to seeded `PaymentPacketContract` records via `updateOrCreate` / `withTrashed()` inside `DB::transaction()`, ending with `Cache::flush()`; assert populated in `SystemIntegrityTest`.
+- **Pest Tests:**
+  - Feature test (`tests/Feature/PaymentPacketContractDocumentTest.php`): CRUD (`PUT` + partial `PATCH`), filters/sorts/includes, 422 validation (duplicate `document_type` per contract, invalid parent contract), soft delete + re-create.
+  - Guardrail test (`tests/Unit/ApiPatternGuardrailsTest.php`): query-count/N+1 bounds, `per_page` cap, `active_flag` & `$hidden`, `Idempotency-Key`.
+- **Verify:** `php artisan migrate:fresh --seed` (and repeat `db:seed`), `make schema-dump`, `make test-filter FILTER=PaymentPacketContractDocumentTest`, `make test-filter FILTER=ApiPatternGuardrailsTest`

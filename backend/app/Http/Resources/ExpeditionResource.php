@@ -2,12 +2,12 @@
 
 namespace App\Http\Resources;
 
-use App\Models\PacketName;
+use App\Models\Expedition;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** @mixin PacketName */
-class PacketNameResource extends JsonResource
+/** @mixin Expedition */
+class ExpeditionResource extends JsonResource
 {
     /**
      * Transform the resource into an array.
@@ -20,13 +20,14 @@ class PacketNameResource extends JsonResource
             'id' => (int) $this->id,
             'company_owner_id' => $this->company_owner_id !== null ? (int) $this->company_owner_id : null,
             'name' => $this->name,
+            'delivery_fee' => (float) $this->delivery_fee,
             'company_owner' => $this->whenLoaded('companyOwner', fn ($company) => $company !== null ? new CompanyResource($company) : null),
-            'default_packages' => $this->whenLoaded('defaultPackages', function () {
-                $resourceClass = 'App\\Http\\Resources\\DefaultPackageResource';
+            'payment_packets' => $this->whenLoaded('paymentPackets', function () {
+                $resourceClass = 'App\\Http\\Resources\\PaymentPacketResource';
 
                 return class_exists($resourceClass)
-                    ? $resourceClass::collection($this->defaultPackages)
-                    : $this->defaultPackages;
+                    ? $resourceClass::collection($this->paymentPackets)
+                    : $this->paymentPackets;
             }),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),

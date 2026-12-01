@@ -174,6 +174,9 @@ docker compose up -d --build -V --wait app
 
 # Rebuild frontend
 docker compose up -d --build -V frontend
+
+npm ci inside frontend/
+npx tsc -b, npx tsc --noEmit, and npm run build (tsc -b && vite build)
 ```
 
 ### Resetting & Re-migrating the Database

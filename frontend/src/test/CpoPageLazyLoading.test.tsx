@@ -34,8 +34,8 @@ const packages: apiClient.DefaultPackage[] = [
   {
     id: 1,
     brand_name: 'Brand halaman pertama',
-    packet_name_id: 1,
-    packet_name: { id: 1, name: 'Paket A' },
+    packet_id: 1,
+    packet: { id: 1, name: 'Paket A' },
     packet_category_id: 1,
     packet_category: { id: 1, name: 'Kategori A' },
     company_id: 1,
@@ -44,8 +44,8 @@ const packages: apiClient.DefaultPackage[] = [
   {
     id: 2,
     brand_name: 'Brand halaman berikutnya',
-    packet_name_id: 1,
-    packet_name: { id: 1, name: 'Paket A' },
+    packet_id: 1,
+    packet: { id: 1, name: 'Paket A' },
     packet_category_id: 1,
     packet_category: { id: 1, name: 'Kategori A' },
     company_id: 1,
@@ -104,7 +104,7 @@ function mockCpoReferenceLists() {
       packet_vendor_type: [{ value: 'Bahan', nama: 'Bahan' }],
     },
   });
-  vi.mocked(apiClient.fetchPacketNames).mockResolvedValue({
+  vi.mocked(apiClient.fetchPackets).mockResolvedValue({
     data: [{ id: 1, name: 'Paket A' }],
     meta: { count: 1 },
   });

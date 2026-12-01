@@ -1,11 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { LogOut } from 'lucide-react';
-import type {
-  AuthUser,
-  Company,
-  ErpModuleCode,
-  ErpModuleOverview,
+import {
+  fetchCmoEnums,
+  fetchDefaultPackages,
+  type AuthUser,
+  type Company,
+  type DefaultPackage,
+  type EnumOption,
+  type ErpModuleCode,
+  type ErpModuleOverview,
 } from '@/api/client';
+import {
+  DEFAULT_CMO_ENUMS,
+  getPaymentTypeMenuTitle,
+  groupDefaultPackagesByBrand,
+} from '@/lib/cmoResources';
 import { Button } from './Button';
 import { ConfirmDialog } from './Modal';
 import { ThemeToggle } from './ThemeToggle';
@@ -96,10 +105,169 @@ export interface DashboardHeaderProps {
     menuItem: HorizontalMenuItem,
     childItem?: HorizontalMenuItem
   ) => void;
+  onSelectPaketUsahaItem?: (
+    company: Company,
+    menuItem: HorizontalMenuItem,
+    brandName: string,
+    paymentType: EnumOption
+  ) => void;
   onNavigateAdminMasterModal?: () => void;
   isAdminMasterModalActive?: boolean;
   onLogout?: () => void | Promise<void>;
 }
+
+interface PaketUsahaHeaderSubMenuProps {
+  company: Company;
+  module: ErpModuleOverview;
+  menuItem: HorizontalMenuItem;
+  theme: string;
+  selectedSubMenuCode: string | null;
+  onSelectCompany?: (company: Company) => void;
+  onSelectModule?: (module: ErpModuleOverview) => void;
+  onSelectSubMenu?: (item: HorizontalMenuItem) => void;
+  onSelectChildSubMenu?: (item: HorizontalMenuItem) => void;
+  onSelectItem?: (
+    company: Company,
+    moduleCode: ErpModuleCode,
+    menuItem: HorizontalMenuItem,
+    childItem?: HorizontalMenuItem
+  ) => void;
+  onSelectPaketUsahaItem?: (
+    company: Company,
+    menuItem: HorizontalMenuItem,
+    brandName: string,
+    paymentType: EnumOption
+  ) => void;
+}
+
+const PaketUsahaHeaderSubMenu: React.FC<PaketUsahaHeaderSubMenuProps> = ({
+  company,
+  module,
+  menuItem,
+  theme,
+  selectedSubMenuCode,
+  onSelectCompany,
+  onSelectModule,
+  onSelectSubMenu,
+  onSelectChildSubMenu,
+  onSelectItem,
+  onSelectPaketUsahaItem,
+}) => {
+  const [packages, setPackages] = useState<DefaultPackage[]>([]);
+  const [paymentTypes, setPaymentTypes] = useState<EnumOption[]>(
+    DEFAULT_CMO_ENUMS.payment_type
+  );
+  const [loading, setLoading] = useState(false);
+  const [loadedCompanyId, setLoadedCompanyId] = useState<number | null>(null);
+
+  const loadPaketUsaha = React.useCallback(() => {
+    if (loadedCompanyId === company.id) {
+      return;
+    }
+
+    setLoading(true);
+    Promise.allSettled([
+      fetchDefaultPackages({ company_owner_id: company.id }),
+      fetchCmoEnums(),
+    ])
+      .then(([packagesResult, enumsResult]) => {
+        if (packagesResult.status === 'fulfilled') {
+          setPackages(packagesResult.value?.data ?? []);
+        } else {
+          setPackages([]);
+        }
+        if (
+          enumsResult.status === 'fulfilled' &&
+          enumsResult.value?.data?.payment_type?.length
+        ) {
+          setPaymentTypes(enumsResult.value.data.payment_type);
+        }
+        setLoadedCompanyId(company.id);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [company.id, loadedCompanyId]);
+
+  useEffect(() => {
+    loadPaketUsaha();
+  }, [loadPaketUsaha]);
+
+  const handleOpenChange = (open: boolean) => {
+    if (open) {
+      loadPaketUsaha();
+    }
+  };
+
+  const { brandNames } = useMemo(
+    () => groupDefaultPackagesByBrand(packages, company.id),
+    [packages, company.id]
+  );
+
+  const contentBorderClass =
+    theme === 'dark' ? 'border-gray-800' : 'border-gray-200';
+
+  return (
+    <MenubarSub onOpenChange={handleOpenChange}>
+      <MenubarSubTrigger
+        className="border-b last:border-none border-border"
+        aria-current={
+          selectedSubMenuCode === menuItem.code ? 'page' : undefined
+        }
+      >
+        {menuItem.title}
+      </MenubarSubTrigger>
+      <MenubarSubContent className={`w-max ${contentBorderClass}`}>
+        {loading ? (
+          <MenubarItem disabled>Memuat paket usaha...</MenubarItem>
+        ) : brandNames.length === 0 ? (
+          <MenubarItem disabled>Belum ada paket usaha</MenubarItem>
+        ) : (
+          brandNames.map((brandName) => (
+            <MenubarSub key={brandName}>
+              <MenubarSubTrigger className="border-b last:border-none border-border">
+                {brandName}
+              </MenubarSubTrigger>
+              <MenubarSubContent className={`w-max ${contentBorderClass}`}>
+                {paymentTypes.map((option) => {
+                  const title = getPaymentTypeMenuTitle(option);
+                  const childItem: HorizontalMenuItem = {
+                    code: `PAKET_USAHA_${option.value.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`,
+                    title: `${brandName} - ${title}`,
+                  };
+                  return (
+                    <MenubarItem
+                      key={option.value}
+                      className="border-b last:border-none border-border"
+                      onSelect={() => {
+                        onSelectCompany?.(company);
+                        onSelectModule?.(module);
+                        onSelectSubMenu?.(menuItem);
+                        onSelectChildSubMenu?.(childItem);
+                        if (onSelectPaketUsahaItem) {
+                          onSelectPaketUsahaItem(
+                            company,
+                            menuItem,
+                            brandName,
+                            option
+                          );
+                        } else {
+                          onSelectItem?.(company, 'CMO', menuItem);
+                        }
+                      }}
+                    >
+                      {title}
+                    </MenubarItem>
+                  );
+                })}
+              </MenubarSubContent>
+            </MenubarSub>
+          ))
+        )}
+      </MenubarSubContent>
+    </MenubarSub>
+  );
+};
 
 export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   companies,
@@ -117,6 +285,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   onSelectSubMenu,
   onSelectChildSubMenu,
   onSelectItem,
+  onSelectPaketUsahaItem,
   onNavigateAdminMasterModal,
   isAdminMasterModalActive = false,
   onLogout,
@@ -351,8 +520,24 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                             {moduleConfig.code}
                           </MenubarSubTrigger>
                           <MenubarSubContent className={`w-max ${theme === "dark" ? 'border-gray-800' : 'border-gray-200'}`}>
-                            {menuItems.map((menuItem) => (
-                              menuItem.children?.length ? (
+                            {menuItems.map((menuItem) =>
+                              moduleConfig.code === 'CMO' &&
+                              menuItem.code === 'PAKET_USAHA' ? (
+                                <PaketUsahaHeaderSubMenu
+                                  key={menuItem.code}
+                                  company={company}
+                                  module={module}
+                                  menuItem={menuItem}
+                                  theme={theme}
+                                  selectedSubMenuCode={selectedSubMenuCode}
+                                  onSelectCompany={onSelectCompany}
+                                  onSelectModule={onSelectModule}
+                                  onSelectSubMenu={onSelectSubMenu}
+                                  onSelectChildSubMenu={onSelectChildSubMenu}
+                                  onSelectItem={onSelectItem}
+                                  onSelectPaketUsahaItem={onSelectPaketUsahaItem}
+                                />
+                              ) : menuItem.children?.length ? (
                                 <MenubarSub key={menuItem.code}>
                                   <MenubarSubTrigger
                                     className="border-b last:border-none border-border"
@@ -411,7 +596,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                                   {menuItem.title}
                                 </MenubarItem>
                               )
-                            ))}
+                            )}
                           </MenubarSubContent>
                         </MenubarSub>
                       );

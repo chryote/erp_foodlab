@@ -8,15 +8,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-class PacketName extends Model
+class Expedition extends Model
 {
     use HasFactory, SoftDeletes;
 
-    protected $table = 'packet_names';
+    protected $table = 'expeditions';
 
     protected $fillable = [
         'company_owner_id',
         'name',
+        'delivery_fee',
     ];
 
     protected $hidden = [
@@ -27,6 +28,7 @@ class PacketName extends Model
     {
         return [
             'company_owner_id' => 'integer',
+            'delivery_fee' => 'float',
         ];
     }
 
@@ -35,8 +37,8 @@ class PacketName extends Model
         return $this->belongsTo(Company::class, 'company_owner_id');
     }
 
-    public function defaultPackages(): HasMany
+    public function paymentPackets(): HasMany
     {
-        return $this->hasMany(DefaultPackage::class);
+        return $this->hasMany(PaymentPacket::class, 'expedition_id');
     }
 }

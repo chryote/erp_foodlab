@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\Kelurahan;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/** @mixin Kelurahan */
+class KelurahanResource extends JsonResource
+{
+    /**
+     * Transform the resource into an array.
+     *
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => (int) $this->id,
+            'kecamatan_id' => (int) $this->kecamatan_id,
+            'code' => $this->code,
+            'name' => $this->name,
+            'sum_population' => $this->sum_population !== null ? (int) $this->sum_population : null,
+            'kecamatan' => $this->whenLoaded('kecamatan', fn ($kecamatan) => $kecamatan !== null ? new KecamatanResource($kecamatan) : null),
+            'created_at' => $this->created_at?->toISOString(),
+            'updated_at' => $this->updated_at?->toISOString(),
+            'deleted_at' => $this->deleted_at?->toISOString(),
+        ];
+    }
+}

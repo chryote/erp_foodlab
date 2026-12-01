@@ -6,8 +6,8 @@ import type {
   Ingredient,
   Item,
   ItemPacket,
+  Packet,
   PacketCategory,
-  PacketName,
   PacketVendor,
 } from '@/api/client';
 import {
@@ -28,7 +28,7 @@ interface WizardItemDraft {
 }
 
 export interface DefaultPackageWizardPanelProps {
-  allPacketNames: PacketName[];
+  allPackets: Packet[];
   allPacketCategories: PacketCategory[];
   allPacketVendors: PacketVendor[];
   activeCompany?: Company | null;
@@ -70,7 +70,7 @@ function parseOwnerSelection(ownerKey: string): {
 export const DefaultPackageWizardPanel: React.FC<
   DefaultPackageWizardPanelProps
 > = ({
-  allPacketNames,
+  allPackets,
   allPacketCategories,
   allPacketVendors,
   activeCompany = null,
@@ -134,8 +134,8 @@ export const DefaultPackageWizardPanel: React.FC<
     }
 
     const resolvedPacketName =
-      editingPackage.packet_name?.name ??
-      allPacketNames.find((p) => p.id === Number(editingPackage.packet_name_id))
+      editingPackage.packet?.name ??
+      allPackets.find((p) => p.id === Number(editingPackage.packet_id))
         ?.name ??
       '';
     const resolvedCategory =
@@ -229,7 +229,7 @@ export const DefaultPackageWizardPanel: React.FC<
     allIngredients,
     allItemPackets,
     allPacketCategories,
-    allPacketNames,
+    allPackets,
     editingPackage,
     resetWizard,
   ]);
@@ -541,7 +541,7 @@ export const DefaultPackageWizardPanel: React.FC<
             }}
           />
           <datalist id="paket-awal-packet-names-list">
-            {allPacketNames.map((pn) => (
+            {allPackets.map((pn) => (
               <option key={pn.id} value={pn.name} />
             ))}
           </datalist>
