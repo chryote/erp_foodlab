@@ -35,6 +35,12 @@ class PaymentPacketInvoiceResource extends JsonResource
             'company_owner' => $this->whenLoaded('companyOwner', fn ($company) => $company !== null ? new CompanyResource($company) : null),
             'payment_packet' => $this->whenLoaded('paymentPacket', fn ($packet) => $packet !== null ? new PaymentPacketResource($packet) : null),
             'default_package' => $this->whenLoaded('defaultPackage', fn ($defaultPackage) => $defaultPackage !== null ? new DefaultPackageResource($defaultPackage) : null),
+            'contract' => $this->when(
+                $this->relationLoaded('paymentPacket') && $this->paymentPacket?->relationLoaded('contract'),
+                fn () => $this->paymentPacket?->contract !== null
+                    ? new PaymentPacketContractResource($this->paymentPacket->contract)
+                    : null
+            ),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
             'deleted_at' => $this->deleted_at?->toISOString(),

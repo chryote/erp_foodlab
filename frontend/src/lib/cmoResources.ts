@@ -26,6 +26,7 @@ import {
   type UpdatePaymentPacketInvoicePayload,
   createExpedition,
   createPaymentPacket,
+  createPaymentPacketContract,
   deleteExpedition,
   deletePaymentPacket,
   fetchCmoEnums,
@@ -42,6 +43,7 @@ import {
   fetchProvinsi,
   generatePaymentPacketInvoice,
   patchPaymentPacket,
+  syncPaymentPacketInvoiceMidtrans,
   syncPaymentPacketItems,
   updateExpedition,
   updatePaymentPacket,
@@ -465,7 +467,7 @@ export function useWilayahCascadingResource(
 }
 
 export const PAYMENT_PACKET_INCLUDES =
-  'companyOwner,defaultPackage,defaultPackage.company,defaultPackage.packetVendor,defaultPackage.packetCategory,defaultPackage.packet,defaultPackage.ingredients.item,expedition,provinsi,kabupatenKota,kecamatan,kelurahan,items.item,invoices';
+  'companyOwner,defaultPackage,defaultPackage.company,defaultPackage.packetVendor,defaultPackage.packetCategory,defaultPackage.packet,defaultPackage.ingredients.item,expedition,provinsi,kabupatenKota,kecamatan,kelurahan,items.item,invoices,contract,contract.primaryDocument';
 
 export function useInfinitePaymentPacketsQuery(
   companyOwnerId: number | null,
@@ -698,6 +700,22 @@ export function usePaymentPacketWizardResource(
     onSuccess: invalidatePaymentPackets,
   });
 
+  const syncInvoiceMutation = useMutation({
+    mutationFn: async (invoiceId: number) => {
+      const res = await syncPaymentPacketInvoiceMidtrans(invoiceId);
+      return res.data;
+    },
+    onSuccess: invalidatePaymentPackets,
+  });
+
+  const createContractMutation = useMutation({
+    mutationFn: async (paymentPacketId: number) => {
+      const res = await createPaymentPacketContract(paymentPacketId);
+      return res.data;
+    },
+    onSuccess: invalidatePaymentPackets,
+  });
+
   const createPacket = useCallback(
     (payload: PaymentPacketPayload) =>
       runMutation(
@@ -764,6 +782,24 @@ export function usePaymentPacketWizardResource(
     [runMutation, updateInvoiceMutation]
   );
 
+  const syncInvoice = useCallback(
+    (invoiceId: number) =>
+      runMutation(
+        () => syncInvoiceMutation.mutateAsync(invoiceId),
+        'Gagal memeriksa status pembayaran Midtrans.'
+      ),
+    [runMutation, syncInvoiceMutation]
+  );
+
+  const createContract = useCallback(
+    (paymentPacketId: number) =>
+      runMutation(
+        () => createContractMutation.mutateAsync(paymentPacketId),
+        'Gagal membuat Surat Kontrak.'
+      ),
+    [createContractMutation, runMutation]
+  );
+
   const loadPacketDetail = useCallback(
     async (id: number): Promise<PaymentPacket | null> =>
       runMutation(async () => {
@@ -780,7 +816,9 @@ export function usePaymentPacketWizardResource(
     deleteMutation.isPending ||
     syncItemsMutation.isPending ||
     generateInvoiceMutation.isPending ||
-    updateInvoiceMutation.isPending;
+    updateInvoiceMutation.isPending ||
+    syncInvoiceMutation.isPending ||
+    createContractMutation.isPending;
 
   return {
     effectiveCompanyOwnerId,
@@ -811,6 +849,8 @@ export function usePaymentPacketWizardResource(
     syncPaymentPacketItems: syncItems,
     generatePaymentPacketInvoice: generateInvoice,
     updatePaymentPacketInvoice: updateInvoice,
+    syncPaymentPacketInvoice: syncInvoice,
+    createPaymentPacketContract: createContract,
     loadPaymentPacketDetail: loadPacketDetail,
   };
 }

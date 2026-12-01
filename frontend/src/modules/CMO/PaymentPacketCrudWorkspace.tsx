@@ -74,6 +74,8 @@ export const PaymentPacketCrudWorkspace: React.FC<
   const [pendingDelete, setPendingDelete] = useState<PaymentPacket | null>(
     null
   );
+  const [pendingCreateContract, setPendingCreateContract] =
+    useState<PaymentPacket | null>(null);
 
   const sortParam = sort
     ? `${sort.direction === 'desc' ? '-' : ''}${sort.key},-id`
@@ -98,6 +100,8 @@ export const PaymentPacketCrudWorkspace: React.FC<
     syncPaymentPacketItems,
     generatePaymentPacketInvoice,
     updatePaymentPacketInvoice,
+    syncPaymentPacketInvoice,
+    createPaymentPacketContract,
   } = usePaymentPacketWizardResource(
     isOpen,
     activeCompany?.id ?? null,
@@ -113,6 +117,7 @@ export const PaymentPacketCrudWorkspace: React.FC<
       setDetailPacket(null);
       setInvoicePacket(null);
       setPendingDelete(null);
+      setPendingCreateContract(null);
       clearError();
     }
   }, [clearError, isOpen]);
@@ -213,12 +218,21 @@ export const PaymentPacketCrudWorkspace: React.FC<
               <div className="font-medium">
                 {formatCapitalIdr(Number(inv.gross_amount ?? 0))}
               </div>
-              <Badge
-                variant={inv.payment_status === 'paid' ? 'ok' : 'neutral'}
-                className="mt-1"
-              >
-                {inv.payment_status}
-              </Badge>
+              <div className="mt-1 flex flex-wrap items-center gap-1">
+                <Badge
+                  variant={inv.payment_status === 'paid' ? 'ok' : 'neutral'}
+                >
+                  {inv.payment_status}
+                </Badge>
+                {row.contract && (
+                  <Badge
+                    variant={row.contract.is_signed ? 'ok' : 'warn'}
+                    data-testid={`row-contract-badge-${row.id}`}
+                  >
+                    {row.contract.is_signed ? 'Kontrak TTD' : 'Belum TTD'}
+                  </Badge>
+                )}
+              </div>
             </div>
           );
         },
@@ -226,49 +240,65 @@ export const PaymentPacketCrudWorkspace: React.FC<
       {
         key: 'actions',
         header: 'Aksi',
-        render: (row) => (
-          <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
-            <Button
-              type="button"
-              variant="secondary"
-              className="h-7 px-2 py-1 text-xs"
-              data-testid={`detail-row-${row.id}`}
-              onClick={() => setDetailPacket(row)}
-            >
-              Detail
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              className="h-7 px-2 py-1 text-xs"
-              data-testid={`invoice-row-${row.id}`}
-              onClick={() => setInvoicePacket(row)}
-            >
-              Invoice
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              className="h-7 px-2 py-1 text-xs"
-              data-testid={`edit-row-${row.id}`}
-              onClick={() => {
-                clearError();
-                setEditingPacket(row);
-              }}
-            >
-              Edit
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-7 px-2 py-1 text-xs"
-              data-testid={`delete-row-${row.id}`}
-              onClick={() => setPendingDelete(row)}
-            >
-              Hapus
-            </Button>
-          </div>
-        ),
+        render: (row) => {
+          const isPaid = row.invoices?.[0]?.payment_status === 'paid';
+          const canCreateContract = isPaid && !row.contract;
+
+          return (
+            <div className="flex flex-wrap items-center gap-1">
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-7 px-2 py-1 text-xs"
+                data-testid={`detail-row-${row.id}`}
+                onClick={() => setDetailPacket(row)}
+              >
+                Detail
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-7 px-2 py-1 text-xs"
+                data-testid={`invoice-row-${row.id}`}
+                onClick={() => setInvoicePacket(row)}
+              >
+                Invoice
+              </Button>
+              {canCreateContract && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="h-7 px-2 py-1 text-xs"
+                  data-testid={`create-contract-row-${row.id}`}
+                  onClick={() => setPendingCreateContract(row)}
+                >
+                  Buat Surat Kontrak
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-7 px-2 py-1 text-xs"
+                data-testid={`edit-row-${row.id}`}
+                onClick={() => {
+                  clearError();
+                  setEditingPacket(row);
+                }}
+              >
+                Edit
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-7 px-2 py-1 text-xs"
+                data-testid={`delete-row-${row.id}`}
+                onClick={() => setPendingDelete(row)}
+              >
+                Hapus
+              </Button>
+            </div>
+          );
+        },
       },
     ],
     [clearError]
@@ -344,6 +374,7 @@ export const PaymentPacketCrudWorkspace: React.FC<
               onPatchPacket={patchPaymentPacket}
               onSyncItems={syncPaymentPacketItems}
               onGenerateInvoice={generatePaymentPacketInvoice}
+              onSyncInvoice={syncPaymentPacketInvoice}
             />
           </div>
 
@@ -418,8 +449,10 @@ export const PaymentPacketCrudWorkspace: React.FC<
 
       <PaymentPacketDetailModal
         packet={resolvedDetailPacket}
+        loading={mutating}
         onClose={() => setDetailPacket(null)}
         onOpenInvoice={(packet) => setInvoicePacket(packet)}
+        onRequestCreateContract={(packet) => setPendingCreateContract(packet)}
       />
 
       <PaymentPacketInvoiceModal
@@ -428,6 +461,25 @@ export const PaymentPacketCrudWorkspace: React.FC<
         onClose={() => setInvoicePacket(null)}
         onGenerateInvoice={generatePaymentPacketInvoice}
         onUpdateInvoice={updatePaymentPacketInvoice}
+        onSyncInvoice={syncPaymentPacketInvoice}
+        onRequestCreateContract={(packet) => setPendingCreateContract(packet)}
+      />
+
+      <ConfirmDialog
+        isOpen={pendingCreateContract !== null}
+        nested
+        title="Konfirmasi Buat Surat Kontrak"
+        message={`Buat Surat Kontrak manual untuk pelanggan "${pendingCreateContract?.name ?? ''}"?`}
+        confirmLabel="Ya, Buat Surat Kontrak"
+        cancelLabel="Batal"
+        loading={mutating}
+        onConfirm={async () => {
+          if (pendingCreateContract) {
+            await createPaymentPacketContract(pendingCreateContract.id);
+            setPendingCreateContract(null);
+          }
+        }}
+        onCancel={() => setPendingCreateContract(null)}
       />
 
       <ConfirmDialog

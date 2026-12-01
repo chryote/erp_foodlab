@@ -324,13 +324,14 @@ describe('CMO PaymentPacketWizard CRUD', () => {
       return { data: packetsStore.find((p) => p.id === id)! };
     });
 
-    vi.mocked(apiClient.generatePaymentPacketInvoice).mockImplementation(async (id) => {
+    vi.mocked(apiClient.generatePaymentPacketInvoice).mockImplementation(async (id, payload) => {
       const pkt = packetsStore.find((p) => p.id === id)!;
       const additionalTotal = (pkt.items ?? [])
         .filter((i) => i.is_addition)
         .reduce((sum, i) => sum + i.total, 0);
       const packagePrice = pkt.default_package?.price ?? 0;
       const deliveryFee = pkt.expedition?.delivery_fee ?? 0;
+      const resolvedBank = (payload?.bank ?? 'mandiri').toUpperCase();
       const invoice: apiClient.PaymentPacketInvoice = {
         id: 777,
         order_id: `INV-CMO-${id}-NEW001`,
@@ -343,13 +344,39 @@ describe('CMO PaymentPacketWizard CRUD', () => {
         expedition_delivery_fee: deliveryFee,
         payment_status: 'pending',
         gross_amount: packagePrice + additionalTotal + deliveryFee,
-        bank: null,
-        va_number: null,
+        bank: resolvedBank,
+        va_number: '70012 - 998877665544',
+        expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        paid_at: null,
       };
       packetsStore = packetsStore.map((p) =>
         p.id === id ? { ...p, invoices: [invoice] } : p
       );
       return { data: invoice };
+    });
+
+    vi.mocked(apiClient.syncPaymentPacketInvoiceMidtrans).mockImplementation(async (invoiceId) => {
+      const target = packetsStore.flatMap((p) => p.invoices ?? []).find((inv) => inv.id === invoiceId)!;
+      const generatedContract: apiClient.PaymentPacketContract = {
+        id: 900 + invoiceId,
+        payment_packet_id: target.payment_packet_id,
+        payment_packet_contract_document_id: null,
+        is_signed: false,
+        signed_at: null,
+        signing_path: `/contracts/${900 + invoiceId}/sign?token=mock-token`,
+      };
+      const updated: apiClient.PaymentPacketInvoice = {
+        ...target,
+        payment_status: 'paid',
+        paid_at: '2026-12-01T07:05:00.000Z',
+        contract: generatedContract,
+      };
+      packetsStore = packetsStore.map((p) => ({
+        ...p,
+        invoices: (p.invoices ?? []).map((inv) => (inv.id === invoiceId ? updated : inv)),
+        contract: p.id === target.payment_packet_id ? generatedContract : p.contract,
+      }));
+      return { data: updated };
     });
 
     vi.mocked(apiClient.updatePaymentPacketInvoice).mockImplementation(async (invoiceId, payload) => {
@@ -360,6 +387,21 @@ describe('CMO PaymentPacketWizard CRUD', () => {
         invoices: (p.invoices ?? []).map((inv) => (inv.id === invoiceId ? updated : inv)),
       }));
       return { data: updated };
+    });
+
+    vi.mocked(apiClient.createPaymentPacketContract).mockImplementation(async (packetId) => {
+      const createdContract: apiClient.PaymentPacketContract = {
+        id: 880 + packetId,
+        payment_packet_id: packetId,
+        payment_packet_contract_document_id: null,
+        is_signed: false,
+        signed_at: null,
+        signing_path: `/contracts/${880 + packetId}/sign?token=manual-token`,
+      };
+      packetsStore = packetsStore.map((p) =>
+        p.id === packetId ? { ...p, contract: createdContract } : p
+      );
+      return { data: createdContract };
     });
 
     vi.mocked(apiClient.deletePaymentPacket).mockImplementation(async (id) => {
@@ -490,14 +532,32 @@ describe('CMO PaymentPacketWizard CRUD', () => {
         { item_id: 201, is_addition: false, quantity: 3, price: 150000 },
         { item_id: 202, is_addition: true, quantity: 2, price: 50000 },
       ]);
-      expect(apiClient.generatePaymentPacketInvoice).toHaveBeenCalledWith(2, {});
+      expect(apiClient.generatePaymentPacketInvoice).toHaveBeenCalledWith(2, {
+        bank: 'mandiri',
+        use_midtrans: true,
+      });
     });
 
-    // Screen 4: Invoice summary (5.000.000 + 100.000 + 25.000 = 5.125.000)
+    // Screen 4: Invoice summary (Mandiri VA 10 minutes + Cek Status Pembayaran)
     expect(await screen.findByTestId('payment-packet-wizard-step-4')).toBeInTheDocument();
     expect(screen.getByTestId('wizard-invoice-owner-name')).toHaveTextContent('Vendor Utama');
     expect(screen.getByTestId('wizard-invoice-packet-name')).toHaveTextContent('Paket Hemat A');
+    expect(screen.getByTestId('wizard-invoice-bank')).toHaveTextContent('MANDIRI Virtual Account');
+    expect(screen.getByTestId('wizard-invoice-va-number')).toHaveTextContent('70012 - 998877665544');
+    expect(screen.getByTestId('wizard-invoice-status-badge')).toHaveTextContent('Pending');
     expect(screen.getByTestId('wizard-invoice-gross-total')).toHaveTextContent('5.125.000');
+
+    // Click "Cek Status Pembayaran"
+    fireEvent.click(screen.getByTestId('wizard-invoice-check-status-btn'));
+    await waitFor(() => {
+      expect(apiClient.syncPaymentPacketInvoiceMidtrans).toHaveBeenCalledWith(777);
+    });
+    expect(await screen.findByTestId('wizard-invoice-status-badge')).toHaveTextContent('Paid (Lunas)');
+    expect(screen.getByTestId('wizard-invoice-status-sync-banner')).toHaveTextContent('Paid (Lunas)');
+    expect(screen.getByTestId('wizard-contract-link')).toBeInTheDocument();
+    expect(
+      (screen.getByTestId('wizard-contract-link-url') as HTMLInputElement).value
+    ).toContain('/contracts/1677/sign?token=mock-token');
 
     fireEvent.click(screen.getByTestId('payment-packet-wizard-ok-4'));
     expect(await screen.findByTestId('payment-packet-wizard-step-1')).toBeInTheDocument();
@@ -520,6 +580,13 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     const invoiceModal = await screen.findByTestId('payment-packet-invoice-modal');
     expect(invoiceModal).toHaveTextContent('INV-CMO-1-ABC123');
     expect(invoiceModal).toHaveTextContent('5.075.000');
+
+    // Check status via Midtrans button inside Invoice modal
+    fireEvent.click(screen.getByTestId('invoice-modal-check-status-btn'));
+    await waitFor(() => {
+      expect(apiClient.syncPaymentPacketInvoiceMidtrans).toHaveBeenCalledWith(501);
+    });
+    expect(await screen.findByTestId('invoice-modal-status-badge')).toHaveTextContent('Paid (Lunas)');
 
     fireEvent.change(screen.getByLabelText('Status'), {
       target: { value: 'paid' },
@@ -616,5 +683,41 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     );
 
     fetchSpy.mockRestore();
+  });
+
+  it('allows manually creating Surat Kontrak for paid Paket Usaha without existing contract', async () => {
+    packetsStore = [
+      {
+        ...packetsStore[0],
+        contract: null,
+        invoices: [
+          {
+            ...packetsStore[0].invoices![0],
+            payment_status: 'paid',
+            paid_at: '2026-12-01T07:05:00.000Z',
+          },
+        ],
+      },
+    ];
+
+    renderPage();
+
+    expect(await screen.findByText('Budi Existing')).toBeInTheDocument();
+
+    const createContractBtn = await screen.findByTestId('create-contract-row-1');
+    expect(createContractBtn).toHaveTextContent('Buat Surat Kontrak');
+
+    fireEvent.click(createContractBtn);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ya, Buat Surat Kontrak' }));
+
+    await waitFor(() => {
+      expect(apiClient.createPaymentPacketContract).toHaveBeenCalledWith(1);
+    });
+
+    expect(await screen.findByTestId('row-contract-badge-1')).toHaveTextContent('Belum TTD');
+    expect(screen.queryByTestId('create-contract-row-1')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('detail-row-1'));
+    expect(await screen.findByTestId('detail-modal-contract-link')).toBeInTheDocument();
   });
 });

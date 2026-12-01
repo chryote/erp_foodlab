@@ -14,6 +14,7 @@ import DashboardFlowSimulator from './pages/DashboardFlowSimulator';
 import Dashboard from './pages/Dashboard';
 import PageNotFound from './pages/PageNotFound';
 import { LoginPage } from './pages/LoginPage';
+import { PublicContractSignPage } from './pages/PublicContractSignPage';
 
 export interface AppProps {
   queryClient?: QueryClient;
@@ -106,6 +107,10 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
               <Navigate to="/login" state={{ from: '/dashboard-flow-simulator' }} replace />
             }
           />
+          <Route
+            path="/contracts/:contractId/sign"
+            element={<PublicContractSignPage />}
+          />
           <Route path="/404" element={<PageNotFound />} />
           <Route path="*" element={<Navigate to="/404" replace />} />
         </Routes>
@@ -159,6 +164,10 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
             }
           />
           <Route path="/dashboard-flow-simulator" element={<DashboardFlowSimulator onLogout={handleLogout} />} />
+          <Route
+            path="/contracts/:contractId/sign"
+            element={<PublicContractSignPage />}
+          />
           <Route path="/404" element={<PageNotFound />} />
           <Route path="*" element={<Navigate to="/404" />} />
         </Routes>

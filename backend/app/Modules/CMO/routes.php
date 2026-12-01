@@ -42,6 +42,7 @@ Route::prefix('cmo')->group(function () {
     Route::put('/payment-packet-invoices/{paymentPacketInvoice}', [PaymentPacketInvoiceController::class, 'update'])->name('api.modules.cmo.payment-packet-invoices.update');
     Route::patch('/payment-packet-invoices/{paymentPacketInvoice}', [PaymentPacketInvoiceController::class, 'update'])->name('api.modules.cmo.payment-packet-invoices.patch');
     Route::delete('/payment-packet-invoices/{paymentPacketInvoice}', [PaymentPacketInvoiceController::class, 'destroy'])->name('api.modules.cmo.payment-packet-invoices.destroy');
+    Route::post('/payment-packet-invoices/{paymentPacketInvoice}/sync-midtrans', [PaymentPacketInvoiceController::class, 'syncMidtrans'])->name('api.modules.cmo.payment-packet-invoices.sync-midtrans');
 
     Route::get('/payment-packet-contracts', [PaymentPacketContractController::class, 'index'])->name('api.modules.cmo.payment-packet-contracts.index');
     Route::post('/payment-packet-contracts', [PaymentPacketContractController::class, 'store'])->name('api.modules.cmo.payment-packet-contracts.store');

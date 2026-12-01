@@ -7,6 +7,7 @@ use App\Models\PaymentPacket;
 use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
 use App\Modules\CMO\Services\CmoService;
+use App\Modules\CMO\Services\MidtransClient;
 use App\Modules\CMO\Services\PaymentPacketInvoiceService;
 use App\Modules\CMO\Services\PaymentPacketService;
 use App\Support\CompanyOwnerScope;
@@ -18,13 +19,108 @@ use Illuminate\Validation\ValidationException;
 
 class GeneratePaymentPacketInvoiceAction
 {
+    public function __construct(
+        protected MidtransClient $midtransClient,
+    ) {}
+
     /**
      * @param  array<string, mixed>  $attributes
      */
     public function execute(PaymentPacket $paymentPacket, array $attributes = []): PaymentPacketInvoice
     {
+        $snapshotPacket = PaymentPacket::query()
+            ->with([
+                'defaultPackage.packet',
+                'defaultPackage.company',
+                'defaultPackage.packetVendor',
+                'expedition',
+            ])
+            ->whereNull('deleted_at')
+            ->findOrFail($paymentPacket->getKey());
+
+        $defaultPackage = $snapshotPacket->defaultPackage;
+        if ($defaultPackage === null) {
+            throw ValidationException::withMessages([
+                'default_package_id' => ['Paket default tidak ditemukan atau sudah dihapus.'],
+            ]);
+        }
+
+        $packagePrice = round((float) ($defaultPackage->price ?? 0), 2);
+        $additionalItemsTotal = round((float) PaymentPacketItem::query()
+            ->where('payment_packet_id', $snapshotPacket->getKey())
+            ->where('is_addition', true)
+            ->whereNull('deleted_at')
+            ->sum('total'), 2);
+        $deliveryFee = round((float) ($snapshotPacket->expedition?->delivery_fee ?? 0), 2);
+        $grossAmount = $this->computeGrossAmount($packagePrice, $additionalItemsTotal, $deliveryFee);
+
+        $existingPending = PaymentPacketInvoice::query()
+            ->where('payment_packet_id', $snapshotPacket->getKey())
+            ->where('payment_status', PaymentInvoiceStatus::Pending->value)
+            ->whereNull('deleted_at')
+            ->latest('id')
+            ->first();
+
+        $hasExplicitBank = array_key_exists('bank', $attributes)
+            && InputNormalizer::nullableText($attributes['bank'] !== null ? (string) $attributes['bank'] : null) !== null;
+        $requestedBank = $hasExplicitBank
+            ? InputNormalizer::nullableText((string) $attributes['bank'])
+            : null;
+
+        $hasExplicitVa = array_key_exists('va_number', $attributes)
+            && InputNormalizer::nullableText($attributes['va_number'] !== null ? (string) $attributes['va_number'] : null) !== null;
+        $explicitVa = $hasExplicitVa
+            ? InputNormalizer::nullableText((string) $attributes['va_number'])
+            : null;
+
+        $useMidtrans = ! array_key_exists('use_midtrans', $attributes)
+            || filter_var($attributes['use_midtrans'], FILTER_VALIDATE_BOOLEAN);
+
+        $needsNewOrderId = $existingPending === null;
+        if ($existingPending !== null && $existingPending->va_number !== null) {
+            $amountChanged = abs((float) $existingPending->gross_amount - $grossAmount) > 0.009;
+            $bankChanged = $requestedBank !== null
+                && strtoupper($requestedBank) !== strtoupper((string) ($existingPending->bank ?? ''));
+            $isExpired = $existingPending->expires_at !== null && $existingPending->expires_at->isPast();
+            if ($amountChanged || $bankChanged || $isExpired) {
+                $needsNewOrderId = true;
+            }
+        }
+
+        $targetOrderId = $needsNewOrderId
+            ? $this->buildOrderId((int) $snapshotPacket->getKey())
+            : $existingPending->order_id;
+
+        $chargeResult = null;
+        $shouldCharge = $useMidtrans
+            && ! $hasExplicitVa
+            && $grossAmount >= 1
+            && $this->midtransClient->shouldChargeAutomatically()
+            && ($existingPending === null || $needsNewOrderId || $existingPending->va_number === null);
+
+        if ($shouldCharge) {
+            $chargeResult = $this->midtransClient->chargeBankTransfer(
+                $targetOrderId,
+                $grossAmount,
+                $requestedBank ?? $existingPending?->bank,
+                [
+                    'name' => $snapshotPacket->name,
+                    'email' => $snapshotPacket->email,
+                    'phone' => $snapshotPacket->phone_number,
+                ]
+            );
+        }
+
         /** @var PaymentPacketInvoice $invoice */
-        $invoice = DB::transaction(function () use ($paymentPacket, $attributes): PaymentPacketInvoice {
+        $invoice = DB::transaction(function () use (
+            $paymentPacket,
+            $attributes,
+            $requestedBank,
+            $explicitVa,
+            $needsNewOrderId,
+            $targetOrderId,
+            $chargeResult
+        ): PaymentPacketInvoice {
             $lockedPacket = PaymentPacket::query()
                 ->with([
                     'defaultPackage.packet',
@@ -51,14 +147,7 @@ class GeneratePaymentPacketInvoiceAction
                 ->whereNull('deleted_at')
                 ->sum('total'), 2);
             $deliveryFee = round((float) ($lockedPacket->expedition?->delivery_fee ?? 0), 2);
-
-            $grossAmount = extension_loaded('bcmath')
-                ? (float) bcadd(
-                    bcadd(number_format($packagePrice, 2, '.', ''), number_format($additionalItemsTotal, 2, '.', ''), 2),
-                    number_format($deliveryFee, 2, '.', ''),
-                    2
-                )
-                : round($packagePrice + $additionalItemsTotal + $deliveryFee, 2);
+            $grossAmount = $this->computeGrossAmount($packagePrice, $additionalItemsTotal, $deliveryFee);
 
             $packageName = InputNormalizer::text(
                 (string) ($defaultPackage->packet?->name ?: $defaultPackage->brand_name)
@@ -72,36 +161,47 @@ class GeneratePaymentPacketInvoiceAction
                 ->latest('id')
                 ->first();
 
-            $bank = array_key_exists('bank', $attributes)
-                ? InputNormalizer::nullableText($attributes['bank'] !== null ? (string) $attributes['bank'] : null)
-                : null;
-            $vaNumber = array_key_exists('va_number', $attributes)
-                ? InputNormalizer::nullableText($attributes['va_number'] !== null ? (string) $attributes['va_number'] : null)
-                : null;
+            $defaultBank = strtoupper($this->midtransClient->normalizeBank(null));
+            $resolvedBank = $chargeResult['bank'] ?? $requestedBank ?? $existingPending?->bank ?? $defaultBank;
+            $resolvedVa = $chargeResult['va_number'] ?? $explicitVa;
+            $expiryMinutes = max(1, (int) config('midtrans.expiry_minutes', 10));
+            $resolvedExpiresAt = $chargeResult['expires_at'] ?? now()->addMinutes($expiryMinutes);
 
             if ($existingPending !== null) {
-                $existingPending->update([
+                $updateData = [
                     'default_package_id' => (int) $defaultPackage->getKey(),
                     'default_package_name' => $packageName,
                     'default_package_price' => $packagePrice,
                     'additional_items_total' => $additionalItemsTotal,
                     'expedition_delivery_fee' => $deliveryFee,
                     'gross_amount' => $grossAmount,
-                    ...(array_key_exists('bank', $attributes) ? ['bank' => $bank] : []),
-                    ...(array_key_exists('va_number', $attributes) ? ['va_number' => $vaNumber] : []),
-                ]);
+                ];
+
+                if ($needsNewOrderId && $chargeResult !== null) {
+                    $updateData['order_id'] = $targetOrderId;
+                    $updateData['expires_at'] = $resolvedExpiresAt;
+                }
+
+                if ($chargeResult !== null) {
+                    $updateData['bank'] = $resolvedBank;
+                    $updateData['va_number'] = $resolvedVa;
+                    $updateData['expires_at'] = $resolvedExpiresAt;
+                } else {
+                    if (array_key_exists('bank', $attributes)) {
+                        $updateData['bank'] = $requestedBank;
+                    }
+                    if (array_key_exists('va_number', $attributes)) {
+                        $updateData['va_number'] = $explicitVa;
+                    }
+                }
+
+                $existingPending->update($updateData);
 
                 return $existingPending;
             }
 
-            $orderId = sprintf(
-                'INV-CMO-%d-%s',
-                $lockedPacket->getKey(),
-                strtoupper(Str::random(6))
-            );
-
             return PaymentPacketInvoice::query()->create([
-                'order_id' => $orderId,
+                'order_id' => $targetOrderId,
                 'company_owner_id' => $ownerId,
                 'payment_packet_id' => (int) $lockedPacket->getKey(),
                 'default_package_id' => (int) $defaultPackage->getKey(),
@@ -111,9 +211,9 @@ class GeneratePaymentPacketInvoiceAction
                 'expedition_delivery_fee' => $deliveryFee,
                 'payment_status' => PaymentInvoiceStatus::Pending->value,
                 'gross_amount' => $grossAmount,
-                'bank' => $bank,
-                'va_number' => $vaNumber,
-                'expires_at' => now()->addDay(),
+                'bank' => $resolvedBank,
+                'va_number' => $resolvedVa,
+                'expires_at' => $resolvedExpiresAt,
                 'paid_at' => null,
             ]);
         });
@@ -130,5 +230,27 @@ class GeneratePaymentPacketInvoiceAction
             'defaultPackage.company',
             'defaultPackage.packetVendor',
         ]);
+    }
+
+    private function computeGrossAmount(float $packagePrice, float $additionalItemsTotal, float $deliveryFee): float
+    {
+        if (extension_loaded('bcmath')) {
+            return (float) bcadd(
+                bcadd(number_format($packagePrice, 2, '.', ''), number_format($additionalItemsTotal, 2, '.', ''), 2),
+                number_format($deliveryFee, 2, '.', ''),
+                2
+            );
+        }
+
+        return round($packagePrice + $additionalItemsTotal + $deliveryFee, 2);
+    }
+
+    private function buildOrderId(int $paymentPacketId): string
+    {
+        return sprintf(
+            'INV-CMO-%d-%s',
+            $paymentPacketId,
+            strtoupper(Str::random(6))
+        );
     }
 }

@@ -1080,6 +1080,66 @@ export interface PaymentPacketItem {
   deleted_at?: string | null;
 }
 
+export interface PaymentPacketContractDocument {
+  id: number;
+  payment_packet_contract_id: number;
+  document_type: string;
+  file_url: string;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface PaymentPacketContract {
+  id: number;
+  payment_packet_id: number;
+  payment_packet_contract_document_id?: number | null;
+  is_signed: boolean;
+  signed_at?: string | null;
+  signing_path: string;
+  primary_document?: PaymentPacketContractDocument | null;
+  documents?: PaymentPacketContractDocument[];
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface PublicContractDetail {
+  id: number;
+  contract_number: string;
+  payment_packet_id: number;
+  is_signed: boolean;
+  signed_at?: string | null;
+  signing_path: string;
+  signature_url?: string | null;
+  company_name?: string | null;
+  vendor_name?: string | null;
+  brand_name?: string | null;
+  packet_name?: string | null;
+  payment_type?: string | null;
+  expedition_name?: string | null;
+  customer?: {
+    name: string;
+    nik: string;
+    email?: string | null;
+    phone_number: string;
+    send_address: string;
+    kelurahan?: string | null;
+    kecamatan?: string | null;
+    kabupaten_kota?: string | null;
+    provinsi?: string | null;
+  } | null;
+  invoice?: {
+    order_id: string;
+    gross_amount: number;
+    default_package_price: number;
+    additional_items_total: number;
+    expedition_delivery_fee: number;
+    payment_status: string;
+    paid_at?: string | null;
+  } | null;
+}
+
 export interface PaymentPacketInvoice {
   id: number;
   order_id: string;
@@ -1098,6 +1158,7 @@ export interface PaymentPacketInvoice {
   paid_at?: string | null;
   company_owner?: Company | null;
   default_package?: DefaultPackage | null;
+  contract?: PaymentPacketContract | null;
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;
@@ -1130,6 +1191,7 @@ export interface PaymentPacket {
   kelurahan?: Kelurahan | null;
   items?: PaymentPacketItem[];
   invoices?: PaymentPacketInvoice[];
+  contract?: PaymentPacketContract | null;
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;
@@ -1182,6 +1244,7 @@ export interface SyncPaymentPacketItemInput {
 export interface GeneratePaymentPacketInvoicePayload {
   bank?: string | null;
   va_number?: string | null;
+  use_midtrans?: boolean;
 }
 
 export interface UpdatePaymentPacketInvoicePayload {
@@ -2888,5 +2951,63 @@ export async function updatePaymentPacketInvoice(
       body: JSON.stringify(payload),
     },
     'Failed to update payment packet invoice'
+  );
+}
+
+export async function syncPaymentPacketInvoiceMidtrans(
+  invoiceId: number
+): Promise<{ data: PaymentPacketInvoice }> {
+  return requestJson<{ data: PaymentPacketInvoice }>(
+    `/v1/modules/cmo/payment-packet-invoices/${invoiceId}/sync-midtrans`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    },
+    'Failed to sync payment packet invoice with Midtrans'
+  );
+}
+
+export async function createPaymentPacketContract(
+  paymentPacketId: number
+): Promise<{ data: PaymentPacketContract }> {
+  return requestJson<{ data: PaymentPacketContract }>(
+    '/v1/modules/cmo/payment-packet-contracts',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ payment_packet_id: paymentPacketId }),
+    },
+    'Failed to create payment packet contract'
+  );
+}
+
+export async function fetchPublicContract(
+  contractId: number,
+  token: string
+): Promise<{ data: PublicContractDetail }> {
+  const qs = new URLSearchParams({ token });
+  return requestJson<{ data: PublicContractDetail }>(
+    `/v1/public/contracts/${contractId}?${qs.toString()}`,
+    { method: 'GET' },
+    'Failed to fetch public contract'
+  );
+}
+
+export async function signPublicContract(
+  contractId: number,
+  token: string,
+  signatureDataUrl: string
+): Promise<{ data: PublicContractDetail }> {
+  return requestJson<{ data: PublicContractDetail }>(
+    `/v1/public/contracts/${contractId}/sign`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        token,
+        signature_data_url: signatureDataUrl,
+      }),
+    },
+    'Failed to sign public contract'
   );
 }

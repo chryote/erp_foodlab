@@ -76,6 +76,7 @@ class PaymentPacketController extends Controller
         $validated = $request->validate([
             'bank' => ['sometimes', 'nullable', 'string', 'max:50'],
             'va_number' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'use_midtrans' => ['sometimes', 'boolean'],
         ]);
 
         $invoice = $this->generatePaymentPacketInvoiceAction->execute($paymentPacket, $validated);

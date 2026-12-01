@@ -5,6 +5,7 @@ namespace App\Modules\CMO\Services;
 use App\Enums\PaymentInvoiceStatus;
 use App\Models\DefaultPackage;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
 use App\Support\CompanyOwnerScope;
@@ -115,12 +116,19 @@ class PaymentPacketInvoiceService
             $attributes = $this->withComputedGrossAmount($attributes);
             $attributes = $this->resolvePaymentTimestamps($attributes);
 
-            return PaymentPacketInvoice::query()->create($attributes);
+            $created = PaymentPacketInvoice::query()->create($attributes);
+            $this->ensureContractForPaidInvoiceIfPaid($created);
+
+            return $created;
         });
 
         $this->forgetDependentCaches($companyOwnerId);
 
-        return $invoice->load(self::RELATIONS);
+        $relations = $this->isPaidInvoice($invoice)
+            ? [...self::RELATIONS, 'paymentPacket.contract.primaryDocument']
+            : self::RELATIONS;
+
+        return $invoice->load($relations);
     }
 
     /**
@@ -172,13 +180,18 @@ class PaymentPacketInvoiceService
             $attributes = $this->resolvePaymentTimestamps($attributes, $locked);
 
             $locked->update($attributes);
+            $this->ensureContractForPaidInvoiceIfPaid($locked);
 
             return $locked;
         });
 
         $this->forgetDependentCaches((int) $updated->company_owner_id);
 
-        return $updated->refresh()->load(self::RELATIONS);
+        $relations = $this->isPaidInvoice($updated)
+            ? [...self::RELATIONS, 'paymentPacket.contract.primaryDocument']
+            : self::RELATIONS;
+
+        return $updated->refresh()->load($relations);
     }
 
     public function deletePaymentPacketInvoice(PaymentPacketInvoice $invoice): void
@@ -193,6 +206,68 @@ class PaymentPacketInvoiceService
         });
 
         $this->forgetDependentCaches($ownerId);
+    }
+
+    /**
+     * Apply a verified Midtrans status or webhook payload onto an invoice atomically.
+     *
+     * @param  array<string, mixed>  $midtransPayload
+     */
+    public function applyMidtransPayload(PaymentPacketInvoice $invoice, array $midtransPayload): PaymentPacketInvoice
+    {
+        $midtransClient = app(MidtransClient::class);
+        $mappedStatus = $midtransClient->mapTransactionStatus(
+            (string) ($midtransPayload['transaction_status'] ?? 'pending'),
+            isset($midtransPayload['fraud_status']) ? (string) $midtransPayload['fraud_status'] : null
+        );
+        $extracted = $midtransClient->extractBankAndVa($midtransPayload);
+        $expiresAt = $midtransClient->parseMidtransTimestamp($midtransPayload['expiry_time'] ?? null);
+        $settlementAt = $midtransClient->parseMidtransTimestamp(
+            $midtransPayload['settlement_time'] ?? $midtransPayload['transaction_time'] ?? null
+        );
+
+        $updated = DB::transaction(function () use (
+            $invoice,
+            $mappedStatus,
+            $extracted,
+            $expiresAt,
+            $settlementAt
+        ): PaymentPacketInvoice {
+            $locked = PaymentPacketInvoice::query()
+                ->whereNull('deleted_at')
+                ->lockForUpdate()
+                ->findOrFail($invoice->getKey());
+
+            $updateData = [
+                'payment_status' => $mappedStatus->value,
+            ];
+
+            if ($extracted['bank'] !== null && ($locked->bank === null || $locked->bank === '')) {
+                $updateData['bank'] = $extracted['bank'];
+            }
+            if ($extracted['va_number'] !== null && ($locked->va_number === null || $locked->va_number === '')) {
+                $updateData['va_number'] = $extracted['va_number'];
+            }
+            if ($expiresAt !== null) {
+                $updateData['expires_at'] = $expiresAt;
+            }
+            if ($mappedStatus === PaymentInvoiceStatus::Paid && $locked->paid_at === null) {
+                $updateData['paid_at'] = $settlementAt ?? now();
+            }
+
+            $locked->update($updateData);
+            $this->ensureContractForPaidInvoiceIfPaid($locked);
+
+            return $locked;
+        });
+
+        $this->forgetDependentCaches((int) $updated->company_owner_id);
+
+        $relations = $this->isPaidInvoice($updated)
+            ? [...self::RELATIONS, 'paymentPacket.contract.primaryDocument']
+            : self::RELATIONS;
+
+        return $updated->refresh()->load($relations);
     }
 
     private function query(Request $request): QueryBuilder
@@ -456,10 +531,43 @@ class PaymentPacketInvoiceService
         );
     }
 
+    private function isPaidInvoice(PaymentPacketInvoice $invoice): bool
+    {
+        $status = $invoice->payment_status instanceof PaymentInvoiceStatus
+            ? $invoice->payment_status
+            : PaymentInvoiceStatus::tryFrom((string) $invoice->payment_status);
+
+        return $status === PaymentInvoiceStatus::Paid;
+    }
+
+    private function ensureContractForPaidInvoiceIfPaid(PaymentPacketInvoice $invoice): void
+    {
+        if (! $this->isPaidInvoice($invoice)) {
+            return;
+        }
+
+        $existing = PaymentPacketContract::query()
+            ->where('payment_packet_id', $invoice->payment_packet_id)
+            ->whereNull('deleted_at')
+            ->lockForUpdate()
+            ->first();
+
+        if ($existing === null) {
+            PaymentPacketContract::query()->create([
+                'payment_packet_id' => (int) $invoice->payment_packet_id,
+                'payment_packet_contract_document_id' => null,
+                'is_signed' => false,
+                'signed_at' => null,
+            ]);
+        }
+    }
+
     private function forgetDependentCaches(?int $ownerId = null): void
     {
         CompanyOwnerScope::forgetListCache(self::CACHE_KEY_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(PaymentPacketService::CACHE_KEY_LIST, $ownerId);
+        CompanyOwnerScope::forgetListCache(PaymentPacketContractService::CACHE_KEY_LIST, $ownerId);
+        CompanyOwnerScope::forgetListCache(PaymentPacketContractDocumentService::CACHE_KEY_LIST, $ownerId);
         Cache::forget(CmoService::CACHE_KEY);
     }
 }

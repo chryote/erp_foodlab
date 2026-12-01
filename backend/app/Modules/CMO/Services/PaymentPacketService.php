@@ -246,6 +246,8 @@ class PaymentPacketService
             class_exists('App\\Models\\PaymentPacketInvoice') ? 'invoices' : null,
             class_exists('App\\Models\\PaymentPacketInvoice') ? 'invoices.defaultPackage' : null,
             class_exists('App\\Models\\PaymentPacketContract') ? 'contract' : null,
+            class_exists('App\\Models\\PaymentPacketContract') ? 'contract.primaryDocument' : null,
+            class_exists('App\\Models\\PaymentPacketContract') ? 'contract.documents' : null,
         ]));
 
         $query->allowedIncludes($availableIncludes);

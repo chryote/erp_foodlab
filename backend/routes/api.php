@@ -9,6 +9,8 @@ use App\Http\Controllers\LabSampleController;
 use App\Http\Controllers\MetricsController;
 use App\Http\Controllers\WilayahController;
 use App\Http\Middleware\ResolveActiveCompany;
+use App\Modules\CMO\Controllers\MidtransWebhookController;
+use App\Modules\CMO\Controllers\PublicContractController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class)->name('api.health');
@@ -18,6 +20,16 @@ Route::prefix('v1')->group(function () {
     Route::post('/auth/login', [AuthController::class, 'login'])
         ->middleware('throttle:5,1')
         ->name('api.auth.login');
+
+    // Public payment gateway webhook (verified via Midtrans SHA-512 signature)
+    Route::post('/webhooks/midtrans', [MidtransWebhookController::class, 'handle'])
+        ->name('api.webhooks.midtrans');
+
+    // Public payment packet contract viewing and e-signature (verified via HMAC token)
+    Route::get('/public/contracts/{paymentPacketContract}', [PublicContractController::class, 'show'])
+        ->name('api.public.contracts.show');
+    Route::post('/public/contracts/{paymentPacketContract}/sign', [PublicContractController::class, 'sign'])
+        ->name('api.public.contracts.sign');
 
     Route::middleware(['auth:sanctum', ResolveActiveCompany::class])->group(function () {
         Route::get('/auth/me', [AuthController::class, 'me'])->name('api.auth.me');

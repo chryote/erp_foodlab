@@ -3,6 +3,7 @@ import type {
   Company,
   DefaultPackage,
   Expedition,
+  GeneratePaymentPacketInvoicePayload,
   Ingredient,
   Item,
   ItemPacket,
@@ -35,6 +36,12 @@ import {
   parseLatLngString,
 } from './OutletMapPicker';
 import { resolvePackageOwnerName } from './PaymentPacketDetailModal';
+import {
+  ContractSigningLinkCard,
+  formatInvoiceTimestamp,
+  getInvoiceStatusBadgeProps,
+  parseMandiriVaDisplay,
+} from './PaymentPacketInvoiceModal';
 
 interface WizardPacketItemDraft {
   rowId: number;
@@ -74,7 +81,11 @@ export interface PaymentPacketWizardPanelProps {
     items: SyncPaymentPacketItemInput[]
   ) => Promise<PaymentPacket | null>;
   onGenerateInvoice: (
-    paymentPacketId: number
+    paymentPacketId: number,
+    payload?: GeneratePaymentPacketInvoicePayload
+  ) => Promise<PaymentPacketInvoice | null>;
+  onSyncInvoice: (
+    invoiceId: number
   ) => Promise<PaymentPacketInvoice | null>;
 }
 
@@ -108,11 +119,16 @@ export const PaymentPacketWizardPanel: React.FC<
   onPatchPacket,
   onSyncItems,
   onGenerateInvoice,
+  onSyncInvoice,
 }) => {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [draftPacket, setDraftPacket] = useState<PaymentPacket | null>(null);
   const [generatedInvoice, setGeneratedInvoice] =
     useState<PaymentPacketInvoice | null>(null);
+  const [statusSyncMessage, setStatusSyncMessage] = useState<string | null>(
+    null
+  );
+  const [countdownLabel, setCountdownLabel] = useState<string | null>(null);
 
   // Screen 1 fields
   const [defaultPackageId, setDefaultPackageId] = useState('');
@@ -214,6 +230,8 @@ export const PaymentPacketWizardPanel: React.FC<
     setStep(1);
     setDraftPacket(null);
     setGeneratedInvoice(null);
+    setStatusSyncMessage(null);
+    setCountdownLabel(null);
     const firstPkg = brandPackages[0] ?? defaultPackages[0] ?? null;
     setDefaultPackageId(firstPkg ? String(firstPkg.id) : '');
     setPaymentType(
@@ -667,13 +685,68 @@ export const PaymentPacketWizardPanel: React.FC<
     }
     setDraftPacket(syncedPacket);
 
-    const invoice = await onGenerateInvoice(syncedPacket.id);
+    const invoice = await onGenerateInvoice(syncedPacket.id, {
+      bank: 'mandiri',
+      use_midtrans: true,
+    });
     if (!invoice) {
       return;
     }
 
     setGeneratedInvoice(invoice);
+    setStatusSyncMessage(null);
     setStep(4);
+  };
+
+  useEffect(() => {
+    if (
+      step !== 4 ||
+      !generatedInvoice?.expires_at ||
+      generatedInvoice.payment_status !== 'pending'
+    ) {
+      setCountdownLabel(null);
+      return;
+    }
+
+    const expiryMs = new Date(generatedInvoice.expires_at).getTime();
+    if (Number.isNaN(expiryMs)) {
+      setCountdownLabel(null);
+      return;
+    }
+
+    const updateCountdown = () => {
+      const diffSeconds = Math.max(0, Math.floor((expiryMs - Date.now()) / 1000));
+      if (diffSeconds <= 0) {
+        setCountdownLabel('Waktu habis — silakan cek status atau buat ulang VA');
+        return;
+      }
+      const mins = Math.floor(diffSeconds / 60);
+      const secs = diffSeconds % 60;
+      setCountdownLabel(
+        `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+      );
+    };
+
+    updateCountdown();
+    const timer = window.setInterval(updateCountdown, 1000);
+    return () => window.clearInterval(timer);
+  }, [step, generatedInvoice?.expires_at, generatedInvoice?.payment_status]);
+
+  const handleCheckPaymentStatus = async () => {
+    if (!generatedInvoice) {
+      return;
+    }
+    setLocalError(null);
+    setStatusSyncMessage(null);
+    const updated = await onSyncInvoice(generatedInvoice.id);
+    if (!updated) {
+      return;
+    }
+    setGeneratedInvoice(updated);
+    const badge = getInvoiceStatusBadgeProps(updated.payment_status);
+    setStatusSyncMessage(
+      `Status terbaru dari Midtrans: ${badge.label}.`
+    );
   };
 
   // Screen 4 Ok -> Complete wizard
@@ -693,7 +766,7 @@ export const PaymentPacketWizardPanel: React.FC<
         ? 'Pilih Ekspedisi'
         : step === 3
           ? 'Bahan Baku Paket & Tambahan'
-          : 'Ringkasan Invoice';
+          : 'Invoice / Pembayaran';
 
   const selectedExpedition = expeditions.find(
     (e) => Number(e.id) === Number(selectedExpeditionId)
@@ -1340,105 +1413,197 @@ export const PaymentPacketWizardPanel: React.FC<
         </div>
       )}
 
-      {step === 4 && generatedInvoice && draftPacket && (
-        <div
-          data-testid="payment-packet-wizard-step-4"
-          className="flex flex-col gap-3"
-        >
-          <div className="flex items-center justify-between rounded-xl border border-border bg-muted/30 px-3.5 py-2.5 text-xs">
-            <div>
-              <span className="text-muted-foreground">Order ID:</span>{' '}
-              <strong>{generatedInvoice.order_id}</strong>
-            </div>
-            <Badge
-              variant={
-                generatedInvoice.payment_status === 'paid' ? 'ok' : 'neutral'
-              }
-            >
-              {generatedInvoice.payment_status}
-            </Badge>
-          </div>
+      {step === 4 && generatedInvoice && draftPacket && (() => {
+        const statusBadge = getInvoiceStatusBadgeProps(
+          generatedInvoice.payment_status
+        );
+        const { billerCode, billKey } = parseMandiriVaDisplay(
+          generatedInvoice.va_number
+        );
+        const formattedExpiry = formatInvoiceTimestamp(
+          generatedInvoice.expires_at
+        );
+        const formattedPaidAt = formatInvoiceTimestamp(
+          generatedInvoice.paid_at
+        );
 
-          <div className="divide-y divide-border rounded-xl border border-border bg-background text-xs">
-            <div className="flex items-center justify-between px-3.5 py-2.5">
-              <span className="text-muted-foreground">
-                Vendor / Perusahaan
-              </span>
-              <strong data-testid="wizard-invoice-owner-name">
-                {resolvePackageOwnerName(draftPacket)}
-              </strong>
+        return (
+          <div
+            data-testid="payment-packet-wizard-step-4"
+            className="flex flex-col gap-3"
+          >
+            <div className="flex items-center justify-between rounded-xl border border-border bg-muted/30 px-3.5 py-2.5 text-xs">
+              <div>
+                <span className="text-muted-foreground">Order ID:</span>{' '}
+                <strong>{generatedInvoice.order_id}</strong>
+              </div>
+              <Badge
+                variant={statusBadge.variant}
+                data-testid="wizard-invoice-status-badge"
+              >
+                {statusBadge.label}
+              </Badge>
             </div>
-            <div className="flex items-center justify-between px-3.5 py-2.5">
-              <span className="text-muted-foreground">Nama Paket</span>
-              <strong data-testid="wizard-invoice-packet-name">
-                {draftPacket.default_package?.packet?.name ??
-                  generatedInvoice.default_package_name}
-              </strong>
-            </div>
-            <div className="flex items-center justify-between px-3.5 py-2.5">
-              <span className="text-muted-foreground">Harga Paket</span>
-              <span data-testid="wizard-invoice-package-price">
-                {formatCapitalIdr(
-                  Number(generatedInvoice.default_package_price ?? 0)
+
+            {statusSyncMessage && (
+              <div
+                data-testid="wizard-invoice-status-sync-banner"
+                className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground"
+              >
+                {statusSyncMessage}
+              </div>
+            )}
+
+            <div className="divide-y divide-border rounded-xl border border-border bg-background text-xs">
+              <div className="flex items-center justify-between px-3.5 py-2.5">
+                <span className="text-muted-foreground">
+                  Vendor / Perusahaan
+                </span>
+                <strong data-testid="wizard-invoice-owner-name">
+                  {resolvePackageOwnerName(draftPacket)}
+                </strong>
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5">
+                <span className="text-muted-foreground">Nama Paket</span>
+                <strong data-testid="wizard-invoice-packet-name">
+                  {draftPacket.default_package?.packet?.name ??
+                    generatedInvoice.default_package_name}
+                </strong>
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5">
+                <span className="text-muted-foreground">Harga Paket</span>
+                <span data-testid="wizard-invoice-package-price">
+                  {formatCapitalIdr(
+                    Number(generatedInvoice.default_package_price ?? 0)
+                  )}
+                </span>
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5">
+                <span className="text-muted-foreground">
+                  Harga Bahan Baku Tambahan
+                </span>
+                <span data-testid="wizard-invoice-additional-total">
+                  {formatCapitalIdr(
+                    Number(generatedInvoice.additional_items_total ?? 0)
+                  )}
+                </span>
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5">
+                <span className="text-muted-foreground">
+                  Ongkos Kirim ({selectedExpedition?.name ?? draftPacket.expedition?.name ?? '-'})
+                </span>
+                <span data-testid="wizard-invoice-delivery-fee">
+                  {formatCapitalIdr(
+                    Number(generatedInvoice.expedition_delivery_fee ?? 0)
+                  )}
+                </span>
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5">
+                <span className="text-muted-foreground">Metode Pembayaran</span>
+                <strong data-testid="wizard-invoice-bank">
+                  {generatedInvoice.bank
+                    ? `${generatedInvoice.bank} Virtual Account`
+                    : 'Mandiri Virtual Account'}
+                </strong>
+              </div>
+              <div className="flex flex-col gap-1 px-3.5 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">
+                    Nomor VA Mandiri
+                  </span>
+                  <code
+                    data-testid="wizard-invoice-va-number"
+                    className="font-semibold text-foreground"
+                  >
+                    {generatedInvoice.va_number || 'Menunggu VA Midtrans'}
+                  </code>
+                </div>
+                {billerCode && billKey && (
+                  <div className="text-right text-[11px] text-muted-foreground">
+                    Kode Perusahaan: <strong>{billerCode}</strong> • Kode
+                    Bayar: <strong>{billKey}</strong>
+                  </div>
                 )}
-              </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                <span className="text-muted-foreground">
+                  Batas Waktu (10 Menit)
+                </span>
+                <div className="text-right">
+                  <div data-testid="wizard-invoice-expires-at">
+                    {formattedExpiry ?? '10 menit setelah dibuat'}
+                  </div>
+                  {countdownLabel && (
+                    <div
+                      data-testid="wizard-invoice-countdown"
+                      className="text-[11px] font-medium text-amber-600"
+                    >
+                      Sisa waktu: {countdownLabel}
+                    </div>
+                  )}
+                </div>
+              </div>
+              {formattedPaidAt && (
+                <div className="flex items-center justify-between px-3.5 py-2.5">
+                  <span className="text-muted-foreground">Waktu Lunas</span>
+                  <span
+                    data-testid="wizard-invoice-paid-at"
+                    className="font-medium text-emerald-600"
+                  >
+                    {formattedPaidAt}
+                  </span>
+                </div>
+              )}
             </div>
-            <div className="flex items-center justify-between px-3.5 py-2.5">
-              <span className="text-muted-foreground">
-                Harga Bahan Baku Tambahan
-              </span>
-              <span data-testid="wizard-invoice-additional-total">
-                {formatCapitalIdr(
-                  Number(generatedInvoice.additional_items_total ?? 0)
-                )}
-              </span>
-            </div>
-            <div className="flex items-center justify-between px-3.5 py-2.5">
-              <span className="text-muted-foreground">
-                Ongkos Kirim ({selectedExpedition?.name ?? draftPacket.expedition?.name ?? '-'})
-              </span>
-              <span data-testid="wizard-invoice-delivery-fee">
-                {formatCapitalIdr(
-                  Number(generatedInvoice.expedition_delivery_fee ?? 0)
-                )}
-              </span>
-            </div>
-            <div className="flex items-center justify-between px-3.5 py-2.5">
-              <span className="text-muted-foreground">Nomor VA</span>
-              <code data-testid="wizard-invoice-va-number">
-                {generatedInvoice.va_number || 'Menunggu Integrasi Midtrans'}
-              </code>
+
+            <SummaryBanner
+              label="Total"
+              value={formatCapitalIdr(Number(generatedInvoice.gross_amount ?? 0))}
+              testId="wizard-invoice-gross-total"
+            />
+
+            {(generatedInvoice.contract ?? draftPacket.contract) && (
+              <ContractSigningLinkCard
+                contract={(generatedInvoice.contract ?? draftPacket.contract)!}
+                testId="wizard-contract-link"
+              />
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                data-testid="payment-packet-wizard-back-4"
+                onClick={() => {
+                  setLocalError(null);
+                  setStatusSyncMessage(null);
+                  setStep(3);
+                }}
+              >
+                Kembali
+              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={mutating}
+                  data-testid="wizard-invoice-check-status-btn"
+                  onClick={handleCheckPaymentStatus}
+                >
+                  {mutating ? 'Memeriksa...' : 'Cek Status Pembayaran'}
+                </Button>
+                <Button
+                  type="button"
+                  data-testid="payment-packet-wizard-ok-4"
+                  onClick={handleCompleteWizard}
+                >
+                  Ok
+                </Button>
+              </div>
             </div>
           </div>
-
-          <SummaryBanner
-            label="Total"
-            value={formatCapitalIdr(Number(generatedInvoice.gross_amount ?? 0))}
-            testId="wizard-invoice-gross-total"
-          />
-
-          <div className="flex items-center justify-between pt-2">
-            <Button
-              type="button"
-              variant="secondary"
-              data-testid="payment-packet-wizard-back-4"
-              onClick={() => {
-                setLocalError(null);
-                setStep(3);
-              }}
-            >
-              Kembali
-            </Button>
-            <Button
-              type="button"
-              data-testid="payment-packet-wizard-ok-4"
-              onClick={handleCompleteWizard}
-            >
-              Ok
-            </Button>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       <ConfirmDialog
         isOpen={confirmExpeditionOpen}

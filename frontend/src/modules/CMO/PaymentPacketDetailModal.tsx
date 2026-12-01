@@ -2,11 +2,14 @@ import React from 'react';
 import type { PaymentPacket } from '@/api/client';
 import { Badge, Button, Modal } from '@/components/ui';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { ContractSigningLinkCard } from './PaymentPacketInvoiceModal';
 
 export interface PaymentPacketDetailModalProps {
   packet: PaymentPacket | null;
+  loading?: boolean;
   onClose: () => void;
   onOpenInvoice?: (packet: PaymentPacket) => void;
+  onRequestCreateContract?: (packet: PaymentPacket) => void;
 }
 
 export function resolvePackageOwnerName(packet: PaymentPacket): string {
@@ -25,7 +28,13 @@ export function resolvePackageOwnerName(packet: PaymentPacket): string {
 
 export const PaymentPacketDetailModal: React.FC<
   PaymentPacketDetailModalProps
-> = ({ packet, onClose, onOpenInvoice }) => {
+> = ({
+  packet,
+  loading = false,
+  onClose,
+  onOpenInvoice,
+  onRequestCreateContract,
+}) => {
   if (!packet) {
     return null;
   }
@@ -265,6 +274,34 @@ export const PaymentPacketDetailModal: React.FC<
             </strong>
           </div>
         </div>
+      )}
+
+      {packet.contract ? (
+        <div className="mt-3">
+          <ContractSigningLinkCard
+            contract={packet.contract}
+            testId="detail-modal-contract-link"
+          />
+        </div>
+      ) : (
+        latestInvoice?.payment_status === 'paid' &&
+        onRequestCreateContract && (
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3.5 py-2.5 text-xs">
+            <span className="text-muted-foreground">
+              Invoice sudah lunas, Surat Kontrak belum dibuat.
+            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={loading}
+              className="h-7 shrink-0 px-2.5 text-xs"
+              data-testid="detail-modal-create-contract-btn"
+              onClick={() => onRequestCreateContract(packet)}
+            >
+              Buat Surat Kontrak
+            </Button>
+          </div>
+        )
       )}
     </Modal>
   );

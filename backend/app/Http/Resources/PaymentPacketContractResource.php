@@ -24,6 +24,7 @@ class PaymentPacketContractResource extends JsonResource
                 : null,
             'is_signed' => (bool) $this->is_signed,
             'signed_at' => $this->signed_at?->toISOString(),
+            'signing_path' => $this->signingPath(),
             'payment_packet' => $this->whenLoaded('paymentPacket', fn ($packet) => $packet !== null ? new PaymentPacketResource($packet) : null),
             'primary_document' => $this->whenLoaded('primaryDocument', fn ($doc) => $doc !== null ? new PaymentPacketContractDocumentResource($doc) : null),
             'documents' => $this->whenLoaded('documents', fn () => PaymentPacketContractDocumentResource::collection($this->documents)),
