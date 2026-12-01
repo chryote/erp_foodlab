@@ -1040,16 +1040,22 @@ const API_BASE_URL = resolveApiBaseUrl();
 export class ApiRequestError extends Error {
   status: number;
   errors?: Record<string, string[]>;
+  serverMessage?: string;
+  code?: string;
 
   constructor(
     message: string,
     status: number,
-    errors?: Record<string, string[]>
+    errors?: Record<string, string[]>,
+    serverMessage?: string,
+    code?: string
   ) {
     super(message);
     this.name = 'ApiRequestError';
     this.status = status;
     this.errors = errors;
+    this.serverMessage = serverMessage;
+    this.code = code;
   }
 }
 
@@ -1090,10 +1096,12 @@ async function requestJson<T>(
   if (!response.ok) {
     let serverMessage = '';
     let validationErrors: Record<string, string[]> | undefined;
+    let errorCode: string | undefined;
     try {
       const errBody = (await response.json()) as {
         message?: string;
         errors?: Record<string, string[]>;
+        code?: string;
       };
       if (errBody?.message) {
         serverMessage = ` - ${errBody.message.split('\n')[0]}`;
@@ -1101,13 +1109,18 @@ async function requestJson<T>(
       if (errBody?.errors && typeof errBody.errors === 'object') {
         validationErrors = errBody.errors;
       }
+      if (typeof errBody?.code === 'string') {
+        errorCode = errBody.code;
+      }
     } catch {
       // Ignore non-JSON error bodies
     }
     throw new ApiRequestError(
       `${errorPrefix}: ${response.status}${serverMessage}`,
       response.status,
-      validationErrors
+      validationErrors,
+      serverMessage ? serverMessage.slice(3) : undefined,
+      errorCode
     );
   }
 

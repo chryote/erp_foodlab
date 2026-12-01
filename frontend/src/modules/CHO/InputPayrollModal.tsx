@@ -44,11 +44,11 @@ type PendingRowAction = {
   previewTotalNet: number;
 };
 
-function getCurrentPeriodDate(): string {
+function getCurrentPeriod(): string {
   const now = new Date();
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, '0');
-  return `${year}-${month}-01`;
+  return `${year}-${month}`;
 }
 
 function parseDraftNumber(raw: string | undefined): number {
@@ -91,10 +91,7 @@ export const InputPayrollModal: React.FC<InputPayrollModalProps> = ({
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>(() =>
     company ? String(company.id) : ''
   );
-  const [periodDate, setPeriodDate] = useState<string>(() =>
-    getCurrentPeriodDate()
-  );
-  const period = periodDate ? periodDate.slice(0, 7) : '';
+  const [period, setPeriod] = useState<string>(getCurrentPeriod);
   const [activeTab, setActiveTab] = useState<InputPayrollTabKey>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [drafts, setDrafts] = useState<Record<number, RowDraftValues>>({});
@@ -440,9 +437,9 @@ export const InputPayrollModal: React.FC<InputPayrollModalProps> = ({
             id="input-payroll-period"
             label="Periode Bulan"
             labelPlacement="top"
-            type="date"
+            type="month"
             className="cursor-pointer select-none caret-transparent"
-            value={periodDate}
+            value={period}
             onKeyDown={(e) => {
               if (e.key !== 'Tab' && e.key !== 'Escape') {
                 e.preventDefault();
@@ -468,7 +465,7 @@ export const InputPayrollModal: React.FC<InputPayrollModalProps> = ({
               }
               clearError();
               setDetailRow(null);
-              setPeriodDate(e.target.value);
+              setPeriod(e.target.value);
               setCurrentPage(1);
             }}
           />

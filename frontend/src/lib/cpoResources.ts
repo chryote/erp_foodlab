@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { getApiErrorMessage } from '@/lib/apiErrors';
 import {
   useInfiniteQuery,
   useMutation,
@@ -7,7 +8,6 @@ import {
 } from '@tanstack/react-query';
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
 import {
-  ApiRequestError,
   type Company,
   type CpoEnums,
   type DefaultPackage,
@@ -204,16 +204,7 @@ export function useInfiniteItemPacketsQuery(
 }
 
 function getErrorMessage(err: unknown, fallback: string): string | null {
-  if (!err) {
-    return null;
-  }
-  if (err instanceof ApiRequestError && err.errors) {
-    const flat = Object.values(err.errors).flat().filter(Boolean);
-    if (flat.length > 0) {
-      return flat.join(' ');
-    }
-  }
-  return err instanceof Error ? err.message : fallback;
+  return getApiErrorMessage(err, fallback);
 }
 
 export function useCpoEnumsResource(enabled: boolean) {

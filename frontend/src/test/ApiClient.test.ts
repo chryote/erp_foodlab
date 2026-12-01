@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { getApiErrorMessage } from '@/lib/apiErrors';
 import {
   ApiRequestError,
   createCapitalCompany,
@@ -157,6 +158,34 @@ describe('General API Client Contract & Error Handling', () => {
         documents: ['Dokumen karyawan minimal harus melampirkan 1 dokumen.'],
       });
     }
+  });
+
+  it('formats API errors into readable frontend messages', () => {
+    const referencedError = new ApiRequestError(
+      'Failed to delete expense type: 422 - This expense type is still referenced by expense items.',
+      422,
+      undefined,
+      'This expense type is still referenced by expense items.'
+    );
+    expect(getApiErrorMessage(referencedError, 'Gagal menghapus tipe.')).toBe(
+      'Data ini masih digunakan oleh data lain sehingga tidak dapat dihapus.'
+    );
+
+    expect(
+      getApiErrorMessage(
+        new ApiRequestError('Failed to fetch: 500', 500),
+        'Gagal memuat data.'
+      )
+    ).toBe('Terjadi gangguan pada server. Silakan coba lagi.');
+
+    expect(
+      getApiErrorMessage(
+        new ApiRequestError('Failed: 422', 422, {
+          name: ['Nama sudah digunakan.'],
+        }),
+        'Gagal menyimpan data.'
+      )
+    ).toBe('Nama sudah digunakan.');
   });
 
   it('surfaces clear diagnostic message with target URL when fetch throws NetworkError', async () => {
