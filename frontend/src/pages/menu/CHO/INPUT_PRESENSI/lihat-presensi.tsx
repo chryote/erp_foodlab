@@ -72,6 +72,15 @@ function formatClockTime(value?: string | null): string {
   return time?.slice(0, 5) || 'Belum tercatat';
 }
 
+function getEmployeeInitials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toLocaleUpperCase())
+    .join('');
+}
+
 function indexAttendances(
   attendances: EmployeeAttendance[]
 ): Map<string, EmployeeAttendance> {
@@ -256,6 +265,11 @@ export default function ChoLihatPresensiPage() {
     const today = new Date();
     return new Date(today.getFullYear(), today.getMonth(), 1);
   });
+  const [isEmployeeColumnCollapsed, setIsEmployeeColumnCollapsed] =
+    useState(true);
+  const [floatingEmployeeId, setFloatingEmployeeId] = useState<number | null>(
+    null
+  );
   const [recapEmployee, setRecapEmployee] = useState<Employee | null>(null);
   const [selectedDay, setSelectedDay] = useState<{
     employee: Employee;
@@ -467,9 +481,49 @@ export default function ChoLihatPresensiPage() {
             <tr>
               <th
                 scope="col"
-                className="sticky left-0 z-40 w-56 min-w-56 border-b border-r border-border bg-muted px-4 py-3 text-left font-semibold text-foreground"
+                className={`sticky left-0 z-40 border-b border-r border-border bg-muted py-3 text-left font-semibold text-foreground ${
+                  isEmployeeColumnCollapsed
+                    ? 'w-12 min-w-12 px-1 lg:w-56 lg:min-w-56 lg:px-4'
+                    : 'w-56 min-w-56 px-3'
+                }`}
               >
-                Karyawan
+                <div
+                  className={`flex items-center gap-1 ${
+                    isEmployeeColumnCollapsed
+                      ? 'justify-center lg:justify-between'
+                      : 'justify-between'
+                  }`}
+                >
+                  <span
+                    className={
+                      isEmployeeColumnCollapsed ? 'hidden lg:inline' : ''
+                    }
+                  >
+                    Karyawan
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="size-7 shrink-0 p-0 lg:hidden"
+                    aria-label={
+                      isEmployeeColumnCollapsed
+                        ? 'Perluas kolom karyawan'
+                        : 'Ciutkan kolom karyawan'
+                    }
+                    aria-expanded={!isEmployeeColumnCollapsed}
+                    data-testid="presensi-toggle-employee-column"
+                    onClick={() => {
+                      setIsEmployeeColumnCollapsed((collapsed) => !collapsed);
+                      setFloatingEmployeeId(null);
+                    }}
+                  >
+                    {isEmployeeColumnCollapsed ? (
+                      <ChevronRight aria-hidden="true" className="size-4" />
+                    ) : (
+                      <ChevronLeft aria-hidden="true" className="size-4" />
+                    )}
+                  </Button>
+                </div>
               </th>
               {dates.map((date) => (
                 <th
@@ -513,14 +567,58 @@ export default function ChoLihatPresensiPage() {
               >
                 <th
                   scope="row"
-                  className="sticky left-0 z-10 w-56 min-w-56 border-r border-border bg-background px-4 py-2 text-left"
+                  className={`sticky left-0 z-10 border-r border-border bg-background py-2 text-left ${
+                    isEmployeeColumnCollapsed
+                      ? 'w-12 min-w-12 px-1 lg:w-56 lg:min-w-56 lg:px-4'
+                      : 'w-56 min-w-56 px-3'
+                  }`}
                 >
-                  <span className="block truncate font-semibold text-foreground">
-                    {employee.name}
-                  </span>
-                  <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
-                    {employee.employee_attendance_code || `ID ${employee.id}`}
-                  </span>
+                  <div className="relative flex min-h-8 items-center">
+                    <div
+                      className={
+                        isEmployeeColumnCollapsed ? 'hidden lg:block' : ''
+                      }
+                    >
+                      <span
+                        className="block truncate font-semibold text-foreground"
+                        data-testid={`presensi-employee-name-${employee.id}`}
+                      >
+                        {employee.name}
+                      </span>
+                      <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
+                        {employee.employee_attendance_code || `ID ${employee.id}`}
+                      </span>
+                    </div>
+                    {isEmployeeColumnCollapsed && (
+                      <>
+                        <button
+                          type="button"
+                          aria-label={`Tampilkan nama ${employee.name}`}
+                          aria-expanded={floatingEmployeeId === employee.id}
+                          title={employee.name}
+                          data-testid={`presensi-employee-initials-${employee.id}`}
+                          className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+                          onClick={() =>
+                            setFloatingEmployeeId((currentId) =>
+                              currentId === employee.id ? null : employee.id
+                            )
+                          }
+                        >
+                          {getEmployeeInitials(employee.name)}
+                        </button>
+                        {floatingEmployeeId === employee.id && (
+                          <span
+                            id={`presensi-floating-employee-name-${employee.id}`}
+                            role="tooltip"
+                            data-testid={`presensi-floating-employee-name-${employee.id}`}
+                            className="pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-md border border-border bg-popover px-3 py-2 font-semibold text-popover-foreground shadow-lg"
+                          >
+                            {employee.name}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </th>
                 {dates.map((date) => {
                   const dateKey = createDateKey(date);
@@ -540,14 +638,15 @@ export default function ChoLihatPresensiPage() {
                         data-testid={`presensi-day-cell-${employee.id}-${date.getDate()}`}
                         data-status={status?.value}
                         className="inline-flex min-h-9 w-full items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        onClick={() =>
+                        onClick={() => {
+                          setFloatingEmployeeId(null);
                           setSelectedDay({
                             employee,
                             date,
                             attendance,
                             status,
-                          })
-                        }
+                          });
+                        }}
                       >
                         {status ? (
                           <span
@@ -573,7 +672,10 @@ export default function ChoLihatPresensiPage() {
                     className="size-8 p-0"
                     aria-label={`Rekap presensi ${employee.name}`}
                     data-testid={`presensi-recap-button-${employee.id}`}
-                    onClick={() => setRecapEmployee(employee)}
+                    onClick={() => {
+                      setFloatingEmployeeId(null);
+                      setRecapEmployee(employee);
+                    }}
                   >
                     <Eye aria-hidden="true" className="size-4" />
                   </Button>

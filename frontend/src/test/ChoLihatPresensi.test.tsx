@@ -146,6 +146,44 @@ describe('CHO Lihat Presensi page', () => {
     ).toBeInTheDocument();
   });
 
+  it('collapses the employee column and floats a selected name without resizing its row', async () => {
+    renderPage();
+
+    const columnToggle = await screen.findByTestId(
+      'presensi-toggle-employee-column'
+    );
+    expect(columnToggle).toHaveAttribute(
+      'aria-label',
+      'Perluas kolom karyawan'
+    );
+    expect(
+      screen.getByTestId('presensi-employee-row-101').querySelector('th')
+    ).toHaveClass('w-12');
+
+    fireEvent.click(screen.getByTestId('presensi-employee-initials-101'));
+
+    const floatingName = await screen.findByTestId(
+      'presensi-floating-employee-name-101'
+    );
+    expect(floatingName).toHaveTextContent('Nadia Putri');
+    expect(floatingName).toHaveClass('absolute');
+    expect(
+      screen.getByTestId('presensi-employee-row-101')
+    ).toContainElement(floatingName);
+
+    fireEvent.click(columnToggle);
+    expect(columnToggle).toHaveAttribute(
+      'aria-label',
+      'Ciutkan kolom karyawan'
+    );
+    expect(screen.getByTestId('presensi-employee-name-101')).toHaveTextContent(
+      'Nadia Putri'
+    );
+    expect(
+      screen.queryByTestId('presensi-floating-employee-name-101')
+    ).not.toBeInTheDocument();
+  });
+
   it('opens a daily detail modal from attendance cells, including unrecorded days', async () => {
     renderPage();
 
