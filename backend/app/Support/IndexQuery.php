@@ -75,6 +75,11 @@ final class IndexQuery
         'is_signed',
         'payment_packet_contract_id',
         'document_type',
+        'direction',
+        'message_type',
+        'recipient_phone',
+        'wamid',
+        'template_name',
     ];
 
     /**
