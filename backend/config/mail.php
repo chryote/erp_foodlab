@@ -62,4 +62,12 @@ return [
         'address' => env('MAIL_REPLY_TO_ADDRESS'),
         'name' => env('MAIL_REPLY_TO_NAME', env('MAIL_FROM_NAME', env('APP_NAME', 'ERP FoodLab'))),
     ],
+
+    'hostinger' => [
+        'token' => env('HOSTINGER_EMAIL_API_TOKEN'),
+        'mailbox_id' => env('HOSTINGER_EMAIL_MAILBOX_ID'),
+        'base_url' => env('HOSTINGER_EMAIL_API_BASE_URL', 'https://api.mail.hostinger.com'),
+        'display_name' => env('HOSTINGER_EMAIL_DISPLAY_NAME', env('MAIL_FROM_NAME', env('APP_NAME', 'ERP FoodLab'))),
+        'send_in_tests' => filter_var(env('HOSTINGER_EMAIL_SEND_IN_TESTS', false), FILTER_VALIDATE_BOOLEAN),
+    ],
 ];

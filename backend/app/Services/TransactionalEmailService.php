@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Mail\TransactionalNotificationMail;
 use App\Support\InputNormalizer;
 use Illuminate\Contracts\Mail\Mailable;
 use Illuminate\Mail\PendingMail;
@@ -10,9 +11,15 @@ use Illuminate\Validation\ValidationException;
 
 class TransactionalEmailService
 {
+    public function __construct(
+        protected ?HostingerMailClient $hostingerMailClient = null,
+    ) {}
+
     public function mailer(): string
     {
-        return (string) config('mail.default', 'log');
+        return $this->hostinger()->shouldSendAutomatically()
+            ? 'hostinger'
+            : (string) config('mail.default', 'log');
     }
 
     /**
@@ -20,7 +27,11 @@ class TransactionalEmailService
      */
     public function isConfigured(): bool
     {
-        $mailer = $this->mailer();
+        if ($this->hostinger()->hasToken()) {
+            return true;
+        }
+
+        $mailer = (string) config('mail.default', 'log');
         if ($mailer === 'smtp') {
             $host = trim((string) config('mail.mailers.smtp.host', ''));
             $from = trim((string) config('mail.from.address', ''));
@@ -97,7 +108,29 @@ class TransactionalEmailService
             ]);
         }
 
-        $pending = $this->preparePendingMail($recipients, $cc, $bcc);
+        $ccList = $this->normalizeRecipients($cc);
+        $bccList = $this->normalizeRecipients($bcc);
+
+        if ($this->hostinger()->shouldSendAutomatically()) {
+            $subject = $this->extractSubject($mailable);
+            $html = method_exists($mailable, 'render')
+                ? (string) $mailable->render()
+                : '';
+            $text = $this->htmlToPlainText($html);
+
+            $this->hostinger()->send(
+                to: $recipients,
+                subject: $subject,
+                html: $html,
+                text: $text,
+                cc: $ccList,
+                bcc: $bccList,
+            );
+
+            return true;
+        }
+
+        $pending = $this->preparePendingMail($recipients, $ccList, $bccList);
 
         $resolvedReplyTo = $replyTo !== null
             ? ($this->normalizeRecipients($replyTo)[0] ?? null)
@@ -162,5 +195,40 @@ class TransactionalEmailService
         }
 
         return $pending;
+    }
+
+    private function hostinger(): HostingerMailClient
+    {
+        return $this->hostingerMailClient ?? app(HostingerMailClient::class);
+    }
+
+    private function extractSubject(Mailable $mailable): string
+    {
+        if ($mailable instanceof TransactionalNotificationMail) {
+            return $mailable->emailSubject;
+        }
+
+        if (method_exists($mailable, 'envelope')) {
+            $envelope = $mailable->envelope();
+            if (is_string($envelope->subject ?? null) && trim($envelope->subject) !== '') {
+                return $envelope->subject;
+            }
+        }
+
+        if (property_exists($mailable, 'subject') && is_string($mailable->subject) && trim($mailable->subject) !== '') {
+            return $mailable->subject;
+        }
+
+        return (string) config('app.name', 'ERP FoodLab');
+    }
+
+    private function htmlToPlainText(string $html): string
+    {
+        $stripped = preg_replace('/<\s*br\s*\/?>/i', "\n", $html) ?? $html;
+        $stripped = preg_replace('/<\/\s*(p|div|h1|h2|h3|tr|li)\s*>/i', "\n", $stripped) ?? $stripped;
+        $text = html_entity_decode(strip_tags($stripped), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $lines = array_filter(array_map('trim', explode("\n", $text)), static fn (string $line): bool => $line !== '');
+
+        return implode("\n", $lines);
     }
 }

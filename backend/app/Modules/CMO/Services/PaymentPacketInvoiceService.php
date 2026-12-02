@@ -8,6 +8,7 @@ use App\Models\PaymentPacket;
 use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
+use App\Modules\CMO\Support\PaymentPacketEmailNotifier;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
@@ -128,7 +129,16 @@ class PaymentPacketInvoiceService
             ? [...self::RELATIONS, 'paymentPacket.contract.primaryDocument']
             : self::RELATIONS;
 
-        return $invoice->load($relations);
+        $loaded = $invoice->load($relations);
+
+        $notifier = app(PaymentPacketEmailNotifier::class);
+        if ($this->isPaidInvoice($loaded)) {
+            $notifier->sendContractSigningLink($loaded);
+        } else {
+            $notifier->sendInvoiceDetail($loaded);
+        }
+
+        return $loaded;
     }
 
     /**
@@ -138,8 +148,12 @@ class PaymentPacketInvoiceService
     {
         $attributes = $this->normalizeAttributes($attributes);
 
-        $updated = DB::transaction(function () use ($invoice, $attributes): PaymentPacketInvoice {
+        [
+            'invoice' => $updated,
+            'became_paid' => $becamePaid,
+        ] = DB::transaction(function () use ($invoice, $attributes): array {
             $locked = PaymentPacketInvoice::query()->lockForUpdate()->findOrFail($invoice->getKey());
+            $wasPaidBefore = $this->isPaidInvoice($locked);
 
             if (
                 array_key_exists('company_owner_id', $attributes)
@@ -181,8 +195,12 @@ class PaymentPacketInvoiceService
 
             $locked->update($attributes);
             $this->ensureContractForPaidInvoiceIfPaid($locked);
+            $becamePaid = ! $wasPaidBefore && $this->isPaidInvoice($locked);
 
-            return $locked;
+            return [
+                'invoice' => $locked,
+                'became_paid' => $becamePaid,
+            ];
         });
 
         $this->forgetDependentCaches((int) $updated->company_owner_id);
@@ -191,7 +209,12 @@ class PaymentPacketInvoiceService
             ? [...self::RELATIONS, 'paymentPacket.contract.primaryDocument']
             : self::RELATIONS;
 
-        return $updated->refresh()->load($relations);
+        $loaded = $updated->refresh()->load($relations);
+        if ($becamePaid) {
+            app(PaymentPacketEmailNotifier::class)->sendContractSigningLink($loaded);
+        }
+
+        return $loaded;
     }
 
     public function deletePaymentPacketInvoice(PaymentPacketInvoice $invoice): void
@@ -226,17 +249,22 @@ class PaymentPacketInvoiceService
             $midtransPayload['settlement_time'] ?? $midtransPayload['transaction_time'] ?? null
         );
 
-        $updated = DB::transaction(function () use (
+        [
+            'invoice' => $updated,
+            'became_paid' => $becamePaid,
+        ] = DB::transaction(function () use (
             $invoice,
             $mappedStatus,
             $extracted,
             $expiresAt,
             $settlementAt
-        ): PaymentPacketInvoice {
+        ): array {
             $locked = PaymentPacketInvoice::query()
                 ->whereNull('deleted_at')
                 ->lockForUpdate()
                 ->findOrFail($invoice->getKey());
+
+            $wasPaidBefore = $this->isPaidInvoice($locked);
 
             $updateData = [
                 'payment_status' => $mappedStatus->value,
@@ -257,8 +285,12 @@ class PaymentPacketInvoiceService
 
             $locked->update($updateData);
             $this->ensureContractForPaidInvoiceIfPaid($locked);
+            $becamePaid = ! $wasPaidBefore && $this->isPaidInvoice($locked);
 
-            return $locked;
+            return [
+                'invoice' => $locked,
+                'became_paid' => $becamePaid,
+            ];
         });
 
         $this->forgetDependentCaches((int) $updated->company_owner_id);
@@ -267,7 +299,12 @@ class PaymentPacketInvoiceService
             ? [...self::RELATIONS, 'paymentPacket.contract.primaryDocument']
             : self::RELATIONS;
 
-        return $updated->refresh()->load($relations);
+        $loaded = $updated->refresh()->load($relations);
+        if ($becamePaid) {
+            app(PaymentPacketEmailNotifier::class)->sendContractSigningLink($loaded);
+        }
+
+        return $loaded;
     }
 
     private function query(Request $request): QueryBuilder

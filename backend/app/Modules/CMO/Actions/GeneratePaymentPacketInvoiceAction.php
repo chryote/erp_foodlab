@@ -10,6 +10,7 @@ use App\Modules\CMO\Services\CmoService;
 use App\Modules\CMO\Services\MidtransClient;
 use App\Modules\CMO\Services\PaymentPacketInvoiceService;
 use App\Modules\CMO\Services\PaymentPacketService;
+use App\Modules\CMO\Support\PaymentPacketEmailNotifier;
 use App\Support\CompanyOwnerScope;
 use App\Support\InputNormalizer;
 use Illuminate\Support\Facades\Cache;
@@ -223,13 +224,19 @@ class GeneratePaymentPacketInvoiceAction
         CompanyOwnerScope::forgetListCache(PaymentPacketService::CACHE_KEY_LIST, $ownerId);
         Cache::forget(CmoService::CACHE_KEY);
 
-        return $invoice->refresh()->load([
+        $loadedInvoice = $invoice->refresh()->load([
             'companyOwner',
-            'paymentPacket',
+            'paymentPacket.expedition',
             'defaultPackage.packet',
             'defaultPackage.company',
             'defaultPackage.packetVendor',
         ]);
+
+        if ($existingPending === null || $needsNewOrderId) {
+            app(PaymentPacketEmailNotifier::class)->sendInvoiceDetail($loadedInvoice);
+        }
+
+        return $loadedInvoice;
     }
 
     private function computeGrossAmount(float $packagePrice, float $additionalItemsTotal, float $deliveryFee): float
