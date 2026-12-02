@@ -99,6 +99,7 @@ const CHO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
     children: [
       { code: 'MASTER_PRESENSI', title: 'Master data presensi' },
       { code: 'INPUT_ABSENSI', title: 'Input presensi' },
+      { code: 'VIEW_PRESENSI', title: 'Lihat presensi' },
     ],
   },
   {

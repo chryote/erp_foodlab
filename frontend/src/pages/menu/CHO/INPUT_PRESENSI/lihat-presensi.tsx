@@ -1,0 +1,723 @@
+import { useEffect, useMemo, useState, type UIEvent } from 'react';
+import { ChevronLeft, ChevronRight, Eye, Search } from 'lucide-react';
+import type {
+  Company,
+  Employee,
+  EmployeeAttendance,
+} from '@/api/client';
+import { Button, CardHeader, Modal } from '@/components/ui';
+import {
+  useInfiniteEmployeeAttendancesQuery,
+  useInfiniteEmployeesQuery,
+} from '@/lib/choResources';
+import { useDebouncedSearch } from '@/lib/useDebouncedValue';
+import { useMenuCompany } from '@/lib/useMenuCompany';
+
+const ATTENDANCE_STATUSES = [
+  { value: 'present', label: 'Tepat waktu', className: 'bg-emerald-100 text-emerald-800' },
+  { value: 'late', label: 'Terlambat', className: 'bg-amber-100 text-amber-800' },
+  { value: 'absent', label: 'Alpha', className: 'bg-rose-100 text-rose-800' },
+  { value: 'leave', label: 'Cuti', className: 'bg-blue-100 text-blue-800' },
+  { value: 'sick', label: 'Sakit', className: 'bg-purple-100 text-purple-800' },
+  { value: 'holiday', label: 'Libur', className: 'bg-slate-100 text-slate-700' },
+] as const;
+
+const ATTENDANCE_STATUS_BY_VALUE = new Map<
+  string,
+  (typeof ATTENDANCE_STATUSES)[number]
+>(
+  ATTENDANCE_STATUSES.map((status) => [status.value, status])
+);
+
+function createDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function formatMonth(date: Date): string {
+  return date.toLocaleDateString('id-ID', {
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function formatDate(date: Date): string {
+  return date.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function getAttendanceStatus(
+  attendance: EmployeeAttendance | undefined,
+  date: Date
+): (typeof ATTENDANCE_STATUSES)[number] | null {
+  const statusValue =
+    attendance?.status ??
+    (date.getDay() === 0 || date.getDay() === 6 ? 'holiday' : null);
+  return statusValue
+    ? (ATTENDANCE_STATUS_BY_VALUE.get(statusValue) ?? null)
+    : null;
+}
+
+function formatClockTime(value?: string | null): string {
+  if (!value) {
+    return 'Belum tercatat';
+  }
+  const time = value.includes('T') ? value.split('T')[1] : value.slice(11);
+  return time?.slice(0, 5) || 'Belum tercatat';
+}
+
+function indexAttendances(
+  attendances: EmployeeAttendance[]
+): Map<string, EmployeeAttendance> {
+  const indexed = new Map<string, EmployeeAttendance>();
+  for (const attendance of attendances) {
+    const key = `${attendance.employee_id}:${attendance.attendance_date.slice(0, 10)}`;
+    if (!indexed.has(key)) {
+      indexed.set(key, attendance);
+    }
+  }
+  return indexed;
+}
+
+interface EmployeeMonthlyRecapModalProps {
+  employee: Employee | null;
+  company: Company;
+  month: Date;
+  dates: Date[];
+  onClose: () => void;
+}
+
+function EmployeeMonthlyRecapModal({
+  employee,
+  company,
+  month,
+  dates,
+  onClose,
+}: EmployeeMonthlyRecapModalProps) {
+  const attendanceQuery = useInfiniteEmployeeAttendancesQuery(
+    company.id,
+    '-attendance_date',
+    Boolean(employee),
+    employee?.id
+  );
+  const records = useMemo(
+    () =>
+      attendanceQuery.data?.pages
+        .flatMap((page) => page.data)
+        .filter(
+          (attendance) =>
+            attendance.company_id === company.id &&
+            attendance.employee_id === employee?.id
+        ) ?? [],
+    [attendanceQuery.data, company.id, employee?.id]
+  );
+  const monthStart = createDateKey(dates[0]);
+  const hasLoadedBeforeMonth = records.some(
+    (attendance) => attendance.attendance_date.slice(0, 10) < monthStart
+  );
+  const needsMorePages = Boolean(
+    employee && attendanceQuery.hasNextPage && !hasLoadedBeforeMonth
+  );
+
+  useEffect(() => {
+    if (
+      needsMorePages &&
+      !attendanceQuery.isFetchingNextPage &&
+      !attendanceQuery.isFetchNextPageError
+    ) {
+      void attendanceQuery.fetchNextPage();
+    }
+  }, [
+    attendanceQuery.fetchNextPage,
+    attendanceQuery.isFetchNextPageError,
+    attendanceQuery.isFetchingNextPage,
+    needsMorePages,
+  ]);
+
+  const indexedRecords = useMemo(() => indexAttendances(records), [records]);
+  const counts = useMemo(() => {
+    const statusCounts = new Map(
+      ATTENDANCE_STATUSES.map((status) => [status.value, 0])
+    );
+    let unrecorded = 0;
+
+    for (const date of dates) {
+      const attendance = employee
+        ? indexedRecords.get(`${employee.id}:${createDateKey(date)}`)
+        : undefined;
+      const status = getAttendanceStatus(attendance, date);
+      if (status) {
+        statusCounts.set(status.value, (statusCounts.get(status.value) ?? 0) + 1);
+      } else {
+        unrecorded += 1;
+      }
+    }
+
+    return {
+      statuses: ATTENDANCE_STATUSES.map((status) => ({
+        ...status,
+        count: statusCounts.get(status.value) ?? 0,
+      })),
+      unrecorded,
+    };
+  }, [dates, employee, indexedRecords]);
+  const isComplete =
+    Boolean(employee) &&
+    !attendanceQuery.isLoading &&
+    (!attendanceQuery.hasNextPage || hasLoadedBeforeMonth);
+
+  return (
+    <Modal
+      isOpen={employee !== null}
+      title="Rekap Presensi Bulanan"
+      subtitle={
+        employee
+          ? `${employee.name} • ${company.name} • ${formatMonth(month)}`
+          : undefined
+      }
+      testId="presensi-monthly-recap-modal"
+      maxWidthClass="max-w-3xl"
+      onClose={onClose}
+    >
+      {attendanceQuery.error ? (
+        <div className="flex items-center justify-between gap-3">
+          <p role="alert" className="text-sm text-destructive">
+            {attendanceQuery.error instanceof Error
+              ? attendanceQuery.error.message
+              : 'Gagal memuat rekap presensi.'}
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={attendanceQuery.isFetching}
+            onClick={() => void attendanceQuery.refetch()}
+          >
+            Coba lagi
+          </Button>
+        </div>
+      ) : !isComplete ? (
+        <p
+          className="py-8 text-center text-sm text-muted-foreground"
+          data-testid="presensi-recap-loading"
+        >
+          Memuat seluruh data presensi bulan ini...
+        </p>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {counts.statuses.map((status) => (
+            <div
+              key={status.value}
+              className="rounded-lg border border-border bg-background p-3"
+            >
+              <span
+                className={`inline-flex rounded px-2 py-1 text-xs font-medium ${status.className}`}
+              >
+                {status.label}
+              </span>
+              <p
+                className="mt-2 text-2xl font-semibold text-foreground"
+                data-testid={`presensi-summary-count-${status.value}`}
+              >
+                {status.count}
+              </p>
+              <p className="text-xs text-muted-foreground">hari</p>
+            </div>
+          ))}
+          <div className="rounded-lg border border-border bg-background p-3">
+            <span className="inline-flex rounded bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
+              Belum diisi
+            </span>
+            <p
+              className="mt-2 text-2xl font-semibold text-foreground"
+              data-testid="presensi-summary-count-unrecorded"
+            >
+              {counts.unrecorded}
+            </p>
+            <p className="text-xs text-muted-foreground">hari</p>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+export default function ChoLihatPresensiPage() {
+  const { company, loading: companyLoading, error: companyError } =
+    useMenuCompany();
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, submitSearch] = useDebouncedSearch(search);
+  const [currentMonth, setCurrentMonth] = useState(() => {
+    const today = new Date();
+    return new Date(today.getFullYear(), today.getMonth(), 1);
+  });
+  const [recapEmployee, setRecapEmployee] = useState<Employee | null>(null);
+  const [selectedDay, setSelectedDay] = useState<{
+    employee: Employee;
+    date: Date;
+    attendance: EmployeeAttendance | undefined;
+    status: (typeof ATTENDANCE_STATUSES)[number] | null;
+  } | null>(null);
+  const employeesQuery = useInfiniteEmployeesQuery(
+    company?.id ?? null,
+    debouncedSearch,
+    'name,id',
+    Boolean(company)
+  );
+  const attendanceQuery = useInfiniteEmployeeAttendancesQuery(
+    company?.id ?? null,
+    '-attendance_date,employee_id',
+    Boolean(company)
+  );
+
+  const employees = useMemo(
+    () =>
+      employeesQuery.data?.pages
+        .flatMap((page) => page.data)
+        .filter(
+          (employee) =>
+            employee.company_id === company?.id && !employee.deleted_at
+        ) ?? [],
+    [company?.id, employeesQuery.data]
+  );
+  const attendances = useMemo(
+    () =>
+      attendanceQuery.data?.pages
+        .flatMap((page) => page.data)
+        .filter((attendance) => attendance.company_id === company?.id) ?? [],
+    [attendanceQuery.data, company?.id]
+  );
+  const attendanceByEmployeeAndDate = useMemo(
+    () => indexAttendances(attendances),
+    [attendances]
+  );
+  const dates = useMemo(() => {
+    const daysInMonth = new Date(
+      currentMonth.getFullYear(),
+      currentMonth.getMonth() + 1,
+      0
+    ).getDate();
+    return Array.from({ length: daysInMonth }, (_, index) =>
+      new Date(
+        currentMonth.getFullYear(),
+        currentMonth.getMonth(),
+        index + 1
+      )
+    );
+  }, [currentMonth]);
+  const queryError = employeesQuery.error ?? attendanceQuery.error;
+  const initialLoading =
+    employeesQuery.isLoading || attendanceQuery.isLoading;
+
+  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
+    const element = event.currentTarget;
+    if (element.scrollHeight - element.scrollTop - element.clientHeight > 120) {
+      return;
+    }
+
+    if (employeesQuery.hasNextPage && !employeesQuery.isFetchingNextPage) {
+      void employeesQuery.fetchNextPage();
+    }
+    if (
+      attendanceQuery.hasNextPage &&
+      !attendanceQuery.isFetchingNextPage
+    ) {
+      void attendanceQuery.fetchNextPage();
+    }
+  };
+
+  if (companyLoading) {
+    return (
+      <>
+        <CardHeader eyebrow="CHO / Kelola presensi" title="Presensi Karyawan" />
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          Memuat data perusahaan...
+        </p>
+      </>
+    );
+  }
+
+  if (companyError) {
+    return (
+      <>
+        <CardHeader eyebrow="CHO / Kelola presensi" title="Presensi Karyawan" />
+        <p role="alert" className="text-sm text-destructive">
+          {companyError}
+        </p>
+      </>
+    );
+  }
+
+  if (!company) {
+    return (
+      <>
+        <CardHeader eyebrow="CHO / Kelola presensi" title="Presensi Karyawan" />
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          Pilih perusahaan terlebih dahulu.
+        </p>
+      </>
+    );
+  }
+
+  return (
+    <section className="space-y-4" data-testid="cho-presensi-view">
+      <CardHeader eyebrow="CHO / Kelola presensi" title="Presensi Karyawan" />
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <form
+          className="relative w-full max-w-sm"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitSearch();
+          }}
+        >
+          <Search
+            aria-hidden="true"
+            className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.currentTarget.value)}
+            placeholder="Cari nama atau ID karyawan..."
+            aria-label="Cari nama atau ID karyawan"
+            data-testid="presensi-employee-search"
+            className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </form>
+
+        <div className="flex items-center justify-between gap-2 sm:justify-end">
+          <Button
+            type="button"
+            variant="secondary"
+            className="size-9 p-0"
+            aria-label="Bulan sebelumnya"
+            data-testid="presensi-previous-month"
+            onClick={() =>
+              setCurrentMonth(
+                (month) =>
+                  new Date(month.getFullYear(), month.getMonth() - 1, 1)
+              )
+            }
+          >
+            <ChevronLeft aria-hidden="true" className="size-4" />
+          </Button>
+          <span
+            className="min-w-36 text-center text-sm font-semibold capitalize text-foreground"
+            data-testid="presensi-current-month"
+          >
+            {formatMonth(currentMonth)}
+          </span>
+          <Button
+            type="button"
+            variant="secondary"
+            className="size-9 p-0"
+            aria-label="Bulan berikutnya"
+            data-testid="presensi-next-month"
+            onClick={() =>
+              setCurrentMonth(
+                (month) =>
+                  new Date(month.getFullYear(), month.getMonth() + 1, 1)
+              )
+            }
+          >
+            <ChevronRight aria-hidden="true" className="size-4" />
+          </Button>
+        </div>
+      </div>
+
+      <ul
+        aria-label="Keterangan status presensi"
+        className="flex flex-wrap gap-x-5 gap-y-2"
+      >
+        {ATTENDANCE_STATUSES.map((status) => (
+          <li
+            key={status.value}
+            className="flex items-center gap-2 text-xs text-muted-foreground"
+          >
+            <span
+              aria-hidden="true"
+              className={`size-2.5 rounded-sm ${status.className.split(' ')[0]}`}
+            />
+            {status.label}
+          </li>
+        ))}
+      </ul>
+
+      {queryError && (
+        <p role="alert" className="text-sm text-destructive">
+          {queryError instanceof Error
+            ? queryError.message
+            : 'Gagal memuat data presensi.'}
+        </p>
+      )}
+
+      <div
+        data-testid="presensi-calendar-scroll"
+        className="max-h-[calc(100dvh-20rem)] min-h-[24rem] overflow-auto rounded-xl border border-border bg-background"
+        onScroll={handleScroll}
+      >
+        <table className="min-w-max border-collapse text-xs">
+          <thead className="sticky top-0 z-30 bg-muted/80 backdrop-blur">
+            <tr>
+              <th
+                scope="col"
+                className="sticky left-0 z-40 w-56 min-w-56 border-b border-r border-border bg-muted px-4 py-3 text-left font-semibold text-foreground"
+              >
+                Karyawan
+              </th>
+              {dates.map((date) => (
+                <th
+                  key={createDateKey(date)}
+                  scope="col"
+                  className="w-24 min-w-24 border-b border-r border-border px-2 py-2 text-center font-medium text-muted-foreground"
+                >
+                  <span className="block capitalize">
+                    {date.toLocaleDateString('id-ID', { weekday: 'short' })}
+                  </span>
+                  <span className="mt-1 block text-sm font-semibold text-foreground">
+                    {date.getDate()}
+                  </span>
+                </th>
+              ))}
+              <th
+                scope="col"
+                data-testid="presensi-action-column-header"
+                className="sticky right-0 z-50 w-16 min-w-16 border-b border-l border-border bg-muted px-2 py-2 text-center font-semibold text-foreground"
+              >
+                Aksi
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {initialLoading && employees.length === 0 && (
+              <tr>
+                <td
+                  colSpan={dates.length + 2}
+                  className="px-4 py-12 text-center text-sm text-muted-foreground"
+                >
+                  Memuat data presensi...
+                </td>
+              </tr>
+            )}
+            {employees.map((employee) => (
+              <tr
+                key={employee.id}
+                data-testid={`presensi-employee-row-${employee.id}`}
+                className="hover:bg-muted/20"
+              >
+                <th
+                  scope="row"
+                  className="sticky left-0 z-10 w-56 min-w-56 border-r border-border bg-background px-4 py-2 text-left"
+                >
+                  <span className="block truncate font-semibold text-foreground">
+                    {employee.name}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
+                    {employee.employee_attendance_code || `ID ${employee.id}`}
+                  </span>
+                </th>
+                {dates.map((date) => {
+                  const dateKey = createDateKey(date);
+                  const attendance = attendanceByEmployeeAndDate.get(
+                    `${employee.id}:${dateKey}`
+                  );
+                  const status = getAttendanceStatus(attendance, date);
+
+                  return (
+                    <td
+                      key={dateKey}
+                      className="border-r border-border/70 px-1.5 py-2 text-center"
+                    >
+                      <button
+                        type="button"
+                        aria-label={`Detail presensi ${employee.name}, ${formatDate(date)}`}
+                        data-testid={`presensi-day-cell-${employee.id}-${date.getDate()}`}
+                        data-status={status?.value}
+                        className="inline-flex min-h-9 w-full items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={() =>
+                          setSelectedDay({
+                            employee,
+                            date,
+                            attendance,
+                            status,
+                          })
+                        }
+                      >
+                        {status ? (
+                          <span
+                            data-testid={`presensi-status-${employee.id}-${date.getDate()}`}
+                            className={`inline-flex min-w-20 justify-center rounded px-2 py-1.5 font-medium ${status.className}`}
+                          >
+                            {status.label}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground/50">—</span>
+                        )}
+                      </button>
+                    </td>
+                  );
+                })}
+                <td
+                  data-testid={`presensi-action-cell-${employee.id}`}
+                  className="sticky right-0 z-20 border-l border-border bg-background px-2 py-1 text-center"
+                >
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="size-8 p-0"
+                    aria-label={`Rekap presensi ${employee.name}`}
+                    data-testid={`presensi-recap-button-${employee.id}`}
+                    onClick={() => setRecapEmployee(employee)}
+                  >
+                    <Eye aria-hidden="true" className="size-4" />
+                  </Button>
+                </td>
+              </tr>
+            ))}
+            {employees.length === 0 && !employeesQuery.isLoading && (
+              <tr>
+                <td
+                  colSpan={dates.length + 2}
+                  className="px-4 py-12 text-center text-sm text-muted-foreground"
+                >
+                  {debouncedSearch
+                    ? 'Tidak ada karyawan yang cocok dengan pencarian.'
+                    : 'Belum ada data karyawan untuk perusahaan ini.'}
+                </td>
+              </tr>
+            )}
+            {(employeesQuery.isFetchingNextPage ||
+              attendanceQuery.isFetchingNextPage) && (
+              <tr data-testid="presensi-load-more">
+                <td
+                  colSpan={dates.length + 2}
+                  className="px-4 py-3 text-center text-xs text-muted-foreground"
+                >
+                  Memuat data berikutnya...
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {(employeesQuery.isFetchNextPageError ||
+        attendanceQuery.isFetchNextPageError) && (
+        <div className="flex items-center justify-between gap-3 text-sm text-destructive">
+          <span>Gagal memuat data berikutnya.</span>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              if (employeesQuery.isFetchNextPageError) {
+                void employeesQuery.fetchNextPage();
+              }
+              if (attendanceQuery.isFetchNextPageError) {
+                void attendanceQuery.fetchNextPage();
+              }
+            }}
+          >
+            Coba lagi
+          </Button>
+        </div>
+      )}
+
+      <EmployeeMonthlyRecapModal
+        employee={recapEmployee}
+        company={company}
+        month={currentMonth}
+        dates={dates}
+        onClose={() => setRecapEmployee(null)}
+      />
+
+      <Modal
+        isOpen={selectedDay !== null}
+        title="Detail Presensi Harian"
+        subtitle={
+          selectedDay
+            ? `${selectedDay.employee.name} • ${formatDate(selectedDay.date)}`
+            : undefined
+        }
+        testId="presensi-day-detail-modal"
+        maxWidthClass="max-w-xl"
+        onClose={() => setSelectedDay(null)}
+      >
+        {selectedDay && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <p className="text-xs text-muted-foreground">Karyawan</p>
+                <p className="font-medium text-foreground">
+                  {selectedDay.employee.name}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">ID Karyawan</p>
+                <p className="font-medium text-foreground">
+                  {selectedDay.employee.employee_attendance_code ||
+                    selectedDay.employee.id}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Status</p>
+                <p className="font-medium text-foreground">
+                  {selectedDay.status?.label ??
+                    selectedDay.attendance?.status ??
+                    'Belum ada data'}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Shift</p>
+                <p className="font-medium text-foreground">
+                  {selectedDay.attendance?.employee_shift?.name ??
+                    'Belum tercatat'}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Jam Masuk</p>
+                <p className="font-medium text-foreground">
+                  {formatClockTime(selectedDay.attendance?.clock_in_at)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Jam Pulang</p>
+                <p className="font-medium text-foreground">
+                  {formatClockTime(selectedDay.attendance?.clock_out_at)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Terlambat</p>
+                <p className="font-medium text-foreground">
+                  {selectedDay.attendance
+                    ? `${selectedDay.attendance.late_minutes} menit`
+                    : 'Belum tercatat'}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Lembur</p>
+                <p className="font-medium text-foreground">
+                  {selectedDay.attendance
+                    ? `${selectedDay.attendance.overtime_minutes} menit`
+                    : 'Belum tercatat'}
+                </p>
+              </div>
+            </div>
+            <div className="rounded-lg bg-muted/40 px-3 py-2 text-sm">
+              <p className="text-xs text-muted-foreground">Catatan</p>
+              <p className="mt-1 text-foreground">
+                {selectedDay.attendance?.notes ??
+                  'Belum ada data presensi yang tercatat untuk tanggal ini.'}
+              </p>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </section>
+  );
+}
