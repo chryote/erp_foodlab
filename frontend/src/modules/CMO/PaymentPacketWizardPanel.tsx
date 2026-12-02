@@ -1,0 +1,1621 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  Company,
+  DefaultPackage,
+  Expedition,
+  GeneratePaymentPacketInvoicePayload,
+  Ingredient,
+  Item,
+  ItemPacket,
+  PaymentPacket,
+  PaymentPacketInvoice,
+  PaymentPacketPayload,
+  PaymentType,
+  SyncPaymentPacketItemInput,
+} from '@/api/client';
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  DecimalInput,
+  SelectInput,
+  SummaryBanner,
+  TextInput,
+  TextareaInput,
+} from '@/components/ui';
+import {
+  DEFAULT_CMO_ENUMS,
+  useWilayahCascadingResource,
+} from '@/lib/cmoResources';
+import { cn } from '@/lib/utils';
+import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import {
+  OutletMapPicker,
+  formatLatLngString,
+  getProvinsiCenter,
+  parseLatLngString,
+} from './OutletMapPicker';
+import { resolvePackageOwnerName } from './PaymentPacketDetailModal';
+import {
+  ContractSigningLinkCard,
+  formatInvoiceTimestamp,
+  getInvoiceStatusBadgeProps,
+  parseMandiriVaDisplay,
+} from './PaymentPacketInvoiceModal';
+
+interface WizardPacketItemDraft {
+  rowId: number;
+  item_id: number;
+  item_name: string;
+  item_code: string;
+  quantity: string;
+  price: string;
+}
+
+export interface PaymentPacketWizardPanelProps {
+  activeCompany: Company | null;
+  brandName: string | null;
+  initialPaymentType: string | null;
+  defaultPackages: DefaultPackage[];
+  expeditions: Expedition[];
+  items: Item[];
+  itemPackets: ItemPacket[];
+  ingredients: Ingredient[];
+  editingPacket: PaymentPacket | null;
+  mutating: boolean;
+  onCancelEdit: () => void;
+  onClearExternalError: () => void;
+  onCreatePacket: (
+    payload: PaymentPacketPayload
+  ) => Promise<PaymentPacket | null>;
+  onUpdatePacket: (
+    id: number,
+    payload: PaymentPacketPayload
+  ) => Promise<PaymentPacket | null>;
+  onPatchPacket: (
+    id: number,
+    payload: Partial<PaymentPacketPayload>
+  ) => Promise<PaymentPacket | null>;
+  onSyncItems: (
+    paymentPacketId: number,
+    items: SyncPaymentPacketItemInput[]
+  ) => Promise<PaymentPacket | null>;
+  onGenerateInvoice: (
+    paymentPacketId: number,
+    payload?: GeneratePaymentPacketInvoicePayload
+  ) => Promise<PaymentPacketInvoice | null>;
+  onSyncInvoice: (
+    invoiceId: number
+  ) => Promise<PaymentPacketInvoice | null>;
+}
+
+function getDefaultPackageOwnerLabel(pkg: DefaultPackage): string {
+  if (pkg.company_id != null) {
+    return pkg.company?.name ?? `Perusahaan #${pkg.company_id}`;
+  }
+  if (pkg.packet_vendor_id != null) {
+    return pkg.packet_vendor?.name ?? `Vendor #${pkg.packet_vendor_id}`;
+  }
+  return '-';
+}
+
+export const PaymentPacketWizardPanel: React.FC<
+  PaymentPacketWizardPanelProps
+> = ({
+  activeCompany,
+  brandName,
+  initialPaymentType,
+  defaultPackages,
+  expeditions,
+  items,
+  itemPackets,
+  ingredients,
+  editingPacket,
+  mutating,
+  onCancelEdit,
+  onClearExternalError,
+  onCreatePacket,
+  onUpdatePacket,
+  onPatchPacket,
+  onSyncItems,
+  onGenerateInvoice,
+  onSyncInvoice,
+}) => {
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [draftPacket, setDraftPacket] = useState<PaymentPacket | null>(null);
+  const [generatedInvoice, setGeneratedInvoice] =
+    useState<PaymentPacketInvoice | null>(null);
+  const [statusSyncMessage, setStatusSyncMessage] = useState<string | null>(
+    null
+  );
+  const [countdownLabel, setCountdownLabel] = useState<string | null>(null);
+
+  // Screen 1 fields
+  const [defaultPackageId, setDefaultPackageId] = useState('');
+  const [paymentType, setPaymentType] = useState(
+    initialPaymentType || DEFAULT_CMO_ENUMS.payment_type[0]?.value || 'DP'
+  );
+  const [nik, setNik] = useState('');
+  const [name, setName] = useState('');
+  const [jenisKelamin, setJenisKelamin] = useState('Laki-laki');
+  const [email, setEmail] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [waNumber, setWaNumber] = useState('');
+  const [sendAddress, setSendAddress] = useState('');
+  const [provinsiId, setProvinsiId] = useState('');
+  const [kabupatenKotaId, setKabupatenKotaId] = useState('');
+  const [kecamatanId, setKecamatanId] = useState('');
+  const [kelurahanId, setKelurahanId] = useState('');
+  const [latitudeLongitude, setLatitudeLongitude] = useState('');
+  const [mapFocusCenter, setMapFocusCenter] = useState<{
+    lat: number;
+    lng: number;
+    zoom?: number;
+    seq: number;
+  } | null>(null);
+
+  // Screen 2 fields
+  const [selectedExpeditionId, setSelectedExpeditionId] = useState<
+    number | null
+  >(null);
+  const [confirmExpeditionOpen, setConfirmExpeditionOpen] = useState(false);
+
+  // Screen 3 fields
+  const [defaultItemRows, setDefaultItemRows] = useState<
+    WizardPacketItemDraft[]
+  >([]);
+  const [additionalRows, setAdditionalRows] = useState<WizardPacketItemDraft[]>(
+    []
+  );
+  const [itemSearch, setItemSearch] = useState('');
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [nextRowId, setNextRowId] = useState(1);
+
+  const [localError, setLocalError] = useState<string | null>(null);
+  const searchContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleOutside = (event: MouseEvent) => {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(event.target as Node)
+      ) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  const parsedProvinsiId = provinsiId ? Number(provinsiId) : null;
+  const parsedKabupatenId = kabupatenKotaId ? Number(kabupatenKotaId) : null;
+  const parsedKecamatanId = kecamatanId ? Number(kecamatanId) : null;
+
+  const {
+    provinsiList,
+    kabupatenList,
+    kecamatanList,
+    kelurahanList,
+    loadingProvinsi,
+    loadingKabupaten,
+    loadingKecamatan,
+    loadingKelurahan,
+  } = useWilayahCascadingResource(
+    parsedProvinsiId,
+    parsedKabupatenId,
+    parsedKecamatanId,
+    true
+  );
+
+  const brandPackages = useMemo(() => {
+    const normalizedBrand = brandName?.trim().toLowerCase() ?? '';
+    if (!normalizedBrand) {
+      return defaultPackages;
+    }
+    return defaultPackages.filter(
+      (pkg) => pkg.brand_name?.trim().toLowerCase() === normalizedBrand
+    );
+  }, [brandName, defaultPackages]);
+
+  const packageOptions = useMemo(() => {
+    const source =
+      brandPackages.length > 0 ? brandPackages : defaultPackages;
+    return source.map((pkg) => ({
+      value: String(pkg.id),
+      label: `${pkg.packet?.name ?? pkg.brand_name} — ${pkg.packet_category?.name ?? '-'} (${getDefaultPackageOwnerLabel(pkg)}) • ${formatCapitalIdr(Number(pkg.price ?? 0))}`,
+    }));
+  }, [brandPackages, defaultPackages]);
+
+  const resetWizard = useCallback(() => {
+    setStep(1);
+    setDraftPacket(null);
+    setGeneratedInvoice(null);
+    setStatusSyncMessage(null);
+    setCountdownLabel(null);
+    const firstPkg = brandPackages[0] ?? defaultPackages[0] ?? null;
+    setDefaultPackageId(firstPkg ? String(firstPkg.id) : '');
+    setPaymentType(
+      initialPaymentType || DEFAULT_CMO_ENUMS.payment_type[0]?.value || 'DP'
+    );
+    setNik('');
+    setName('');
+    setJenisKelamin('Laki-laki');
+    setEmail('');
+    setPhoneNumber('');
+    setWaNumber('');
+    setSendAddress('');
+    setProvinsiId('');
+    setKabupatenKotaId('');
+    setKecamatanId('');
+    setKelurahanId('');
+    setLatitudeLongitude('');
+    setMapFocusCenter(null);
+    setSelectedExpeditionId(null);
+    setConfirmExpeditionOpen(false);
+    setDefaultItemRows([]);
+    setAdditionalRows([]);
+    setItemSearch('');
+    setDropdownOpen(false);
+    setNextRowId(1);
+    setLocalError(null);
+  }, [brandPackages, defaultPackages, initialPaymentType]);
+
+  // Pre-select first package & payment_type when entering fresh
+  useEffect(() => {
+    if (editingPacket || draftPacket) {
+      return;
+    }
+    if (initialPaymentType) {
+      setPaymentType(initialPaymentType);
+    }
+    const available = brandPackages.length > 0 ? brandPackages : defaultPackages;
+    if (available.length > 0 && !available.some((p) => String(p.id) === defaultPackageId)) {
+      setDefaultPackageId(String(available[0].id));
+    }
+  }, [
+    brandPackages,
+    defaultPackageId,
+    defaultPackages,
+    draftPacket,
+    editingPacket,
+    initialPaymentType,
+  ]);
+
+  // Hydrate when editing an existing packet
+  useEffect(() => {
+    if (!editingPacket) {
+      return;
+    }
+    setStep(1);
+    setDraftPacket(editingPacket);
+    setGeneratedInvoice(editingPacket.invoices?.[0] ?? null);
+    setDefaultPackageId(String(editingPacket.default_package_id));
+    setPaymentType(String(editingPacket.payment_type));
+    setNik(editingPacket.nik ?? '');
+    setName(editingPacket.name ?? '');
+    setJenisKelamin(editingPacket.jenis_kelamin ?? 'Laki-laki');
+    setEmail(editingPacket.email ?? '');
+    setPhoneNumber(editingPacket.phone_number ?? '');
+    setWaNumber(editingPacket.wa_number ?? '');
+    setSendAddress(editingPacket.send_address ?? '');
+    setProvinsiId(
+      editingPacket.provinsi_id ? String(editingPacket.provinsi_id) : ''
+    );
+    setKabupatenKotaId(
+      editingPacket.kabupaten_kota_id
+        ? String(editingPacket.kabupaten_kota_id)
+        : ''
+    );
+    setKecamatanId(
+      editingPacket.kecamatan_id ? String(editingPacket.kecamatan_id) : ''
+    );
+    setKelurahanId(
+      editingPacket.kelurahan_id ? String(editingPacket.kelurahan_id) : ''
+    );
+    setLatitudeLongitude(editingPacket.latitude_longitude ?? '');
+    setSelectedExpeditionId(editingPacket.expedition_id ?? null);
+
+    const existingItems = editingPacket.items ?? [];
+    let rowCounter = 1;
+    const defRows: WizardPacketItemDraft[] = existingItems
+      .filter((line) => !line.is_addition)
+      .map((line) => ({
+        rowId: rowCounter++,
+        item_id: Number(line.item_id),
+        item_name: line.item?.name ?? `Item #${line.item_id}`,
+        item_code: line.item?.code ?? '-',
+        quantity: String(line.quantity ?? 1),
+        price: String(line.price ?? 0),
+      }));
+    const addRows: WizardPacketItemDraft[] = existingItems
+      .filter((line) => line.is_addition)
+      .map((line) => ({
+        rowId: rowCounter++,
+        item_id: Number(line.item_id),
+        item_name: line.item?.name ?? `Item #${line.item_id}`,
+        item_code: line.item?.code ?? '-',
+        quantity: String(line.quantity ?? 1),
+        price: String(line.price ?? 0),
+      }));
+
+    setDefaultItemRows(defRows);
+    setAdditionalRows(addRows);
+    setNextRowId(rowCounter);
+    setItemSearch('');
+    setDropdownOpen(false);
+    setLocalError(null);
+  }, [editingPacket]);
+
+  const populateDefaultItemsFromPackage = useCallback(
+    (packageId: number, existingPacket: PaymentPacket | null) => {
+      // If editing/continuing and packet already has saved default items for the SAME default_package_id, keep them
+      const existingDefaults = (existingPacket?.items ?? []).filter(
+        (line) => !line.is_addition
+      );
+      if (
+        existingPacket &&
+        Number(existingPacket.default_package_id) === packageId &&
+        existingDefaults.length > 0
+      ) {
+        let counter = 1;
+        setDefaultItemRows(
+          existingDefaults.map((line) => ({
+            rowId: counter++,
+            item_id: Number(line.item_id),
+            item_name: line.item?.name ?? `Item #${line.item_id}`,
+            item_code: line.item?.code ?? '-',
+            quantity: String(line.quantity ?? 1),
+            price: String(line.price ?? 0),
+          }))
+        );
+        return;
+      }
+
+      const pkg =
+        defaultPackages.find((p) => Number(p.id) === packageId) ??
+        existingPacket?.default_package ??
+        null;
+
+      const pkgIngredients =
+        pkg?.ingredients && pkg.ingredients.length > 0
+          ? pkg.ingredients
+          : ingredients.filter(
+              (ing) => Number(ing.default_package_id) === packageId
+            );
+
+      const itemsById = new Map<number, Item>();
+      for (const item of items) {
+        itemsById.set(Number(item.id), item);
+      }
+
+      const rows: WizardPacketItemDraft[] = pkgIngredients.map((ing, idx) => {
+        const matchedItem = itemsById.get(Number(ing.item_id)) ?? ing.item;
+        const matchedIp = itemPackets.find((ip) => {
+          if (Number(ip.item_id) !== Number(ing.item_id)) {
+            return false;
+          }
+          if (pkg?.packet_id != null && Number(ip.packet_id) !== Number(pkg.packet_id)) {
+            return false;
+          }
+          if (pkg?.company_id != null) {
+            return Number(ip.company_id) === Number(pkg.company_id);
+          }
+          if (pkg?.packet_vendor_id != null) {
+            return (
+              Number(ip.packet_vendor_id) === Number(pkg.packet_vendor_id)
+            );
+          }
+          return true;
+        });
+
+        const quantity =
+          matchedIp?.quantity ??
+          (pkg?.item_packet &&
+          Number(pkg.item_packet.item_id) === Number(ing.item_id)
+            ? pkg.item_packet.quantity
+            : 1);
+
+        return {
+          rowId: idx + 1,
+          item_id: Number(ing.item_id),
+          item_name: matchedItem?.name ?? `Item #${ing.item_id}`,
+          item_code: matchedItem?.code ?? '-',
+          quantity: String(quantity ?? 1),
+          price: String(ing.price ?? 0),
+        };
+      });
+
+      setDefaultItemRows(rows);
+    },
+    [defaultPackages, ingredients, itemPackets, items]
+  );
+
+  // Screen 1 Submit -> Next
+  const handleNextFromStep1 = async () => {
+    setLocalError(null);
+    onClearExternalError();
+
+    const pkgId = Number(defaultPackageId);
+    const provId = Number(provinsiId);
+    const kabId = Number(kabupatenKotaId);
+    const kecId = Number(kecamatanId);
+    const kelId = Number(kelurahanId);
+
+    if (!pkgId) {
+      setLocalError('Pilih Paket wajib dipilih.');
+      return;
+    }
+    if (!/^\d{16}$/.test(nik.trim())) {
+      setLocalError('NIK wajib terdiri dari 16 digit angka.');
+      return;
+    }
+    if (!name.trim()) {
+      setLocalError('Nama wajib diisi.');
+      return;
+    }
+    if (!jenisKelamin) {
+      setLocalError('Jenis Kelamin wajib dipilih.');
+      return;
+    }
+    const trimmedEmail = email.trim();
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setLocalError('Format email tidak valid.');
+      return;
+    }
+    if (!phoneNumber.trim()) {
+      setLocalError('Nomor seluler wajib diisi.');
+      return;
+    }
+    if (!sendAddress.trim()) {
+      setLocalError('Alamat Kirim wajib diisi.');
+      return;
+    }
+    if (!provId || !kabId || !kecId || !kelId) {
+      setLocalError(
+        'Provinsi, Kabupaten/Kota, Kecamatan, dan Kelurahan wajib dipilih.'
+      );
+      return;
+    }
+    const trimmedLatLng = latitudeLongitude.trim();
+    if (trimmedLatLng && !parseLatLngString(trimmedLatLng)) {
+      setLocalError(
+        'Format koordinat harus "latitude, longitude" (contoh: -6.917464, 107.619123).'
+      );
+      return;
+    }
+
+    const payload: PaymentPacketPayload = {
+      ...(activeCompany ? { company_owner_id: activeCompany.id } : {}),
+      default_package_id: pkgId,
+      expedition_id: selectedExpeditionId,
+      payment_type: paymentType as PaymentType,
+      nik: nik.trim(),
+      name: name.trim(),
+      jenis_kelamin: jenisKelamin,
+      email: trimmedEmail || null,
+      phone_number: phoneNumber.trim(),
+      wa_number: waNumber.trim() || null,
+      send_address: sendAddress.trim(),
+      provinsi_id: provId,
+      kabupaten_kota_id: kabId,
+      kecamatan_id: kecId,
+      kelurahan_id: kelId,
+      latitude_longitude: trimmedLatLng || null,
+    };
+
+    const saved = draftPacket
+      ? await onUpdatePacket(draftPacket.id, payload)
+      : await onCreatePacket(payload);
+
+    if (!saved) {
+      return;
+    }
+
+    setDraftPacket(saved);
+    setSelectedExpeditionId(saved.expedition_id ?? selectedExpeditionId);
+    setStep(2);
+  };
+
+  // Screen 2 Submit -> Simpan (confirm -> patch expedition_id -> populate Screen 3 items -> Step 3)
+  const handleRequestSaveExpedition = () => {
+    setLocalError(null);
+    onClearExternalError();
+    if (!draftPacket) {
+      setLocalError('Data paket pembayaran belum tersimpan.');
+      return;
+    }
+    if (!selectedExpeditionId) {
+      setLocalError('Silakan pilih ekspedisi terlebih dahulu.');
+      return;
+    }
+    setConfirmExpeditionOpen(true);
+  };
+
+  const handleConfirmSaveExpedition = async () => {
+    setConfirmExpeditionOpen(false);
+    if (!draftPacket || !selectedExpeditionId) {
+      return;
+    }
+
+    const updated = await onPatchPacket(draftPacket.id, {
+      expedition_id: selectedExpeditionId,
+    });
+    if (!updated) {
+      return;
+    }
+
+    setDraftPacket(updated);
+    populateDefaultItemsFromPackage(updated.default_package_id, updated);
+    setStep(3);
+  };
+
+  // Screen 3 item search & rows
+  const ownerItems = useMemo(() => {
+    if (!activeCompany) {
+      return items;
+    }
+    return items.filter(
+      (item) =>
+        item.company_owner_id == null ||
+        Number(item.company_owner_id) === Number(activeCompany.id)
+    );
+  }, [activeCompany, items]);
+
+  const addedAdditionalItemIds = useMemo(
+    () => new Set(additionalRows.map((row) => row.item_id)),
+    [additionalRows]
+  );
+
+  const selectableAdditionalItems = useMemo(() => {
+    const term = itemSearch.trim().toLowerCase();
+    return ownerItems.filter((item) => {
+      if (addedAdditionalItemIds.has(Number(item.id))) {
+        return false;
+      }
+      if (!term) {
+        return true;
+      }
+      return (
+        item.name.toLowerCase().includes(term) ||
+        (item.code ?? '').toLowerCase().includes(term)
+      );
+    });
+  }, [addedAdditionalItemIds, itemSearch, ownerItems]);
+
+  const handleAddAdditionalItem = (item: Item) => {
+    setLocalError(null);
+    onClearExternalError();
+    const itemId = Number(item.id);
+    if (addedAdditionalItemIds.has(itemId)) {
+      return;
+    }
+    setAdditionalRows((prev) => [
+      ...prev,
+      {
+        rowId: nextRowId,
+        item_id: itemId,
+        item_name: item.name,
+        item_code: item.code ?? '-',
+        quantity: '1',
+        price: '0',
+      },
+    ]);
+    setNextRowId((prev) => prev + 1);
+    setItemSearch('');
+    setDropdownOpen(false);
+  };
+
+  const handleUpdateAdditionalRow = (
+    rowId: number,
+    patch: Partial<Pick<WizardPacketItemDraft, 'quantity' | 'price'>>
+  ) => {
+    setLocalError(null);
+    setAdditionalRows((prev) =>
+      prev.map((row) => (row.rowId === rowId ? { ...row, ...patch } : row))
+    );
+  };
+
+  const handleRemoveAdditionalRow = (rowId: number) => {
+    setLocalError(null);
+    setAdditionalRows((prev) => prev.filter((row) => row.rowId !== rowId));
+  };
+
+  const additionalItemsSubtotal = useMemo(
+    () =>
+      additionalRows.reduce((sum, row) => {
+        const qty = parseInt(row.quantity, 10);
+        const price = parseFloat(row.price);
+        if (!Number.isFinite(qty) || !Number.isFinite(price)) {
+          return sum;
+        }
+        return sum + qty * price;
+      }, 0),
+    [additionalRows]
+  );
+
+  // Screen 3 Submit -> Next (sync-items + auto create invoice -> Step 4)
+  const handleNextFromStep3 = async () => {
+    setLocalError(null);
+    onClearExternalError();
+
+    if (!draftPacket) {
+      setLocalError('Data paket pembayaran belum tersedia.');
+      return;
+    }
+
+    const payloadItems: SyncPaymentPacketItemInput[] = [];
+
+    for (const row of defaultItemRows) {
+      const qty = Math.max(1, parseInt(row.quantity, 10) || 1);
+      const price = Math.max(0, parseFloat(row.price) || 0);
+      payloadItems.push({
+        item_id: row.item_id,
+        is_addition: false,
+        quantity: qty,
+        price: Math.round(price * 100) / 100,
+      });
+    }
+
+    for (const row of additionalRows) {
+      const qty = parseInt(row.quantity, 10);
+      if (!Number.isFinite(qty) || qty < 1) {
+        setLocalError(
+          `Quantity bahan tambahan "${row.item_name}" minimal 1.`
+        );
+        return;
+      }
+      const price = row.price ? parseFloat(row.price) : 0;
+      if (!Number.isFinite(price) || price < 0) {
+        setLocalError(
+          `Harga bahan tambahan "${row.item_name}" tidak valid.`
+        );
+        return;
+      }
+      payloadItems.push({
+        item_id: row.item_id,
+        is_addition: true,
+        quantity: qty,
+        price: Math.round(price * 100) / 100,
+      });
+    }
+
+    const syncedPacket = await onSyncItems(draftPacket.id, payloadItems);
+    if (!syncedPacket) {
+      return;
+    }
+    setDraftPacket(syncedPacket);
+
+    const invoice = await onGenerateInvoice(syncedPacket.id, {
+      bank: 'mandiri',
+      use_midtrans: true,
+    });
+    if (!invoice) {
+      return;
+    }
+
+    setGeneratedInvoice(invoice);
+    setStatusSyncMessage(null);
+    setStep(4);
+  };
+
+  useEffect(() => {
+    if (
+      step !== 4 ||
+      !generatedInvoice?.expires_at ||
+      generatedInvoice.payment_status !== 'pending'
+    ) {
+      setCountdownLabel(null);
+      return;
+    }
+
+    const expiryMs = new Date(generatedInvoice.expires_at).getTime();
+    if (Number.isNaN(expiryMs)) {
+      setCountdownLabel(null);
+      return;
+    }
+
+    const updateCountdown = () => {
+      const diffSeconds = Math.max(0, Math.floor((expiryMs - Date.now()) / 1000));
+      if (diffSeconds <= 0) {
+        setCountdownLabel('Waktu habis — silakan cek status atau buat ulang VA');
+        return;
+      }
+      const mins = Math.floor(diffSeconds / 60);
+      const secs = diffSeconds % 60;
+      setCountdownLabel(
+        `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+      );
+    };
+
+    updateCountdown();
+    const timer = window.setInterval(updateCountdown, 1000);
+    return () => window.clearInterval(timer);
+  }, [step, generatedInvoice?.expires_at, generatedInvoice?.payment_status]);
+
+  const handleCheckPaymentStatus = async () => {
+    if (!generatedInvoice) {
+      return;
+    }
+    setLocalError(null);
+    setStatusSyncMessage(null);
+    const updated = await onSyncInvoice(generatedInvoice.id);
+    if (!updated) {
+      return;
+    }
+    setGeneratedInvoice(updated);
+    const badge = getInvoiceStatusBadgeProps(updated.payment_status);
+    setStatusSyncMessage(
+      `Status terbaru dari Midtrans: ${badge.label}.`
+    );
+  };
+
+  // Screen 4 Ok -> Complete wizard
+  const handleCompleteWizard = () => {
+    onClearExternalError();
+    if (editingPacket) {
+      onCancelEdit();
+    }
+    resetWizard();
+  };
+
+  const isEditing = editingPacket !== null;
+  const activeStepTitle =
+    step === 1
+      ? 'Data Pelanggan & Paket'
+      : step === 2
+        ? 'Pilih Ekspedisi'
+        : step === 3
+          ? 'Bahan Baku Paket & Tambahan'
+          : 'Invoice / Pembayaran';
+
+  const selectedExpedition = expeditions.find(
+    (e) => Number(e.id) === Number(selectedExpeditionId)
+  );
+
+  return (
+    <div
+      data-testid="payment-packet-wizard"
+      className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">
+            {isEditing ? 'Edit Paket Pembayaran' : 'Input Paket Pembayaran'}
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            Langkah {step} dari 4 — {activeStepTitle}
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5">
+          {(isEditing || draftPacket !== null) && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              data-testid="payment-packet-wizard-cancel"
+              onClick={() => {
+                onClearExternalError();
+                onCancelEdit();
+                resetWizard();
+              }}
+            >
+              {isEditing ? 'Batal Edit' : 'Reset'}
+            </Button>
+          )}
+          <Badge
+            variant="neutral"
+            data-testid="payment-packet-wizard-step-badge"
+          >
+            Screen {step}/4
+          </Badge>
+        </div>
+      </div>
+
+      {localError && (
+        <div
+          role="alert"
+          data-testid="payment-packet-wizard-error"
+          className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700"
+        >
+          {localError}
+        </div>
+      )}
+
+      {step === 1 && (
+        <div
+          data-testid="payment-packet-wizard-step-1"
+          className="flex flex-col gap-3"
+        >
+          <SelectInput
+            id="payment-packet-default_package_id-select"
+            data-testid="payment-packet-default_package_id-select"
+            label="Pilih Paket"
+            labelPlacement="left"
+            placeholder="Pilih paket default..."
+            options={packageOptions}
+            value={defaultPackageId}
+            onChange={(e) => {
+              setLocalError(null);
+              setDefaultPackageId(e.target.value);
+            }}
+          />
+
+          <SelectInput
+            id="payment-packet-payment_type-select"
+            data-testid="payment-packet-payment_type-select"
+            label="Jenis Pembayaran"
+            labelPlacement="left"
+            options={DEFAULT_CMO_ENUMS.payment_type.map((opt) => ({
+              value: opt.value,
+              label: opt.nama,
+            }))}
+            value={paymentType}
+            onChange={(e) => {
+              setLocalError(null);
+              setPaymentType(e.target.value);
+            }}
+          />
+
+          <TextInput
+            id="payment-packet-nik-input"
+            data-testid="payment-packet-nik-input"
+            label="NIK"
+            labelPlacement="left"
+            maxLength={16}
+            inputMode="numeric"
+            placeholder="16 digit NIK"
+            value={nik}
+            onChange={(e) => {
+              setLocalError(null);
+              setNik(e.target.value.replace(/\D/g, '').slice(0, 16));
+            }}
+          />
+
+          <TextInput
+            id="payment-packet-name-input"
+            data-testid="payment-packet-name-input"
+            label="Nama"
+            labelPlacement="left"
+            placeholder="Nama lengkap pelanggan"
+            value={name}
+            onChange={(e) => {
+              setLocalError(null);
+              setName(e.target.value);
+            }}
+          />
+
+          <SelectInput
+            id="payment-packet-jenis_kelamin-select"
+            data-testid="payment-packet-jenis_kelamin-select"
+            label="Jenis Kelamin"
+            labelPlacement="left"
+            options={[
+              { value: 'Laki-laki', label: 'Laki-laki' },
+              { value: 'Perempuan', label: 'Perempuan' },
+            ]}
+            value={jenisKelamin}
+            onChange={(e) => {
+              setLocalError(null);
+              setJenisKelamin(e.target.value);
+            }}
+          />
+
+          <TextInput
+            id="payment-packet-email-input"
+            data-testid="payment-packet-email-input"
+            label="Email"
+            labelPlacement="left"
+            type="email"
+            placeholder="contoh@email.com"
+            value={email}
+            onChange={(e) => {
+              setLocalError(null);
+              setEmail(e.target.value);
+            }}
+          />
+
+          <TextInput
+            id="payment-packet-phone_number-input"
+            data-testid="payment-packet-phone_number-input"
+            label="Nomor Seluler"
+            labelPlacement="left"
+            placeholder="08xxxxxxxxxx"
+            value={phoneNumber}
+            onChange={(e) => {
+              setLocalError(null);
+              setPhoneNumber(e.target.value);
+            }}
+          />
+
+          <TextInput
+            id="payment-packet-wa_number-input"
+            data-testid="payment-packet-wa_number-input"
+            label="Nomor WA"
+            labelPlacement="left"
+            placeholder="08xxxxxxxxxx (opsional)"
+            value={waNumber}
+            onChange={(e) => {
+              setLocalError(null);
+              setWaNumber(e.target.value);
+            }}
+          />
+
+          <TextareaInput
+            id="payment-packet-send_address-input"
+            data-testid="payment-packet-send_address-input"
+            label="Alamat Kirim"
+            labelPlacement="left"
+            placeholder="Alamat lengkap pengiriman..."
+            value={sendAddress}
+            onChange={(e) => {
+              setLocalError(null);
+              setSendAddress(e.target.value);
+            }}
+          />
+
+          <SelectInput
+            id="payment-packet-provinsi_id-select"
+            data-testid="payment-packet-provinsi_id-select"
+            label="Provinsi"
+            labelPlacement="left"
+            placeholder={loadingProvinsi ? 'Memuat provinsi...' : 'Pilih provinsi...'}
+            options={provinsiList.map((p) => ({
+              value: String(p.id),
+              label: p.name,
+            }))}
+            value={provinsiId}
+            onChange={(e) => {
+              setLocalError(null);
+              const nextProvId = e.target.value;
+              setProvinsiId(nextProvId);
+              setKabupatenKotaId('');
+              setKecamatanId('');
+              setKelurahanId('');
+
+              const matchedProv = provinsiList.find(
+                (p) => String(p.id) === nextProvId
+              );
+              const center = getProvinsiCenter(matchedProv);
+              if (center) {
+                setLatitudeLongitude(
+                  formatLatLngString(center.lat, center.lng)
+                );
+                setMapFocusCenter((prev) => ({
+                  lat: center.lat,
+                  lng: center.lng,
+                  zoom: 10,
+                  seq: (prev?.seq ?? 0) + 1,
+                }));
+              }
+            }}
+          />
+
+          <SelectInput
+            id="payment-packet-kabupaten_kota_id-select"
+            data-testid="payment-packet-kabupaten_kota_id-select"
+            label="Kabupaten / Kota"
+            labelPlacement="left"
+            disabled={!provinsiId || loadingKabupaten}
+            placeholder={
+              !provinsiId
+                ? 'Pilih provinsi dahulu...'
+                : loadingKabupaten
+                  ? 'Memuat kab/kota...'
+                  : 'Pilih kabupaten/kota...'
+            }
+            options={kabupatenList.map((k) => ({
+              value: String(k.id),
+              label: k.name,
+            }))}
+            value={kabupatenKotaId}
+            onChange={(e) => {
+              setLocalError(null);
+              setKabupatenKotaId(e.target.value);
+              setKecamatanId('');
+              setKelurahanId('');
+            }}
+          />
+
+          <SelectInput
+            id="payment-packet-kecamatan_id-select"
+            data-testid="payment-packet-kecamatan_id-select"
+            label="Kecamatan"
+            labelPlacement="left"
+            disabled={!kabupatenKotaId || loadingKecamatan}
+            placeholder={
+              !kabupatenKotaId
+                ? 'Pilih kab/kota dahulu...'
+                : loadingKecamatan
+                  ? 'Memuat kecamatan...'
+                  : 'Pilih kecamatan...'
+            }
+            options={kecamatanList.map((k) => ({
+              value: String(k.id),
+              label: k.name,
+            }))}
+            value={kecamatanId}
+            onChange={(e) => {
+              setLocalError(null);
+              setKecamatanId(e.target.value);
+              setKelurahanId('');
+            }}
+          />
+
+          <SelectInput
+            id="payment-packet-kelurahan_id-select"
+            data-testid="payment-packet-kelurahan_id-select"
+            label="Kelurahan"
+            labelPlacement="left"
+            disabled={!kecamatanId || loadingKelurahan}
+            placeholder={
+              !kecamatanId
+                ? 'Pilih kecamatan dahulu...'
+                : loadingKelurahan
+                  ? 'Memuat kelurahan...'
+                  : 'Pilih kelurahan...'
+            }
+            options={kelurahanList.map((k) => ({
+              value: String(k.id),
+              label: k.name,
+            }))}
+            value={kelurahanId}
+            onChange={(e) => {
+              setLocalError(null);
+              setKelurahanId(e.target.value);
+            }}
+          />
+
+          <OutletMapPicker
+            value={latitudeLongitude}
+            onChange={(next) => {
+              setLocalError(null);
+              setLatitudeLongitude(next);
+            }}
+            defaultSearchQuery={sendAddress}
+            focusCenter={mapFocusCenter}
+          />
+
+          <div className="flex justify-end pt-2">
+            <Button
+              type="button"
+              disabled={mutating}
+              data-testid="payment-packet-wizard-next-1"
+              onClick={handleNextFromStep1}
+            >
+              {mutating ? 'Menyimpan...' : 'Next'}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {step === 2 && (
+        <div
+          data-testid="payment-packet-wizard-step-2"
+          className="flex flex-col gap-3"
+        >
+          <div className="overflow-hidden rounded-xl border border-border">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-border bg-muted/40">
+                <tr>
+                  <th colSpan={3} className="px-3 py-2 font-semibold">
+                    Ekspedisi
+                  </th>
+                </tr>
+                <tr className="border-t border-border/60 text-muted-foreground">
+                  <th className="px-3 py-2 font-medium">Nama Ekspedisi</th>
+                  <th className="px-3 py-2 font-medium">Biaya Pengiriman</th>
+                  <th className="px-3 py-2 text-right font-medium">Pilih</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {expeditions.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={3}
+                      className="px-3 py-4 text-center text-muted-foreground"
+                    >
+                      Belum ada data ekspedisi untuk perusahaan ini.
+                    </td>
+                  </tr>
+                ) : (
+                  expeditions.map((exp) => {
+                    const isSelected =
+                      Number(selectedExpeditionId) === Number(exp.id);
+                    return (
+                      <tr
+                        key={exp.id}
+                        data-testid={`expedition-option-row-${exp.id}`}
+                        className={cn(
+                          'transition-colors',
+                          isSelected ? 'bg-primary/10' : 'hover:bg-muted/30'
+                        )}
+                      >
+                        <td className="px-3 py-2.5 font-medium text-foreground">
+                          {exp.name}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          {formatCapitalIdr(Number(exp.delivery_fee ?? 0))}
+                        </td>
+                        <td className="px-3 py-2.5 text-right">
+                          <Button
+                            type="button"
+                            variant={isSelected ? 'primary' : 'secondary'}
+                            className="h-7 px-2.5 text-xs"
+                            data-testid={`select-expedition-btn-${exp.id}`}
+                            onClick={() => {
+                              setLocalError(null);
+                              setSelectedExpeditionId(exp.id);
+                            }}
+                          >
+                            {isSelected ? 'Dipilih' : 'Pilih'}
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex items-center justify-between pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              data-testid="payment-packet-wizard-back-2"
+              onClick={() => {
+                setLocalError(null);
+                setStep(1);
+              }}
+            >
+              Kembali
+            </Button>
+            <Button
+              type="button"
+              disabled={mutating || expeditions.length === 0}
+              data-testid="payment-packet-wizard-save-2"
+              onClick={handleRequestSaveExpedition}
+            >
+              {mutating ? 'Menyimpan...' : 'Simpan'}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {step === 3 && (
+        <div
+          data-testid="payment-packet-wizard-step-3"
+          className="flex flex-col gap-3"
+        >
+          <div className="overflow-hidden rounded-xl border border-border">
+            <div className="flex items-center justify-between border-b border-border bg-muted/40 px-3 py-2 text-xs font-semibold">
+              <span>Bahan Baku Paket Default (is_addition: false)</span>
+              <Badge variant="neutral">{defaultItemRows.length} item</Badge>
+            </div>
+            {defaultItemRows.length === 0 ? (
+              <p className="px-3 py-3 text-xs text-muted-foreground">
+                Paket default ini tidak memiliki daftar bahan baku.
+              </p>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-1.5">Item</th>
+                    <th className="px-3 py-1.5">Qty</th>
+                    <th className="px-3 py-1.5">Harga</th>
+                    <th className="px-3 py-1.5 text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/50">
+                  {defaultItemRows.map((row, idx) => {
+                    const rowTotal =
+                      (parseInt(row.quantity, 10) || 1) *
+                      (parseFloat(row.price) || 0);
+                    return (
+                      <tr
+                        key={row.rowId}
+                        data-testid={`default-packet-item-row-${idx}`}
+                      >
+                        <td className="px-3 py-2 font-medium">
+                          {row.item_name}
+                        </td>
+                        <td className="px-3 py-2">{row.quantity}</td>
+                        <td className="px-3 py-2">
+                          {formatCapitalIdr(parseFloat(row.price) || 0)}
+                        </td>
+                        <td className="px-3 py-2 text-right font-medium">
+                          {formatCapitalIdr(rowTotal)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <div ref={searchContainerRef} className="relative">
+            <TextInput
+              id="payment-packet-additional-item-search"
+              data-testid="payment-packet-additional-item-search"
+              label="Tambah Bahan Baku"
+              labelPlacement="left"
+              autoComplete="off"
+              placeholder={
+                ownerItems.length === 0
+                  ? 'Tidak ada item tersedia'
+                  : 'Cari item bahan baku tambahan...'
+              }
+              disabled={ownerItems.length === 0}
+              value={itemSearch}
+              onFocus={() => setDropdownOpen(true)}
+              onChange={(e) => {
+                setItemSearch(e.target.value);
+                setDropdownOpen(true);
+              }}
+            />
+
+            {dropdownOpen && ownerItems.length > 0 && (
+              <div
+                role="listbox"
+                data-testid="payment-packet-additional-item-dropdown"
+                className="absolute right-0 z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-border bg-card shadow-lg sm:w-[calc(100%-152px)]"
+              >
+                {selectableAdditionalItems.length === 0 ? (
+                  <div className="px-3 py-2 text-xs text-muted-foreground">
+                    {addedAdditionalItemIds.size >= ownerItems.length
+                      ? 'Semua item sudah ditambahkan.'
+                      : 'Item tidak ditemukan.'}
+                  </div>
+                ) : (
+                  selectableAdditionalItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="option"
+                      aria-selected={false}
+                      data-testid={`additional-item-option-${item.id}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => handleAddAdditionalItem(item)}
+                      className="flex w-full cursor-pointer items-center justify-between border-b border-border/50 px-3 py-2 text-left text-xs transition-colors last:border-b-0 hover:bg-muted/70"
+                    >
+                      <span className="font-medium text-foreground">
+                        {item.name}
+                      </span>
+                      <span className="ml-2 shrink-0 text-[11px] text-muted-foreground">
+                        {item.code || '-'}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="overflow-hidden rounded-xl border border-border">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-border bg-muted/40">
+                <tr>
+                  <th colSpan={4} className="px-3 py-2 font-semibold">
+                    Tambah Bahan Baku (is_addition: true)
+                  </th>
+                </tr>
+                <tr className="border-t border-border/60 text-muted-foreground">
+                  <th className="px-2.5 py-1.5">Item</th>
+                  <th className="w-20 px-2.5 py-1.5">Qty</th>
+                  <th className="w-32 px-2.5 py-1.5">Harga</th>
+                  <th className="px-2.5 py-1.5 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50">
+                {additionalRows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={4}
+                      data-testid="additional-items-empty"
+                      className="px-3 py-3 text-center text-muted-foreground"
+                    >
+                      Belum ada bahan baku tambahan (opsional).
+                    </td>
+                  </tr>
+                ) : (
+                  additionalRows.map((row, idx) => {
+                    const rowTotal =
+                      (parseInt(row.quantity, 10) || 0) *
+                      (parseFloat(row.price) || 0);
+                    return (
+                      <tr
+                        key={row.rowId}
+                        data-testid={`additional-item-row-${idx}`}
+                      >
+                        <td className="px-2.5 py-2">
+                          <div className="font-medium text-foreground">
+                            {row.item_name}
+                          </div>
+                          <button
+                            type="button"
+                            data-testid={`additional-item-remove-${idx}`}
+                            onClick={() => handleRemoveAdditionalRow(row.rowId)}
+                            className="text-[11px] text-destructive hover:underline"
+                          >
+                            Hapus
+                          </button>
+                        </td>
+                        <td className="px-2.5 py-2">
+                          <TextInput
+                            id={`additional-item-qty-${idx}`}
+                            data-testid={`additional-item-qty-${idx}`}
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={row.quantity}
+                            onChange={(e) =>
+                              handleUpdateAdditionalRow(row.rowId, {
+                                quantity: e.target.value,
+                              })
+                            }
+                          />
+                        </td>
+                        <td className="px-2.5 py-2">
+                          <DecimalInput
+                            id={`additional-item-price-${idx}`}
+                            data-testid={`additional-item-price-${idx}`}
+                            value={row.price}
+                            onChange={(rawValue) =>
+                              handleUpdateAdditionalRow(row.rowId, {
+                                price: rawValue,
+                              })
+                            }
+                          />
+                        </td>
+                        <td
+                          data-testid={`additional-item-total-${idx}`}
+                          className="px-2.5 py-2 text-right font-semibold"
+                        >
+                          {formatCapitalIdr(rowTotal)}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <SummaryBanner
+            label="Subtotal Bahan Baku Tambahan"
+            value={formatCapitalIdr(additionalItemsSubtotal)}
+            testId="additional-items-subtotal-banner"
+          />
+
+          <div className="flex items-center justify-between pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              data-testid="payment-packet-wizard-back-3"
+              onClick={() => {
+                setLocalError(null);
+                setDropdownOpen(false);
+                setStep(2);
+              }}
+            >
+              Kembali
+            </Button>
+            <Button
+              type="button"
+              disabled={mutating}
+              data-testid="payment-packet-wizard-next-3"
+              onClick={handleNextFromStep3}
+            >
+              {mutating ? 'Memproses...' : 'Next'}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {step === 4 && generatedInvoice && draftPacket && (() => {
+        const statusBadge = getInvoiceStatusBadgeProps(
+          generatedInvoice.payment_status
+        );
+        const { billerCode, billKey } = parseMandiriVaDisplay(
+          generatedInvoice.va_number
+        );
+        const formattedExpiry = formatInvoiceTimestamp(
+          generatedInvoice.expires_at
+        );
+        const formattedPaidAt = formatInvoiceTimestamp(
+          generatedInvoice.paid_at
+        );
+
+        return (
+          <div
+            data-testid="payment-packet-wizard-step-4"
+            className="flex flex-col gap-3"
+          >
+            <div className="flex items-center justify-between rounded-xl border border-border bg-muted/30 px-3.5 py-2.5 text-xs">
+              <div>
+                <span className="text-muted-foreground">Order ID:</span>{' '}
+                <strong>{generatedInvoice.order_id}</strong>
+              </div>
+              <Badge
+                variant={statusBadge.variant}
+                data-testid="wizard-invoice-status-badge"
+              >
+                {statusBadge.label}
+              </Badge>
+            </div>
+
+            {statusSyncMessage && (
+              <div
+                data-testid="wizard-invoice-status-sync-banner"
+                className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground"
+              >
+                {statusSyncMessage}
+              </div>
+            )}
+
+            <div className="divide-y divide-border rounded-xl border border-border bg-background text-xs">
+              <div className="flex items-center justify-between px-3.5 py-2.5">
+                <span className="text-muted-foreground">
+                  Vendor / Perusahaan
+                </span>
+                <strong data-testid="wizard-invoice-owner-name">
+                  {resolvePackageOwnerName(draftPacket)}
+                </strong>
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5">
+                <span className="text-muted-foreground">Nama Paket</span>
+                <strong data-testid="wizard-invoice-packet-name">
+                  {draftPacket.default_package?.packet?.name ??
+                    generatedInvoice.default_package_name}
+                </strong>
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5">
+                <span className="text-muted-foreground">Harga Paket</span>
+                <span data-testid="wizard-invoice-package-price">
+                  {formatCapitalIdr(
+                    Number(generatedInvoice.default_package_price ?? 0)
+                  )}
+                </span>
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5">
+                <span className="text-muted-foreground">
+                  Harga Bahan Baku Tambahan
+                </span>
+                <span data-testid="wizard-invoice-additional-total">
+                  {formatCapitalIdr(
+                    Number(generatedInvoice.additional_items_total ?? 0)
+                  )}
+                </span>
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5">
+                <span className="text-muted-foreground">
+                  Ongkos Kirim ({selectedExpedition?.name ?? draftPacket.expedition?.name ?? '-'})
+                </span>
+                <span data-testid="wizard-invoice-delivery-fee">
+                  {formatCapitalIdr(
+                    Number(generatedInvoice.expedition_delivery_fee ?? 0)
+                  )}
+                </span>
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5">
+                <span className="text-muted-foreground">Metode Pembayaran</span>
+                <strong data-testid="wizard-invoice-bank">
+                  {generatedInvoice.bank
+                    ? `${generatedInvoice.bank} Virtual Account`
+                    : 'Mandiri Virtual Account'}
+                </strong>
+              </div>
+              <div className="flex flex-col gap-1 px-3.5 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">
+                    Nomor VA Mandiri
+                  </span>
+                  <code
+                    data-testid="wizard-invoice-va-number"
+                    className="font-semibold text-foreground"
+                  >
+                    {generatedInvoice.va_number || 'Menunggu VA Midtrans'}
+                  </code>
+                </div>
+                {billerCode && billKey && (
+                  <div className="text-right text-[11px] text-muted-foreground">
+                    Kode Perusahaan: <strong>{billerCode}</strong> • Kode
+                    Bayar: <strong>{billKey}</strong>
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                <span className="text-muted-foreground">
+                  Batas Waktu (10 Menit)
+                </span>
+                <div className="text-right">
+                  <div data-testid="wizard-invoice-expires-at">
+                    {formattedExpiry ?? '10 menit setelah dibuat'}
+                  </div>
+                  {countdownLabel && (
+                    <div
+                      data-testid="wizard-invoice-countdown"
+                      className="text-[11px] font-medium text-amber-600"
+                    >
+                      Sisa waktu: {countdownLabel}
+                    </div>
+                  )}
+                </div>
+              </div>
+              {formattedPaidAt && (
+                <div className="flex items-center justify-between px-3.5 py-2.5">
+                  <span className="text-muted-foreground">Waktu Lunas</span>
+                  <span
+                    data-testid="wizard-invoice-paid-at"
+                    className="font-medium text-emerald-600"
+                  >
+                    {formattedPaidAt}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <SummaryBanner
+              label="Total"
+              value={formatCapitalIdr(Number(generatedInvoice.gross_amount ?? 0))}
+              testId="wizard-invoice-gross-total"
+            />
+
+            {(generatedInvoice.contract ?? draftPacket.contract) && (
+              <ContractSigningLinkCard
+                contract={(generatedInvoice.contract ?? draftPacket.contract)!}
+                testId="wizard-contract-link"
+              />
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                data-testid="payment-packet-wizard-back-4"
+                onClick={() => {
+                  setLocalError(null);
+                  setStatusSyncMessage(null);
+                  setStep(3);
+                }}
+              >
+                Kembali
+              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={mutating}
+                  data-testid="wizard-invoice-check-status-btn"
+                  onClick={handleCheckPaymentStatus}
+                >
+                  {mutating ? 'Memeriksa...' : 'Cek Status Pembayaran'}
+                </Button>
+                <Button
+                  type="button"
+                  data-testid="payment-packet-wizard-ok-4"
+                  onClick={handleCompleteWizard}
+                >
+                  Ok
+                </Button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      <ConfirmDialog
+        isOpen={confirmExpeditionOpen}
+        nested
+        title="Konfirmasi Simpan Ekspedisi"
+        message={`Simpan ekspedisi "${selectedExpedition?.name ?? ''}" untuk pelanggan "${draftPacket?.name ?? ''}" dan lanjutkan ke rincian bahan baku?`}
+        confirmLabel="Ya, Simpan"
+        cancelLabel="Batal"
+        loading={mutating}
+        onConfirm={handleConfirmSaveExpedition}
+        onCancel={() => setConfirmExpeditionOpen(false)}
+      />
+    </div>
+  );
+};

@@ -709,6 +709,7 @@ CREATE TABLE `payment_packet_invoices` (
   `default_package_id` bigint unsigned NOT NULL,
   `default_package_name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `default_package_price` decimal(18,2) NOT NULL DEFAULT '0.00',
+  `additional_items_total` decimal(18,2) NOT NULL DEFAULT '0.00',
   `expedition_delivery_fee` decimal(18,2) NOT NULL DEFAULT '0.00',
   `payment_status` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
   `gross_amount` decimal(18,2) NOT NULL DEFAULT '0.00',
@@ -739,6 +740,7 @@ CREATE TABLE `payment_packet_items` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `payment_packet_id` bigint unsigned NOT NULL,
   `item_id` bigint unsigned NOT NULL,
+  `is_addition` tinyint(1) NOT NULL DEFAULT '0',
   `quantity` int unsigned NOT NULL DEFAULT '1',
   `price` decimal(18,2) NOT NULL DEFAULT '0.00',
   `total` decimal(18,2) NOT NULL DEFAULT '0.00',
@@ -747,9 +749,10 @@ CREATE TABLE `payment_packet_items` (
   `deleted_at` timestamp NULL DEFAULT NULL,
   `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `ppi_packet_item_active_unique` (`payment_packet_id`,`item_id`,`active_flag`),
+  UNIQUE KEY `ppi_packet_item_active_unique` (`payment_packet_id`,`item_id`,`is_addition`,`active_flag`),
   KEY `ppi_packet_del_id_idx` (`payment_packet_id`,`deleted_at`,`id`),
   KEY `ppi_item_del_id_idx` (`item_id`,`deleted_at`,`id`),
+  KEY `ppi_packet_add_del_idx` (`payment_packet_id`,`is_addition`,`deleted_at`),
   CONSTRAINT `payment_packet_items_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `payment_packet_items_payment_packet_id_foreign` FOREIGN KEY (`payment_packet_id`) REFERENCES `payment_packets` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -766,6 +769,7 @@ CREATE TABLE `payment_packets` (
   `nik` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `jenis_kelamin` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `email` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `phone_number` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `wa_number` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `send_address` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -789,6 +793,7 @@ CREATE TABLE `payment_packets` (
   KEY `pp_owner_del_type_id_idx` (`company_owner_id`,`deleted_at`,`payment_type`,`id`),
   KEY `pp_owner_del_nik_idx` (`company_owner_id`,`deleted_at`,`nik`),
   KEY `pp_del_created_id_idx` (`deleted_at`,`created_at`,`id`),
+  KEY `pp_owner_del_email_idx` (`company_owner_id`,`deleted_at`,`email`),
   CONSTRAINT `payment_packets_company_owner_id_foreign` FOREIGN KEY (`company_owner_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `payment_packets_default_package_id_foreign` FOREIGN KEY (`default_package_id`) REFERENCES `default_packages` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `payment_packets_expedition_id_foreign` FOREIGN KEY (`expedition_id`) REFERENCES `expeditions` (`id`) ON DELETE RESTRICT,
@@ -1060,5 +1065,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (72,'2026_11_30_160
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (73,'2026_11_30_170000_create_payment_packet_contract_documents_table',53);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (74,'2026_11_30_170100_add_primary_document_fk_to_payment_packet_contracts_table',53);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (75,'2026_12_01_100000_consolidate_packet_names_into_packets',54);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (76,'2026_12_01_120000_add_wizard_fields_to_cmo_payment_packet_tables',55);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

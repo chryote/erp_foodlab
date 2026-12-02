@@ -18,7 +18,7 @@ if [ ! -f /var/www/html/vendor/autoload.php ] || [ "$DEPS_HASH" != "$CURRENT_HAS
     printf '%s' "$DEPS_HASH" > /var/www/html/vendor/.composer.deps.sha256
 fi
 
-mkdir -p /var/www/html/storage/logs /var/www/html/storage/framework/cache /var/www/html/storage/framework/sessions /var/www/html/storage/framework/views /var/www/html/bootstrap/cache
+mkdir -p /var/www/html/storage/app/public /var/www/html/storage/logs /var/www/html/storage/framework/cache /var/www/html/storage/framework/sessions /var/www/html/storage/framework/views /var/www/html/bootstrap/cache
 chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache
 

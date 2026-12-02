@@ -7,7 +7,10 @@ use App\Http\Controllers\ErpMenuController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LabSampleController;
 use App\Http\Controllers\MetricsController;
+use App\Http\Controllers\WilayahController;
 use App\Http\Middleware\ResolveActiveCompany;
+use App\Modules\CMO\Controllers\MidtransWebhookController;
+use App\Modules\CMO\Controllers\PublicContractController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class)->name('api.health');
@@ -17,6 +20,16 @@ Route::prefix('v1')->group(function () {
     Route::post('/auth/login', [AuthController::class, 'login'])
         ->middleware('throttle:5,1')
         ->name('api.auth.login');
+
+    // Public payment gateway webhook (verified via Midtrans SHA-512 signature)
+    Route::post('/webhooks/midtrans', [MidtransWebhookController::class, 'handle'])
+        ->name('api.webhooks.midtrans');
+
+    // Public payment packet contract viewing and e-signature (verified via HMAC token)
+    Route::get('/public/contracts/{paymentPacketContract}', [PublicContractController::class, 'show'])
+        ->name('api.public.contracts.show');
+    Route::post('/public/contracts/{paymentPacketContract}/sign', [PublicContractController::class, 'sign'])
+        ->name('api.public.contracts.sign');
 
     Route::middleware(['auth:sanctum', ResolveActiveCompany::class])->group(function () {
         Route::get('/auth/me', [AuthController::class, 'me'])->name('api.auth.me');
@@ -45,5 +58,13 @@ Route::prefix('v1')->group(function () {
 
         // Document Uploads
         Route::post('/documents', [DocumentController::class, 'store'])->name('api.documents.store');
+
+        // Wilayah Master Lookup (Provinsi, Kabupaten/Kota, Kecamatan, Kelurahan)
+        Route::prefix('wilayah')->group(function () {
+            Route::get('/provinsi', [WilayahController::class, 'provinsi'])->name('api.wilayah.provinsi');
+            Route::get('/kabupaten-kotas', [WilayahController::class, 'kabupatenKotas'])->name('api.wilayah.kabupaten-kotas');
+            Route::get('/kecamatans', [WilayahController::class, 'kecamatans'])->name('api.wilayah.kecamatans');
+            Route::get('/kelurahans', [WilayahController::class, 'kelurahans'])->name('api.wilayah.kelurahans');
+        });
     });
 });

@@ -29,6 +29,7 @@ class PaymentPacketItemFactory extends Factory
                     'company_id' => $packet?->company_owner_id,
                 ])->id;
             },
+            'is_addition' => false,
             'quantity' => $quantity,
             'price' => $price,
             'total' => round($quantity * $price, 2),

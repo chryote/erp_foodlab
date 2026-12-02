@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import * as apiClient from '@/api/client';
 import ChoInputKaryawanPage from '@/pages/menu/CHO/INPUT_SDM/input-karyawan';
 import { DEFAULT_CHO_ENUMS } from '@/lib/choResources';
+import { resolveDocumentUrl } from '@/lib/utils';
 
 vi.mock('@/api/client');
 
@@ -184,5 +185,27 @@ describe('Input Karyawan page', () => {
     expect(
       within(photoPreview).getByRole('link', { name: 'Buka berkas' })
     ).toHaveAttribute('href', '/documents/nadia.jpg');
+  });
+
+  it('normalizes production and relative storage URLs while preserving external CDN URLs', () => {
+    expect(
+      resolveDocumentUrl(
+        'http://tflxiwdktjfh2w8hpprhs2vr.148.230.99.136.sslip.io/storage/employees/documents/pas_foto/foto.jpg'
+      )
+    ).toBe('/storage/employees/documents/pas_foto/foto.jpg');
+    expect(
+      resolveDocumentUrl(
+        'https://erp.slarasnusafoodlab.tech/storage/employees/documents/pas_foto/foto.jpg'
+      )
+    ).toBe('/storage/employees/documents/pas_foto/foto.jpg');
+    expect(
+      resolveDocumentUrl('storage/employees/documents/pas_foto/foto.jpg')
+    ).toBe('/storage/employees/documents/pas_foto/foto.jpg');
+    expect(
+      resolveDocumentUrl('https://cdn.foodlab.test/photos/budi.jpg')
+    ).toBe('https://cdn.foodlab.test/photos/budi.jpg');
+    expect(
+      resolveDocumentUrl('https://cdn.foodlab.test/storage/custom.jpg')
+    ).toBe('https://cdn.foodlab.test/storage/custom.jpg');
   });
 });

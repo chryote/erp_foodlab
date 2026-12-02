@@ -46,6 +46,7 @@ import {
   CmoModuleCard,
 } from '@/modules/CMO/CmoModuleCard';
 import type { PaketUsahaSelection } from '@/modules/CMO/PaketUsahaMenu';
+import { PaymentPacketCrudWorkspace } from '@/modules/CMO/PaymentPacketCrudWorkspace';
 import { InputEkspedisiCrudModal } from '@/modules/CMO/InputEkspedisiCrudModal';
 import {
   CpoHorizontalMenu,
@@ -252,20 +253,30 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
 
                 {selectedSubMenu?.code === 'PAKET_USAHA' &&
                   selectedPaketUsaha && (
-                    <Card data-testid="cmo-paket-usaha-selection-card">
-                      <CardHeader
-                        eyebrow="CMO / Paket Usaha"
-                        title={selectedPaketUsaha.brandName}
-                        subtitle={selectedCompany.name}
-                        actions={
-                          <Badge variant="ok">
-                            {getPaymentTypeMenuTitle(
-                              selectedPaketUsaha.paymentType
-                            )}
-                          </Badge>
-                        }
+                    <>
+                      <Card data-testid="cmo-paket-usaha-selection-card">
+                        <CardHeader
+                          eyebrow="CMO / Paket Usaha"
+                          title={selectedPaketUsaha.brandName}
+                          subtitle={selectedCompany.name}
+                          actions={
+                            <Badge variant="ok">
+                              {getPaymentTypeMenuTitle(
+                                selectedPaketUsaha.paymentType
+                              )}
+                            </Badge>
+                          }
+                        />
+                      </Card>
+                      <PaymentPacketCrudWorkspace
+                        isOpen
+                        onClose={() => setSelectedPaketUsaha(null)}
+                        company={selectedCompany}
+                        companies={companyResource.companies}
+                        brandName={selectedPaketUsaha.brandName}
+                        paymentType={selectedPaketUsaha.paymentType.value}
                       />
-                    </Card>
+                    </>
                   )}
               </section>
             )}

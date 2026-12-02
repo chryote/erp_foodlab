@@ -49,7 +49,7 @@ describe('DocumentService and DocumentController', function () {
             ->and($uploaded['size'])->toBeGreaterThan(0)
             ->and($uploaded['path'])->toStartWith('employees/10/documents/')
             ->and($uploaded['path'])->toEndWith('.pdf')
-            ->and($uploaded['url'])->not->toBeEmpty();
+            ->and($uploaded['url'])->toBe('/storage/'.$uploaded['path']);
 
         Storage::disk('public')->assertExists($uploaded['path']);
 

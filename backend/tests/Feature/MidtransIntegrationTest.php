@@ -1,0 +1,416 @@
+<?php
+
+use App\Enums\ContractDocumentType;
+use App\Enums\PaymentInvoiceStatus;
+use App\Models\Company;
+use App\Models\DefaultPackage;
+use App\Models\Expedition;
+use App\Models\PaymentPacket;
+use App\Models\PaymentPacketContract;
+use App\Models\PaymentPacketContractDocument;
+use App\Models\PaymentPacketInvoice;
+use App\Modules\CMO\Services\CmoService;
+use App\Modules\CMO\Services\PaymentPacketInvoiceService;
+use App\Modules\CMO\Services\PaymentPacketService;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+
+describe('Midtrans CMO PaymentPacketInvoice integration', function () {
+    beforeEach(function () {
+        Cache::flush();
+        actingAsErpUser();
+    });
+
+    it('charges Midtrans VA on generate-invoice across BCA, Permata, and Mandiri, and re-charges with a new order_id when amount or bank changes', function () {
+        config()->set('midtrans.server_key', 'SB-Mid-server-TESTKEY');
+        config()->set('midtrans.signature_secret_key', 'Mid-server-TESTSECRET');
+        config()->set('midtrans.base_url', 'https://api.sandbox.midtrans.com');
+        config()->set('midtrans.charge_in_tests', true);
+
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/charge' => Http::sequence()
+                ->push([
+                    'status_code' => '201',
+                    'status_message' => 'Success, Bank Transfer transaction is created',
+                    'transaction_status' => 'pending',
+                    'va_numbers' => [
+                        ['bank' => 'bca', 'va_number' => '29150000111222333'],
+                    ],
+                    'expiry_time' => '2026-12-02 14:00:00',
+                ], 200)
+                ->push([
+                    'status_code' => '201',
+                    'status_message' => 'Success, Mandiri Bill transaction is created',
+                    'transaction_status' => 'pending',
+                    'biller_code' => '70012',
+                    'bill_key' => '998877665544',
+                    'expiry_time' => '2026-12-02 14:05:00',
+                ], 200)
+                ->push([
+                    'status_code' => '201',
+                    'status_message' => 'Success, Permata VA transaction is created',
+                    'transaction_status' => 'pending',
+                    'permata_va_number' => '8855001122334455',
+                    'expiry_time' => '2026-12-02 14:10:00',
+                ], 200),
+        ]);
+
+        $company = Company::factory()->create(['name' => 'PT. Midtrans Test']);
+        $package = DefaultPackage::factory()->create([
+            'company_owner_id' => $company->id,
+            'price' => 500000.00,
+        ]);
+        $expedition = Expedition::factory()->create([
+            'company_owner_id' => $company->id,
+            'delivery_fee' => 25000.00,
+        ]);
+        $packet = PaymentPacket::factory()->create([
+            'company_owner_id' => $company->id,
+            'default_package_id' => $package->id,
+            'expedition_id' => $expedition->id,
+            'name' => 'Siti Midtrans',
+            'email' => 'siti@example.com',
+            'phone_number' => '081234567890',
+        ]);
+
+        // 1. Initial generate-invoice charges BCA VA
+        $firstRes = $this->postJson("/api/v1/modules/cmo/payment-packets/{$packet->id}/generate-invoice", [
+            'bank' => 'bca',
+        ])->assertCreated()
+            ->assertJsonPath('data.bank', 'BCA')
+            ->assertJsonPath('data.va_number', '29150000111222333')
+            ->assertJsonPath('data.payment_status', PaymentInvoiceStatus::Pending->value);
+
+        $invoiceId = $firstRes->json('data.id');
+        $firstOrderId = $firstRes->json('data.order_id');
+
+        // 2. Re-calling generate-invoice with same bank and amount reuses existing VA without charging Midtrans again
+        $reuseRes = $this->postJson("/api/v1/modules/cmo/payment-packets/{$packet->id}/generate-invoice", [
+            'bank' => 'BCA',
+        ])->assertOk()
+            ->assertJsonPath('data.id', $invoiceId)
+            ->assertJsonPath('data.order_id', $firstOrderId)
+            ->assertJsonPath('data.va_number', '29150000111222333');
+
+        expect($reuseRes->json('data.va_number'))->toBe('29150000111222333');
+
+        // 3. Switching bank to Mandiri generates a new order_id and charges Mandiri echannel
+        $mandiriRes = $this->postJson("/api/v1/modules/cmo/payment-packets/{$packet->id}/generate-invoice", [
+            'bank' => 'mandiri',
+        ])->assertOk()
+            ->assertJsonPath('data.id', $invoiceId)
+            ->assertJsonPath('data.bank', 'MANDIRI')
+            ->assertJsonPath('data.va_number', '70012 - 998877665544');
+
+        expect($mandiriRes->json('data.order_id'))->not->toBe($firstOrderId);
+
+        // 4. Switching bank to Permata charges Permata VA
+        $this->postJson("/api/v1/modules/cmo/payment-packets/{$packet->id}/generate-invoice", [
+            'bank' => 'permata',
+        ])->assertOk()
+            ->assertJsonPath('data.bank', 'PERMATA')
+            ->assertJsonPath('data.va_number', '8855001122334455');
+
+        Http::assertSentCount(3);
+    });
+
+    it('verifies Midtrans webhook SHA-512 signature, updates invoice status across lifecycle, and invalidates caches', function () {
+        config()->set('midtrans.server_key', 'SB-Mid-server-WEBHOOK');
+        config()->set('midtrans.signature_secret_key', 'Mid-server-ALTSECRET');
+
+        $invoice = PaymentPacketInvoice::factory()->create([
+            'order_id' => 'INV-WEBHOOK-001',
+            'gross_amount' => 525000.00,
+            'payment_status' => PaymentInvoiceStatus::Pending,
+            'paid_at' => null,
+        ]);
+
+        // Warm caches
+        $this->getJson('/api/v1/modules/cmo')->assertOk();
+        $this->getJson('/api/v1/modules/cmo/payment-packet-invoices')->assertOk();
+        $this->getJson('/api/v1/modules/cmo/payment-packets')->assertOk();
+        expect(Cache::has(CmoService::CACHE_KEY))->toBeTrue();
+        expect(Cache::has(PaymentPacketInvoiceService::CACHE_KEY_LIST))->toBeTrue();
+        expect(Cache::has(PaymentPacketService::CACHE_KEY_LIST))->toBeTrue();
+
+        // Invalid signature returns 403
+        $this->postJson('/api/v1/webhooks/midtrans', [
+            'order_id' => 'INV-WEBHOOK-001',
+            'status_code' => '200',
+            'gross_amount' => '525000.00',
+            'signature_key' => 'invalid-signature',
+            'transaction_status' => 'settlement',
+        ])->assertForbidden();
+
+        // Unknown order_id with valid signature returns 404
+        $missingSig = hash('sha512', 'INV-UNKNOWN-999200525000.00SB-Mid-server-WEBHOOK');
+        $this->postJson('/api/v1/webhooks/midtrans', [
+            'order_id' => 'INV-UNKNOWN-999',
+            'status_code' => '200',
+            'gross_amount' => '525000.00',
+            'signature_key' => $missingSig,
+            'transaction_status' => 'settlement',
+        ])->assertNotFound();
+
+        // Valid settlement webhook marks invoice as paid and stamps paid_at
+        $validSig = hash('sha512', 'INV-WEBHOOK-001200525000.00SB-Mid-server-WEBHOOK');
+        $res = $this->postJson('/api/v1/webhooks/midtrans', [
+            'order_id' => 'INV-WEBHOOK-001',
+            'status_code' => '200',
+            'gross_amount' => '525000.00',
+            'signature_key' => $validSig,
+            'transaction_status' => 'settlement',
+            'settlement_time' => '2026-12-01 14:15:00',
+        ])->assertOk()
+            ->assertJsonPath('data.payment_status', PaymentInvoiceStatus::Paid->value);
+
+        expect($res->json('data.paid_at'))->not->toBeNull();
+        expect($res->json('data.contract.payment_packet_id'))->toBe($invoice->payment_packet_id);
+        expect($res->json('data.contract.is_signed'))->toBeFalse();
+        expect($res->json('data.contract.signing_path'))->toContain('/contracts/');
+
+        $contractId = $res->json('data.contract.id');
+        expect(PaymentPacketContract::query()->where('payment_packet_id', $invoice->payment_packet_id)->count())->toBe(1);
+
+        // Replaying settlement webhook does not create duplicate contract
+        $this->postJson('/api/v1/webhooks/midtrans', [
+            'order_id' => 'INV-WEBHOOK-001',
+            'status_code' => '200',
+            'gross_amount' => '525000.00',
+            'signature_key' => $validSig,
+            'transaction_status' => 'settlement',
+            'settlement_time' => '2026-12-01 14:15:00',
+        ])->assertOk()
+            ->assertJsonPath('data.contract.id', $contractId);
+
+        expect(PaymentPacketContract::query()->where('payment_packet_id', $invoice->payment_packet_id)->count())->toBe(1);
+        expect(Cache::has(CmoService::CACHE_KEY))->toBeFalse();
+        expect(Cache::has(PaymentPacketInvoiceService::CACHE_KEY_LIST))->toBeFalse();
+        expect(Cache::has(PaymentPacketService::CACHE_KEY_LIST))->toBeFalse();
+
+        // Expire webhook on another invoice using signature_secret_key
+        $invoice2 = PaymentPacketInvoice::factory()->create([
+            'order_id' => 'INV-WEBHOOK-002',
+            'gross_amount' => 100000.00,
+            'payment_status' => PaymentInvoiceStatus::Pending,
+        ]);
+        $expireSig = hash('sha512', 'INV-WEBHOOK-002202100000.00Mid-server-ALTSECRET');
+        $this->postJson('/api/v1/webhooks/midtrans', [
+            'order_id' => 'INV-WEBHOOK-002',
+            'status_code' => '202',
+            'gross_amount' => '100000.00',
+            'signature_key' => $expireSig,
+            'transaction_status' => 'expire',
+        ])->assertOk()
+            ->assertJsonPath('data.payment_status', PaymentInvoiceStatus::Expired->value);
+
+        expect($invoice2->fresh()->payment_status)->toBe(PaymentInvoiceStatus::Expired);
+    });
+
+    it('syncs invoice status from Midtrans status endpoint', function () {
+        config()->set('midtrans.server_key', 'SB-Mid-server-SYNC');
+        config()->set('midtrans.base_url', 'https://api.sandbox.midtrans.com');
+
+        $invoice = PaymentPacketInvoice::factory()->create([
+            'order_id' => 'INV-SYNC-001',
+            'bank' => null,
+            'va_number' => null,
+            'payment_status' => PaymentInvoiceStatus::Pending,
+            'paid_at' => null,
+        ]);
+
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/INV-SYNC-001/status' => Http::response([
+                'status_code' => '200',
+                'order_id' => 'INV-SYNC-001',
+                'transaction_status' => 'settlement',
+                'settlement_time' => '2026-12-01 14:20:00',
+                'va_numbers' => [
+                    ['bank' => 'bni', 'va_number' => '988123456789'],
+                ],
+            ], 200),
+        ]);
+
+        $res = $this->postJson("/api/v1/modules/cmo/payment-packet-invoices/{$invoice->id}/sync-midtrans")
+            ->assertOk()
+            ->assertJsonPath('data.payment_status', PaymentInvoiceStatus::Paid->value)
+            ->assertJsonPath('data.va_number', '988123456789');
+
+        expect($res->json('data.paid_at'))->not->toBeNull();
+        expect($res->json('data.contract.payment_packet_id'))->toBe($invoice->payment_packet_id);
+        expect($res->json('data.contract.is_signed'))->toBeFalse();
+        expect($res->json('data.contract.signing_path'))->toContain('/contracts/');
+
+        expect(PaymentPacketContract::query()->where('payment_packet_id', $invoice->payment_packet_id)->count())->toBe(1);
+    });
+
+    it('serves public contract link and saves drawn PNG signature to update is_signed and signed_at without auth', function () {
+        Storage::fake('public');
+
+        $company = Company::factory()->create(['name' => 'PT. Kontrak Publik']);
+        $package = DefaultPackage::factory()->create([
+            'company_owner_id' => $company->id,
+            'brand_name' => 'Brand Kontrak Publik',
+            'price' => 4500000.00,
+        ]);
+        $packet = PaymentPacket::factory()->create([
+            'company_owner_id' => $company->id,
+            'default_package_id' => $package->id,
+            'name' => 'Rina Penandatangan',
+            'nik' => '3273010101990011',
+            'phone_number' => '081234500000',
+            'send_address' => 'Jl. Asia Afrika No. 10',
+        ]);
+
+        $contract = PaymentPacketContract::factory()->create([
+            'payment_packet_id' => $packet->id,
+            'is_signed' => false,
+            'signed_at' => null,
+        ]);
+        $token = $contract->signingToken();
+
+        auth()->forgetGuards();
+
+        $this->getJson("/api/v1/public/contracts/{$contract->id}?token=invalid-token")
+            ->assertForbidden();
+
+        $this->getJson("/api/v1/public/contracts/{$contract->id}?token={$token}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $contract->id)
+            ->assertJsonPath('data.is_signed', false)
+            ->assertJsonPath('data.customer.name', 'Rina Penandatangan')
+            ->assertJsonPath('data.brand_name', 'Brand Kontrak Publik');
+
+        $pngBinary = base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFElEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC',
+            true
+        );
+        $dataUrl = 'data:image/png;base64,'.base64_encode($pngBinary);
+
+        $this->postJson("/api/v1/public/contracts/{$contract->id}/sign", [
+            'token' => 'wrong-token',
+            'signature_data_url' => $dataUrl,
+        ])->assertForbidden();
+
+        $signRes = $this->postJson("/api/v1/public/contracts/{$contract->id}/sign", [
+            'token' => $token,
+            'signature_data_url' => $dataUrl,
+        ])->assertOk()
+            ->assertJsonPath('data.id', $contract->id)
+            ->assertJsonPath('data.is_signed', true);
+
+        expect($signRes->json('data.signed_at'))->not->toBeNull();
+        expect($signRes->json('data.signature_url'))->toStartWith('/storage/contracts/'.$contract->id.'/');
+
+        $freshContract = $contract->fresh();
+        expect($freshContract->is_signed)->toBeTrue();
+        expect($freshContract->signed_at)->not->toBeNull();
+        expect($freshContract->payment_packet_contract_document_id)->not->toBeNull();
+
+        $doc = PaymentPacketContractDocument::query()->findOrFail($freshContract->payment_packet_contract_document_id);
+        expect($doc->document_type)->toBe(ContractDocumentType::SuratPerjanjian);
+
+        $storedRelPath = ltrim(str_replace('/storage/', '', $doc->file_url), '/');
+        Storage::disk('public')->assertExists($storedRelPath);
+
+        $this->postJson("/api/v1/public/contracts/{$contract->id}/sign", [
+            'token' => $token,
+            'signature_data_url' => $dataUrl,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['is_signed']);
+    });
+
+    it('defaults generate-invoice to Mandiri VA with 10 minute expiry when bank is omitted', function () {
+        config()->set('midtrans.server_key', 'SB-Mid-server-DEFAULT');
+        config()->set('midtrans.base_url', 'https://api.sandbox.midtrans.com');
+        config()->set('midtrans.default_bank', 'mandiri');
+        config()->set('midtrans.expiry_minutes', 10);
+        config()->set('midtrans.charge_in_tests', true);
+
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/charge' => Http::response([
+                'status_code' => '201',
+                'status_message' => 'Success, Mandiri Bill transaction is created',
+                'transaction_status' => 'pending',
+                'biller_code' => '70012',
+                'bill_key' => '112233445566',
+                'expiry_time' => '2026-12-01 14:15:00',
+            ], 200),
+        ]);
+
+        $company = Company::factory()->create();
+        $package = DefaultPackage::factory()->create([
+            'company_owner_id' => $company->id,
+            'price' => 300000.00,
+        ]);
+        $packet = PaymentPacket::factory()->create([
+            'company_owner_id' => $company->id,
+            'default_package_id' => $package->id,
+            'name' => 'Mandiri Default User',
+            'email' => 'mandiri@example.com',
+            'phone_number' => '081234567890',
+        ]);
+
+        $this->postJson("/api/v1/modules/cmo/payment-packets/{$packet->id}/generate-invoice", [])
+            ->assertCreated()
+            ->assertJsonPath('data.bank', 'MANDIRI')
+            ->assertJsonPath('data.va_number', '70012 - 112233445566')
+            ->assertJsonPath('data.payment_status', PaymentInvoiceStatus::Pending->value);
+
+        Http::assertSent(function (\Illuminate\Http\Client\Request $request) {
+            $body = $request->data();
+
+            return ($body['payment_type'] ?? null) === 'echannel'
+                && ($body['custom_expiry']['expiry_duration'] ?? null) === 10
+                && ($body['custom_expiry']['unit'] ?? null) === 'minute';
+        });
+    });
+
+    it('connects to live Midtrans Sandbox API to create a Mandiri Virtual Account and fetch its transaction status', function () {
+        $sandboxKey = trim((string) env('MIDTRANS_SANDBOX_SERVER_KEY', ''));
+        if ($sandboxKey === '') {
+            $this->markTestSkipped('MIDTRANS_SANDBOX_SERVER_KEY is not configured in .env.');
+        }
+
+        config()->set('midtrans.is_production', false);
+        config()->set('midtrans.server_key', $sandboxKey);
+        config()->set('midtrans.default_bank', 'mandiri');
+        config()->set('midtrans.expiry_minutes', 10);
+        config()->set('midtrans.base_url', 'https://api.sandbox.midtrans.com');
+        config()->set('midtrans.charge_in_tests', true);
+
+        $company = Company::factory()->create(['name' => 'PT. Sandbox Live Test']);
+        $package = DefaultPackage::factory()->create([
+            'company_owner_id' => $company->id,
+            'price' => 250000.00,
+        ]);
+        $expedition = Expedition::factory()->create([
+            'company_owner_id' => $company->id,
+            'delivery_fee' => 15000.00,
+        ]);
+        $packet = PaymentPacket::factory()->create([
+            'company_owner_id' => $company->id,
+            'default_package_id' => $package->id,
+            'expedition_id' => $expedition->id,
+            'name' => 'Live Sandbox Tester',
+            'email' => 'sandbox@foodlab.test',
+            'phone_number' => '081234567890',
+        ]);
+
+        $chargeRes = $this->postJson("/api/v1/modules/cmo/payment-packets/{$packet->id}/generate-invoice", [])
+            ->assertCreated()
+            ->assertJsonPath('data.bank', 'MANDIRI')
+            ->assertJsonPath('data.payment_status', PaymentInvoiceStatus::Pending->value);
+
+        $invoiceId = $chargeRes->json('data.id');
+        $vaNumber = $chargeRes->json('data.va_number');
+        expect($vaNumber)->toBeString()->not->toBeEmpty();
+
+        $this->postJson("/api/v1/modules/cmo/payment-packet-invoices/{$invoiceId}/sync-midtrans")
+            ->assertOk()
+            ->assertJsonPath('data.id', $invoiceId)
+            ->assertJsonPath('data.payment_status', PaymentInvoiceStatus::Pending->value)
+            ->assertJsonPath('data.va_number', $vaNumber);
+    });
+});

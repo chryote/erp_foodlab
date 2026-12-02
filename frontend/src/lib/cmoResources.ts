@@ -12,12 +12,42 @@ import {
   type EnumOption,
   type Expedition,
   type ExpeditionPayload,
+  type GeneratePaymentPacketInvoicePayload,
+  type Ingredient,
+  type Item,
+  type ItemPacket,
+  type KabupatenKota,
+  type Kecamatan,
+  type Kelurahan,
+  type PaymentPacket,
+  type PaymentPacketPayload,
+  type Provinsi,
+  type SyncPaymentPacketItemInput,
+  type UpdatePaymentPacketInvoicePayload,
   createExpedition,
+  createPaymentPacket,
+  createPaymentPacketContract,
   deleteExpedition,
+  deletePaymentPacket,
   fetchCmoEnums,
   fetchDefaultPackages,
   fetchExpeditions,
+  fetchIngredients,
+  fetchItemPackets,
+  fetchItems,
+  fetchKabupatenKotas,
+  fetchKecamatans,
+  fetchKelurahans,
+  fetchPaymentPacket,
+  fetchPaymentPackets,
+  fetchProvinsi,
+  generatePaymentPacketInvoice,
+  patchPaymentPacket,
+  syncPaymentPacketInvoiceMidtrans,
+  syncPaymentPacketItems,
   updateExpedition,
+  updatePaymentPacket,
+  updatePaymentPacketInvoice,
 } from '@/api/client';
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
 import { cfoQueryKeys } from '@/lib/cfoResources';
@@ -34,6 +64,12 @@ export const cmoQueryKeys = {
   enums: ['cmo', 'enums'] as const,
   expeditions: ['cmo', 'expeditions'] as const,
   paketUsahaPackages: ['cmo', 'paket-usaha-packages'] as const,
+  paymentPackets: ['cmo', 'payment-packets'] as const,
+  paymentPacketDetail: ['cmo', 'payment-packet-detail'] as const,
+  wilayahProvinsi: ['wilayah', 'provinsi'] as const,
+  wilayahKabupaten: ['wilayah', 'kabupaten-kotas'] as const,
+  wilayahKecamatan: ['wilayah', 'kecamatans'] as const,
+  wilayahKelurahan: ['wilayah', 'kelurahans'] as const,
 };
 
 export function getPaymentTypeMenuTitle(option: EnumOption): string {
@@ -355,5 +391,466 @@ export function usePaketUsahaPackagesResource(
       packagesQuery.error,
       'Gagal memuat daftar Paket Usaha.'
     ),
+  };
+}
+
+export function useWilayahCascadingResource(
+  provinsiId: number | null,
+  kabupatenKotaId: number | null,
+  kecamatanId: number | null,
+  enabled = true
+) {
+  const provinsiQuery = useQuery<Provinsi[]>({
+    queryKey: cmoQueryKeys.wilayahProvinsi,
+    queryFn: async () => {
+      const res = await fetchProvinsi();
+      return res?.data ?? [];
+    },
+    enabled,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const kabupatenQuery = useQuery<KabupatenKota[]>({
+    queryKey: [...cmoQueryKeys.wilayahKabupaten, provinsiId],
+    queryFn: async () => {
+      if (provinsiId === null) {
+        return [];
+      }
+      const res = await fetchKabupatenKotas({ provinsi_id: provinsiId });
+      return res?.data ?? [];
+    },
+    enabled: enabled && provinsiId !== null,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const kecamatanQuery = useQuery<Kecamatan[]>({
+    queryKey: [...cmoQueryKeys.wilayahKecamatan, kabupatenKotaId],
+    queryFn: async () => {
+      if (kabupatenKotaId === null) {
+        return [];
+      }
+      const res = await fetchKecamatans({ kabupaten_kota_id: kabupatenKotaId });
+      return res?.data ?? [];
+    },
+    enabled: enabled && kabupatenKotaId !== null,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const kelurahanQuery = useQuery<Kelurahan[]>({
+    queryKey: [...cmoQueryKeys.wilayahKelurahan, kecamatanId],
+    queryFn: async () => {
+      if (kecamatanId === null) {
+        return [];
+      }
+      const res = await fetchKelurahans({ kecamatan_id: kecamatanId });
+      return res?.data ?? [];
+    },
+    enabled: enabled && kecamatanId !== null,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  return {
+    provinsiList: provinsiQuery.data ?? [],
+    kabupatenList: kabupatenQuery.data ?? [],
+    kecamatanList: kecamatanQuery.data ?? [],
+    kelurahanList: kelurahanQuery.data ?? [],
+    loadingProvinsi: provinsiQuery.isLoading,
+    loadingKabupaten: kabupatenQuery.isLoading,
+    loadingKecamatan: kecamatanQuery.isLoading,
+    loadingKelurahan: kelurahanQuery.isLoading,
+    error:
+      getErrorMessage(provinsiQuery.error, 'Gagal memuat provinsi.') ??
+      getErrorMessage(kabupatenQuery.error, 'Gagal memuat kabupaten/kota.') ??
+      getErrorMessage(kecamatanQuery.error, 'Gagal memuat kecamatan.') ??
+      getErrorMessage(kelurahanQuery.error, 'Gagal memuat kelurahan.'),
+  };
+}
+
+export const PAYMENT_PACKET_INCLUDES =
+  'companyOwner,defaultPackage,defaultPackage.company,defaultPackage.packetVendor,defaultPackage.packetCategory,defaultPackage.packet,defaultPackage.ingredients.item,expedition,provinsi,kabupatenKota,kecamatan,kelurahan,items.item,invoices,contract,contract.primaryDocument';
+
+export function useInfinitePaymentPacketsQuery(
+  companyOwnerId: number | null,
+  brandName: string | null,
+  paymentType: string | null,
+  search: string,
+  sort: string,
+  enabled = true
+) {
+  return useInfiniteQuery({
+    queryKey: [
+      ...cmoQueryKeys.paymentPackets,
+      'infinite',
+      companyOwnerId,
+      brandName,
+      paymentType,
+      search,
+      sort,
+    ],
+    queryFn: async ({ pageParam }) => {
+      const res = await fetchPaymentPackets({
+        page: pageParam,
+        per_page: CMO_LIST_PAGE_SIZE,
+        company_owner_id: companyOwnerId ?? undefined,
+        brand_name: brandName ?? undefined,
+        payment_type: paymentType ?? undefined,
+        search: search.trim() || undefined,
+        sort,
+        include: PAYMENT_PACKET_INCLUDES,
+      });
+      return res ?? { data: [], meta: { count: 0 } };
+    },
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextCmoListPage(lastPage, lastPageParam),
+    enabled: enabled && companyOwnerId !== null,
+  });
+}
+
+export function usePaymentPacketWizardResource(
+  enabled: boolean,
+  companyOwnerId: number | null,
+  filterBrandName: string | null,
+  filterPaymentType: string | null,
+  search: string,
+  sort = '-created_at,-id'
+) {
+  const queryClient = useQueryClient();
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const effectiveCompanyOwnerId = companyOwnerId ?? getActiveCompanyId();
+
+  const pageQuery = useInfinitePaymentPacketsQuery(
+    effectiveCompanyOwnerId,
+    filterBrandName,
+    filterPaymentType,
+    search,
+    sort,
+    enabled
+  );
+
+  const paymentPackets = useMemo(
+    () => pageQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    [pageQuery.data]
+  );
+
+  const defaultPackagesQuery = useQuery<DefaultPackage[]>({
+    queryKey: [
+      ...cmoQueryKeys.paketUsahaPackages,
+      'with-ingredients',
+      effectiveCompanyOwnerId,
+    ],
+    queryFn: async () => {
+      if (effectiveCompanyOwnerId === null) {
+        return [];
+      }
+      const res = await fetchDefaultPackages({
+        company_owner_id: effectiveCompanyOwnerId,
+        include: 'company,packetVendor,packetCategory,packet,ingredients.item',
+      });
+      return res?.data ?? [];
+    },
+    enabled: enabled && effectiveCompanyOwnerId !== null,
+  });
+
+  const expeditionsQuery = useQuery<Expedition[]>({
+    queryKey: [...cmoQueryKeys.expeditions, effectiveCompanyOwnerId],
+    queryFn: async () => {
+      const res = await fetchExpeditions({
+        company_owner_id: effectiveCompanyOwnerId ?? undefined,
+      });
+      return res?.data ?? [];
+    },
+    enabled: enabled && effectiveCompanyOwnerId !== null,
+  });
+
+  const itemsQuery = useQuery<Item[]>({
+    queryKey: ['cpo', 'items', 'owner', effectiveCompanyOwnerId],
+    queryFn: async () => {
+      if (effectiveCompanyOwnerId === null) {
+        return [];
+      }
+      const res = await fetchItems({
+        company_owner_id: effectiveCompanyOwnerId,
+      });
+      return res?.data ?? [];
+    },
+    enabled: enabled && effectiveCompanyOwnerId !== null,
+  });
+
+  const itemPacketsQuery = useQuery<ItemPacket[]>({
+    queryKey: ['cpo', 'item-packets', 'owner', effectiveCompanyOwnerId],
+    queryFn: async () => {
+      if (effectiveCompanyOwnerId === null) {
+        return [];
+      }
+      const res = await fetchItemPackets({
+        company_owner_id: effectiveCompanyOwnerId,
+      });
+      return res?.data ?? [];
+    },
+    enabled: enabled && effectiveCompanyOwnerId !== null,
+  });
+
+  const ingredientsQuery = useQuery<Ingredient[]>({
+    queryKey: ['cpo', 'ingredients', 'owner', effectiveCompanyOwnerId],
+    queryFn: async () => {
+      const res = await fetchIngredients();
+      return res?.data ?? [];
+    },
+    enabled: enabled && effectiveCompanyOwnerId !== null,
+  });
+
+  const runMutation = useCallback(
+    async <T>(fn: () => Promise<T>, fallbackError: string): Promise<T | null> => {
+      setMutationError(null);
+      try {
+        return await fn();
+      } catch (err) {
+        setMutationError(getErrorMessage(err, fallbackError));
+        return null;
+      }
+    },
+    []
+  );
+
+  const invalidatePaymentPackets = useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: cmoQueryKeys.paymentPackets,
+    });
+    void queryClient.invalidateQueries({
+      queryKey: cmoQueryKeys.paymentPacketDetail,
+    });
+    void queryClient.invalidateQueries({ queryKey: cfoQueryKeys.modules });
+  }, [queryClient]);
+
+  const createMutation = useMutation({
+    mutationFn: async (payload: PaymentPacketPayload) => {
+      const res = await createPaymentPacket(payload);
+      return res.data;
+    },
+    onSuccess: invalidatePaymentPackets,
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async (input: { id: number; payload: PaymentPacketPayload }) => {
+      const res = await updatePaymentPacket(input.id, input.payload);
+      return res.data;
+    },
+    onSuccess: invalidatePaymentPackets,
+  });
+
+  const patchMutation = useMutation({
+    mutationFn: async (input: {
+      id: number;
+      payload: Partial<PaymentPacketPayload>;
+    }) => {
+      const res = await patchPaymentPacket(input.id, input.payload);
+      return res.data;
+    },
+    onSuccess: invalidatePaymentPackets,
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await deletePaymentPacket(id);
+      return id;
+    },
+    onSuccess: invalidatePaymentPackets,
+  });
+
+  const syncItemsMutation = useMutation({
+    mutationFn: async (input: {
+      paymentPacketId: number;
+      items: SyncPaymentPacketItemInput[];
+    }) => {
+      const res = await syncPaymentPacketItems(
+        input.paymentPacketId,
+        input.items
+      );
+      return res.data;
+    },
+    onSuccess: invalidatePaymentPackets,
+  });
+
+  const generateInvoiceMutation = useMutation({
+    mutationFn: async (input: {
+      paymentPacketId: number;
+      payload?: GeneratePaymentPacketInvoicePayload;
+    }) => {
+      const res = await generatePaymentPacketInvoice(
+        input.paymentPacketId,
+        input.payload
+      );
+      return res.data;
+    },
+    onSuccess: invalidatePaymentPackets,
+  });
+
+  const updateInvoiceMutation = useMutation({
+    mutationFn: async (input: {
+      invoiceId: number;
+      payload: UpdatePaymentPacketInvoicePayload;
+    }) => {
+      const res = await updatePaymentPacketInvoice(
+        input.invoiceId,
+        input.payload
+      );
+      return res.data;
+    },
+    onSuccess: invalidatePaymentPackets,
+  });
+
+  const syncInvoiceMutation = useMutation({
+    mutationFn: async (invoiceId: number) => {
+      const res = await syncPaymentPacketInvoiceMidtrans(invoiceId);
+      return res.data;
+    },
+    onSuccess: invalidatePaymentPackets,
+  });
+
+  const createContractMutation = useMutation({
+    mutationFn: async (paymentPacketId: number) => {
+      const res = await createPaymentPacketContract(paymentPacketId);
+      return res.data;
+    },
+    onSuccess: invalidatePaymentPackets,
+  });
+
+  const createPacket = useCallback(
+    (payload: PaymentPacketPayload) =>
+      runMutation(
+        () => createMutation.mutateAsync(payload),
+        'Gagal menyimpan paket pembayaran.'
+      ),
+    [createMutation, runMutation]
+  );
+
+  const editPacket = useCallback(
+    (id: number, payload: PaymentPacketPayload) =>
+      runMutation(
+        () => updateMutation.mutateAsync({ id, payload }),
+        'Gagal memperbarui paket pembayaran.'
+      ),
+    [runMutation, updateMutation]
+  );
+
+  const patchPacket = useCallback(
+    (id: number, payload: Partial<PaymentPacketPayload>) =>
+      runMutation(
+        () => patchMutation.mutateAsync({ id, payload }),
+        'Gagal memperbarui ekspedisi paket pembayaran.'
+      ),
+    [patchMutation, runMutation]
+  );
+
+  const removePacket = useCallback(
+    async (id: number) =>
+      (await runMutation(
+        () => deleteMutation.mutateAsync(id),
+        'Gagal menghapus paket pembayaran.'
+      )) !== null,
+    [deleteMutation, runMutation]
+  );
+
+  const syncItems = useCallback(
+    (paymentPacketId: number, items: SyncPaymentPacketItemInput[]) =>
+      runMutation(
+        () => syncItemsMutation.mutateAsync({ paymentPacketId, items }),
+        'Gagal menyimpan bahan baku paket pembayaran.'
+      ),
+    [runMutation, syncItemsMutation]
+  );
+
+  const generateInvoice = useCallback(
+    (
+      paymentPacketId: number,
+      payload: GeneratePaymentPacketInvoicePayload = {}
+    ) =>
+      runMutation(
+        () => generateInvoiceMutation.mutateAsync({ paymentPacketId, payload }),
+        'Gagal membuat invoice paket pembayaran.'
+      ),
+    [generateInvoiceMutation, runMutation]
+  );
+
+  const updateInvoice = useCallback(
+    (invoiceId: number, payload: UpdatePaymentPacketInvoicePayload) =>
+      runMutation(
+        () => updateInvoiceMutation.mutateAsync({ invoiceId, payload }),
+        'Gagal memperbarui invoice.'
+      ),
+    [runMutation, updateInvoiceMutation]
+  );
+
+  const syncInvoice = useCallback(
+    (invoiceId: number) =>
+      runMutation(
+        () => syncInvoiceMutation.mutateAsync(invoiceId),
+        'Gagal memeriksa status pembayaran Midtrans.'
+      ),
+    [runMutation, syncInvoiceMutation]
+  );
+
+  const createContract = useCallback(
+    (paymentPacketId: number) =>
+      runMutation(
+        () => createContractMutation.mutateAsync(paymentPacketId),
+        'Gagal membuat Surat Kontrak.'
+      ),
+    [createContractMutation, runMutation]
+  );
+
+  const loadPacketDetail = useCallback(
+    async (id: number): Promise<PaymentPacket | null> =>
+      runMutation(async () => {
+        const res = await fetchPaymentPacket(id);
+        return res.data;
+      }, 'Gagal memuat detail paket pembayaran.'),
+    [runMutation]
+  );
+
+  const isMutating =
+    createMutation.isPending ||
+    updateMutation.isPending ||
+    patchMutation.isPending ||
+    deleteMutation.isPending ||
+    syncItemsMutation.isPending ||
+    generateInvoiceMutation.isPending ||
+    updateInvoiceMutation.isPending ||
+    syncInvoiceMutation.isPending ||
+    createContractMutation.isPending;
+
+  return {
+    effectiveCompanyOwnerId,
+    paymentPackets,
+    pageQuery,
+    defaultPackages: defaultPackagesQuery.data ?? [],
+    expeditions: expeditionsQuery.data ?? [],
+    items: itemsQuery.data ?? [],
+    itemPackets: itemPacketsQuery.data ?? [],
+    ingredients: ingredientsQuery.data ?? [],
+    loading:
+      (pageQuery.isLoading && paymentPackets.length === 0) ||
+      defaultPackagesQuery.isLoading ||
+      isMutating,
+    mutating: isMutating,
+    error:
+      mutationError ??
+      getErrorMessage(pageQuery.error, 'Gagal memuat data paket pembayaran.') ??
+      getErrorMessage(
+        defaultPackagesQuery.error,
+        'Gagal memuat data paket default.'
+      ),
+    clearError: useCallback(() => setMutationError(null), []),
+    createPaymentPacket: createPacket,
+    updatePaymentPacket: editPacket,
+    patchPaymentPacket: patchPacket,
+    removePaymentPacket: removePacket,
+    syncPaymentPacketItems: syncItems,
+    generatePaymentPacketInvoice: generateInvoice,
+    updatePaymentPacketInvoice: updateInvoice,
+    syncPaymentPacketInvoice: syncInvoice,
+    createPaymentPacketContract: createContract,
+    loadPaymentPacketDetail: loadPacketDetail,
   };
 }

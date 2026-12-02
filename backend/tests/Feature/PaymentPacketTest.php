@@ -505,4 +505,158 @@ describe('PaymentPacket CMO module', function () {
             ->assertOk()
             ->assertJsonPath('openapi', fn ($v) => is_string($v) && $v !== '');
     });
+
+    it('supports wizard flow: email persistence, brand_name filter, sync-items (is_addition false/true), generate-invoice, and wilayah lookup endpoints', function () {
+        $company = Company::factory()->create(['name' => 'PT. Wizard CMO']);
+        $vendor = \App\Models\PacketVendor::factory()->create(['company_owner_id' => $company->id, 'name' => 'Vendor Wizard']);
+        $packetMaster = \App\Models\Packet::factory()->create(['company_owner_id' => $company->id, 'name' => 'Paket Hemat']);
+        $defaultPackage = DefaultPackage::factory()->create([
+            'company_owner_id' => $company->id,
+            'company_id' => null,
+            'packet_vendor_id' => $vendor->id,
+            'packet_id' => $packetMaster->id,
+            'brand_name' => 'Brand Wizard',
+            'price' => 5000000.00,
+        ]);
+        $expedition = Expedition::factory()->create([
+            'company_owner_id' => $company->id,
+            'name' => 'JNE Wizard',
+            'delivery_fee' => 25000.00,
+        ]);
+
+        $itemDefault = \App\Models\Item::factory()->create([
+            'company_owner_id' => $company->id,
+            'company_id' => $company->id,
+            'name' => 'Tepung Default',
+        ]);
+        $itemExtra = \App\Models\Item::factory()->create([
+            'company_owner_id' => $company->id,
+            'company_id' => $company->id,
+            'name' => 'Saus Tambahan',
+        ]);
+
+        $kelurahan = Kelurahan::factory()->create();
+        $kecamatan = $kelurahan->kecamatan;
+        $kabupaten = $kecamatan->kabupatenKota;
+        $provinsi = $kabupaten->provinsi;
+
+        // Wilayah endpoints
+        $this->getJson('/api/v1/wilayah/provinsi')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $provinsi->id);
+
+        $this->getJson("/api/v1/wilayah/kabupaten-kotas?provinsi_id={$provinsi->id}")
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $kabupaten->id);
+
+        $this->getJson("/api/v1/wilayah/kecamatans?kabupaten_kota_id={$kabupaten->id}")
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $kecamatan->id);
+
+        $this->getJson("/api/v1/wilayah/kelurahans?kecamatan_id={$kecamatan->id}")
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $kelurahan->id);
+
+        // Screen 1: create PaymentPacket with email and expedition_id=null
+        $createRes = $this->postJson('/api/v1/modules/cmo/payment-packets', [
+            'default_package_id' => $defaultPackage->id,
+            'payment_type' => PaymentType::Dp->value,
+            'nik' => '3273010101901111',
+            'name' => 'Pelanggan Wizard',
+            'jenis_kelamin' => 'Laki-laki',
+            'email' => '  WIZARD@Example.COM ',
+            'phone_number' => '081234567890',
+            'wa_number' => '081234567890',
+            'send_address' => 'Jl. Wizard No. 1',
+            'provinsi_id' => $provinsi->id,
+            'kabupaten_kota_id' => $kabupaten->id,
+            'kecamatan_id' => $kecamatan->id,
+            'kelurahan_id' => $kelurahan->id,
+            'latitude_longitude' => '-6.917464, 107.619123',
+        ], [
+            'X-Active-Company-Id' => (string) $company->id,
+        ])->assertCreated()
+            ->assertJsonPath('data.email', 'wizard@example.com')
+            ->assertJsonPath('data.expedition_id', null);
+
+        $packetId = (int) $createRes->json('data.id');
+
+        // Filter by brand_name
+        $this->getJson('/api/v1/modules/cmo/payment-packets?filter[brand_name]='.urlencode('Brand Wizard'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $packetId);
+
+        // Screen 2: update expedition_id
+        $this->patchJson("/api/v1/modules/cmo/payment-packets/{$packetId}", [
+            'expedition_id' => $expedition->id,
+        ])->assertOk()
+            ->assertJsonPath('data.expedition_id', $expedition->id);
+
+        // Screen 3: sync-items with is_addition=false and is_addition=true (even same item_id allowed across false & true)
+        $syncRes = $this->postJson("/api/v1/modules/cmo/payment-packets/{$packetId}/sync-items", [
+            'items' => [
+                [
+                    'item_id' => $itemDefault->id,
+                    'is_addition' => false,
+                    'quantity' => 2,
+                    'price' => 50000,
+                ],
+                [
+                    'item_id' => $itemDefault->id,
+                    'is_addition' => true,
+                    'quantity' => 1,
+                    'price' => 50000,
+                ],
+                [
+                    'item_id' => $itemExtra->id,
+                    'is_addition' => true,
+                    'quantity' => 3,
+                    'price' => 15000,
+                ],
+            ],
+        ])->assertOk();
+
+        expect($syncRes->json('data.items'))->toHaveCount(3);
+
+        // Screen 4: generate-invoice sums additional items (50000 + 45000 = 95000) + package (5000000) + delivery (25000) = 5120000
+        $invoiceRes = $this->postJson("/api/v1/modules/cmo/payment-packets/{$packetId}/generate-invoice", [
+            'bank' => 'BCA',
+            'va_number' => '880011223344',
+        ])->assertCreated()
+            ->assertJsonPath('data.default_package_name', 'Paket Hemat')
+            ->assertJsonPath('data.payment_status', 'pending');
+
+        expect((float) $invoiceRes->json('data.default_package_price'))->toBe(5000000.0);
+        expect((float) $invoiceRes->json('data.additional_items_total'))->toBe(95000.0);
+        expect((float) $invoiceRes->json('data.expedition_delivery_fee'))->toBe(25000.0);
+        expect((float) $invoiceRes->json('data.gross_amount'))->toBe(5120000.0);
+
+        $invoiceId = $invoiceRes->json('data.id');
+
+        // Re-syncing items and re-generating invoice updates existing pending invoice without creating duplicate
+        $this->postJson("/api/v1/modules/cmo/payment-packets/{$packetId}/sync-items", [
+            'items' => [
+                [
+                    'item_id' => $itemDefault->id,
+                    'is_addition' => false,
+                    'quantity' => 2,
+                    'price' => 50000,
+                ],
+                [
+                    'item_id' => $itemExtra->id,
+                    'is_addition' => true,
+                    'quantity' => 2,
+                    'price' => 15000,
+                ],
+            ],
+        ])->assertOk();
+
+        $reInvoiceRes = $this->postJson("/api/v1/modules/cmo/payment-packets/{$packetId}/generate-invoice", [])
+            ->assertOk()
+            ->assertJsonPath('data.id', $invoiceId);
+
+        expect((float) $reInvoiceRes->json('data.additional_items_total'))->toBe(30000.0);
+        expect((float) $reInvoiceRes->json('data.gross_amount'))->toBe(5055000.0);
+    });
 });

@@ -1998,6 +1998,7 @@ class DatabaseSeeder extends Seeder
                 'nik' => '3273010101900001',
                 'name' => 'Budi Santoso',
                 'jenis_kelamin' => 'Laki-laki',
+                'email' => 'budi.santoso@example.com',
                 'phone_number' => '081234567801',
                 'wa_number' => '081234567801',
                 'send_address' => 'Jl. Merdeka No. 10, Bandung',
@@ -2009,6 +2010,7 @@ class DatabaseSeeder extends Seeder
                 'nik' => '3273010101920002',
                 'name' => 'Siti Rahmawati',
                 'jenis_kelamin' => 'Perempuan',
+                'email' => 'siti.rahmawati@example.com',
                 'phone_number' => '081234567802',
                 'wa_number' => '081234567802',
                 'send_address' => 'Jl. Asia Afrika No. 25, Bandung',
@@ -2020,6 +2022,7 @@ class DatabaseSeeder extends Seeder
                 'nik' => '3273010101950003',
                 'name' => 'Agus Wijaya',
                 'jenis_kelamin' => 'Laki-laki',
+                'email' => 'agus.wijaya@example.com',
                 'phone_number' => '081234567803',
                 'wa_number' => null,
                 'send_address' => 'Jl. Braga No. 88, Bandung',
@@ -2043,6 +2046,7 @@ class DatabaseSeeder extends Seeder
             $packet->expedition_id = $entry['expedition_id'];
             $packet->name = $entry['name'];
             $packet->jenis_kelamin = $entry['jenis_kelamin'];
+            $packet->email = $entry['email'];
             $packet->phone_number = $entry['phone_number'];
             $packet->wa_number = $entry['wa_number'];
             $packet->send_address = $entry['send_address'];
@@ -2081,7 +2085,7 @@ class DatabaseSeeder extends Seeder
         $existingByKey = PaymentPacketItem::query()
             ->withTrashed()
             ->get()
-            ->keyBy(fn (PaymentPacketItem $line): string => $line->payment_packet_id.'|'.$line->item_id);
+            ->keyBy(fn (PaymentPacketItem $line): string => $line->payment_packet_id.'|'.$line->item_id.'|'.($line->is_addition ? '1' : '0'));
 
         foreach ($paymentPackets->values() as $index => $packet) {
             /** @var Item $item */
@@ -2090,11 +2094,12 @@ class DatabaseSeeder extends Seeder
             $price = round(25000.00 + ($index * 15000.00), 2);
             $total = round($quantity * $price, 2);
 
-            $key = $packet->id.'|'.$item->id;
+            $key = $packet->id.'|'.$item->id.'|0';
             /** @var PaymentPacketItem $line */
             $line = $existingByKey->get($key) ?? new PaymentPacketItem([
                 'payment_packet_id' => $packet->id,
                 'item_id' => $item->id,
+                'is_addition' => false,
             ]);
 
             $line->quantity = $quantity;
