@@ -133,6 +133,10 @@ class DocumentService
             }
         }
 
+        if ($this->disk === 'public') {
+            return '/storage/'.ltrim($path, '/');
+        }
+
         return $storage->url($path);
     }
 
