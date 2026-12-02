@@ -33,6 +33,36 @@ export interface ModalProps {
   footer?: React.ReactNode;
 }
 
+export interface ModalPresentationOptions {
+  cardlessContent?: boolean;
+  iconOnlyClose?: boolean;
+}
+
+export const ModalPresentationContext =
+  React.createContext<ModalPresentationOptions>({});
+
+function removeFooterCloseButtons(node: React.ReactNode): React.ReactNode {
+  return React.Children.map(node, (child) => {
+    if (!React.isValidElement<{ children?: React.ReactNode }>(child)) {
+      return child;
+    }
+
+    if (child.props.children === 'Tutup') {
+      return null;
+    }
+
+    if (child.type === React.Fragment) {
+      return (
+        <React.Fragment>
+          {removeFooterCloseButtons(child.props.children)}
+        </React.Fragment>
+      );
+    }
+
+    return child;
+  });
+}
+
 export const Modal: React.FC<ModalProps> = ({
   isOpen,
   pageMode = false,
@@ -46,6 +76,11 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   footer,
 }) => {
+  const presentation = React.useContext(ModalPresentationContext);
+  const visibleFooter = presentation.iconOnlyClose
+    ? removeFooterCloseButtons(footer)
+    : footer;
+
   if (!isOpen) {
     return null;
   }
@@ -105,13 +140,14 @@ export const Modal: React.FC<ModalProps> = ({
             !bodyClassName && '[&>*]:shrink-0',
             bodyClassName
           )}
+          data-cardless={presentation.cardlessContent ? 'true' : undefined}
         >
           {children}
         </div>
 
-        {footer && (
+        {visibleFooter && (
           <div className="flex shrink-0 justify-end gap-2.5 border-t border-border px-6 py-3.5">
-            {footer}
+            {visibleFooter}
           </div>
         )}
       </div>

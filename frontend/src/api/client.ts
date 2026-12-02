@@ -1399,6 +1399,7 @@ interface ListRequestParams {
   sort?: string;
   include?: string;
   company_id?: number;
+  employee_id?: number;
   company_owner_id?: number;
   series?: number;
   expense_category_id?: number;
@@ -1434,6 +1435,9 @@ function buildListQuery(params?: ListRequestParams): string {
   }
   if (params.company_id !== undefined) {
     query.set('filter[company_id]', String(params.company_id));
+  }
+  if (params.employee_id !== undefined) {
+    query.set('filter[employee_id]', String(params.employee_id));
   }
   if (params.company_owner_id !== undefined) {
     query.set('filter[company_owner_id]', String(params.company_owner_id));
