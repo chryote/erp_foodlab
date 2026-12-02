@@ -28,6 +28,7 @@ class SavePaymentPacketInvoiceRequest extends FormRequest
         'default_package_id',
         'default_package_name',
         'default_package_price',
+        'additional_items_total',
         'expedition_delivery_fee',
         'payment_status',
         'gross_amount',
@@ -96,6 +97,14 @@ class SavePaymentPacketInvoiceRequest extends FormRequest
             ],
             'default_package_name' => ['sometimes', 'required', 'string', 'max:150'],
             'default_package_price' => [
+                'sometimes',
+                'required',
+                'numeric',
+                'min:0',
+                'max:9999999999999999.99',
+                'decimal:0,2',
+            ],
+            'additional_items_total' => [
                 'sometimes',
                 'required',
                 'numeric',
@@ -255,21 +264,28 @@ class SavePaymentPacketInvoiceRequest extends FormRequest
                 }
 
                 $hasExplicitGross = $this->has('gross_amount') && $this->input('gross_amount') !== null;
-                if (! $hasExplicitGross && ! $validator->errors()->hasAny(['default_package_price', 'expedition_delivery_fee'])) {
+                if (! $hasExplicitGross && ! $validator->errors()->hasAny(['default_package_price', 'additional_items_total', 'expedition_delivery_fee'])) {
                     $packagePrice = $this->has('default_package_price')
                         ? (float) $this->input('default_package_price')
                         : (float) ($routeInvoice?->default_package_price ?? $defaultPackage?->price ?? 0);
+                    $additionalItemsTotal = $this->has('additional_items_total')
+                        ? (float) $this->input('additional_items_total')
+                        : (float) ($routeInvoice?->additional_items_total ?? 0);
                     $deliveryFee = $this->has('expedition_delivery_fee')
                         ? (float) $this->input('expedition_delivery_fee')
                         : (float) ($routeInvoice?->expedition_delivery_fee ?? $paymentPacket?->expedition?->delivery_fee ?? 0);
 
                     $exceedsMax = extension_loaded('bcmath')
                         ? bccomp(
-                            bcadd(number_format($packagePrice, 2, '.', ''), number_format($deliveryFee, 2, '.', ''), 2),
+                            bcadd(
+                                bcadd(number_format($packagePrice, 2, '.', ''), number_format($additionalItemsTotal, 2, '.', ''), 2),
+                                number_format($deliveryFee, 2, '.', ''),
+                                2
+                            ),
                             '9999999999999999.99',
                             2
                         ) === 1
-                        : round($packagePrice + $deliveryFee, 2) > self::MAX_DECIMAL_18_2;
+                        : round($packagePrice + $additionalItemsTotal + $deliveryFee, 2) > self::MAX_DECIMAL_18_2;
 
                     if ($exceedsMax) {
                         $validator->errors()->add(
@@ -336,7 +352,7 @@ class SavePaymentPacketInvoiceRequest extends FormRequest
             }
         }
 
-        foreach (['default_package_price', 'expedition_delivery_fee'] as $decimalField) {
+        foreach (['default_package_price', 'additional_items_total', 'expedition_delivery_fee'] as $decimalField) {
             if (array_key_exists($decimalField, $validated)) {
                 $validated[$decimalField] = round((float) $validated[$decimalField], 2);
             }

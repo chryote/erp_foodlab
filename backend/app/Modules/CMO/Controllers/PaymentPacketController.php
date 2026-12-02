@@ -4,9 +4,13 @@ namespace App\Modules\CMO\Controllers;
 
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\PaymentPacketInvoiceResource;
 use App\Http\Resources\PaymentPacketResource;
 use App\Models\PaymentPacket;
+use App\Modules\CMO\Actions\GeneratePaymentPacketInvoiceAction;
+use App\Modules\CMO\Actions\SyncPaymentPacketItemsAction;
 use App\Modules\CMO\Requests\SavePaymentPacketRequest;
+use App\Modules\CMO\Requests\SyncPaymentPacketItemsRequest;
 use App\Modules\CMO\Services\PaymentPacketService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,6 +21,8 @@ class PaymentPacketController extends Controller
 
     public function __construct(
         protected PaymentPacketService $paymentPacketService,
+        protected SyncPaymentPacketItemsAction $syncPaymentPacketItemsAction,
+        protected GeneratePaymentPacketInvoiceAction $generatePaymentPacketInvoiceAction,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -42,14 +48,40 @@ class PaymentPacketController extends Controller
         return (new PaymentPacketResource(
             $paymentPacket->load([
                 'companyOwner',
-                'defaultPackage',
+                'defaultPackage.company',
+                'defaultPackage.packetVendor',
+                'defaultPackage.packetCategory',
+                'defaultPackage.packet',
+                'defaultPackage.ingredients.item',
                 'expedition',
                 'provinsi',
                 'kabupatenKota',
                 'kecamatan',
                 'kelurahan',
+                'items.item',
+                'invoices',
             ])
         ))->response();
+    }
+
+    public function syncItems(SyncPaymentPacketItemsRequest $request, PaymentPacket $paymentPacket): JsonResponse
+    {
+        $updated = $this->syncPaymentPacketItemsAction->execute($paymentPacket, $request->itemsPayload());
+
+        return (new PaymentPacketResource($updated))->response();
+    }
+
+    public function generateInvoice(Request $request, PaymentPacket $paymentPacket): JsonResponse
+    {
+        $validated = $request->validate([
+            'bank' => ['sometimes', 'nullable', 'string', 'max:50'],
+            'va_number' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'use_midtrans' => ['sometimes', 'boolean'],
+        ]);
+
+        $invoice = $this->generatePaymentPacketInvoiceAction->execute($paymentPacket, $validated);
+
+        return (new PaymentPacketInvoiceResource($invoice))->response();
     }
 
     public function update(SavePaymentPacketRequest $request, PaymentPacket $paymentPacket): JsonResponse

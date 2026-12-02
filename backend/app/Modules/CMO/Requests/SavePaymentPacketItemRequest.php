@@ -53,6 +53,10 @@ class SavePaymentPacketItemRequest extends FormRequest
                 'integer',
                 Rule::exists('items', 'id')->whereNull('deleted_at'),
             ],
+            'is_addition' => [
+                'sometimes',
+                'boolean',
+            ],
             'quantity' => [
                 'sometimes',
                 'required',
@@ -151,15 +155,22 @@ class SavePaymentPacketItemRequest extends FormRequest
                     );
                 }
 
+                $effectiveIsAddition = $this->has('is_addition')
+                    ? $this->boolean('is_addition')
+                    : (bool) ($routeItem?->is_addition ?? false);
+
                 if (
-                    ! $validator->errors()->hasAny(['payment_packet_id', 'item_id'])
+                    ! $validator->errors()->hasAny(['payment_packet_id', 'item_id', 'is_addition'])
                     && $effectivePacketId > 0
                     && $effectiveItemId > 0
                     && WriteGuard::existsCaseInsensitive(
                         PaymentPacketItem::query(),
                         'item_id',
                         (string) $effectiveItemId,
-                        ['payment_packet_id' => $effectivePacketId],
+                        [
+                            'payment_packet_id' => $effectivePacketId,
+                            'is_addition' => $effectiveIsAddition ? 1 : 0,
+                        ],
                         $routeItem?->getKey()
                     )
                 ) {
@@ -212,6 +223,12 @@ class SavePaymentPacketItemRequest extends FormRequest
             if (array_key_exists($intField, $validated)) {
                 $validated[$intField] = (int) $validated[$intField];
             }
+        }
+
+        if (array_key_exists('is_addition', $validated)) {
+            $validated['is_addition'] = (bool) $validated['is_addition'];
+        } elseif (! $isPatch && ! ($routeItem instanceof PaymentPacketItem)) {
+            $validated['is_addition'] = false;
         }
 
         if (array_key_exists('price', $validated)) {

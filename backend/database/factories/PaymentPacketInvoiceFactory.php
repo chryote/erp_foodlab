@@ -31,6 +31,7 @@ class PaymentPacketInvoiceFactory extends Factory
             'default_package_id' => null,
             'default_package_name' => 'Paket '.$this->faker->words(2, true),
             'default_package_price' => $packagePrice,
+            'additional_items_total' => 0.00,
             'expedition_delivery_fee' => $deliveryFee,
             'payment_status' => PaymentInvoiceStatus::Pending,
             'gross_amount' => round($packagePrice + $deliveryFee, 2),

@@ -108,7 +108,21 @@ describe('Active Company global context & CHO enums/upload', function () {
 
         $path = $response->json('path');
         expect($path)->toStartWith('employees/documents/ktp/');
+        expect($response->json('url'))->toBe('/storage/'.$path);
         Storage::disk('public')->assertExists($path);
+
+        // PAS_FOTO uploads return relative /storage URLs independent of APP_URL
+        $photo = UploadedFile::fake()->create('pas-foto.jpg', 30, 'image/jpeg');
+        $photoResponse = $this->post('/api/v1/modules/cho/employees/upload-document', [
+            'document_type' => JenisDokumen::PAS_FOTO->value,
+            'document' => $photo,
+        ], ['Accept' => 'application/json']);
+
+        $photoResponse->assertCreated();
+        $photoPath = $photoResponse->json('path');
+        expect($photoPath)->toStartWith('employees/documents/pas_foto/');
+        expect($photoResponse->json('url'))->toBe('/storage/'.$photoPath);
+        Storage::disk('public')->assertExists($photoPath);
 
         // PAS_FOTO rejects PDF files
         $this->post('/api/v1/modules/cho/employees/upload-document', [

@@ -5,15 +5,12 @@ import {
   syncActiveCompany,
 } from '@/api/client';
 import {
-  Badge,
   type HorizontalMenuItem,
   Button,
-  Card,
-  CardHeader,
+  CascadingHorizontalMenu,
   ConfirmDialog,
   PageHeader,
 } from '@/components/ui';
-import { getPaymentTypeMenuTitle } from '@/lib/cmoResources';
 import { setActiveCompanyId } from '@/lib/activeCompanyStorage';
 import {
   useCompanyCrudResource,
@@ -42,11 +39,13 @@ import { MasterKaryawanCrudModal } from '@/modules/CHO/MasterKaryawanCrudModal';
 import { MasterPresensiCrudModal } from '@/modules/CHO/MasterPresensiCrudModal';
 import { ViewKaryawanModal } from '@/modules/CHO/ViewKaryawanModal';
 import {
-  CmoHorizontalMenu,
+  CMO_MENU_ITEMS,
   CmoModuleCard,
 } from '@/modules/CMO/CmoModuleCard';
 import type { PaketUsahaSelection } from '@/modules/CMO/PaketUsahaMenu';
 import { InputEkspedisiCrudModal } from '@/modules/CMO/InputEkspedisiCrudModal';
+import { CmoPaketUsahaWorkspace } from '@/pages/menu/CMO/PAKET_USAHA/direct';
+import { PaketUsahaSelectionMenu } from '@/pages/menu/CMO/PAKET_USAHA/PaketUsahaSelectionMenu';
 import {
   CpoHorizontalMenu,
   CpoModuleCard,
@@ -72,6 +71,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
     useState<HorizontalMenuItem | null>(null);
   const [selectedPaketUsaha, setSelectedPaketUsaha] =
     useState<PaketUsahaSelection | null>(null);
+  const [paketUsahaMenuOpen, setPaketUsahaMenuOpen] = useState(false);
   const companyResource = useCompanyCrudResource(true);
 
   useEffect(() => {
@@ -111,12 +111,14 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
     setSelectedSubMenu(null);
     setSelectedChildSubMenu(null);
     setSelectedPaketUsaha(null);
+    setPaketUsahaMenuOpen(false);
     setActiveCompanyId(null);
     void Promise.resolve(syncActiveCompany(null)).catch(() => undefined);
   }, []);
 
   const handleSelectCompany = useCallback((company: Company) => {
     setActiveCompanyId(company.id);
+    setPaketUsahaMenuOpen(false);
     void Promise.resolve(syncActiveCompany(company.id)).catch(() => undefined);
     setSelectedCompany((prev) => {
       if (prev?.id !== company.id) {
@@ -130,6 +132,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
   }, []);
 
   const handleSelectModule = useCallback((mod: ErpModuleOverview) => {
+    setPaketUsahaMenuOpen(false);
     setSelectedModule((prev) => {
       if (prev?.code !== mod.code) {
         setSelectedSubMenu(null);
@@ -141,6 +144,9 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
   }, []);
 
   const handleSelectSubMenu = useCallback((item: HorizontalMenuItem) => {
+    if (item.code !== 'PAKET_USAHA') {
+      setPaketUsahaMenuOpen(false);
+    }
     setSelectedSubMenu((prev) => {
       if (prev?.code !== item.code) {
         setSelectedChildSubMenu(null);
@@ -149,6 +155,20 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
       return item;
     });
   }, []);
+
+  const handleSelectCmoSubMenu = useCallback(
+    (item: HorizontalMenuItem) => {
+      handleSelectSubMenu(item);
+      setPaketUsahaMenuOpen((isOpen) =>
+        item.code === 'PAKET_USAHA'
+          ? selectedSubMenu?.code === 'PAKET_USAHA'
+            ? !isOpen
+            : true
+          : false
+      );
+    },
+    [handleSelectSubMenu, selectedSubMenu?.code]
+  );
 
   return (
     <>
@@ -241,31 +261,36 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
 
             {selectedModule?.code === 'CMO' && (
               <section aria-label="CMO Module Navigation" className="space-y-4">
-                <CmoHorizontalMenu
-                  companyOwnerId={selectedCompany.id}
+                <CascadingHorizontalMenu
+                  items={CMO_MENU_ITEMS}
+                  accent="cmo"
                   selectedCode={selectedSubMenu?.code ?? null}
                   selectedChildCode={selectedChildSubMenu?.code ?? null}
-                  onSelect={handleSelectSubMenu}
+                  ariaLabel="CMO Submenu"
+                  testId="cmo-horizontal-menu"
+                  onSelect={handleSelectCmoSubMenu}
                   onSelectChild={setSelectedChildSubMenu}
-                  onSelectPaketUsaha={setSelectedPaketUsaha}
+                  renderItemOverlay={(item) =>
+                    item.code === 'PAKET_USAHA' && paketUsahaMenuOpen ? (
+                      <PaketUsahaSelectionMenu
+                        companyOwnerId={selectedCompany.id}
+                        onSelect={(selection) => {
+                          setSelectedPaketUsaha(selection);
+                          setPaketUsahaMenuOpen(false);
+                        }}
+                        onSelectChild={setSelectedChildSubMenu}
+                      />
+                    ) : null
+                  }
                 />
 
                 {selectedSubMenu?.code === 'PAKET_USAHA' &&
                   selectedPaketUsaha && (
-                    <Card data-testid="cmo-paket-usaha-selection-card">
-                      <CardHeader
-                        eyebrow="CMO / Paket Usaha"
-                        title={selectedPaketUsaha.brandName}
-                        subtitle={selectedCompany.name}
-                        actions={
-                          <Badge variant="ok">
-                            {getPaymentTypeMenuTitle(
-                              selectedPaketUsaha.paymentType
-                            )}
-                          </Badge>
-                        }
-                      />
-                    </Card>
+                    <CmoPaketUsahaWorkspace
+                      company={selectedCompany}
+                      brandName={selectedPaketUsaha.brandName}
+                      paymentType={selectedPaketUsaha.paymentType.value}
+                    />
                   )}
               </section>
             )}

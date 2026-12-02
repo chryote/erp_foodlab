@@ -37,6 +37,7 @@ import {
   fetchCompanies,
   fetchCpoEnums,
   fetchDefaultPackages,
+  fetchEmployeeAttendances,
   fetchErpModules,
   fetchExpeditions,
   fetchExpenseCategories,
@@ -501,6 +502,33 @@ describe('General API Client Contract & Error Handling', () => {
     expect(employeeUrl.pathname).toContain('/v1/modules/cho/employees');
     expect(employeeUrl.searchParams.get('filter[search]')).toBe('Budi');
     expect(employeeUrl.searchParams.has('search')).toBe(false);
+  });
+
+  it('sends employee attendance filters as filter parameters', async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: [], meta: { count: 0 } }),
+    } as Response);
+
+    await fetchEmployeeAttendances({
+      page: 2,
+      per_page: 10,
+      company_id: 21,
+      employee_id: 101,
+      sort: '-attendance_date',
+    });
+
+    const attendanceUrl = new URL(
+      String(vi.mocked(globalThis.fetch).mock.calls[0][0]),
+      'http://localhost'
+    );
+    expect(attendanceUrl.pathname).toContain(
+      '/v1/modules/hr/employee-attendances'
+    );
+    expect(attendanceUrl.searchParams.get('filter[company_id]')).toBe('21');
+    expect(attendanceUrl.searchParams.get('filter[employee_id]')).toBe('101');
+    expect(attendanceUrl.searchParams.get('sort')).toBe('-attendance_date');
   });
 
   it('calls CMO expeditions endpoints for CRUD with list filters', async () => {

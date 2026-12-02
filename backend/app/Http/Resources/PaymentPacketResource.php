@@ -25,6 +25,7 @@ class PaymentPacketResource extends JsonResource
             'nik' => $this->nik,
             'name' => $this->name,
             'jenis_kelamin' => $this->jenis_kelamin,
+            'email' => $this->email,
             'phone_number' => $this->phone_number,
             'wa_number' => $this->wa_number,
             'send_address' => $this->send_address,

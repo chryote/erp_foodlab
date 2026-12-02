@@ -40,6 +40,7 @@ class SavePaymentPacketRequest extends FormRequest
      */
     private const NULLABLE_TEXT_FIELDS = [
         'expedition_id',
+        'email',
         'wa_number',
         'latitude_longitude',
     ];
@@ -99,6 +100,7 @@ class SavePaymentPacketRequest extends FormRequest
             'nik' => [...$presence, 'string', 'digits:16'],
             'name' => [...$presence, 'string', 'max:150'],
             'jenis_kelamin' => [...$presence, 'string', Rule::in(['Laki-laki', 'Perempuan'])],
+            'email' => ['sometimes', 'nullable', 'email', 'max:150'],
             'phone_number' => [...$presence, 'string', 'max:30'],
             'wa_number' => ['sometimes', 'nullable', 'string', 'max:30'],
             'send_address' => [...$presence, 'string'],
@@ -302,11 +304,15 @@ class SavePaymentPacketRequest extends FormRequest
             }
         }
 
-        foreach (['wa_number', 'latitude_longitude'] as $nullableTextField) {
+        foreach (['email', 'wa_number', 'latitude_longitude'] as $nullableTextField) {
             if (array_key_exists($nullableTextField, $validated)) {
-                $validated[$nullableTextField] = $validated[$nullableTextField] !== null
+                $normalizedValue = $validated[$nullableTextField] !== null
                     ? InputNormalizer::nullableText((string) $validated[$nullableTextField])
                     : null;
+
+                $validated[$nullableTextField] = $nullableTextField === 'email' && $normalizedValue !== null
+                    ? mb_strtolower($normalizedValue)
+                    : $normalizedValue;
             }
         }
 

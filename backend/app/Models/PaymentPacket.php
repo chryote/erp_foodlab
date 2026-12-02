@@ -24,6 +24,7 @@ class PaymentPacket extends Model
         'nik',
         'name',
         'jenis_kelamin',
+        'email',
         'phone_number',
         'wa_number',
         'send_address',

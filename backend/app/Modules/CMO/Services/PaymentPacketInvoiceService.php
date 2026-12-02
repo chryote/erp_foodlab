@@ -5,7 +5,10 @@ namespace App\Modules\CMO\Services;
 use App\Enums\PaymentInvoiceStatus;
 use App\Models\DefaultPackage;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketInvoice;
+use App\Models\PaymentPacketItem;
+use App\Modules\CMO\Support\PaymentPacketEmailNotifier;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
@@ -95,6 +98,14 @@ class PaymentPacketInvoiceService
                 $attributes['default_package_price'] = round((float) ($defaultPackage->price ?? 0), 2);
             }
 
+            if (! array_key_exists('additional_items_total', $attributes)) {
+                $attributes['additional_items_total'] = round((float) PaymentPacketItem::query()
+                    ->where('payment_packet_id', $paymentPacketId)
+                    ->where('is_addition', true)
+                    ->whereNull('deleted_at')
+                    ->sum('total'), 2);
+            }
+
             if (! array_key_exists('expedition_delivery_fee', $attributes)) {
                 $attributes['expedition_delivery_fee'] = round((float) ($paymentPacket->expedition?->delivery_fee ?? 0), 2);
             }
@@ -106,12 +117,28 @@ class PaymentPacketInvoiceService
             $attributes = $this->withComputedGrossAmount($attributes);
             $attributes = $this->resolvePaymentTimestamps($attributes);
 
-            return PaymentPacketInvoice::query()->create($attributes);
+            $created = PaymentPacketInvoice::query()->create($attributes);
+            $this->ensureContractForPaidInvoiceIfPaid($created);
+
+            return $created;
         });
 
         $this->forgetDependentCaches($companyOwnerId);
 
-        return $invoice->load(self::RELATIONS);
+        $relations = $this->isPaidInvoice($invoice)
+            ? [...self::RELATIONS, 'paymentPacket.contract.primaryDocument']
+            : self::RELATIONS;
+
+        $loaded = $invoice->load($relations);
+
+        $notifier = app(PaymentPacketEmailNotifier::class);
+        if ($this->isPaidInvoice($loaded)) {
+            $notifier->sendContractSigningLink($loaded);
+        } else {
+            $notifier->sendInvoiceDetail($loaded);
+        }
+
+        return $loaded;
     }
 
     /**
@@ -121,8 +148,12 @@ class PaymentPacketInvoiceService
     {
         $attributes = $this->normalizeAttributes($attributes);
 
-        $updated = DB::transaction(function () use ($invoice, $attributes): PaymentPacketInvoice {
+        [
+            'invoice' => $updated,
+            'became_paid' => $becamePaid,
+        ] = DB::transaction(function () use ($invoice, $attributes): array {
             $locked = PaymentPacketInvoice::query()->lockForUpdate()->findOrFail($invoice->getKey());
+            $wasPaidBefore = $this->isPaidInvoice($locked);
 
             if (
                 array_key_exists('company_owner_id', $attributes)
@@ -163,13 +194,27 @@ class PaymentPacketInvoiceService
             $attributes = $this->resolvePaymentTimestamps($attributes, $locked);
 
             $locked->update($attributes);
+            $this->ensureContractForPaidInvoiceIfPaid($locked);
+            $becamePaid = ! $wasPaidBefore && $this->isPaidInvoice($locked);
 
-            return $locked;
+            return [
+                'invoice' => $locked,
+                'became_paid' => $becamePaid,
+            ];
         });
 
         $this->forgetDependentCaches((int) $updated->company_owner_id);
 
-        return $updated->refresh()->load(self::RELATIONS);
+        $relations = $this->isPaidInvoice($updated)
+            ? [...self::RELATIONS, 'paymentPacket.contract.primaryDocument']
+            : self::RELATIONS;
+
+        $loaded = $updated->refresh()->load($relations);
+        if ($becamePaid) {
+            app(PaymentPacketEmailNotifier::class)->sendContractSigningLink($loaded);
+        }
+
+        return $loaded;
     }
 
     public function deletePaymentPacketInvoice(PaymentPacketInvoice $invoice): void
@@ -184,6 +229,82 @@ class PaymentPacketInvoiceService
         });
 
         $this->forgetDependentCaches($ownerId);
+    }
+
+    /**
+     * Apply a verified Midtrans status or webhook payload onto an invoice atomically.
+     *
+     * @param  array<string, mixed>  $midtransPayload
+     */
+    public function applyMidtransPayload(PaymentPacketInvoice $invoice, array $midtransPayload): PaymentPacketInvoice
+    {
+        $midtransClient = app(MidtransClient::class);
+        $mappedStatus = $midtransClient->mapTransactionStatus(
+            (string) ($midtransPayload['transaction_status'] ?? 'pending'),
+            isset($midtransPayload['fraud_status']) ? (string) $midtransPayload['fraud_status'] : null
+        );
+        $extracted = $midtransClient->extractBankAndVa($midtransPayload);
+        $expiresAt = $midtransClient->parseMidtransTimestamp($midtransPayload['expiry_time'] ?? null);
+        $settlementAt = $midtransClient->parseMidtransTimestamp(
+            $midtransPayload['settlement_time'] ?? $midtransPayload['transaction_time'] ?? null
+        );
+
+        [
+            'invoice' => $updated,
+            'became_paid' => $becamePaid,
+        ] = DB::transaction(function () use (
+            $invoice,
+            $mappedStatus,
+            $extracted,
+            $expiresAt,
+            $settlementAt
+        ): array {
+            $locked = PaymentPacketInvoice::query()
+                ->whereNull('deleted_at')
+                ->lockForUpdate()
+                ->findOrFail($invoice->getKey());
+
+            $wasPaidBefore = $this->isPaidInvoice($locked);
+
+            $updateData = [
+                'payment_status' => $mappedStatus->value,
+            ];
+
+            if ($extracted['bank'] !== null && ($locked->bank === null || $locked->bank === '')) {
+                $updateData['bank'] = $extracted['bank'];
+            }
+            if ($extracted['va_number'] !== null && ($locked->va_number === null || $locked->va_number === '')) {
+                $updateData['va_number'] = $extracted['va_number'];
+            }
+            if ($expiresAt !== null) {
+                $updateData['expires_at'] = $expiresAt;
+            }
+            if ($mappedStatus === PaymentInvoiceStatus::Paid && $locked->paid_at === null) {
+                $updateData['paid_at'] = $settlementAt ?? now();
+            }
+
+            $locked->update($updateData);
+            $this->ensureContractForPaidInvoiceIfPaid($locked);
+            $becamePaid = ! $wasPaidBefore && $this->isPaidInvoice($locked);
+
+            return [
+                'invoice' => $locked,
+                'became_paid' => $becamePaid,
+            ];
+        });
+
+        $this->forgetDependentCaches((int) $updated->company_owner_id);
+
+        $relations = $this->isPaidInvoice($updated)
+            ? [...self::RELATIONS, 'paymentPacket.contract.primaryDocument']
+            : self::RELATIONS;
+
+        $loaded = $updated->refresh()->load($relations);
+        if ($becamePaid) {
+            app(PaymentPacketEmailNotifier::class)->sendContractSigningLink($loaded);
+        }
+
+        return $loaded;
     }
 
     private function query(Request $request): QueryBuilder
@@ -269,7 +390,7 @@ class PaymentPacketInvoiceService
             }
         }
 
-        foreach (['default_package_price', 'expedition_delivery_fee'] as $decimalField) {
+        foreach (['default_package_price', 'additional_items_total', 'expedition_delivery_fee'] as $decimalField) {
             if (array_key_exists($decimalField, $attributes) && $attributes[$decimalField] !== null) {
                 $attributes[$decimalField] = round((float) $attributes[$decimalField], 2);
             }
@@ -305,6 +426,7 @@ class PaymentPacketInvoiceService
 
         $shouldCompute = $existing === null
             || array_key_exists('default_package_price', $attributes)
+            || array_key_exists('additional_items_total', $attributes)
             || array_key_exists('expedition_delivery_fee', $attributes);
 
         if (! $shouldCompute) {
@@ -312,10 +434,15 @@ class PaymentPacketInvoiceService
         }
 
         $packagePrice = (float) ($attributes['default_package_price'] ?? $existing?->default_package_price ?? 0);
+        $additionalItemsTotal = (float) ($attributes['additional_items_total'] ?? $existing?->additional_items_total ?? 0);
         $deliveryFee = (float) ($attributes['expedition_delivery_fee'] ?? $existing?->expedition_delivery_fee ?? 0);
 
         if (extension_loaded('bcmath')) {
-            $computedStr = bcadd(number_format($packagePrice, 2, '.', ''), number_format($deliveryFee, 2, '.', ''), 2);
+            $computedStr = bcadd(
+                bcadd(number_format($packagePrice, 2, '.', ''), number_format($additionalItemsTotal, 2, '.', ''), 2),
+                number_format($deliveryFee, 2, '.', ''),
+                2
+            );
             if (bccomp($computedStr, '9999999999999999.99', 2) === 1) {
                 throw ValidationException::withMessages([
                     'gross_amount' => ['The computed gross amount exceeds the maximum supported decimal(18,2) amount.'],
@@ -323,7 +450,7 @@ class PaymentPacketInvoiceService
             }
             $gross = (float) $computedStr;
         } else {
-            $gross = round($packagePrice + $deliveryFee, 2);
+            $gross = round($packagePrice + $additionalItemsTotal + $deliveryFee, 2);
             if ($gross > self::MAX_DECIMAL_18_2) {
                 throw ValidationException::withMessages([
                     'gross_amount' => ['The computed gross amount exceeds the maximum supported decimal(18,2) amount.'],
@@ -441,10 +568,43 @@ class PaymentPacketInvoiceService
         );
     }
 
+    private function isPaidInvoice(PaymentPacketInvoice $invoice): bool
+    {
+        $status = $invoice->payment_status instanceof PaymentInvoiceStatus
+            ? $invoice->payment_status
+            : PaymentInvoiceStatus::tryFrom((string) $invoice->payment_status);
+
+        return $status === PaymentInvoiceStatus::Paid;
+    }
+
+    private function ensureContractForPaidInvoiceIfPaid(PaymentPacketInvoice $invoice): void
+    {
+        if (! $this->isPaidInvoice($invoice)) {
+            return;
+        }
+
+        $existing = PaymentPacketContract::query()
+            ->where('payment_packet_id', $invoice->payment_packet_id)
+            ->whereNull('deleted_at')
+            ->lockForUpdate()
+            ->first();
+
+        if ($existing === null) {
+            PaymentPacketContract::query()->create([
+                'payment_packet_id' => (int) $invoice->payment_packet_id,
+                'payment_packet_contract_document_id' => null,
+                'is_signed' => false,
+                'signed_at' => null,
+            ]);
+        }
+    }
+
     private function forgetDependentCaches(?int $ownerId = null): void
     {
         CompanyOwnerScope::forgetListCache(self::CACHE_KEY_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(PaymentPacketService::CACHE_KEY_LIST, $ownerId);
+        CompanyOwnerScope::forgetListCache(PaymentPacketContractService::CACHE_KEY_LIST, $ownerId);
+        CompanyOwnerScope::forgetListCache(PaymentPacketContractDocumentService::CACHE_KEY_LIST, $ownerId);
         Cache::forget(CmoService::CACHE_KEY);
     }
 }

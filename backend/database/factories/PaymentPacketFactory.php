@@ -38,6 +38,7 @@ class PaymentPacketFactory extends Factory
             'nik' => sprintf('3273%012d', $seq),
             'name' => $this->faker->name(),
             'jenis_kelamin' => $this->faker->randomElement(['Laki-laki', 'Perempuan']),
+            'email' => $this->faker->safeEmail(),
             'phone_number' => $this->faker->numerify('08##########'),
             'wa_number' => $this->faker->numerify('08##########'),
             'send_address' => $this->faker->address(),

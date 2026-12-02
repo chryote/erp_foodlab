@@ -15,6 +15,7 @@ import {
   DEFAULT_CMO_MODULE,
 } from '@/modules/CMO/CmoModuleCard';
 import DashboardFlowSimulator from '@/pages/DashboardFlowSimulator';
+import { PaketUsahaSelectionMenu } from '@/pages/menu/CMO/PAKET_USAHA/PaketUsahaSelectionMenu';
 
 vi.mock('@/api/client');
 
@@ -102,6 +103,77 @@ describe('CMO Paket Usaha cascading menu', () => {
           meta: { count: filtered.length },
         };
       }
+    );
+  });
+
+  it('searches and lazy-loads default packages in sorted batches of ten', async () => {
+    const packages = Array.from({ length: 12 }, (_, index) => ({
+      id: index + 1,
+      company_owner_id: 21,
+      brand_name: `Brand ${String(index + 1).padStart(2, '0')}`,
+      packet_id: index + 1,
+      packet_category_id: 1,
+      price: 1000,
+    }));
+    vi.mocked(apiClient.fetchDefaultPackages).mockImplementation(
+      async (params) => ({
+        data: params?.page === 2 ? packages.slice(10) : packages.slice(0, 10),
+        meta: { count: packages.length, last_page: 2 },
+      })
+    );
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PaketUsahaSelectionMenu
+          companyOwnerId={21}
+          onSelect={vi.fn()}
+          onSelectChild={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByText('Brand 01')).toBeInTheDocument();
+    expect(apiClient.fetchDefaultPackages).toHaveBeenCalledWith(
+      expect.objectContaining({
+        company_owner_id: 21,
+        page: 1,
+        per_page: 10,
+        sort: 'brand_name,id',
+      })
+    );
+    const searchInput = screen.getByTestId('paket-usaha-search');
+    fireEvent.change(searchInput, { target: { value: 'Brand 01' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+    await waitFor(() => {
+      expect(apiClient.fetchDefaultPackages).toHaveBeenCalledWith(
+        expect.objectContaining({
+          company_owner_id: 21,
+          search: 'Brand 01',
+          page: 1,
+          per_page: 10,
+        })
+      );
+    });
+    const brandList = await screen.findByTestId('paket-usaha-brand-scroll');
+    expect(brandList).toHaveClass('max-h-48');
+    Object.defineProperties(brandList, {
+      scrollHeight: { configurable: true, value: 500 },
+      clientHeight: { configurable: true, value: 192 },
+      scrollTop: { configurable: true, writable: true, value: 308 },
+    });
+    fireEvent.scroll(brandList);
+
+    expect(await screen.findByText('Brand 12')).toBeInTheDocument();
+    expect(apiClient.fetchDefaultPackages).toHaveBeenCalledWith(
+      expect.objectContaining({
+        company_owner_id: 21,
+        page: 2,
+        per_page: 10,
+        sort: 'brand_name,id',
+      })
     );
   });
 
@@ -274,9 +346,14 @@ describe('CMO Paket Usaha cascading menu', () => {
     );
 
     await waitFor(() => {
-      expect(apiClient.fetchDefaultPackages).toHaveBeenCalledWith({
-        company_owner_id: 21,
-      });
+      expect(apiClient.fetchDefaultPackages).toHaveBeenCalledWith(
+        expect.objectContaining({
+          company_owner_id: 21,
+          page: 1,
+          per_page: 10,
+          sort: 'brand_name,id',
+        })
+      );
     });
 
     expect(await screen.findByText('Brand A')).toBeInTheDocument();
@@ -284,7 +361,7 @@ describe('CMO Paket Usaha cascading menu', () => {
     expect(screen.getByText('Brand C')).toBeInTheDocument();
     expect(screen.queryByText('Brand Eksklusif 22')).not.toBeInTheDocument();
 
-    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowRight}');
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
 
     expect(await screen.findByText('Input DP')).toBeInTheDocument();
     expect(screen.getByText('Input Pelunasan')).toBeInTheDocument();
@@ -296,6 +373,75 @@ describe('CMO Paket Usaha cascading menu', () => {
       { code: 'PAKET_USAHA', title: 'Paket Usaha' },
       'Brand C',
       { value: 'Pelunasan', nama: 'Pelunasan' }
+    );
+  });
+
+  it('searches and lazy-loads DashboardHeader Paket Usaha in batches of ten', async () => {
+    const user = userEvent.setup();
+    const packages = Array.from({ length: 12 }, (_, index) => ({
+      id: index + 1,
+      company_owner_id: 21,
+      brand_name: `Header Brand ${String(index + 1).padStart(2, '0')}`,
+      packet_id: index + 1,
+      packet_category_id: 1,
+      price: 1000,
+    }));
+    vi.mocked(apiClient.fetchDefaultPackages).mockImplementation(
+      async (params) => ({
+        data: params?.page === 2 ? packages.slice(10) : packages.slice(0, 10),
+        meta: { count: packages.length, last_page: 2 },
+      })
+    );
+
+    render(
+      <DashboardHeader
+        companies={companies}
+        selectedCompanyId={21}
+        onSelectPaketUsahaItem={vi.fn()}
+      />
+    );
+
+    await user.click(screen.getByTestId('dashboard-company-tab-21'));
+    await user.keyboard(
+      '{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}{ArrowDown}{ArrowRight}'
+    );
+
+    expect(await screen.findByText('Header Brand 01')).toBeInTheDocument();
+    const searchInput = screen.getByTestId('dashboard-paket-usaha-search');
+    expect(searchInput).toHaveClass('max-w-[250px]');
+    await user.type(searchInput, 'Header Brand');
+    await waitFor(() => {
+      expect(apiClient.fetchDefaultPackages).toHaveBeenCalledWith(
+        expect.objectContaining({
+          company_owner_id: 21,
+          search: 'Header Brand',
+          page: 1,
+          per_page: 10,
+          sort: 'brand_name,id',
+        })
+      );
+    });
+
+    const brandList = screen.getByTestId(
+      'dashboard-paket-usaha-brand-scroll'
+    );
+    expect(brandList).toHaveClass('max-h-48');
+    Object.defineProperties(brandList, {
+      scrollHeight: { configurable: true, value: 500 },
+      clientHeight: { configurable: true, value: 192 },
+      scrollTop: { configurable: true, writable: true, value: 308 },
+    });
+    fireEvent.scroll(brandList);
+
+    expect(await screen.findByText('Header Brand 12')).toBeInTheDocument();
+    expect(apiClient.fetchDefaultPackages).toHaveBeenCalledWith(
+      expect.objectContaining({
+        company_owner_id: 21,
+        search: 'Header Brand',
+        page: 2,
+        per_page: 10,
+        sort: 'brand_name,id',
+      })
     );
   });
 });

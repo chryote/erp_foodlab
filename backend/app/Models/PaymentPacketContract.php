@@ -49,4 +49,27 @@ class PaymentPacketContract extends Model
     {
         return $this->hasMany(PaymentPacketContractDocument::class, 'payment_packet_contract_id');
     }
+
+    public function signingToken(): string
+    {
+        return hash_hmac(
+            'sha256',
+            sprintf('contract:%d:packet:%d', (int) $this->id, (int) $this->payment_packet_id),
+            (string) config('app.key')
+        );
+    }
+
+    public function signingPath(): string
+    {
+        return sprintf('/contracts/%d/sign?token=%s', (int) $this->id, $this->signingToken());
+    }
+
+    public function isValidSigningToken(?string $token): bool
+    {
+        if ($token === null || trim($token) === '') {
+            return false;
+        }
+
+        return hash_equals($this->signingToken(), trim($token));
+    }
 }
