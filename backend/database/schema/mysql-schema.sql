@@ -986,6 +986,48 @@ CREATE TABLE `users` (
   UNIQUE KEY `users_email_unique` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `whatsapp_messages`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `whatsapp_messages` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `company_id` bigint unsigned DEFAULT NULL,
+  `wamid` varchar(191) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `direction` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `message_type` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'queued',
+  `phone_number_id` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `recipient_phone` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `sender_phone` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `contact_name` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `template_name` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `template_language` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `body_text` text COLLATE utf8mb4_unicode_ci,
+  `media_url` varchar(2048) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `media_id` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `context_type` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `context_id` bigint unsigned DEFAULT NULL,
+  `payload` json DEFAULT NULL,
+  `response_payload` json DEFAULT NULL,
+  `error_code` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `error_message` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `sent_at` timestamp NULL DEFAULT NULL,
+  `delivered_at` timestamp NULL DEFAULT NULL,
+  `read_at` timestamp NULL DEFAULT NULL,
+  `failed_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `wa_messages_wamid_active_unique` (`wamid`,`active_flag`),
+  KEY `wa_msg_comp_del_dir_id_idx` (`company_id`,`deleted_at`,`direction`,`id`),
+  KEY `wa_msg_comp_del_status_id_idx` (`company_id`,`deleted_at`,`status`,`id`),
+  KEY `wa_msg_del_recipient_id_idx` (`deleted_at`,`recipient_phone`,`id`),
+  KEY `wa_msg_del_created_id_idx` (`deleted_at`,`created_at`,`id`),
+  CONSTRAINT `whatsapp_messages_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -1066,5 +1108,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (73,'2026_11_30_170
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (74,'2026_11_30_170100_add_primary_document_fk_to_payment_packet_contracts_table',53);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (75,'2026_12_01_100000_consolidate_packet_names_into_packets',54);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (76,'2026_12_01_120000_add_wizard_fields_to_cmo_payment_packet_tables',55);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (77,'2026_12_02_100000_create_whatsapp_messages_table',56);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;
