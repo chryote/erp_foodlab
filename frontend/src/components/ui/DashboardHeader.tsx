@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LogOut } from 'lucide-react';
 import {
   fetchCmoEnums,
@@ -11,10 +11,12 @@ import {
   type ErpModuleOverview,
 } from '@/api/client';
 import {
+  CMO_LIST_PAGE_SIZE,
   DEFAULT_CMO_ENUMS,
   getPaymentTypeMenuTitle,
   groupDefaultPackagesByBrand,
 } from '@/lib/cmoResources';
+import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import { Button } from './Button';
 import { ConfirmDialog } from './Modal';
 import { ThemeToggle } from './ThemeToggle';
@@ -189,62 +191,105 @@ const PaketUsahaHeaderSubMenu: React.FC<PaketUsahaHeaderSubMenuProps> = ({
   onSelectItem,
   onSelectPaketUsahaItem,
 }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, submitSearch] = useDebouncedSearch(search);
   const [packages, setPackages] = useState<DefaultPackage[]>([]);
-  const [paymentTypes, setPaymentTypes] = useState<EnumOption[]>(
+  const [paymentTypes, setPaymentTypes] = useState(
     DEFAULT_CMO_ENUMS.payment_type
   );
   const [loading, setLoading] = useState(false);
-  const [loadedCompanyId, setLoadedCompanyId] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const requestId = useRef(0);
 
-  const loadPaketUsaha = React.useCallback(() => {
-    if (loadedCompanyId === company.id) {
-      return;
-    }
+  const loadPage = useCallback(
+    async (pageToLoad: number, searchTerm: string, append: boolean) => {
+      const request = ++requestId.current;
+      if (append) {
+        setLoadingMore(true);
+        setLoadMoreError(null);
+      } else {
+        setLoading(true);
+        setError(null);
+        setLoadMoreError(null);
+      }
 
-    setLoading(true);
-    Promise.allSettled([
-      fetchDefaultPackages({ company_owner_id: company.id }),
-      fetchCmoEnums(),
-    ])
-      .then(([packagesResult, enumsResult]) => {
-        if (packagesResult.status === 'fulfilled') {
-          setPackages(packagesResult.value?.data ?? []);
+      try {
+        const [response, enumsResponse] = await Promise.all([
+          fetchDefaultPackages({
+            page: pageToLoad,
+            per_page: CMO_LIST_PAGE_SIZE,
+            company_owner_id: company.id,
+            search: searchTerm.trim() || undefined,
+            sort: 'brand_name,id',
+          }),
+          append ? Promise.resolve(null) : fetchCmoEnums(),
+        ]);
+        if (request !== requestId.current) return;
+
+        setPackages((current) =>
+          append ? [...current, ...response.data] : response.data
+        );
+        setPage(pageToLoad);
+        setHasMore(
+          response.meta.last_page !== undefined
+            ? pageToLoad < response.meta.last_page
+            : response.data.length === CMO_LIST_PAGE_SIZE
+        );
+        if (enumsResponse?.data?.payment_type?.length) {
+          setPaymentTypes(enumsResponse.data.payment_type);
+        }
+      } catch (requestError) {
+        if (request !== requestId.current) return;
+        const message =
+          requestError instanceof Error
+            ? requestError.message
+            : 'Gagal memuat daftar Paket Usaha.';
+        if (append) {
+          setLoadMoreError(message);
         } else {
-          setPackages([]);
+          setError(message);
         }
-        if (
-          enumsResult.status === 'fulfilled' &&
-          enumsResult.value?.data?.payment_type?.length
-        ) {
-          setPaymentTypes(enumsResult.value.data.payment_type);
+      } finally {
+        if (request === requestId.current) {
+          setLoading(false);
+          setLoadingMore(false);
         }
-        setLoadedCompanyId(company.id);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  }, [company.id, loadedCompanyId]);
+      }
+    },
+    [company.id]
+  );
 
   useEffect(() => {
-    loadPaketUsaha();
-  }, [loadPaketUsaha]);
+    if (!isOpen) return;
+    setPackages([]);
+    setPage(0);
+    setHasMore(false);
+    void loadPage(1, debouncedSearch, false);
+    return () => {
+      requestId.current += 1;
+    };
+  }, [debouncedSearch, isOpen, loadPage]);
 
-  const handleOpenChange = (open: boolean) => {
-    if (open) {
-      loadPaketUsaha();
-    }
-  };
-
-  const { brandNames } = useMemo(
-    () => groupDefaultPackagesByBrand(packages, company.id),
-    [packages, company.id]
-  );
+  const { brandNames } = useMemo(() => {
+    const grouped = groupDefaultPackagesByBrand(packages, company.id);
+    return {
+      ...grouped,
+      brandNames: grouped.brandNames.sort((first, second) =>
+        first.localeCompare(second, 'id', { sensitivity: 'base' })
+      ),
+    };
+  }, [company.id, packages]);
 
   const contentBorderClass =
     theme === 'dark' ? 'border-gray-800' : 'border-gray-200';
 
   return (
-    <MenubarSub onOpenChange={handleOpenChange}>
+    <MenubarSub onOpenChange={setIsOpen}>
       <MenubarSubTrigger
         className="border-b last:border-none border-border"
         aria-current={
@@ -253,52 +298,124 @@ const PaketUsahaHeaderSubMenu: React.FC<PaketUsahaHeaderSubMenuProps> = ({
       >
         {menuItem.title}
       </MenubarSubTrigger>
-      <MenubarSubContent className={`w-max ${contentBorderClass}`}>
+      <MenubarSubContent
+        className={`w-[250px] max-w-[250px] ${contentBorderClass}`}
+      >
+        <div className="w-full max-w-[250px] p-2">
+          <label
+            htmlFor={`dashboard-paket-usaha-search-${company.id}`}
+            className="mb-1 block text-xs font-medium text-muted-foreground"
+          >
+            Cari Paket Usaha
+          </label>
+          <input
+            id={`dashboard-paket-usaha-search-${company.id}`}
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                submitSearch();
+              }
+            }}
+            placeholder="Cari nama brand..."
+            data-testid="dashboard-paket-usaha-search"
+            className="mb-2 h-8 w-full max-w-[250px] rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </div>
         {loading ? (
           <MenubarItem disabled>Memuat paket usaha...</MenubarItem>
+        ) : error ? (
+          <div
+            role="alert"
+            className="max-w-64 whitespace-normal px-3 py-2 text-sm text-destructive"
+          >
+            <p>{error}</p>
+            <button
+              type="button"
+              onClick={() =>
+                void loadPage(1, debouncedSearch, false)
+              }
+              className="mt-1 underline"
+            >
+              Coba lagi
+            </button>
+          </div>
         ) : brandNames.length === 0 ? (
           <MenubarItem disabled>Belum ada paket usaha</MenubarItem>
         ) : (
-          brandNames.map((brandName) => (
-            <MenubarSub key={brandName}>
-              <MenubarSubTrigger className="border-b last:border-none border-border">
-                {brandName}
-              </MenubarSubTrigger>
-              <MenubarSubContent className={`w-max ${contentBorderClass}`}>
-                {paymentTypes.map((option) => {
-                  const title = getPaymentTypeMenuTitle(option);
-                  const childItem: HorizontalMenuItem = {
-                    code: `PAKET_USAHA_${option.value.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`,
-                    title: `${brandName} - ${title}`,
-                  };
-                  return (
-                    <MenubarItem
-                      key={option.value}
-                      className="border-b last:border-none border-border"
-                      onSelect={() => {
-                        onSelectCompany?.(company);
-                        onSelectModule?.(module);
-                        onSelectSubMenu?.(menuItem);
-                        onSelectChildSubMenu?.(childItem);
-                        if (onSelectPaketUsahaItem) {
-                          onSelectPaketUsahaItem(
-                            company,
-                            menuItem,
-                            brandName,
-                            option
-                          );
-                        } else {
-                          onSelectItem?.(company, 'CMO', menuItem);
-                        }
-                      }}
-                    >
-                      {title}
-                    </MenubarItem>
-                  );
-                })}
-              </MenubarSubContent>
-            </MenubarSub>
-          ))
+          <div
+            className="max-h-48 overflow-y-auto overscroll-contain"
+            data-testid="dashboard-paket-usaha-brand-scroll"
+            onScroll={(event) => {
+              const element = event.currentTarget;
+              if (
+                element.scrollHeight - element.scrollTop - element.clientHeight <
+                32 &&
+                hasMore &&
+                !loadingMore
+              ) {
+                void loadPage(page + 1, debouncedSearch, true);
+              }
+            }}
+          >
+            {brandNames.map((brandName) => (
+              <MenubarSub key={brandName}>
+                <MenubarSubTrigger className="min-h-10 border-b last:border-none border-border">
+                  {brandName}
+                </MenubarSubTrigger>
+                <MenubarSubContent className={`w-max ${contentBorderClass}`}>
+                  {paymentTypes.map((option) => {
+                    const title = getPaymentTypeMenuTitle(option);
+                    const childItem: HorizontalMenuItem = {
+                      code: `PAKET_USAHA_${option.value.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`,
+                      title: `${brandName} - ${title}`,
+                    };
+                    return (
+                      <MenubarItem
+                        key={option.value}
+                        className="border-b last:border-none border-border"
+                        onSelect={() => {
+                          onSelectCompany?.(company);
+                          onSelectModule?.(module);
+                          onSelectSubMenu?.(menuItem);
+                          onSelectChildSubMenu?.(childItem);
+                          if (onSelectPaketUsahaItem) {
+                            onSelectPaketUsahaItem(
+                              company,
+                              menuItem,
+                              brandName,
+                              option
+                            );
+                          } else {
+                            onSelectItem?.(company, 'CMO', menuItem);
+                          }
+                        }}
+                      >
+                        {title}
+                      </MenubarItem>
+                    );
+                  })}
+                </MenubarSubContent>
+              </MenubarSub>
+            ))}
+            {loadingMore && (
+              <p role="status" className="py-2 text-center text-xs text-muted-foreground">
+                Memuat lebih banyak...
+              </p>
+            )}
+            {loadMoreError && (
+              <button
+                type="button"
+                onClick={() => void loadPage(page + 1, debouncedSearch, true)}
+                className="w-full py-2 text-xs text-destructive underline"
+              >
+                {loadMoreError} Coba lagi.
+              </button>
+            )}
+          </div>
         )}
       </MenubarSubContent>
     </MenubarSub>

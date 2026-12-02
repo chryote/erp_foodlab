@@ -413,22 +413,33 @@ describe('CMO PaymentPacketWizard CRUD', () => {
   it('renders split CRUD layout and completes the 4-screen PaymentPacketWizard flow', async () => {
     renderPage();
 
-    const modalDialog = await screen.findByTestId('payment-packet-crud-workspace');
-    expect(modalDialog).toHaveAttribute('role', 'dialog');
-    expect(modalDialog).toHaveClass('max-w-[95vw]', 'h-[92vh]', 'max-h-[92vh]');
+    const workspace = await screen.findByTestId('payment-packet-crud-workspace');
+    expect(workspace).not.toHaveAttribute('role', 'dialog');
     expect(screen.getByTestId('payment-packet-split-layout')).toBeInTheDocument();
     expect(screen.getByTestId('payment-packet-form-panel')).toBeInTheDocument();
     expect(screen.getByTestId('payment-packet-table-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('payment-packet-wizard')).not.toHaveClass(
+      'rounded-xl',
+      'border',
+      'bg-card'
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Tutup' })
+    ).not.toBeInTheDocument();
 
     // Existing row appears in right DataTable
     expect(await screen.findByText('Budi Existing')).toBeInTheDocument();
 
     // Pilih Paket only includes Brand A packages (not Brand B)
-    const packageSelect = screen.getByTestId('payment-packet-default_package_id-select') as HTMLSelectElement;
-    await waitFor(() => {
-      expect(within(packageSelect).queryByText(/Paket Hemat A/)).toBeInTheDocument();
-    });
-    expect(within(packageSelect).queryByText(/Paket Sultan B/)).not.toBeInTheDocument();
+    const packageSelect = screen.getByRole('combobox', { name: 'Pilih Paket' });
+    fireEvent.focus(packageSelect);
+    expect(
+      await screen.findByRole('option', { name: /Paket Hemat A/ })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', { name: /Paket Sultan B/ })
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('option', { name: /Paket Hemat A/ }));
 
     // Fill Screen 1
     fireEvent.change(screen.getByTestId('payment-packet-nik-input'), {
@@ -448,30 +459,46 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     });
 
     // Cascading Wilayah selection
-    fireEvent.change(screen.getByTestId('payment-packet-provinsi_id-select'), {
-      target: { value: '32' },
-    });
+    const provinceCombobox = screen.getByTestId(
+      'payment-packet-provinsi_id-select'
+    );
+    fireEvent.focus(provinceCombobox);
+    fireEvent.change(provinceCombobox, { target: { value: 'JAWA BARAT' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'JAWA BARAT' }));
     await waitFor(() => {
       expect(apiClient.fetchKabupatenKotas).toHaveBeenCalledWith({ provinsi_id: 32 });
     });
 
-    fireEvent.change(await screen.findByTestId('payment-packet-kabupaten_kota_id-select'), {
-      target: { value: '3273' },
-    });
+    const kabupatenCombobox = await screen.findByTestId(
+      'payment-packet-kabupaten_kota_id-select'
+    );
+    fireEvent.focus(kabupatenCombobox);
+    fireEvent.change(kabupatenCombobox, { target: { value: 'KOTA BANDUNG' } });
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'KOTA BANDUNG' })
+    );
     await waitFor(() => {
       expect(apiClient.fetchKecamatans).toHaveBeenCalledWith({ kabupaten_kota_id: 3273 });
     });
 
-    fireEvent.change(await screen.findByTestId('payment-packet-kecamatan_id-select'), {
-      target: { value: '327301' },
-    });
+    const kecamatanCombobox = await screen.findByTestId(
+      'payment-packet-kecamatan_id-select'
+    );
+    fireEvent.focus(kecamatanCombobox);
+    fireEvent.change(kecamatanCombobox, { target: { value: 'SUKASARI' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'SUKASARI' }));
     await waitFor(() => {
       expect(apiClient.fetchKelurahans).toHaveBeenCalledWith({ kecamatan_id: 327301 });
     });
 
-    fireEvent.change(await screen.findByTestId('payment-packet-kelurahan_id-select'), {
-      target: { value: '3273011001' },
-    });
+    const kelurahanCombobox = await screen.findByTestId(
+      'payment-packet-kelurahan_id-select'
+    );
+    fireEvent.focus(kelurahanCombobox);
+    fireEvent.change(kelurahanCombobox, { target: { value: 'GEGERKALONG' } });
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'GEGERKALONG' })
+    );
 
     fireEvent.change(screen.getByTestId('payment-packet-latitude-longitude-input'), {
       target: { value: '-6.885000, 107.613000' },
@@ -574,12 +601,21 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     expect(detailModal).toHaveTextContent('Budi Existing');
     expect(detailModal).toHaveTextContent('Tepung Premix');
     expect(detailModal).toHaveTextContent('Saus Signature');
+    expect(
+      within(detailModal).queryByRole('button', { name: 'Tutup' })
+    ).not.toBeInTheDocument();
+    expect(
+      within(detailModal).getByRole('button', { name: 'Tutup Modal' })
+    ).toBeInTheDocument();
 
     // Switch from Detail -> Invoice modal
     fireEvent.click(screen.getByTestId('detail-modal-open-invoice-btn'));
     const invoiceModal = await screen.findByTestId('payment-packet-invoice-modal');
     expect(invoiceModal).toHaveTextContent('INV-CMO-1-ABC123');
     expect(invoiceModal).toHaveTextContent('5.075.000');
+    expect(
+      within(invoiceModal).queryByRole('button', { name: 'Tutup' })
+    ).not.toBeInTheDocument();
 
     // Check status via Midtrans button inside Invoice modal
     fireEvent.click(screen.getByTestId('invoice-modal-check-status-btn'));
@@ -602,7 +638,9 @@ describe('CMO PaymentPacketWizard CRUD', () => {
       });
     });
 
-    fireEvent.click(within(invoiceModal).getByRole('button', { name: 'Tutup' }));
+    fireEvent.click(
+      within(invoiceModal).getByRole('button', { name: 'Tutup Modal' })
+    );
 
     // Edit hydrates wizard
     fireEvent.click(screen.getByTestId('edit-row-1'));
@@ -659,11 +697,15 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     expect(await screen.findByTestId('payment-packet-wizard-step-1')).toBeInTheDocument();
 
     const provSelect = screen.getByTestId('payment-packet-provinsi_id-select');
-    await waitFor(() => {
-      expect(within(provSelect).queryByText('Daerah Istimewa Yogyakarta')).toBeInTheDocument();
+    fireEvent.focus(provSelect);
+    fireEvent.change(provSelect, {
+      target: { value: 'Daerah Istimewa Yogyakarta' },
     });
-
-    fireEvent.change(provSelect, { target: { value: '34' } });
+    fireEvent.click(
+      await screen.findByRole('option', {
+        name: 'Daerah Istimewa Yogyakarta',
+      })
+    );
     expect(screen.getByTestId('payment-packet-latitude-longitude-input')).toHaveValue(
       '-7.795580, 110.369490'
     );
