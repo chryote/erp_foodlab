@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '../api/client';
@@ -7,6 +7,7 @@ import { MasterPaketCrudModal } from '../modules/CPO/MasterPaketCrudModal';
 import { ViewPaketAwalModal } from '../modules/CPO/ViewPaketAwalModal';
 import { getDashboardMenuPage } from '../pages/menuPages';
 import CpoKelolaVendorPage from '../pages/menu/CPO/KELOLA_VENDOR/direct';
+import CpoMasterItemPage from '../pages/menu/CPO/INPUT_ITEM/master-item';
 import CpoMasterPaketAwalPage from '../pages/menu/CPO/INPUT_PAKET/master-paket-paket-awal';
 
 vi.mock('../api/client');
@@ -78,6 +79,10 @@ function renderMasterPackagePages(
             element={<CpoKelolaVendorPage />}
           />
           <Route
+            path="/dashboard/company/:companyId/menu/CPO/INPUT_ITEM/master-item"
+            element={<CpoMasterItemPage />}
+          />
+          <Route
             path="/dashboard/company/:companyId/menu/CPO/INPUT_PAKET/master-paket-paket-awal"
             element={<CpoMasterPaketAwalPage />}
           />
@@ -95,6 +100,21 @@ function scrollToBottom(testId: string) {
     scrollTop: { configurable: true, writable: true, value: 600 },
   });
   fireEvent.scroll(scrollContainer);
+}
+
+function stubPopoverBrowserApis() {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+    configurable: true,
+    value: vi.fn(),
+  });
 }
 
 function mockCpoReferenceLists() {
@@ -143,6 +163,231 @@ describe('CPO page lazy loading', () => {
         '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
       )
     ).toBe(CpoMasterPaketAwalPage);
+    expect(
+      getDashboardMenuPage('/dashboard/company/1/menu/CPO/INPUT_ITEM/direct')
+    ).toBe(CpoMasterItemPage);
+    expect(
+      getDashboardMenuPage('/dashboard/company/1/menu/CPO/INPUT_PAKET/direct')
+    ).toBe(CpoMasterPaketAwalPage);
+    expect(
+      getDashboardMenuPage(
+        '/dashboard/company/1/menu/CPO/INPUT_PAKET/daftar-paket-awal'
+      )
+    ).toBeNull();
+  });
+
+  it('shows a single Kelola vendor header without the Item Vendor subtitle', async () => {
+    renderMasterPackagePages();
+
+    await screen.findByTestId('packet-vendor-crud-modal-page');
+    expect(
+      screen.getAllByRole('heading', { name: 'Kelola vendor' })
+    ).toHaveLength(1);
+    expect(screen.queryByRole('heading', { name: 'Item Vendor' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Kelola item yang disediakan oleh vendor')
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows a single Master Item header without a duplicate subtitle', async () => {
+    renderMasterPackagePages(
+      '/dashboard/company/1/menu/CPO/INPUT_ITEM/master-item'
+    );
+
+    await screen.findByTestId('master-item-crud-modal-page');
+    expect(
+      screen.getAllByRole('heading', { name: 'Master Item' })
+    ).toHaveLength(1);
+    expect(
+      screen.queryByText(
+        'Kelola item vendor dan item internal berdasarkan tipe item'
+      )
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('master-item-tabs')
+    ).not.toBeInTheDocument();
+  });
+
+  it('loads Kelola Item vendors lazily and fetches more options on scroll', async () => {
+    stubPopoverBrowserApis();
+    vi.mocked(apiClient.fetchPacketVendors).mockImplementation(
+      async (params) => {
+        const page = params?.page ?? 1;
+        const data = page === 1 ? [vendors[0]] : [vendors[1]];
+        return {
+          data,
+          meta: { count: data.length, total: vendors.length, last_page: 2 },
+        };
+      }
+    );
+
+    renderMasterPackagePages(
+      '/dashboard/company/1/menu/CPO/INPUT_ITEM/master-item'
+    );
+    await screen.findByTestId('master-item-crud-modal-page');
+    expect(apiClient.fetchPacketVendors).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Pilih vendor' }));
+    expect(await screen.findByText('Vendor halaman pertama')).toBeInTheDocument();
+    expect(apiClient.fetchPacketVendors).toHaveBeenCalledWith({
+      page: 1,
+      per_page: 10,
+      sort: 'name,id',
+    });
+
+    scrollToBottom('master-item-crud-modal-packet_vendor_id-input-options');
+    expect(
+      await screen.findByText('Vendor halaman berikutnya')
+    ).toBeInTheDocument();
+    expect(apiClient.fetchPacketVendors).toHaveBeenCalledWith({
+      page: 2,
+      per_page: 10,
+      sort: 'name,id',
+    });
+
+    const options = screen.getByTestId(
+      'master-item-crud-modal-packet_vendor_id-input-options'
+    );
+    expect(within(options).queryByText('Vendor Paket')).not.toBeInTheDocument();
+    fireEvent.click(within(options).getByText('Vendor halaman berikutnya'));
+    fireEvent.change(screen.getByLabelText('Nama Item'), {
+      target: { value: 'Item vendor terpilih' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah' }));
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+    await waitFor(() => {
+      expect(apiClient.createItem).toHaveBeenCalledWith({
+        packet_vendor_id: 2,
+        code: null,
+        name: 'Item vendor terpilih',
+        type: 'Bahan',
+      });
+    });
+  });
+
+  it('searches packet vendors from the Paket Awal owner picker', async () => {
+    stubPopoverBrowserApis();
+    vi.mocked(apiClient.fetchDefaultPackages).mockResolvedValue({
+      data: [],
+      meta: { count: 0, last_page: 1 },
+    });
+    vi.mocked(apiClient.fetchPacketVendors).mockResolvedValue({
+      data: [vendors[0]],
+      meta: { count: 1, last_page: 1 },
+    });
+
+    renderMasterPackagePages(
+      '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
+    );
+    expect(await screen.findByTestId('master-paket-default-packages-scroll')).toBeInTheDocument();
+    expect(apiClient.fetchPacketVendors).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Pilih vendor' }));
+    expect(await screen.findByText('Vendor halaman pertama')).toBeInTheDocument();
+    const options = screen.getByTestId('cpo-package-owner-options');
+    expect(
+      within(options).queryByText('PT. Slaras Nusa Foodlab')
+    ).not.toBeInTheDocument();
+    expect(within(options).queryByText('Perusahaan')).not.toBeInTheDocument();
+    expect(within(options).queryByText('Vendor Paket')).not.toBeInTheDocument();
+    expect(apiClient.fetchCompanies).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByPlaceholderText('Cari vendor...'), {
+      target: { value: 'Vendor halaman' },
+    });
+
+    await waitFor(() => {
+      expect(apiClient.fetchPacketVendors).toHaveBeenLastCalledWith({
+        page: 1,
+        per_page: 10,
+        search: 'Vendor halaman',
+        company_owner_id: 1,
+        sort: 'name,id',
+      });
+    });
+
+    fireEvent.click(await within(options).findByText('Vendor halaman pertama'));
+    fireEvent.change(screen.getByLabelText('Nama Paket'), {
+      target: { value: 'Paket Vendor Baru' },
+    });
+    fireEvent.change(screen.getByLabelText('Kategori Paket'), {
+      target: { value: 'Kategori Vendor' },
+    });
+    fireEvent.change(screen.getByLabelText('Nama Brand'), {
+      target: { value: 'Brand Vendor' },
+    });
+    fireEvent.click(screen.getByTestId('paket-awal-wizard-next-1'));
+    expect(screen.getByTestId('paket-awal-wizard-step-2')).toBeInTheDocument();
+  });
+
+  it('labels Paket Awal step-two item columns and uses an icon delete action', async () => {
+    stubPopoverBrowserApis();
+    const packageItem: apiClient.Item = {
+      id: 70,
+      company_id: null,
+      packet_vendor_id: vendors[0].id,
+      company: null,
+      packet_vendor: vendors[0],
+      code: 'BHN-070',
+      name: 'Bahan Uji',
+      type: 'Bahan',
+    };
+    vi.mocked(apiClient.fetchItems).mockResolvedValue({
+      data: [packageItem],
+      meta: { count: 1 },
+    });
+    vi.mocked(apiClient.fetchDefaultPackages).mockResolvedValue({
+      data: [],
+      meta: { count: 0, last_page: 1 },
+    });
+    vi.mocked(apiClient.fetchPacketVendors).mockResolvedValue({
+      data: [vendors[0]],
+      meta: { count: 1, last_page: 1 },
+    });
+
+    renderMasterPackagePages(
+      '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
+    );
+    expect(
+      screen.getByTestId('master-paket-crud-modal-split-layout')
+    ).toHaveClass('min-w-0');
+    expect(
+      screen.getByTestId('master-paket-crud-modal-form-panel')
+    ).toHaveClass('min-w-0', 'max-w-full');
+    expect(screen.getByLabelText('Nama Paket')).toHaveClass(
+      'min-w-0',
+      'max-w-full'
+    );
+    fireEvent.click(screen.getByRole('combobox', { name: 'Pilih vendor' }));
+    const vendorOptions = await screen.findByTestId('cpo-package-owner-options');
+    fireEvent.click(await within(vendorOptions).findByText(vendors[0].name));
+    fireEvent.change(screen.getByLabelText('Nama Paket'), {
+      target: { value: 'Paket Uji' },
+    });
+    fireEvent.change(screen.getByLabelText('Kategori Paket'), {
+      target: { value: 'Kategori Uji' },
+    });
+    fireEvent.change(screen.getByLabelText('Nama Brand'), {
+      target: { value: 'Brand Uji' },
+    });
+    fireEvent.click(screen.getByTestId('paket-awal-wizard-next-1'));
+
+    fireEvent.change(screen.getByLabelText('Pilih Item'), {
+      target: { value: String(packageItem.id) },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah Item' }));
+
+    expect(screen.getByText('Nama Bahan')).toBeInTheDocument();
+    expect(screen.getByText('Kode')).toBeInTheDocument();
+    expect(screen.getByText('Qty')).toBeInTheDocument();
+    expect(screen.getByText('BHN-070')).toBeInTheDocument();
+    expect(screen.getByLabelText('Qty Bahan Uji')).toBeInTheDocument();
+
+    const removeButton = screen.getByTestId('paket-awal-remove-item-70');
+    expect(removeButton).toHaveClass('h-9', 'w-9', 'p-0');
+    expect(removeButton.querySelector('svg')).toBeInTheDocument();
+    expect(removeButton).toHaveAttribute('aria-label', 'Hapus Bahan Uji');
+    fireEvent.click(removeButton);
+    expect(screen.queryByText('BHN-070')).not.toBeInTheDocument();
   });
 
   it('loads vendor rows incrementally without a card or pagination', async () => {
@@ -157,15 +402,7 @@ describe('CPO page lazy loading', () => {
       }
     );
 
-    renderWithQueryClient(
-      <MasterPaketCrudModal
-        isOpen
-        pageMode
-        company={company}
-        companies={[company]}
-        onClose={() => undefined}
-      />
-    );
+    renderMasterPackagePages();
 
     expect(
       await screen.findByText('Vendor halaman pertama')
@@ -175,14 +412,15 @@ describe('CPO page lazy loading', () => {
       per_page: 10,
       sort: 'name,id',
     });
+    expect(apiClient.fetchItems).not.toHaveBeenCalled();
     expect(
-      screen.getByTestId('master-paket-crud-modal-form-panel')
+      screen.getByTestId('packet-vendor-crud-modal-form-panel')
     ).not.toHaveClass('rounded-xl', 'border', 'bg-muted/25');
     expect(
-      screen.queryByTestId('master-paket-crud-modal-pagination-info')
+      screen.queryByTestId('packet-vendor-crud-modal-pagination-info')
     ).not.toBeInTheDocument();
 
-    scrollToBottom('master-paket-crud-modal-table-scroll');
+    scrollToBottom('packet-vendor-crud-modal-table-scroll');
     expect(
       await screen.findByText('Vendor halaman berikutnya')
     ).toBeInTheDocument();
@@ -272,12 +510,42 @@ describe('CPO page lazy loading', () => {
     );
 
     expect(await screen.findByText('Brand halaman pertama')).toBeInTheDocument();
+    expect(screen.getByTestId('edit-row-1')).toHaveClass('h-9', 'w-9', 'p-0');
+    expect(screen.getByTestId('delete-row-1')).toHaveClass('h-9', 'w-9', 'p-0');
+    expect(screen.getByTestId('edit-row-1').querySelector('svg')).toBeInTheDocument();
+    expect(screen.getByTestId('delete-row-1').querySelector('svg')).toBeInTheDocument();
+    expect(screen.getByTestId('edit-row-1')).toHaveAttribute(
+      'aria-label',
+      'Edit 1'
+    );
+    expect(screen.getByTestId('delete-row-1')).toHaveAttribute(
+      'aria-label',
+      'Hapus 1'
+    );
     expect(
       screen.queryByRole('navigation', { name: 'Halaman Master Paket' })
     ).not.toBeInTheDocument();
     expect(
       screen.getByTestId('master-paket-tab-default-package')
     ).toHaveAttribute('aria-selected', 'true');
+    const packageValueBanner = screen.getByTestId(
+      'master-paket-default-packages-total-banner'
+    );
+    expect(packageValueBanner).toHaveTextContent(
+      'Nilai Paket Awal Dimuat (1 Paket)'
+    );
+    expect(
+      screen.getByTestId('master-paket-default-packages-total-banner-value')
+    ).toHaveTextContent('1.000');
+    expect(
+      screen.getByLabelText('Nama Paket')
+    ).toHaveClass('h-9');
+    expect(
+      screen.getByTestId('master-paket-crud-modal-form-panel')
+    ).not.toHaveClass('rounded-xl', 'border', 'bg-card/70', 'p-4');
+    expect(
+      screen.getByTestId('master-paket-default-packages-scroll')
+    ).toHaveClass('overflow-auto');
     expect(apiClient.fetchDefaultPackages).toHaveBeenCalledWith({
       page: 1,
       per_page: 10,

@@ -687,6 +687,7 @@ type PendingCrudAction<T> =
 export interface CrudModalProps<T extends CrudEntity> {
   isOpen: boolean;
   title: string;
+  eyebrow?: string;
   subtitle?: string;
   testId?: string;
   tabs?: React.ReactNode;
@@ -736,6 +737,7 @@ export interface CrudModalProps<T extends CrudEntity> {
 export function CrudModal<T extends CrudEntity>({
   isOpen,
   title,
+  eyebrow,
   subtitle,
   testId = 'crud-modal',
   tabs,
@@ -1318,6 +1320,7 @@ export function CrudModal<T extends CrudEntity>({
           className="mx-auto flex min-h-[calc(100dvh-12rem)] max-w-340 flex-col gap-4"
         >
           <CardHeader
+            eyebrow={eyebrow}
             title={title}
             subtitle={subtitle}
             actions={

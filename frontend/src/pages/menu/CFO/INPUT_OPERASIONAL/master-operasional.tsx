@@ -364,8 +364,8 @@ export default function CfoMasterOperasionalPage() {
             data-testid="master-operasional-kategori-section"
           >
             <CardHeader
-              eyebrow='CFO / Input Modal'
-              title="Kelola kategori"
+              eyebrow="CFO / Kelola data operasional"
+              title="Kelola kategori dan tipe"
             />
             <form
               className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end"

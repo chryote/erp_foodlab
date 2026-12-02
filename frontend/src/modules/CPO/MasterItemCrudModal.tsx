@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import type {
   Company,
   Item,
@@ -7,19 +7,8 @@ import type {
   PacketVendor,
 } from '@/api/client';
 import { type CrudFieldConfig, CrudModal } from '@/components/ui';
-import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
 import { DEFAULT_CPO_ENUMS, useItemCrudResource } from '@/lib/cpoResources';
 import { cn } from '@/lib/utils';
-
-export type MasterItemTabKey = 'vendor' | 'internal';
-
-export const MASTER_ITEM_TABS: Array<{
-  key: MasterItemTabKey;
-  label: string;
-}> = [
-  { key: 'vendor', label: 'Item Vendor' },
-  { key: 'internal', label: 'Item Internal' },
-];
 
 export interface MasterItemCrudModalProps {
   isOpen: boolean;
@@ -32,46 +21,19 @@ export interface MasterItemCrudModalProps {
 export const MasterItemCrudModal: React.FC<MasterItemCrudModalProps> = ({
   isOpen,
   pageMode = false,
-  company = null,
-  companies,
   onClose,
 }) => {
-  const [activeTab, setActiveTab] = useState<MasterItemTabKey>('vendor');
-
-  const activeCompany = useMemo<Company | null>(() => {
-    if (company) {
-      return company;
-    }
-    const activeCompanyId = getActiveCompanyId();
-    if (activeCompanyId !== null && companies && companies.length > 0) {
-      return companies.find((c) => c.id === activeCompanyId) ?? null;
-    }
-    return null;
-  }, [companies, company]);
-
   const {
     enums,
     allItems,
     allPacketVendors,
     loading,
     error,
-    clearError,
     createItem,
     updateItem,
     removeItem,
     pageQuery,
-  } = useItemCrudResource(
-    isOpen,
-    pageMode,
-    activeTab === 'internal' ? (activeCompany?.id ?? getActiveCompanyId()) : null
-  );
-
-  useEffect(() => {
-    if (!isOpen) {
-      setActiveTab('vendor');
-      clearError();
-    }
-  }, [isOpen, clearError]);
+  } = useItemCrudResource(isOpen, pageMode, null);
 
   const itemTypes = useMemo(
     () =>
@@ -126,50 +88,8 @@ export const MasterItemCrudModal: React.FC<MasterItemCrudModalProps> = ({
     [packetVendorsById]
   );
 
-  const availableCompanies = useMemo<Company[]>(() => {
-    if (companies && companies.length > 0) {
-      return companies;
-    }
-    return activeCompany ? [activeCompany] : [];
-  }, [companies, activeCompany]);
-
-  const companiesById = useMemo(() => {
-    const map = new Map<number, Company>();
-    for (const item of availableCompanies) {
-      map.set(Number(item.id), item);
-    }
-    return map;
-  }, [availableCompanies]);
-
-  const defaultCompanyId = activeCompany ? String(activeCompany.id) : '';
-
-  const companyOptions = useMemo(
-    () =>
-      activeCompany
-        ? [{ value: String(activeCompany.id), label: activeCompany.name }]
-        : [],
-    [activeCompany]
-  );
-
-  const renderCompanyName = useMemo(
-    () =>
-      (companyId: number | null | undefined, fallbackCompany?: Company | null) =>
-        companiesById.get(Number(companyId))?.name ??
-        fallbackCompany?.name ??
-        String(companyId ?? ''),
-    [companiesById]
-  );
-
   const vendorItems = useMemo<Item[]>(
     () => allItems.filter((item) => item.packet_vendor_id != null),
-    [allItems]
-  );
-
-  const internalItems = useMemo<Item[]>(
-    () =>
-      allItems.filter(
-        (item) => item.company_id != null && item.packet_vendor_id == null
-      ),
     [allItems]
   );
 
@@ -198,13 +118,10 @@ export const MasterItemCrudModal: React.FC<MasterItemCrudModalProps> = ({
       {
         key: 'name',
         label: 'Nama Item',
-        placeholder:
-          activeTab === 'vendor'
-            ? 'Contoh: Kardus Kemasan 30x20'
-            : 'Contoh: Tepung Terigu 1kg',
+        placeholder: 'Contoh: Kardus Kemasan 30x20',
       },
     ],
-    [activeTab]
+    []
   );
 
   const vendorFields = useMemo<CrudFieldConfig<Item>[]>(
@@ -225,30 +142,6 @@ export const MasterItemCrudModal: React.FC<MasterItemCrudModalProps> = ({
     [renderVendorName, sharedItemFields, typeField, vendorOptions]
   );
 
-  const internalFields = useMemo<CrudFieldConfig<Item>[]>(
-    () => [
-      {
-        key: 'company_id',
-        label: 'Pilih Perusahaan',
-        type: 'select',
-        placeholder: 'Pilih perusahaan...',
-        defaultValue: defaultCompanyId,
-        disabled: true,
-        options: companyOptions,
-        renderValue: (row) => renderCompanyName(row.company_id, row.company),
-      },
-      typeField,
-      ...sharedItemFields,
-    ],
-    [
-      companyOptions,
-      defaultCompanyId,
-      renderCompanyName,
-      sharedItemFields,
-      typeField,
-    ]
-  );
-
   const parseItemPayload = (
     values: Record<string, string>
   ): ItemPayload | null => {
@@ -262,25 +155,13 @@ export const MasterItemCrudModal: React.FC<MasterItemCrudModalProps> = ({
       return null;
     }
 
-    if (activeTab === 'vendor') {
-      const packetVendorId = parseInt(values.packet_vendor_id ?? '', 10);
-      if (!Number.isFinite(packetVendorId)) {
-        return null;
-      }
-      return {
-        packet_vendor_id: packetVendorId,
-        code: code || null,
-        name,
-        type,
-      };
-    }
-
-    const companyId = activeCompany?.id ?? parseInt(values.company_id ?? '', 10);
-    if (!Number.isFinite(companyId)) {
+    const packetVendorId = parseInt(values.packet_vendor_id ?? '', 10);
+    if (!Number.isFinite(packetVendorId)) {
       return null;
     }
+
     return {
-      company_id: companyId,
+      packet_vendor_id: packetVendorId,
       code: code || null,
       name,
       type,
@@ -294,56 +175,37 @@ export const MasterItemCrudModal: React.FC<MasterItemCrudModalProps> = ({
       data-testid="master-item-tabs"
       className="flex flex-wrap items-end gap-1 border-b border-border pl-1"
     >
-      {MASTER_ITEM_TABS.map((tab) => {
-        const isSelected = tab.key === activeTab;
-        return (
-          <button
-            key={tab.key}
-            type="button"
-            role="tab"
-            aria-selected={isSelected}
-            data-testid={`master-item-tab-${tab.key}`}
-            onClick={() => {
-              clearError();
-              setActiveTab(tab.key);
-            }}
-            className={cn(
-              'cursor-pointer rounded-t-lg border px-4 py-1.5 text-xs transition-colors',
-              isSelected
-                ? 'relative z-10 -mb-px border-border border-b-card bg-card font-bold text-primary shadow-2xs'
-                : 'border-transparent bg-muted/60 font-medium text-muted-foreground hover:bg-muted hover:text-foreground'
-            )}
-          >
-            {tab.label}
-          </button>
-        );
-      })}
+      <button
+        type="button"
+        role="tab"
+        aria-selected="true"
+        data-testid="master-item-tab-vendor"
+        className={cn(
+          'cursor-pointer rounded-t-lg border px-4 py-1.5 text-xs transition-colors',
+          'relative z-10 -mb-px border-border border-b-card bg-card font-bold text-primary shadow-2xs'
+        )}
+      >
+        Item Vendor
+      </button>
     </div>
   );
-
-  const displayedItems = activeTab === 'vendor' ? vendorItems : internalItems;
 
   return (
     <CrudModal
       isOpen={isOpen}
       pageMode={pageMode}
       title="Master Item"
-      subtitle="Kelola item vendor dan item internal berdasarkan tipe item"
       testId="master-item-crud-modal"
       tabs={tabsBar}
-      resetKey={`${activeTab}-${activeCompany?.id ?? 0}`}
+      resetKey="vendor"
       layout="split"
       labelPlacement="left"
       modalSize="expanded"
       pageSize={10}
-      fields={activeTab === 'vendor' ? vendorFields : internalFields}
-      emptyMessage={
-        activeTab === 'vendor'
-          ? 'Belum ada data item vendor.'
-          : 'Belum ada data item internal.'
-      }
-      items={displayedItems}
-      displayItems={pageMode ? displayedItems : undefined}
+      fields={vendorFields}
+      emptyMessage="Belum ada data item vendor."
+      items={vendorItems}
+      displayItems={pageMode ? vendorItems : undefined}
       hasMore={pageMode && Boolean(pageQuery.hasNextPage)}
       onLoadMore={
         pageMode

@@ -6,7 +6,7 @@ export default function CdoPages() {
     <>
       <CardHeader
         eyebrow="CDO / Overview"
-        title="Halaman CDO"
+        title="Overview"
       />
       <div className="space-y-6">
           Halaman CDO akan ditampilkan di sini.

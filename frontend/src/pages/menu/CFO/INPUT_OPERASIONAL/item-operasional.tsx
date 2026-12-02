@@ -260,8 +260,6 @@ export default function CfoItemOperasionalPage() {
     () => itemListQuery.data?.pages.flatMap((page) => page.data) ?? [],
     [itemListQuery.data]
   );
-  const totalItems =
-    itemListQuery.data?.pages[0]?.meta.total ?? listedItems.length;
   const loadedAmount = useMemo(
     () =>
       listedItems.reduce(
@@ -464,7 +462,8 @@ export default function CfoItemOperasionalPage() {
     <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
       <div className="flex flex-col gap-5">
       <CardHeader
-        eyebrow={`CFO / Input Operasional${company ? ` / ${company.name}` : ''}`}
+        eyebrow="CFO / Kelola data operasional"
+        title="Kelola item operasional"
       />
 
       {error && (
@@ -497,7 +496,6 @@ export default function CfoItemOperasionalPage() {
                     ? 'Perbarui Item Operasional'
                     : 'Tambah Item Operasional'
                 }
-                subtitle="Pilih kategori dan tipe, lalu lengkapi rincian transaksi."
               />
               <ItemOperasionalForm
                 editingItem={editingItem}
@@ -518,7 +516,6 @@ export default function CfoItemOperasionalPage() {
               <div className="flex items-start justify-between gap-3">
                 <CardHeader
                   title="Daftar Item Operasional"
-                  subtitle={`${totalItems} data`}
                 />
                 <DialogTrigger asChild>
                   <Button

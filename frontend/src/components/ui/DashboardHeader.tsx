@@ -31,15 +31,12 @@ import {
 } from './shadcn/menubar';
 import type { HorizontalMenuItem } from './HorizontalMenuCard';
 import {
-  CFO_MENU_ITEMS,
   DEFAULT_CFO_MODULE,
 } from '@/modules/CFO/CfoModuleCard';
 import {
-  CHO_MENU_ITEMS,
   DEFAULT_CHO_MODULE,
 } from '@/modules/CHO/ChoModuleCard';
 import {
-  CPO_MENU_ITEMS,
   DEFAULT_CPO_MODULE,
 } from '@/modules/CPO/CpoModuleCard';
 import {
@@ -54,22 +51,61 @@ import { useTheme } from '@/lib/theme';
 
 const CPO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
   { code: 'KELOLA_VENDOR', title: 'Kelola Vendor' },
-  ...CPO_MENU_ITEMS.map((menuItem) =>
-    menuItem.code === 'INPUT_PAKET'
-      ? {
-          ...menuItem,
-          children: [
-            {
-              code: 'MASTER_PAKET_PAKET_AWAL',
-              title: 'Master Paket - Paket Awal',
-            },
-            ...(menuItem.children ?? []).filter(
-              (childItem) => childItem.code !== 'MASTER_PAKET'
-            ),
-          ],
-        }
-      : menuItem
-  ),
+  { code: 'INPUT_ITEM', title: 'Kelola Item' },
+  { code: 'INPUT_PAKET', title: 'Kelola Paket Awal' },
+];
+
+const CFO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
+  {
+    code: 'INPUT_MODAL',
+    title: 'Kelola pemegang saham',
+    children: [
+      { code: 'PERUSAHAAN', title: 'Kelola pemegang saham' },
+      { code: 'DAFTAR_KAPITAL_PERUSAHAAN', title: 'Daftar pemegang saham' },
+    ],
+  },
+  {
+    code: 'INPUT_OPERASIONAL',
+    title: 'Kelola data operasional',
+    children: [
+      { code: 'MASTER_OPERASIONAL', title: 'Kelola kategori dan tipe' },
+      { code: 'ITEM_OPERASIONAL', title: 'Kelola item operasional' },
+      { code: 'VIEW_OPERASIONAL', title: 'Ringkasan pengeluaran' },
+    ],
+  },
+  { code: 'INPUT_ASET', title: 'Kelola asset', children: [
+    { code: 'MASTER_ASET', title: 'Master data asset' },
+    { code: 'VIEW_ASET', title: 'Ringkasan asset' },
+  ] },
+  { code: 'ARUS_KAS', title: 'Arus kas' },
+  { code: 'LABA_RUGI', title: 'Laba dan rugi' },
+  { code: 'NERACA', title: 'Neraca' },
+];
+
+const CHO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
+  {
+    code: 'INPUT_SDM',
+    title: 'Kelola karyawan (SDM)',
+    children: [
+      { code: 'MASTER_KARYAWAN', title: 'Master data karyawan' },
+      { code: 'INPUT_KARYAWAN', title: 'Input karyawan' },
+    ],
+  },
+  {
+    code: 'INPUT_PRESENSI',
+    title: 'Kelola presensi',
+    children: [
+      { code: 'MASTER_PRESENSI', title: 'Master data presensi' },
+      { code: 'INPUT_ABSENSI', title: 'Input presensi' },
+    ],
+  },
+  {
+    code: 'INPUT_PENGGAJIAN',
+    title: 'Kelola penggajian',
+    children: [
+      { code: 'INPUT_PAYROLL', title: 'Input payroll' },
+    ],
+  },
 ];
 
 export const COMPANY_MENU_MODULES: Array<{
@@ -77,8 +113,8 @@ export const COMPANY_MENU_MODULES: Array<{
   fallback: ErpModuleOverview;
   items: HorizontalMenuItem[];
 }> = [
-  { code: 'CFO', fallback: DEFAULT_CFO_MODULE, items: CFO_MENU_ITEMS },
-  { code: 'CHO', fallback: DEFAULT_CHO_MODULE, items: CHO_MENU_ITEMS },
+  { code: 'CFO', fallback: DEFAULT_CFO_MODULE, items: CFO_DASHBOARD_MENU_ITEMS },
+  { code: 'CHO', fallback: DEFAULT_CHO_MODULE, items: CHO_DASHBOARD_MENU_ITEMS },
   { code: 'CPO', fallback: DEFAULT_CPO_MODULE, items: CPO_DASHBOARD_MENU_ITEMS },
   { code: 'CDO', fallback: DEFAULT_CDO_MODULE, items: CDO_MENU_ITEMS },
   { code: 'CMO', fallback: DEFAULT_CMO_MODULE, items: CMO_MENU_ITEMS },
@@ -411,7 +447,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                     : ''
                 )}
               >
-                Master Modal
+                Kelola Perusahaan
               </button>
             )}
           </div>
