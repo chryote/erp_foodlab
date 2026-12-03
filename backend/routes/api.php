@@ -7,6 +7,8 @@ use App\Http\Controllers\ErpMenuController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LabSampleController;
 use App\Http\Controllers\MetricsController;
+use App\Http\Controllers\WhatsAppController;
+use App\Http\Controllers\WhatsAppWebhookController;
 use App\Http\Controllers\WilayahController;
 use App\Http\Middleware\ResolveActiveCompany;
 use App\Modules\CMO\Controllers\MidtransWebhookController;
@@ -24,6 +26,12 @@ Route::prefix('v1')->group(function () {
     // Public payment gateway webhook (verified via Midtrans SHA-512 signature)
     Route::post('/webhooks/midtrans', [MidtransWebhookController::class, 'handle'])
         ->name('api.webhooks.midtrans');
+
+    // Public Meta WhatsApp Cloud API webhook (verified via verify token & X-Hub-Signature-256)
+    Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])
+        ->name('api.webhooks.whatsapp.verify');
+    Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'handle'])
+        ->name('api.webhooks.whatsapp.handle');
 
     // Public payment packet contract viewing and e-signature (verified via HMAC token)
     Route::get('/public/contracts/{paymentPacketContract}', [PublicContractController::class, 'show'])
@@ -58,6 +66,20 @@ Route::prefix('v1')->group(function () {
 
         // Document Uploads
         Route::post('/documents', [DocumentController::class, 'store'])->name('api.documents.store');
+
+        // Meta Facebook WhatsApp Cloud API Groundwork
+        Route::prefix('whatsapp')->group(function () {
+            Route::get('/status', [WhatsAppController::class, 'status'])->name('api.whatsapp.status');
+            Route::get('/enums', [WhatsAppController::class, 'enums'])->name('api.whatsapp.enums');
+            Route::get('/templates', [WhatsAppController::class, 'templates'])->name('api.whatsapp.templates');
+            Route::get('/messages', [WhatsAppController::class, 'index'])->name('api.whatsapp.messages.index');
+            Route::get('/messages/{whatsappMessage}', [WhatsAppController::class, 'show'])->name('api.whatsapp.messages.show');
+            Route::post('/messages/text', [WhatsAppController::class, 'sendText'])->name('api.whatsapp.messages.send-text');
+            Route::post('/messages/template', [WhatsAppController::class, 'sendTemplate'])->name('api.whatsapp.messages.send-template');
+            Route::post('/messages/media', [WhatsAppController::class, 'sendMedia'])->name('api.whatsapp.messages.send-media');
+            Route::post('/messages/{whatsappMessage}/read', [WhatsAppController::class, 'markRead'])->name('api.whatsapp.messages.mark-read');
+            Route::delete('/messages/{whatsappMessage}', [WhatsAppController::class, 'destroy'])->name('api.whatsapp.messages.destroy');
+        });
 
         // Wilayah Master Lookup (Provinsi, Kabupaten/Kota, Kecamatan, Kelurahan)
         Route::prefix('wilayah')->group(function () {

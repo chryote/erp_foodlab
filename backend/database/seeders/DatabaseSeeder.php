@@ -18,6 +18,9 @@ use App\Enums\PayrollRunStatus;
 use App\Enums\PaymentInvoiceStatus;
 use App\Enums\PaymentType;
 use App\Enums\ShiftStatusEnum;
+use App\Enums\WhatsAppMessageDirection;
+use App\Enums\WhatsAppMessageStatus;
+use App\Enums\WhatsAppMessageType;
 use App\Models\CapitalCompany;
 use App\Models\Company;
 use App\Models\CompanyAsset;
@@ -51,6 +54,7 @@ use App\Models\PayrollRun;
 use App\Models\Kelurahan;
 use App\Models\TaxStatus;
 use App\Models\User;
+use App\Models\WhatsAppMessage;
 use App\Modules\CHO\Services\PayrollItemService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Seeder;
@@ -115,6 +119,10 @@ class DatabaseSeeder extends Seeder
                 $this->seedCmoPaymentPacketInvoices($primaryCompany, $paymentPackets);
                 $contracts = $this->seedCmoPaymentPacketContracts($paymentPackets);
                 $this->seedCmoPaymentPacketContractDocuments($contracts);
+            }
+
+            if ($primaryCompany !== null) {
+                $this->seedWhatsAppMessages($primaryCompany);
             }
         });
 
@@ -2264,6 +2272,62 @@ class DatabaseSeeder extends Seeder
             $contract->signed_at = $isSigned ? ($contract->signed_at ?? now()->subDay()) : null;
             $contract->deleted_at = null;
             $contract->save();
+        }
+    }
+
+    private function seedWhatsAppMessages(Company $primaryCompany): void
+    {
+        $existingByWamid = WhatsAppMessage::query()
+            ->withTrashed()
+            ->whereNotNull('wamid')
+            ->get()
+            ->keyBy('wamid');
+
+        $samples = [
+            [
+                'wamid' => 'wamid.seed_outbound_text_001',
+                'direction' => WhatsAppMessageDirection::Outbound,
+                'message_type' => WhatsAppMessageType::Text,
+                'status' => WhatsAppMessageStatus::Delivered,
+                'recipient_phone' => '6281234567801',
+                'sender_phone' => '6281100000001',
+                'contact_name' => 'Mitra FoodLab 01',
+                'body_text' => 'Halo Mitra, invoice Paket Usaha Anda telah diterbitkan.',
+                'sent_at' => now()->subMinutes(15),
+                'delivered_at' => now()->subMinutes(14),
+            ],
+            [
+                'wamid' => 'wamid.seed_inbound_text_001',
+                'direction' => WhatsAppMessageDirection::Inbound,
+                'message_type' => WhatsAppMessageType::Text,
+                'status' => WhatsAppMessageStatus::Received,
+                'recipient_phone' => '6281100000001',
+                'sender_phone' => '6281234567801',
+                'contact_name' => 'Mitra FoodLab 01',
+                'body_text' => 'Terima kasih, pembayaran sudah kami transfer.',
+                'sent_at' => now()->subMinutes(10),
+                'delivered_at' => null,
+            ],
+        ];
+
+        foreach ($samples as $sample) {
+            /** @var WhatsAppMessage $record */
+            $record = $existingByWamid->get($sample['wamid']) ?? new WhatsAppMessage(['wamid' => $sample['wamid']]);
+            $record->company_id = $primaryCompany->id;
+            $record->direction = $sample['direction'];
+            $record->message_type = $sample['message_type'];
+            $record->status = $sample['status'];
+            $record->phone_number_id = '100000000000001';
+            $record->recipient_phone = $sample['recipient_phone'];
+            $record->sender_phone = $sample['sender_phone'];
+            $record->contact_name = $sample['contact_name'];
+            $record->body_text = $sample['body_text'];
+            $record->payload = ['seeded' => true];
+            $record->response_payload = ['messaging_product' => 'whatsapp'];
+            $record->sent_at = $sample['sent_at'];
+            $record->delivered_at = $sample['delivered_at'];
+            $record->deleted_at = null;
+            $record->save();
         }
     }
 }
