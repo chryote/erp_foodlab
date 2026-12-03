@@ -203,8 +203,16 @@ describe('View Operasional date filter', () => {
 
   it('offers current and displayed month presets without applying them immediately', () => {
     const now = new Date();
-    const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-    const nextMonthEnd = new Date(now.getFullYear(), now.getMonth() + 2, 0);
+    const displayedMonth = new Date(
+      now.getFullYear(),
+      now.getMonth() > 1 ? 0 : 2,
+      1
+    );
+    const displayedMonthEnd = new Date(
+      displayedMonth.getFullYear(),
+      displayedMonth.getMonth() + 1,
+      0
+    );
     render(
       <MemoryRouter initialEntries={['/company/1']}>
         <Routes>
@@ -218,7 +226,10 @@ describe('View Operasional date filter', () => {
 
     const dateRangeTrigger = screen.getByTestId('view-operasional-date-range');
     fireEvent.click(dateRangeTrigger);
-    fireEvent.click(screen.getByRole('button', { name: /next month/i }));
+    fireEvent.change(
+      screen.getByRole('combobox', { name: 'Choose the Month' }),
+      { target: { value: String(displayedMonth.getMonth()) } }
+    );
     fireEvent.click(
       screen.getByTestId('view-operasional-preset-visible-month')
     );
@@ -228,7 +239,7 @@ describe('View Operasional date filter', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Terapkan' }));
 
     expect(dateRangeTrigger).toHaveTextContent(
-      formatRange(nextMonthStart, nextMonthEnd)
+      formatRange(displayedMonth, displayedMonthEnd)
     );
     expect(screen.getByTestId('view-operasional-month-total')).toHaveTextContent(
       '(0)'
@@ -237,7 +248,7 @@ describe('View Operasional date filter', () => {
     fireEvent.click(dateRangeTrigger);
     fireEvent.click(screen.getByTestId('view-operasional-preset-this-month'));
     expect(dateRangeTrigger).toHaveTextContent(
-      formatRange(nextMonthStart, nextMonthEnd)
+      formatRange(displayedMonth, displayedMonthEnd)
     );
     fireEvent.click(screen.getByRole('button', { name: 'Terapkan' }));
 

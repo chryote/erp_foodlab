@@ -96,9 +96,9 @@ describe('App ERP Main Menu integration', () => {
       meta: { count: 0 },
     });
 
-    renderApp('/dashboard/company/21/menu/CHO/INPUT_SDM/master-karyawan');
+    renderApp('/dashboard/company/21/menu/CHO/INPUT_SDM/master-data-karyawan');
 
-    expect(await screen.findByText('Master Karyawan')).toBeInTheDocument();
+    expect(await screen.findByText('Master data karyawan')).toBeInTheDocument();
     expect(await screen.findByTestId('dashboard-company-tab-21')).toHaveAttribute(
       'aria-selected',
       'true'
