@@ -7,6 +7,7 @@ use App\Enums\AttendanceStatusEnum;
 use App\Enums\CompanyType;
 use App\Enums\ContractDocumentType;
 use App\Enums\GolonganDarah;
+use App\Enums\HolidaySource;
 use App\Enums\ItemType;
 use App\Enums\JenisDokumen;
 use App\Enums\JenisKelamin;
@@ -18,6 +19,9 @@ use App\Enums\PayrollRunStatus;
 use App\Enums\PaymentInvoiceStatus;
 use App\Enums\PaymentType;
 use App\Enums\ShiftStatusEnum;
+use App\Enums\WhatsAppMessageDirection;
+use App\Enums\WhatsAppMessageStatus;
+use App\Enums\WhatsAppMessageType;
 use App\Models\CapitalCompany;
 use App\Models\Company;
 use App\Models\CompanyAsset;
@@ -33,6 +37,7 @@ use App\Models\Expedition;
 use App\Models\ExpenseCategory;
 use App\Models\ExpenseItem;
 use App\Models\ExpenseType;
+use App\Models\Holiday;
 use App\Models\Ingredient;
 use App\Models\Item;
 use App\Models\ItemPacket;
@@ -94,6 +99,7 @@ class DatabaseSeeder extends Seeder
             $shiftsByCompany = $this->seedEmployeeShifts($companies);
             $this->seedEmployeeShiftAssignments($employees, $shiftsByCompany);
             $this->seedEmployeeAttendances($employees, $shiftsByCompany);
+            $this->seedHolidays();
 
             $packetVendors = $this->seedCpoPacketVendors($primaryCompany);
             $items = $this->seedCpoItems($companies, $packetVendors);
@@ -1173,7 +1179,7 @@ class DatabaseSeeder extends Seeder
                         'clock_out_at' => null,
                         'late_minutes' => 0,
                         'overtime_minutes' => 0,
-                        'status' => $index % 6 === 1 ? AttendanceStatusEnum::SICK : AttendanceStatusEnum::LEAVE,
+                        'status' => $index % 6 === 1 ? AttendanceStatusEnum::SICK : AttendanceStatusEnum::PAID_LEAVE,
                         'notes' => $index % 6 === 1 ? 'Izin sakit dengan surat keterangan' : 'Cuti tahunan disetujui',
                     ],
                 ];
@@ -2264,6 +2270,89 @@ class DatabaseSeeder extends Seeder
             $contract->signed_at = $isSigned ? ($contract->signed_at ?? now()->subDay()) : null;
             $contract->deleted_at = null;
             $contract->save();
+        }
+    }
+
+    private function seedWhatsAppMessages(Company $primaryCompany): void
+    {
+        $existingByWamid = WhatsAppMessage::query()
+            ->withTrashed()
+            ->whereNotNull('wamid')
+            ->get()
+            ->keyBy('wamid');
+
+        $samples = [
+            [
+                'wamid' => 'wamid.seed_outbound_text_001',
+                'direction' => WhatsAppMessageDirection::Outbound,
+                'message_type' => WhatsAppMessageType::Text,
+                'status' => WhatsAppMessageStatus::Delivered,
+                'recipient_phone' => '6281234567801',
+                'sender_phone' => '6281100000001',
+                'contact_name' => 'Mitra FoodLab 01',
+                'body_text' => 'Halo Mitra, invoice Paket Usaha Anda telah diterbitkan.',
+                'sent_at' => now()->subMinutes(15),
+                'delivered_at' => now()->subMinutes(14),
+            ],
+            [
+                'wamid' => 'wamid.seed_inbound_text_001',
+                'direction' => WhatsAppMessageDirection::Inbound,
+                'message_type' => WhatsAppMessageType::Text,
+                'status' => WhatsAppMessageStatus::Received,
+                'recipient_phone' => '6281100000001',
+                'sender_phone' => '6281234567801',
+                'contact_name' => 'Mitra FoodLab 01',
+                'body_text' => 'Terima kasih, pembayaran sudah kami transfer.',
+                'sent_at' => now()->subMinutes(10),
+                'delivered_at' => null,
+            ],
+        ];
+
+        foreach ($samples as $sample) {
+            /** @var WhatsAppMessage $record */
+            $record = $existingByWamid->get($sample['wamid']) ?? new WhatsAppMessage(['wamid' => $sample['wamid']]);
+            $record->company_id = $primaryCompany->id;
+            $record->direction = $sample['direction'];
+            $record->message_type = $sample['message_type'];
+            $record->status = $sample['status'];
+            $record->phone_number_id = '100000000000001';
+            $record->recipient_phone = $sample['recipient_phone'];
+            $record->sender_phone = $sample['sender_phone'];
+            $record->contact_name = $sample['contact_name'];
+            $record->body_text = $sample['body_text'];
+            $record->payload = ['seeded' => true];
+            $record->response_payload = ['messaging_product' => 'whatsapp'];
+            $record->sent_at = $sample['sent_at'];
+            $record->delivered_at = $sample['delivered_at'];
+            $record->deleted_at = null;
+            $record->save();
+        }
+    }
+
+    private function seedHolidays(): void
+    {
+        $samples = [
+            ['holiday_date' => '2026-01-01', 'name' => 'Tahun Baru 2026 Masehi'],
+            ['holiday_date' => '2026-08-17', 'name' => 'Hari Kemerdekaan Republik Indonesia'],
+            ['holiday_date' => '2026-12-25', 'name' => 'Hari Raya Natal'],
+        ];
+
+        $existingByDate = Holiday::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy(fn (Holiday $holiday): string => $holiday->holiday_date->format('Y-m-d'));
+
+        foreach ($samples as $sample) {
+            /** @var Holiday $record */
+            $record = $existingByDate->get($sample['holiday_date'])
+                ?? new Holiday(['holiday_date' => $sample['holiday_date']]);
+
+            $record->holiday_date = $sample['holiday_date'];
+            $record->name = $sample['name'];
+            $record->source = HolidaySource::MANUAL;
+            $record->notes = 'Hari libur nasional resmi';
+            $record->deleted_at = null;
+            $record->save();
         }
     }
 }

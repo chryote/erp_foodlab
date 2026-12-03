@@ -297,4 +297,60 @@ describe('EmployeeShift HR module', function () {
 
         expect($recreated->json('data.id'))->not->toBe($firstId);
     });
+
+    it('supports Mon-Fri, Mon-Sat, and Saturday half-day schedule rules and validates Saturday times', function () {
+        $company = Company::factory()->create();
+
+        // 1. Mon-Fri 9 to 5 shift
+        $monFri = $this->postJson('/api/v1/modules/hr/employee-shifts', [
+            'company_id' => $company->id,
+            'code' => 'SHF-MONFRI',
+            'name' => 'Office 9-5',
+            'start_time' => '09:00',
+            'end_time' => '17:00',
+            'work_days' => [5, 1, 3, 2, 4],
+            'saturday_start_time' => '09:00', // cleared automatically because Saturday (6) is not in work_days
+            'saturday_end_time' => '13:00',
+        ])->assertCreated()
+            ->assertJsonPath('data.work_days', [1, 2, 3, 4, 5])
+            ->assertJsonPath('data.saturday_start_time', null)
+            ->assertJsonPath('data.saturday_end_time', null);
+
+        expect($monFri->json('data.work_days'))->toBe([1, 2, 3, 4, 5]);
+
+        // 2. Mon-Sat with Saturday half-day (09:00 - 13:00)
+        $this->postJson('/api/v1/modules/hr/employee-shifts', [
+            'company_id' => $company->id,
+            'code' => 'SHF-HALFSAT',
+            'name' => 'Office Sat Half',
+            'start_time' => '09:00',
+            'end_time' => '17:00',
+            'work_days' => [1, 2, 3, 4, 5, 6],
+            'saturday_start_time' => '09:00',
+            'saturday_end_time' => '13:00',
+        ])->assertCreated()
+            ->assertJsonPath('data.work_days', [1, 2, 3, 4, 5, 6])
+            ->assertJsonPath('data.saturday_start_time', '09:00:00')
+            ->assertJsonPath('data.saturday_end_time', '13:00:00');
+
+        // 3. Rejects mismatched or inverted Saturday times
+        $this->postJson('/api/v1/modules/hr/employee-shifts', [
+            'company_id' => $company->id,
+            'name' => 'Missing Sat End',
+            'start_time' => '09:00',
+            'end_time' => '17:00',
+            'saturday_start_time' => '09:00',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['saturday_end_time']);
+
+        $this->postJson('/api/v1/modules/hr/employee-shifts', [
+            'company_id' => $company->id,
+            'name' => 'Inverted Sat End',
+            'start_time' => '09:00',
+            'end_time' => '17:00',
+            'saturday_start_time' => '13:00',
+            'saturday_end_time' => '09:00',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['saturday_end_time']);
+    });
 });

@@ -8,6 +8,9 @@ use App\Models\Company;
 use App\Models\Employee;
 use App\Models\EmployeeAttendance;
 use App\Models\EmployeePosition;
+use App\Models\EmployeeShift;
+use App\Models\EmployeeShiftAssignment;
+use App\Models\Holiday;
 use App\Models\PayrollGrade;
 use App\Models\PayrollRun;
 use App\Models\TaxStatus;
@@ -67,7 +70,7 @@ describe('PayrollService & Input Payroll CHO workflow', function () {
             ->toBe(76288.0);
     });
 
-    it('builds workspace from EmployeeAttendance cutoff window with effective 25 days, saves draft, finalizes row, and locks finalized row', function () {
+    it('builds workspace from EmployeeAttendance cutoff window with Mon-Sat effective work days, saves draft, finalizes row, and locks finalized row', function () {
         $company = Company::factory()->create(['name' => 'CV Area 31']);
         $otherCompany = Company::factory()->create(['name' => 'PT. Other']);
 
@@ -86,11 +89,11 @@ describe('PayrollService & Input Payroll CHO workflow', function () {
         $gradeOutlet = PayrollGrade::factory()->create([
             'grade' => 1,
             'sub_grade' => 'A',
-            'base_salary' => 1750000, // 70,000 per day for 25 effective days
+            'base_salary' => 2700000, // 100,000 per day for 27 Mon-Sat effective days in 2026-01
             'position_allowance' => 0,
-            'total_gross' => 1750000,
-            'bpjs_kesehatan_employee' => 17500,
-            'bpjs_ketenagakerjaan_employee' => 35000,
+            'total_gross' => 2700000,
+            'bpjs_kesehatan_employee' => 27000,
+            'bpjs_ketenagakerjaan_employee' => 54000,
         ]);
 
         $tk0 = TaxStatus::factory()->create([
@@ -124,21 +127,30 @@ describe('PayrollService & Input Payroll CHO workflow', function () {
             'name' => 'Orang Luar',
         ]);
 
-        // Office employee: 25 attended days within 2025-12-22..2026-01-21
-        $startDate = \Carbon\CarbonImmutable::parse('2025-12-22');
-        for ($i = 0; $i < 25; $i++) {
+        // Office employee: all 27 Mon-Sat days within 2025-12-22..2026-01-21
+        $cursor = \Carbon\CarbonImmutable::parse('2025-12-22');
+        $monSatDates = [];
+        while ($cursor->lte(\Carbon\CarbonImmutable::parse('2026-01-21'))) {
+            if ($cursor->dayOfWeekIso !== 7) {
+                $monSatDates[] = $cursor->format('Y-m-d');
+            }
+            $cursor = $cursor->addDay();
+        }
+        expect(count($monSatDates))->toBe(27);
+
+        foreach ($monSatDates as $idx => $dateStr) {
             EmployeeAttendance::factory()->create([
                 'company_id' => $company->id,
                 'employee_id' => $officeEmp->id,
-                'attendance_date' => $startDate->addDays($i)->format('Y-m-d'),
-                'status' => $i === 24 ? AttendanceStatusEnum::LATE : AttendanceStatusEnum::PRESENT,
+                'attendance_date' => $dateStr,
+                'status' => $idx === 26 ? AttendanceStatusEnum::LATE : AttendanceStatusEnum::PRESENT,
             ]);
         }
         // Non-worked & out-of-window attendance records should NOT be counted
         EmployeeAttendance::factory()->create([
             'company_id' => $company->id,
             'employee_id' => $officeEmp->id,
-            'attendance_date' => '2026-01-20',
+            'attendance_date' => '2026-01-18', // Sunday with ABSENT status
             'status' => AttendanceStatusEnum::ABSENT,
         ]);
         EmployeeAttendance::factory()->create([
@@ -154,12 +166,12 @@ describe('PayrollService & Input Payroll CHO workflow', function () {
             'status' => AttendanceStatusEnum::PRESENT,
         ]);
 
-        // Outlet employee: 18 attended days within cutoff -> 18/25 * 1,750,000 = 1,260,000
+        // Outlet employee: 18 Mon-Sat attended days within cutoff -> 18/27 * 2,700,000 = 1,800,000
         for ($i = 0; $i < 18; $i++) {
             EmployeeAttendance::factory()->create([
                 'company_id' => $company->id,
                 'employee_id' => $outletEmp->id,
-                'attendance_date' => $startDate->addDays($i)->format('Y-m-d'),
+                'attendance_date' => $monSatDates[$i],
                 'status' => AttendanceStatusEnum::PRESENT,
             ]);
         }
@@ -172,12 +184,13 @@ describe('PayrollService & Input Payroll CHO workflow', function () {
             ->assertJsonPath('data.cutoff_start_date', '2025-12-22')
             ->assertJsonPath('data.cutoff_end_date', '2026-01-21')
             ->assertJsonPath('data.cutoff_day', 21)
-            ->assertJsonPath('data.effective_work_days', 25)
+            ->assertJsonPath('data.effective_work_days', 27)
+            ->assertJsonPath('data.public_holiday_days', 0)
             ->assertJsonPath('data.payroll_run', null)
             ->assertJsonCount(2, 'data.rows');
 
         $rows = collect($workspaceRes->json('data.rows'))->keyBy('employee_id');
-        expect($rows[$officeEmp->id]['attendance_days'])->toBe(25);
+        expect($rows[$officeEmp->id]['attendance_days'])->toBe(27);
         expect((float) $rows[$officeEmp->id]['base_salary'])->toBe(2416600.0);
         expect((float) $rows[$officeEmp->id]['bpjs_kesehatan'])->toBe(24166.0);
         expect((float) $rows[$officeEmp->id]['bpjs_ketenagakerjaan'])->toBe(48332.0);
@@ -187,7 +200,7 @@ describe('PayrollService & Input Payroll CHO workflow', function () {
         expect($rows[$officeEmp->id]['employee']['payroll_grade']['id'] ?? null)->toBe($gradeOffice->id);
 
         expect($rows[$outletEmp->id]['attendance_days'])->toBe(18);
-        expect((float) $rows[$outletEmp->id]['base_salary'])->toBe(1260000.0);
+        expect((float) $rows[$outletEmp->id]['base_salary'])->toBe(1800000.0);
         expect((float) $rows[$outletEmp->id]['bpjs_kesehatan'])->toBe(0.0);
         expect((float) $rows[$outletEmp->id]['bpjs_ketenagakerjaan'])->toBe(0.0);
         expect($rows[$outletEmp->id]['payroll_group'])->toBe(PayrollGroup::OUTLET->value);
@@ -205,7 +218,7 @@ describe('PayrollService & Input Payroll CHO workflow', function () {
 
         $saveRes->assertSuccessful()
             ->assertJsonPath('data.status', PayrollItemStatus::DRAFT->value)
-            ->assertJsonPath('data.attendance_days', 25);
+            ->assertJsonPath('data.attendance_days', 27);
 
         expect((float) $saveRes->json('data.pph21'))->toBe(31325.0);
         // Total Net = (2416600 + 3454898) - (24166 + 48332 + 402600 + 31325) = 5365075
@@ -287,5 +300,332 @@ describe('PayrollService & Input Payroll CHO workflow', function () {
             'thr' => 0,
         ])->assertSuccessful()
             ->assertJsonPath('data.status', PayrollItemStatus::FINALIZED->value);
+    });
+
+    it('treats employees with is_full_attendance=true as perfect period attendance even without attendance records', function () {
+        $company = Company::factory()->create(['name' => 'PT. Fixed Attendance']);
+        $position = EmployeePosition::factory()->create(['name' => 'Director']);
+        $grade = PayrollGrade::factory()->create([
+            'grade' => 4,
+            'sub_grade' => 'A',
+            'base_salary' => 10000000,
+            'position_allowance' => 2000000,
+        ]);
+        $tk0 = TaxStatus::factory()->create(['code' => 'TK/0', 'name' => 'TK/0']);
+
+        $fixedEmp = Employee::factory()->create([
+            'company_id' => $company->id,
+            'employee_position_id' => $position->id,
+            'payroll_grade_id' => $grade->id,
+            'tax_status_id' => $tk0->id,
+            'name' => 'Rina Direktur',
+            'bpjs_kesehatan' => '000999888',
+            'bpjs_ketenagakerjaan' => '1900999888',
+            'is_full_attendance' => true,
+        ]);
+
+        // Zero attendance records exist in 2026-01 cutoff window, yet workspace uses 27/27 Mon-Sat effective days
+        $workspaceRes = $this->getJson("/api/v1/modules/cho/payroll/workspace?company_id={$company->id}&period=2026-01")
+            ->assertOk()
+            ->assertJsonCount(1, 'data.rows');
+
+        $row = $workspaceRes->json('data.rows.0');
+        expect($row['employee_id'])->toBe($fixedEmp->id);
+        expect($row['is_full_attendance'])->toBeTrue();
+        expect($row['employee']['is_full_attendance'])->toBeTrue();
+        expect($row['attendance_days'])->toBe(27);
+        expect((float) $row['base_salary'])->toBe(12000000.0);
+
+        // Save and finalize also compute 27 attendance_days and full 12,000,000 base_salary
+        $saveRes = $this->postJson('/api/v1/modules/cho/payroll/save-row', [
+            'company_id' => $company->id,
+            'employee_id' => $fixedEmp->id,
+            'period' => '2026-01',
+        ])->assertSuccessful();
+
+        expect($saveRes->json('data.attendance_days'))->toBe(27);
+        expect((float) $saveRes->json('data.base_salary'))->toBe(12000000.0);
+
+        $finalizeRes = $this->postJson('/api/v1/modules/cho/payroll/finalize-row', [
+            'company_id' => $company->id,
+            'employee_id' => $fixedEmp->id,
+            'period' => '2026-01',
+        ])->assertOk();
+
+        expect($finalizeRes->json('data.attendance_days'))->toBe(27);
+        expect((float) $finalizeRes->json('data.base_salary'))->toBe(12000000.0);
+        expect($finalizeRes->json('data.status'))->toBe(PayrollItemStatus::FINALIZED->value);
+    });
+
+    it('counts non-Sunday public holidays automatically toward attendance_days and flags real work on public holidays as Lembur without double-counting', function () {
+        $company = Company::factory()->create(['name' => 'PT. Holiday Payroll']);
+        $position = EmployeePosition::factory()->create(['name' => 'Staff']);
+        $grade = PayrollGrade::factory()->create([
+            'grade' => 1,
+            'sub_grade' => 'B',
+            'base_salary' => 2700000, // 100,000 per day for 27 Mon-Sat days in 2026-01
+            'position_allowance' => 0,
+        ]);
+        $tk0 = TaxStatus::factory()->create(['code' => 'TK/0', 'name' => 'TK/0']);
+
+        $staff = Employee::factory()->create([
+            'company_id' => $company->id,
+            'employee_position_id' => $position->id,
+            'payroll_grade_id' => $grade->id,
+            'tax_status_id' => $tk0->id,
+            'name' => 'Agus Libur',
+            'is_full_attendance' => false,
+        ]);
+
+        // Two non-Sunday public holidays in 2026-01 cutoff (2025-12-25 Thu, 2026-01-01 Thu)
+        // plus one Sunday public holiday (2026-01-18 Sun) which must NOT be counted automatically.
+        Holiday::factory()->create(['holiday_date' => '2025-12-25', 'name' => 'Hari Raya Natal']);
+        Holiday::factory()->create(['holiday_date' => '2026-01-01', 'name' => 'Tahun Baru 2026']);
+        Holiday::factory()->create(['holiday_date' => '2026-01-18', 'name' => 'Libur Minggu']);
+
+        // Staff worked 5 regular days (Mon-Fri 2026-01-05..09) + clocked in on 2026-01-01 (Lembur)
+        foreach (['2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08', '2026-01-09'] as $workday) {
+            EmployeeAttendance::factory()->create([
+                'company_id' => $company->id,
+                'employee_id' => $staff->id,
+                'attendance_date' => $workday,
+                'status' => AttendanceStatusEnum::PRESENT,
+            ]);
+        }
+        EmployeeAttendance::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $staff->id,
+            'attendance_date' => '2026-01-01',
+            'status' => AttendanceStatusEnum::OVERTIME,
+        ]);
+
+        // Expected:
+        // - effective_work_days = 27 (Mon-Sat, includes non-Sunday public holidays)
+        // - public_holiday_days = 2 (2025-12-25, 2026-01-01; Sunday 2026-01-18 excluded)
+        // - attendance_days = 5 regular + 2 non-Sunday holidays = 7 (2026-01-01 NOT double-counted)
+        // - holiday_overtime_days = 1 (worked on 2026-01-01)
+        // - base_salary = 7 / 27 * 2,700,000 = 700,000
+        $workspaceRes = $this->getJson("/api/v1/modules/cho/payroll/workspace?company_id={$company->id}&period=2026-01")
+            ->assertOk()
+            ->assertJsonPath('data.effective_work_days', 27)
+            ->assertJsonPath('data.public_holiday_days', 2);
+
+        $row = $workspaceRes->json('data.rows.0');
+        expect($row['attendance_days'])->toBe(7);
+        expect($row['holiday_overtime_days'])->toBe(1);
+        expect((float) $row['base_salary'])->toBe(700000.0);
+
+        $saveRes = $this->postJson('/api/v1/modules/cho/payroll/save-row', [
+            'company_id' => $company->id,
+            'employee_id' => $staff->id,
+            'period' => '2026-01',
+        ])->assertSuccessful();
+
+        expect($saveRes->json('data.attendance_days'))->toBe(7);
+        expect((float) $saveRes->json('data.base_salary'))->toBe(700000.0);
+    });
+
+    it('computes per-shift effective_work_days for Mon-Fri (with Saturday scans as Lembur) and Mon-Sat half-day shifts (Saturday counts as 1 full day)', function () {
+        $company = Company::factory()->create(['name' => 'PT. Multi Shift']);
+        $position = EmployeePosition::factory()->create(['name' => 'Staff']);
+        $grade = PayrollGrade::factory()->create([
+            'grade' => 1,
+            'sub_grade' => 'C',
+            'base_salary' => 2300000, // 100,000/day for 23 Mon-Fri days in 2026-01 cutoff
+            'position_allowance' => 0,
+        ]);
+        $tk0 = TaxStatus::factory()->create(['code' => 'TK/0', 'name' => 'TK/0']);
+
+        $monFriShift = EmployeeShift::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Mon-Fri 9-5',
+            'start_time' => '09:00:00',
+            'end_time' => '17:00:00',
+            'work_days' => [1, 2, 3, 4, 5],
+        ]);
+        $halfSatShift = EmployeeShift::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Mon-Sat Half Sat',
+            'start_time' => '09:00:00',
+            'end_time' => '17:00:00',
+            'work_days' => [1, 2, 3, 4, 5, 6],
+            'saturday_start_time' => '09:00:00',
+            'saturday_end_time' => '13:00:00',
+        ]);
+
+        $monFriEmp = Employee::factory()->create([
+            'company_id' => $company->id,
+            'employee_position_id' => $position->id,
+            'payroll_grade_id' => $grade->id,
+            'tax_status_id' => $tk0->id,
+            'name' => 'Dina MonFri',
+            'is_full_attendance' => false,
+        ]);
+        $halfSatEmp = Employee::factory()->create([
+            'company_id' => $company->id,
+            'employee_position_id' => $position->id,
+            'payroll_grade_id' => $grade->id,
+            'tax_status_id' => $tk0->id,
+            'name' => 'Budi HalfSat',
+            'is_full_attendance' => false,
+        ]);
+
+        EmployeeShiftAssignment::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $monFriEmp->id,
+            'employee_shift_id' => $monFriShift->id,
+            'effective_date' => '2025-12-01',
+        ]);
+        EmployeeShiftAssignment::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $halfSatEmp->id,
+            'employee_shift_id' => $halfSatShift->id,
+            'effective_date' => '2025-12-01',
+        ]);
+
+        // Public holidays in 2026-01 cutoff (2025-12-22..2026-01-21):
+        // - 2026-01-01 (Thursday) -> scheduled for both Mon-Fri and Mon-Sat
+        // - 2026-01-10 (Saturday) -> scheduled ONLY for Mon-Sat, NOT for Mon-Fri
+        Holiday::factory()->create(['holiday_date' => '2026-01-01', 'name' => 'Tahun Baru']);
+        Holiday::factory()->create(['holiday_date' => '2026-01-10', 'name' => 'Libur Sabtu']);
+
+        // Count Mon-Fri days in 2025-12-22..2026-01-21 (should be 23) and attend all 22 non-holiday Mon-Fri days
+        $cursor = \Carbon\CarbonImmutable::parse('2025-12-22');
+        $monFriDates = [];
+        while ($cursor->lte(\Carbon\CarbonImmutable::parse('2026-01-21'))) {
+            if ($cursor->dayOfWeekIso <= 5) {
+                $monFriDates[] = $cursor->format('Y-m-d');
+            }
+            $cursor = $cursor->addDay();
+        }
+        expect(count($monFriDates))->toBe(23);
+
+        foreach ($monFriDates as $dateStr) {
+            if ($dateStr === '2026-01-01') {
+                continue; // rest on Thursday holiday -> credited automatically
+            }
+            EmployeeAttendance::factory()->create([
+                'company_id' => $company->id,
+                'employee_id' => $monFriEmp->id,
+                'attendance_date' => $dateStr,
+                'status' => AttendanceStatusEnum::PRESENT,
+            ]);
+        }
+
+        // Mon-Fri employee also works on non-holiday Saturday 2026-01-17 (Lembur)
+        EmployeeAttendance::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $monFriEmp->id,
+            'attendance_date' => '2026-01-17',
+            'status' => AttendanceStatusEnum::OVERTIME,
+        ]);
+
+        // Half-Sat employee attends 1 non-holiday Saturday (2026-01-17) -> counts as 1 full day + 2 non-Sunday holidays = 3 days
+        EmployeeAttendance::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $halfSatEmp->id,
+            'attendance_date' => '2026-01-17',
+            'status' => AttendanceStatusEnum::PRESENT,
+        ]);
+
+        $workspaceRes = $this->getJson("/api/v1/modules/cho/payroll/workspace?company_id={$company->id}&period=2026-01")
+            ->assertOk();
+
+        $rows = collect($workspaceRes->json('data.rows'))->keyBy('employee_id');
+
+        // Mon-Fri employee: 22 worked + 1 Thu holiday = 23 / 23 -> 100% of 2,300,000 + 1 Lembur day
+        expect($rows[$monFriEmp->id]['effective_work_days'])->toBe(23);
+        expect($rows[$monFriEmp->id]['public_holiday_days'])->toBe(1);
+        expect($rows[$monFriEmp->id]['attendance_days'])->toBe(23);
+        expect($rows[$monFriEmp->id]['holiday_overtime_days'])->toBe(1);
+        expect((float) $rows[$monFriEmp->id]['base_salary'])->toBe(2300000.0);
+
+        // Mon-Sat half-day employee: 1 worked Saturday (1 full day) + 2 Mon-Sat holidays = 3 / 27
+        expect($rows[$halfSatEmp->id]['effective_work_days'])->toBe(27);
+        expect($rows[$halfSatEmp->id]['public_holiday_days'])->toBe(2);
+        expect($rows[$halfSatEmp->id]['attendance_days'])->toBe(3);
+        expect($rows[$halfSatEmp->id]['holiday_overtime_days'])->toBe(0);
+    });
+
+    it('counts paid_leave toward working days and base_salary while excluding unpaid leave, sick, and absent', function () {
+        $company = Company::factory()->create(['name' => 'PT. Leave Payroll']);
+        $position = EmployeePosition::factory()->create(['name' => 'Staff']);
+        $grade = PayrollGrade::factory()->create([
+            'grade' => 1,
+            'sub_grade' => 'D',
+            'base_salary' => 2700000, // 100,000/day across 27 Mon-Sat days in 2026-01 cutoff
+            'position_allowance' => 0,
+        ]);
+        $tk0 = TaxStatus::factory()->create(['code' => 'TK/0', 'name' => 'TK/0']);
+
+        $employee = Employee::factory()->create([
+            'company_id' => $company->id,
+            'employee_position_id' => $position->id,
+            'payroll_grade_id' => $grade->id,
+            'tax_status_id' => $tk0->id,
+            'name' => 'Dewi Cuti',
+            'is_full_attendance' => false,
+        ]);
+
+        // 2026-01 cutoff (2025-12-22..2026-01-21):
+        // - 2026-01-05 (Mon), 2026-01-06 (Tue): PRESENT -> 2 working days
+        // - 2026-01-07 (Wed), 2026-01-08 (Thu): PAID_LEAVE -> 2 working days
+        // - 2026-01-09 (Fri): LEAVE (unpaid izin) -> 0 working days
+        // - 2026-01-10 (Sat): SICK -> 0 working days
+        // - 2026-01-12 (Mon): ABSENT -> 0 working days
+        // - 2026-01-18 (Sun, off-day): PAID_LEAVE -> 0 working days, 0 holiday overtime
+        foreach (['2026-01-05', '2026-01-06'] as $presentDate) {
+            EmployeeAttendance::factory()->create([
+                'company_id' => $company->id,
+                'employee_id' => $employee->id,
+                'attendance_date' => $presentDate,
+                'status' => AttendanceStatusEnum::PRESENT,
+            ]);
+        }
+        foreach (['2026-01-07', '2026-01-08', '2026-01-18'] as $paidLeaveDate) {
+            EmployeeAttendance::factory()->create([
+                'company_id' => $company->id,
+                'employee_id' => $employee->id,
+                'attendance_date' => $paidLeaveDate,
+                'status' => AttendanceStatusEnum::PAID_LEAVE,
+            ]);
+        }
+        EmployeeAttendance::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-01-09',
+            'status' => AttendanceStatusEnum::LEAVE,
+        ]);
+        EmployeeAttendance::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-01-10',
+            'status' => AttendanceStatusEnum::SICK,
+        ]);
+        EmployeeAttendance::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-01-12',
+            'status' => AttendanceStatusEnum::ABSENT,
+        ]);
+
+        // Expected: 2 PRESENT + 2 scheduled PAID_LEAVE = 4 attendance_days -> 400,000 base_salary
+        $workspaceRes = $this->getJson("/api/v1/modules/cho/payroll/workspace?company_id={$company->id}&period=2026-01")
+            ->assertOk()
+            ->assertJsonPath('data.effective_work_days', 27);
+
+        $row = $workspaceRes->json('data.rows.0');
+        expect($row['attendance_days'])->toBe(4);
+        expect($row['holiday_overtime_days'])->toBe(0);
+        expect((float) $row['base_salary'])->toBe(400000.0);
+
+        $saveRes = $this->postJson('/api/v1/modules/cho/payroll/save-row', [
+            'company_id' => $company->id,
+            'employee_id' => $employee->id,
+            'period' => '2026-01',
+        ])->assertSuccessful();
+
+        expect($saveRes->json('data.attendance_days'))->toBe(4);
+        expect((float) $saveRes->json('data.base_salary'))->toBe(400000.0);
     });
 });

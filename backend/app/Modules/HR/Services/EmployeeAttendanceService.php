@@ -109,7 +109,22 @@ class EmployeeAttendanceService
                 }),
                 AllowedFilter::exact('employee_shift_id'),
                 AllowedFilter::callback('attendance_date', function (Builder $query, mixed $value): void {
-                    $query->whereDate('attendance_date', (string) $value);
+                    $date = IndexQuery::parseDateFilter($value, 'attendance_date');
+                    if ($date !== null) {
+                        $query->whereDate('attendance_date', $date);
+                    }
+                }),
+                AllowedFilter::callback('date-start', function (Builder $query, mixed $value): void {
+                    $date = IndexQuery::parseDateFilter($value, 'date-start');
+                    if ($date !== null) {
+                        $query->whereDate('attendance_date', '>=', $date);
+                    }
+                }),
+                AllowedFilter::callback('date-end', function (Builder $query, mixed $value): void {
+                    $date = IndexQuery::parseDateFilter($value, 'date-end');
+                    if ($date !== null) {
+                        $query->whereDate('attendance_date', '<=', $date);
+                    }
                 }),
                 AllowedFilter::exact('status'),
             ])

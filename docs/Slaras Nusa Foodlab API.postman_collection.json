@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "5967f0c9-2409-4d93-9430-00b79a162bda",
     "name": "Slaras Nusa Foodlab API",
-    "description": "# Slaras Nusa Foodlab API\n\nLaravel 11 REST API for the Slaras Nusa Foodlab ERP. All endpoints are served under `/api`.\n\n## Base URL\n`{{baseURL}}` defaults to `http://localhost:8080` — the docker nginx port follows\n`BACKEND_HTTP_PORT`. Every request path already includes `/api`.\n\n## Authentication\nSanctum personal access tokens (`Authorization: Bearer {{bearerToken}}`).\n\n1. Run **Auth > Login** (`admin@foodlab.test` / `password` with the default seeder).\n2. The test script saves `data.token` into `bearerToken`.\n3. Every other request inherits the collection auth.\n\nPublic endpoints: `POST /api/v1/auth/login`, `GET /api/health`, `GET /api/metrics`, `GET/POST /api/v1/public/contracts/*` and `POST /api/v1/webhooks/midtrans`.\n\nEvery `/api` response is forced to JSON (`ForceJsonResponse`), so `Accept` headers are optional;\nthe collection still sends `Accept: application/json` on every request.\n\n## Active company\n`GET/POST /api/v1/active-company` selects the global company. The selection can be overridden\nper request with the `X-Active-Company-Id` header (available as a disabled header on list\nrequests) and is used by `?active_company=1` list scoping.\n\n## List convention\nEvery index endpoint supports:\n\n- `filter[<field>]=value` — flat aliases such as `?search=` / `?company_id=` still work\n- exact filters accept **multiple values** only as repeated arrays\n  (`filter[status][]=draft&filter[status][]=approved`, OR-ed); a comma-separated value such as\n  `filter[status]=draft,approved` is matched literally as one string\n- **full-text search** (`search` / `filter[search]`) accepts **multiple keywords** on the\n  Scout + Meilisearch resources (expense items, employees, items, packets, lab samples);\n  other text filters (`name`, `code`) take a single keyword/phrase matched with `LIKE`\n- blank/whitespace-only search terms are ignored\n- **multi-column sort**: one comma-separated `sort` parameter — `sort=name,-created_at`\n  (applied left to right; `-` = descending). Default sorts apply only when `sort` is absent.\n  Do not repeat the key: `?sort=a&sort=b` keeps only the last value.\n- **multiple includes**: comma-separated relations in one `include` parameter —\n  `include=company,employee` (camelCase; `...Count` / `...Exists` variants are available too)\n- date ranges on expense items: `filter[date_from]`, `filter[date_to]` or\n  `filter[daterange]=2026-11-01..2026-11-30` (applied to `purchased_on`; malformed dates return `422`)\n- `active_company=1` on company-scoped lists\n- `page` + `per_page` — without them the full filtered list is returned (cached 60 s);\n  `per_page` is capped at **100**\n\n## Search (Laravel Scout + Meilisearch)\n`search` / `filter[search]` runs through Laravel Scout on:\n\n| Resource | Indexed fields |\n| --- | --- |\n| Expense items | `name`, `detail`, expense category name, expense type name |\n| Employees | `name`, `nickname`, `nik_ktp`, attendance code, `email`, `phone` |\n| Items | `code`, `name`, `type` |\n| Packets | `name` |\n| Lab samples | `batch_code`, `product_name`, `category`, `status` |\n\n- Multiple space-separated keywords are supported (`filter[search]=teh botol`); Meilisearch\n  tokenises them, tolerates typos and prefix-matches the last term.\n- Results are automatically scoped to the request's company (`X-Active-Company-Id`,\n  `?active_company=1`, or `filter[company_id]`) where the model is company-scoped.\n- If Scout is disabled (driver `null`) or the term contains `%`/`_`, the API falls back to SQL\n  `LIKE` with the whole value escaped.\n- All other text filters (`name`, `code`, `brand_name`, ...) remain single-keyword `LIKE`\n  searches; \"Full-text search (multiple keywords)\" examples are attached to the five Scout lists.\n\n## CPO tenant scope\nEvery CPO record (items, packets, packet vendors/categories, item packets, default packages,\ningredients) carries a `company_owner_id`:\n\n- It defaults server-side to the active company (`X-Active-Company-Id` header or saved\n  selection), falling back to `company_id` on create. The header must reference a **live**\n  company; if it resolves to none, lists are unscoped unless `active_company=1`.\n- CPO list endpoints are **automatically filtered by the active company** and their cache is\n  owner-scoped (`meta.cache_key` still shows the base key).\n- `?active_company=1` returns no rows instead of an unscoped list when no active company is set.\n- `company_id` / `packet_vendor_id` remain the operational owner on items, item packets and\n  default packages (exactly one, used for uniqueness).\n\n## CMO payment flow\nPayment packets (`/api/v1/modules/cmo/payment-packets`) are the customer orders behind invoices and contracts:\n\n- Tenant scope: payment packets, invoices and contracts carry `company_owner_id` (line items and contract documents are scoped through the packet). It defaults to the active company, then `company_id`. Lists are auto-filtered by the active company; `?active_company=1` returns no rows when none is selected.\n- Items: `payment-packet-items` hold one row per `item_id` + `is_addition` with `total = quantity * price` computed server-side.\n- Invoices: `payment-packet-invoices` snapshot package price, additions and delivery fee into `gross_amount`. `POST /payment-packets/{id}/generate-invoice` creates/refreshes the pending invoice (Midtrans VA when enabled); `POST /payment-packet-invoices/{id}/sync-midtrans` pulls the gateway status.\n- Paid invoice: marking an invoice `paid` (or receiving a `settlement`/`capture` webhook) creates the packet contract and emails the public signing link.\n- Contracts: one active contract per packet; signing requires an active contract document. Contract documents are typed (`akad_kredit`, `surat_perjanjian`, `ktp`, `berita_acara`, `other`) and unique per contract.\n- Public signing: `GET/POST /api/v1/public/contracts/{contract}` with the contract `token` (request-level No Auth); the Midtrans webhook is also public and verifies its SHA-512 signature.\n\nCMO list caches and the CMO overview cache are invalidated after every CMO write.\n\n## Writes\n- `POST` / `PUT` / `PATCH` / `DELETE` run in DB transactions; deletes are soft deletes.\n- `PATCH` is a real partial update (`sometimes` rules): send only the changed fields.\n- Optional `Idempotency-Key` header on POST: the same key + payload within 300 s replays the\n  cached 2xx response (`X-Idempotency-Replayed: true`); a different payload returns `422`.\n- Duplicate active records (DB-level race) surface as `422` with `errors.duplicate`.\n\n## Payroll workspace\nThe payroll input flow lives under `/api/v1/modules/cho/payroll`:\n\n- `GET /workspace` — computed grid for a `company_id` + `period` (`YYYY-MM`). Attendance is\n  counted in the cutoff window **22nd of the previous month → 21st of the period month**\n  (`period_start_day` 22, `cutoff_day` 21, `effective_work_days` 25). Nothing is persisted;\n  `payroll_item_id` stays `null` for unsaved rows.\n- `POST /save-row` — persists one employee row as a `draft` payroll item and creates a draft\n  payroll run for the period when needed (server-calculated salary, BPJS, PPh 21, total net).\n- `POST /finalize-row` — locks the row (`status: finalized`, `finalized_by`, `finalized_at`);\n  finalized rows are no longer recalculated.\n\n## Wilayah master data\n`GET /api/v1/wilayah/provinsi`, `/kabupaten-kotas`, `/kecamatans`, `/kelurahans` provide the region chain used by payment packets.\n\n- Supports `filter[code]`, `filter[search]` (LIKE over name + code), `sort` (`id`, `code`, `name`; default `name,id`) and `page`/`per_page`.\n- `provinsi` is cached for 3600 s when unfiltered; the child endpoints return the full list only when the parent id is supplied and paginate otherwise (default `per_page=10`).\n\n## Public endpoints (no token)\n- `GET /api/v1/public/contracts/{paymentPacketContract}?token=...` — contract view for the signing page; invalid/expired `token` returns `403`.\n- `POST /api/v1/public/contracts/{paymentPacketContract}/sign` — body `{ \"token\": \"...\", \"signature_data_url\": \"data:image/png;base64,...\" }`; stores the signature as a `surat_perjanjian` document and marks the contract signed.\n- `POST /api/v1/webhooks/midtrans` — Midtrans notification; `signature_key` = SHA-512 of `order_id + status_code + gross_amount + serverKey`; invalid signatures return `403`, unknown orders `404`.\n\nThese requests set **No Auth** at request level and must not send the collection bearer token.\n\n## Responses\n- Single resource: `{ \"data\": { ... } }`\n- List: `{ \"data\": [ ... ], \"meta\": { \"count\", \"total\", \"page\", \"per_page\", \"last_page\", ... } }`\n- Delete: `{ \"message\": \"...\" }`\n- Validation failure: `422` with `{ \"message\", \"errors\": { field: [...] } }`\n- Missing/invalid token: `401` with `{ \"message\": \"Unauthenticated.\" }`\n\n## Modules\n| Module | Overview | Resources |\n| --- | --- | --- |\n| CFO (Keuangan) | `GET /api/v1/modules/cfo` (+ `/enums`) | companies, capital-companies, company-assets, expense-categories, expense-types, expense-items |\n| CHO (SDM) | `GET /api/v1/modules/cho` (+ `/enums`) | employee-positions, employment-statuses, payroll-grades, tax-statuses, employees, payroll-runs, payroll-items, payroll (workspace, save-row, finalize-row) |\n| CPO (Persediaan) | `GET /api/v1/modules/cpo` (+ `/enums`) | items, packets, packet-vendors, packet-categories, item-packets, default-packages (+ `/wizard`), ingredients |\n| CDO | `GET /api/v1/modules/cdo` | overview only |\n| CMO (Pemasaran) | `GET /api/v1/modules/cmo` (+ `/enums`) | payment-packets (+ `sync-items`, `generate-invoice`), payment-packet-items, payment-packet-invoices (+ `sync-midtrans`), payment-packet-contracts, payment-packet-contract-documents, expeditions |\n| HR | — (no overview) | employee-shifts, employee-shift-assignments, employee-attendances (+ `/scan`) |\n\n`GET /api/v1/modules` aggregates the five launcher modules (HR is not included).\n\nOther endpoints: `GET/POST /api/v1/samples`, `GET /api/v1/samples/{id}`,\n`POST /api/v1/documents`, `POST /api/v1/modules/cho/employees/upload-document`,\n`GET /api/v1/wilayah/{provinsi,kabupaten-kotas,kecamatans,kelurahans}`,\npublic `GET/POST /api/v1/public/contracts/{id}` (+ `/sign`) and `POST /api/v1/webhooks/midtrans`.\n\n## Notes\n- CHO master dictionaries (positions, employment statuses, payroll grades, tax statuses) are\n  global; employees, payroll, attendance and CFO data are company-scoped by `company_id`.\n- All CPO records — including packets and the packet dictionaries — are tenant-scoped by\n  `company_owner_id` (see \"CPO tenant scope\").\n- CPO inventory uses an **exclusive owner**: items, item packets and default packages belong to\n  either a company (`company_id`) or a packet vendor (`packet_vendor_id`) — exactly one.\n- Companies carry a `type` (`CompanyType`: Utama, Packing, Kelengkapan, Sarpras, Bahan).\n- All writes invalidate the related list caches (and the active-company cache where relevant).\n- Interactive OpenAPI docs are generated by Scramble at `/docs/api` (`/docs/api.json`).",
+    "description": "# Slaras Nusa Foodlab API\n\nLaravel 11 REST API for the Slaras Nusa Foodlab ERP. All endpoints are served under `/api`.\n\n## Base URL\n`{{baseURL}}` defaults to `http://localhost:8080` — the docker nginx port follows\n`BACKEND_HTTP_PORT`. Every request path already includes `/api`.\n\n## Authentication\nSanctum personal access tokens (`Authorization: Bearer {{bearerToken}}`).\n\n1. Run **Auth > Login** (`admin@foodlab.test` / `password` with the default seeder).\n2. The test script saves `data.token` into `bearerToken`.\n3. Every other request inherits the collection auth.\n\nPublic endpoints: `POST /api/v1/auth/login`, `GET /api/health`, `GET /api/metrics`, `GET/POST /api/v1/public/contracts/*` and `POST /api/v1/webhooks/midtrans`.\n\nEvery `/api` response is forced to JSON (`ForceJsonResponse`), so `Accept` headers are optional;\nthe collection still sends `Accept: application/json` on every request.\n\n## Active company\n`GET/POST /api/v1/active-company` selects the global company. The selection can be overridden\nper request with the `X-Active-Company-Id` header (available as a disabled header on list\nrequests) and is used by `?active_company=1` list scoping.\n\n## List convention\nEvery index endpoint supports:\n\n- `filter[<field>]=value` — flat aliases such as `?search=` / `?company_id=` still work\n- exact filters accept **multiple values** only as repeated arrays\n  (`filter[status][]=draft&filter[status][]=approved`, OR-ed); a comma-separated value such as\n  `filter[status]=draft,approved` is matched literally as one string\n- **full-text search** (`search` / `filter[search]`) accepts **multiple keywords** on the\n  Scout + Meilisearch resources (expense items, employees, items, packets, lab samples);\n  other text filters (`name`, `code`) take a single keyword/phrase matched with `LIKE`\n- blank/whitespace-only search terms are ignored\n- **multi-column sort**: one comma-separated `sort` parameter — `sort=name,-created_at`\n  (applied left to right; `-` = descending). Default sorts apply only when `sort` is absent.\n  Do not repeat the key: `?sort=a&sort=b` keeps only the last value.\n- **multiple includes**: comma-separated relations in one `include` parameter —\n  `include=company,employee` (camelCase; `...Count` / `...Exists` variants are available too)\n- date ranges on expense items: `filter[date_from]`, `filter[date_to]` or\n  `filter[daterange]=2026-11-01..2026-11-30` (applied to `purchased_on`; malformed dates return `422`)\n- HR attendance dates: `filter[attendance_date]` (exact) or the inclusive range\n  `filter[date-start]` / `filter[date-end]` (`YYYY-MM-DD`; malformed dates return `422`)\n- `active_company=1` on company-scoped lists\n- `page` + `per_page` — without them the full filtered list is returned (cached 60 s);\n  `per_page` is capped at **100**\n\n## Search (Laravel Scout + Meilisearch)\n`search` / `filter[search]` runs through Laravel Scout on:\n\n| Resource | Indexed fields |\n| --- | --- |\n| Expense items | `name`, `detail`, expense category name, expense type name |\n| Employees | `name`, `nickname`, `nik_ktp`, attendance code, `email`, `phone` |\n| Items | `code`, `name`, `type` |\n| Packets | `name` |\n| Lab samples | `batch_code`, `product_name`, `category`, `status` |\n\n- Multiple space-separated keywords are supported (`filter[search]=teh botol`); Meilisearch\n  tokenises them, tolerates typos and prefix-matches the last term.\n- Results are automatically scoped to the request's company (`X-Active-Company-Id`,\n  `?active_company=1`, or `filter[company_id]`) where the model is company-scoped.\n- If Scout is disabled (driver `null`) or the term contains `%`/`_`, the API falls back to SQL\n  `LIKE` with the whole value escaped.\n- All other text filters (`name`, `code`, `brand_name`, ...) remain single-keyword `LIKE`\n  searches; \"Full-text search (multiple keywords)\" examples are attached to the five Scout lists.\n\n## CPO tenant scope\nEvery CPO record (items, packets, packet vendors/categories, item packets, default packages,\ningredients) carries a `company_owner_id`:\n\n- It defaults server-side to the active company (`X-Active-Company-Id` header or saved\n  selection), falling back to `company_id` on create. The header must reference a **live**\n  company; if it resolves to none, lists are unscoped unless `active_company=1`.\n- CPO list endpoints are **automatically filtered by the active company** and their cache is\n  owner-scoped (`meta.cache_key` still shows the base key).\n- `?active_company=1` returns no rows instead of an unscoped list when no active company is set.\n- `company_id` / `packet_vendor_id` remain the operational owner on items, item packets and\n  default packages (exactly one, used for uniqueness).\n\n## CMO payment flow\nPayment packets (`/api/v1/modules/cmo/payment-packets`) are the customer orders behind invoices and contracts:\n\n- Tenant scope: payment packets, invoices and contracts carry `company_owner_id` (line items and contract documents are scoped through the packet). It defaults to the active company, then `company_id`. Lists are auto-filtered by the active company; `?active_company=1` returns no rows when none is selected.\n- Items: `payment-packet-items` hold one row per `item_id` + `is_addition` with `total = quantity * price` computed server-side.\n- Invoices: `payment-packet-invoices` snapshot package price, additions and delivery fee into `gross_amount`. `POST /payment-packets/{id}/generate-invoice` creates/refreshes the pending invoice (Midtrans VA when enabled); `POST /payment-packet-invoices/{id}/sync-midtrans` pulls the gateway status.\n- Paid invoice: marking an invoice `paid` (or receiving a `settlement`/`capture` webhook) creates the packet contract and emails the public signing link.\n- Contracts: one active contract per packet; signing requires an active contract document. Contract documents are typed (`akad_kredit`, `surat_perjanjian`, `ktp`, `berita_acara`, `other`) and unique per contract.\n- Public signing: `GET/POST /api/v1/public/contracts/{contract}` with the contract `token` (request-level No Auth); the Midtrans webhook is also public and verifies its SHA-512 signature.\n\nCMO list caches and the CMO overview cache are invalidated after every CMO write.\n\n## Writes\n- `POST` / `PUT` / `PATCH` / `DELETE` run in DB transactions; deletes are soft deletes.\n- `PATCH` is a real partial update (`sometimes` rules): send only the changed fields.\n- Optional `Idempotency-Key` header on POST: the same key + payload within 300 s replays the\n  cached 2xx response (`X-Idempotency-Replayed: true`); a different payload returns `422`.\n- Duplicate active records (DB-level race) surface as `422` with `errors.duplicate`.\n\n## Payroll workspace\nThe payroll input flow lives under `/api/v1/modules/cho/payroll`:\n\n- `GET /workspace` — computed grid for a `company_id` + `period` (`YYYY-MM`). Attendance is\n  counted in the cutoff window **22nd of the previous month → 21st of the period month**\n  (`period_start_day` 22, `cutoff_day` 21). `effective_work_days` counts Monday–Saturday days\n  in the window; `public_holiday_days` counts active non-Sunday holidays. Nothing is persisted;\n  `payroll_item_id` stays `null` for unsaved rows.\n- Rows carry row-level `effective_work_days` (from the employee's active shift `work_days`),\n  `attendance_days`, `public_holiday_days`, `holiday_overtime_days` and `is_full_attendance`.\n  `base_salary` = grade `total_gross` ÷ scheduled days × attendance days; BPJS is calculated\n  from that base (Kesehatan 4% / 1%, Ketenagakerjaan 3.94% / 2%) and applied when the employee\n  has the matching BPJS number.\n- `POST /save-row` — persists one employee row as a `draft` payroll item and creates a draft\n  payroll run for the period when needed (server-calculated salary, BPJS, PPh 21, total net).\n- `POST /finalize-row` — locks the row (`status: finalized`, `finalized_by`, `finalized_at`);\n  finalized rows are no longer recalculated.\n\n## Wilayah master data\n`GET /api/v1/wilayah/provinsi`, `/kabupaten-kotas`, `/kecamatans`, `/kelurahans` provide the region chain used by payment packets.\n\n- Supports `filter[code]`, `filter[search]` (LIKE over name + code), `sort` (`id`, `code`, `name`; default `name,id`) and `page`/`per_page`.\n- `provinsi` is cached for 3600 s when unfiltered; the child endpoints return the full list only when the parent id is supplied and paginate otherwise (default `per_page=10`).\n\n## Public endpoints (no token)\n- `GET /api/v1/public/contracts/{paymentPacketContract}?token=...` — contract view for the signing page; invalid/expired `token` returns `403`.\n- `POST /api/v1/public/contracts/{paymentPacketContract}/sign` — body `{ \"token\": \"...\", \"signature_data_url\": \"data:image/png;base64,...\" }`; stores the signature as a `surat_perjanjian` document and marks the contract signed.\n- `POST /api/v1/webhooks/midtrans` — Midtrans notification; `signature_key` = SHA-512 of `order_id + status_code + gross_amount + serverKey`; invalid signatures return `403`, unknown orders `404`.\n\nThese requests set **No Auth** at request level and must not send the collection bearer token.\n\n## Responses\n- Single resource: `{ \"data\": { ... } }`\n- List: `{ \"data\": [ ... ], \"meta\": { \"count\", \"total\", \"page\", \"per_page\", \"last_page\", ... } }`\n- Delete: `{ \"message\": \"...\" }`\n- Validation failure: `422` with `{ \"message\", \"errors\": { field: [...] } }`\n- Missing/invalid token: `401` with `{ \"message\": \"Unauthenticated.\" }`\n\n## Modules\n| Module | Overview | Resources |\n| --- | --- | --- |\n| CFO (Keuangan) | `GET /api/v1/modules/cfo` (+ `/enums`) | companies, capital-companies, company-assets, expense-categories, expense-types, expense-items |\n| CHO (SDM) | `GET /api/v1/modules/cho` (+ `/enums`) | employee-positions, employment-statuses, payroll-grades, tax-statuses, employees, payroll-runs, payroll-items, payroll (workspace, save-row, finalize-row) |\n| CPO (Persediaan) | `GET /api/v1/modules/cpo` (+ `/enums`) | items, packets, packet-vendors, packet-categories, item-packets, default-packages (+ `/wizard`), ingredients |\n| CDO | `GET /api/v1/modules/cdo` | overview only |\n| CMO (Pemasaran) | `GET /api/v1/modules/cmo` (+ `/enums`) | payment-packets (+ `sync-items`, `generate-invoice`), payment-packet-items, payment-packet-invoices (+ `sync-midtrans`), payment-packet-contracts, payment-packet-contract-documents, expeditions |\n| HR | — (no overview) | employee-shifts, employee-shift-assignments, employee-attendances (+ `/scan`), holidays (+ `/sync`) |\n\n`GET /api/v1/modules` aggregates the five launcher modules (HR is not included).\n\nOther endpoints: `GET/POST /api/v1/samples`, `GET /api/v1/samples/{id}`,\n`POST /api/v1/documents`, `POST /api/v1/modules/cho/employees/upload-document`,\n`GET /api/v1/wilayah/{provinsi,kabupaten-kotas,kecamatans,kelurahans}`,\npublic `GET/POST /api/v1/public/contracts/{id}` (+ `/sign`) and `POST /api/v1/webhooks/midtrans`.\n\n## Notes\n- CHO master dictionaries (positions, employment statuses, payroll grades, tax statuses) are\n  global; employees, payroll, attendance and CFO data are company-scoped by `company_id`.\n- All CPO records — including packets and the packet dictionaries — are tenant-scoped by\n  `company_owner_id` (see \"CPO tenant scope\").\n- CPO inventory uses an **exclusive owner**: items, item packets and default packages belong to\n  either a company (`company_id`) or a packet vendor (`packet_vendor_id`) — exactly one.\n- Companies carry a `type` (`CompanyType`: Utama, Packing, Kelengkapan, Sarpras, Bahan).\n- Holidays feed attendance and payroll: a non-Sunday public holiday or a non-scheduled shift day\n  classifies the scan/attendance as `overtime` and counts toward payroll `holiday_overtime_days`;\n  scheduled non-Sunday holidays add `public_holiday_days` to the attendance credit.\n- All writes invalidate the related list caches (and the active-company cache where relevant).\n- Interactive OpenAPI docs are generated by Scramble at `/docs/api` (`/docs/api.json`).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "25520070"
   },
@@ -11720,7 +11720,7 @@
                     }
                   ]
                 },
-                "description": "`GET /api/v1/modules/cho/payroll-grades` — Payroll Grades list.\n\n- Filters: `grade`, `sub_grade`, `search`\n- Sorts: `id`, `grade`, `sub_grade`, `base_salary`, `position_allowance`, `total_gross`, `net_employee_received`, `total_company_cost`, `created_at` (default `grade,sub_grade`)\n- Includes: `employees`\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n- Multiple values: exact filters take repeated arrays (`filter[x][]=a&filter[x][]=b`, OR-ed; `filter[x]=a,b` is literal); text filters (`search`, `name`, `code`) take a single keyword/phrase.\n\nGlobal payroll-grade dictionary (company-agnostic); `grade` + `sub_grade` are unique among active rows. `total_gross`, BPJS splits, `net_employee_received` and `total_company_cost` are calculated server-side. Deleting is rejected while active employees reference the grade."
+                "description": "`GET /api/v1/modules/cho/payroll-grades` — Payroll Grades list.\n\n- Filters: `grade`, `sub_grade`, `search`\n- Sorts: `id`, `grade`, `sub_grade`, `base_salary`, `position_allowance`, `total_gross`, `net_employee_received`, `total_company_cost`, `created_at` (default `grade,sub_grade`)\n- Includes: `employees`\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n- Multiple values: exact filters take repeated arrays (`filter[x][]=a&filter[x][]=b`, OR-ed; `filter[x]=a,b` is literal); text filters (`search`, `name`, `code`) take a single keyword/phrase.\n\nGlobal payroll-grade dictionary (company-agnostic); `grade` + `sub_grade` are unique among active rows. Derived server-side: `total_gross` = `base_salary` + `position_allowance`; `bpjs_kesehatan_company` / `bpjs_kesehatan_employee` = 4% / 1% of `base_salary`; `bpjs_ketenagakerjaan_company` / `bpjs_ketenagakerjaan_employee` = 3.94% / 2% of `base_salary`; `net_employee_received` = `total_gross` − employee BPJS; `total_company_cost` = `total_gross` + company BPJS. Derived fields are never accepted from clients. Deleting is rejected while active employees reference the grade."
               },
               "response": [
                 {
@@ -11862,7 +11862,7 @@
                     "payroll-grades"
                   ]
                 },
-                "description": "`POST /api/v1/modules/cho/payroll-grades` — creates a payroll grade.\n\nRequired: `grade`, `sub_grade`, `base_salary`.\n\nGlobal payroll-grade dictionary (company-agnostic); `grade` + `sub_grade` are unique among active rows. `total_gross`, BPJS splits, `net_employee_received` and `total_company_cost` are calculated server-side. Deleting is rejected while active employees reference the grade."
+                "description": "`POST /api/v1/modules/cho/payroll-grades` — creates a payroll grade.\n\nRequired: `grade`, `sub_grade`, `base_salary`.\n\nGlobal payroll-grade dictionary (company-agnostic); `grade` + `sub_grade` are unique among active rows. Derived server-side: `total_gross` = `base_salary` + `position_allowance`; `bpjs_kesehatan_company` / `bpjs_kesehatan_employee` = 4% / 1% of `base_salary`; `bpjs_ketenagakerjaan_company` / `bpjs_ketenagakerjaan_employee` = 3.94% / 2% of `base_salary`; `net_employee_received` = `total_gross` − employee BPJS; `total_company_cost` = `total_gross` + company BPJS. Derived fields are never accepted from clients. Deleting is rejected while active employees reference the grade."
               },
               "response": [
                 {
@@ -12239,7 +12239,7 @@
                     }
                   ]
                 },
-                "description": "`DELETE /api/v1/modules/cho/payroll-grades/{payrollGrade}` — soft delete (the row keeps its `deleted_at`) and dependent caches are invalidated.\n\nGlobal payroll-grade dictionary (company-agnostic); `grade` + `sub_grade` are unique among active rows. `total_gross`, BPJS splits, `net_employee_received` and `total_company_cost` are calculated server-side. Deleting is rejected while active employees reference the grade."
+                "description": "`DELETE /api/v1/modules/cho/payroll-grades/{payrollGrade}` — soft delete (the row keeps its `deleted_at`) and dependent caches are invalidated.\n\nGlobal payroll-grade dictionary (company-agnostic); `grade` + `sub_grade` are unique among active rows. Derived server-side: `total_gross` = `base_salary` + `position_allowance`; `bpjs_kesehatan_company` / `bpjs_kesehatan_employee` = 4% / 1% of `base_salary`; `bpjs_ketenagakerjaan_company` / `bpjs_ketenagakerjaan_employee` = 3.94% / 2% of `base_salary`; `net_employee_received` = `total_gross` − employee BPJS; `total_company_cost` = `total_gross` + company BPJS. Derived fields are never accepted from clients. Deleting is rejected while active employees reference the grade."
               },
               "response": [
                 {
@@ -13032,7 +13032,7 @@
                     }
                   ]
                 },
-                "description": "`GET /api/v1/modules/cho/employees` — Employees list.\n\n- Filters: `company_id`, `employee_position_id`, `employment_status_id`, `payroll_grade_id`, `tax_status_id`, `employee_attendance_code`, `gender`, `religion`, `blood_type`, `search`\n- Sorts: `id`, `name`, `nik_ktp`, `employee_attendance_code`, `birth_date`, `created_at` (default `name,-id`)\n- Includes: `company`, `employeePosition`, `employmentStatus`, `payrollGrade`, `taxStatus`, `documents` (default loaded: company, employeePosition, employmentStatus, payrollGrade, taxStatus, documents)\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n- Full-text search: `filter[search]` / `?search=` accepts **multiple keywords** (Scout + Meilisearch, typo-tolerant, prefix on the last term). Exact filters take repeated arrays (`filter[x][]=a&filter[x][]=b`, OR-ed; comma-separated values are literal).\n- `active_company=1` scopes to the currently selected company.\n\n`nik_ktp` is unique per company (16 digits). `documents` is required on create (min 1 doc, `file_url` from Documents upload). Deleting is rejected while the employee has attendances, shift assignments, expense items or payroll items."
+                "description": "`GET /api/v1/modules/cho/employees` — Employees list.\n\n- Filters: `company_id`, `employee_position_id`, `employment_status_id`, `payroll_grade_id`, `tax_status_id`, `employee_attendance_code`, `gender`, `religion`, `blood_type`, `search`\n- Sorts: `id`, `name`, `nik_ktp`, `employee_attendance_code`, `birth_date`, `created_at` (default `name,-id`)\n- Includes: `company`, `employeePosition`, `employmentStatus`, `payrollGrade`, `taxStatus`, `documents` (default loaded: company, employeePosition, employmentStatus, payrollGrade, taxStatus, documents)\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n- Full-text search: `filter[search]` / `?search=` accepts **multiple keywords** (Scout + Meilisearch, typo-tolerant, prefix on the last term). Exact filters take repeated arrays (`filter[x][]=a&filter[x][]=b`, OR-ed; comma-separated values are literal).\n- `active_company=1` scopes to the currently selected company.\n\nEach employee carries `is_full_attendance`, which switches payroll from counted attendance to the full scheduled work days.\n\n`nik_ktp` is unique per company (16 digits). `documents` is required on create (min 1 doc, `file_url` from Documents upload). Deleting is rejected while the employee has attendances, shift assignments, expense items or payroll items."
               },
               "response": [
                 {
@@ -13255,7 +13255,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n    \"company_id\": {{companyID}},\n    \"employee_position_id\": {{employeePositionID}},\n    \"employment_status_id\": {{employmentStatusID}},\n    \"payroll_grade_id\": {{payrollGradeID}},\n    \"tax_status_id\": {{taxStatusID}},\n    \"name\": \"Budi Santoso\",\n    \"email\": \"budi.santoso@foodlab.test\",\n    \"phone\": \"081234567890\",\n    \"photo_url\": \"http://localhost:8080/storage/employees/photos/contoh.jpg\",\n    \"nik_ktp\": \"3174010101900001\",\n    \"nickname\": \"Budi\",\n    \"birth_place\": \"Jakarta\",\n    \"birth_date\": \"1990-01-01\",\n    \"gender\": \"laki_laki\",\n    \"religion\": \"islam\",\n    \"blood_type\": \"a\",\n    \"mother_name\": \"Siti Aminah\",\n    \"ktp_address\": \"Jl. Merdeka No. 1, Jakarta Pusat\",\n    \"domicile_address\": \"Jl. Sudirman No. 2, Jakarta Selatan\",\n    \"whatsapp_number\": \"081234567890\",\n    \"emergency_phone_number\": \"081298765432\",\n    \"instagram\": \"@budisantoso\",\n    \"tiktok\": \"@budisantoso\",\n    \"bpjs_ketenagakerjaan\": \"0001234567890\",\n    \"bpjs_kesehatan\": \"0009876543210\",\n    \"npwp_number\": \"09.254.294.3-407.000\",\n    \"documents\": [\n        {\n            \"document_type\": \"ktp\",\n            \"file_url\": \"http://localhost:8080/storage/employees/documents/contoh-ktp.pdf\"\n        }\n    ]\n}",
+                  "raw": "{\n    \"company_id\": {{companyID}},\n    \"employee_position_id\": {{employeePositionID}},\n    \"employment_status_id\": {{employmentStatusID}},\n    \"payroll_grade_id\": {{payrollGradeID}},\n    \"tax_status_id\": {{taxStatusID}},\n    \"name\": \"Budi Santoso\",\n    \"email\": \"budi.santoso@foodlab.test\",\n    \"phone\": \"081234567890\",\n    \"photo_url\": \"http://localhost:8080/storage/employees/photos/contoh.jpg\",\n    \"nik_ktp\": \"3174010101900001\",\n    \"nickname\": \"Budi\",\n    \"birth_place\": \"Jakarta\",\n    \"birth_date\": \"1990-01-01\",\n    \"gender\": \"laki_laki\",\n    \"religion\": \"islam\",\n    \"blood_type\": \"a\",\n    \"mother_name\": \"Siti Aminah\",\n    \"ktp_address\": \"Jl. Merdeka No. 1, Jakarta Pusat\",\n    \"domicile_address\": \"Jl. Sudirman No. 2, Jakarta Selatan\",\n    \"whatsapp_number\": \"081234567890\",\n    \"emergency_phone_number\": \"081298765432\",\n    \"instagram\": \"@budisantoso\",\n    \"tiktok\": \"@budisantoso\",\n    \"bpjs_ketenagakerjaan\": \"0001234567890\",\n    \"bpjs_kesehatan\": \"0009876543210\",\n    \"npwp_number\": \"09.254.294.3-407.000\",\n    \"is_full_attendance\": false,\n    \"documents\": [\n        {\n            \"document_type\": \"ktp\",\n            \"file_url\": \"http://localhost:8080/storage/employees/documents/contoh-ktp.pdf\"\n        }\n    ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -13275,7 +13275,7 @@
                     "employees"
                   ]
                 },
-                "description": "`POST /api/v1/modules/cho/employees` — creates an employee.\n\nRequired: `company_id`, `employee_position_id`, `employment_status_id`, `payroll_grade_id`, `tax_status_id`, `name`, `email`, `phone`, `photo_url`, `nik_ktp`, `nickname`, `birth_place`, `birth_date`, `gender`, `religion`, `blood_type`, `mother_name`, `ktp_address`, `domicile_address`, `whatsapp_number`, `emergency_phone_number`, `instagram`, `tiktok`, `bpjs_ketenagakerjaan`, `bpjs_kesehatan`, `npwp_number`, `documents`.\n\n`nik_ktp` is unique per company (16 digits). `documents` is required on create (min 1 doc, `file_url` from Documents upload). Deleting is rejected while the employee has attendances, shift assignments, expense items or payroll items."
+                "description": "`POST /api/v1/modules/cho/employees` — creates an employee.\n\nRequired: `company_id`, `employee_position_id`, `employment_status_id`, `payroll_grade_id`, `tax_status_id`, `name`, `email`, `phone`, `photo_url`, `nik_ktp`, `nickname`, `birth_place`, `birth_date`, `gender`, `religion`, `blood_type`, `mother_name`, `ktp_address`, `domicile_address`, `whatsapp_number`, `emergency_phone_number`, `instagram`, `tiktok`, `bpjs_ketenagakerjaan`, `bpjs_kesehatan`, `npwp_number`, `documents`.\nOptional: `is_full_attendance` (boolean, default `false`) — when true, payroll credits the full scheduled work days for this employee instead of counting attendance records.\n\n`nik_ktp` is unique per company (16 digits). `documents` is required on create (min 1 doc, `file_url` from Documents upload). Deleting is rejected while the employee has attendances, shift assignments, expense items or payroll items."
               },
               "response": [
                 {
@@ -13508,7 +13508,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n    \"company_id\": {{companyID}},\n    \"employee_position_id\": {{employeePositionID}},\n    \"employment_status_id\": {{employmentStatusID}},\n    \"payroll_grade_id\": {{payrollGradeID}},\n    \"tax_status_id\": {{taxStatusID}},\n    \"name\": \"Budi Santoso\",\n    \"email\": \"budi.santoso@foodlab.test\",\n    \"phone\": \"081234567890\",\n    \"photo_url\": \"http://localhost:8080/storage/employees/photos/contoh.jpg\",\n    \"nik_ktp\": \"3174010101900001\",\n    \"nickname\": \"Budi\",\n    \"birth_place\": \"Jakarta\",\n    \"birth_date\": \"1990-01-01\",\n    \"gender\": \"laki_laki\",\n    \"religion\": \"islam\",\n    \"blood_type\": \"a\",\n    \"mother_name\": \"Siti Aminah\",\n    \"ktp_address\": \"Jl. Merdeka No. 1, Jakarta Pusat\",\n    \"domicile_address\": \"Jl. Sudirman No. 2, Jakarta Selatan\",\n    \"whatsapp_number\": \"081234567890\",\n    \"emergency_phone_number\": \"081298765432\",\n    \"instagram\": \"@budisantoso\",\n    \"tiktok\": \"@budisantoso\",\n    \"bpjs_ketenagakerjaan\": \"0001234567890\",\n    \"bpjs_kesehatan\": \"0009876543210\",\n    \"npwp_number\": \"09.254.294.3-407.000\",\n    \"documents\": [\n        {\n            \"document_type\": \"ktp\",\n            \"file_url\": \"http://localhost:8080/storage/employees/documents/contoh-ktp.pdf\"\n        }\n    ]\n}",
+                  "raw": "{\n    \"company_id\": {{companyID}},\n    \"employee_position_id\": {{employeePositionID}},\n    \"employment_status_id\": {{employmentStatusID}},\n    \"payroll_grade_id\": {{payrollGradeID}},\n    \"tax_status_id\": {{taxStatusID}},\n    \"name\": \"Budi Santoso\",\n    \"email\": \"budi.santoso@foodlab.test\",\n    \"phone\": \"081234567890\",\n    \"photo_url\": \"http://localhost:8080/storage/employees/photos/contoh.jpg\",\n    \"nik_ktp\": \"3174010101900001\",\n    \"nickname\": \"Budi\",\n    \"birth_place\": \"Jakarta\",\n    \"birth_date\": \"1990-01-01\",\n    \"gender\": \"laki_laki\",\n    \"religion\": \"islam\",\n    \"blood_type\": \"a\",\n    \"mother_name\": \"Siti Aminah\",\n    \"ktp_address\": \"Jl. Merdeka No. 1, Jakarta Pusat\",\n    \"domicile_address\": \"Jl. Sudirman No. 2, Jakarta Selatan\",\n    \"whatsapp_number\": \"081234567890\",\n    \"emergency_phone_number\": \"081298765432\",\n    \"instagram\": \"@budisantoso\",\n    \"tiktok\": \"@budisantoso\",\n    \"bpjs_ketenagakerjaan\": \"0001234567890\",\n    \"bpjs_kesehatan\": \"0009876543210\",\n    \"npwp_number\": \"09.254.294.3-407.000\",\n    \"is_full_attendance\": false,\n    \"documents\": [\n        {\n            \"document_type\": \"ktp\",\n            \"file_url\": \"http://localhost:8080/storage/employees/documents/contoh-ktp.pdf\"\n        }\n    ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -13536,7 +13536,7 @@
                     }
                   ]
                 },
-                "description": "`PUT /api/v1/modules/cho/employees/{employee}` — full update. All required fields must be sent; omitted optional fields keep their current values."
+                "description": "`PUT /api/v1/modules/cho/employees/{employee}` — full update. All required fields must be sent; omitted optional fields keep their current values (including `is_full_attendance`)."
               },
               "response": [
                 {
@@ -13614,7 +13614,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n    \"phone\": \"081234567890\"\n}",
+                  "raw": "{\n    \"phone\": \"081234567890\",\n    \"is_full_attendance\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -13642,7 +13642,7 @@
                     }
                   ]
                 },
-                "description": "`PATCH /api/v1/modules/cho/employees/{employee}` — partial update (`sometimes` rules). Send only the fields to change; this example sends `phone`. Uniqueness and cross-field checks fall back to the stored values."
+                "description": "`PATCH /api/v1/modules/cho/employees/{employee}` — partial update (`sometimes` rules). This example changes `phone` and enables `is_full_attendance`, so payroll treats the employee as full attendance. Uniqueness and cross-field checks fall back to the stored values."
               },
               "response": [
                 {
@@ -15216,7 +15216,7 @@
                     }
                   ]
                 },
-                "description": "`GET /payroll/workspace` — computed payroll grid for a company/period.\n\nThe response carries the resolved window (`period`, `period_date`, `cutoff_start_date`, `cutoff_end_date`, `cutoff_day` = 21, `period_start_day` = 22, `effective_work_days` = 25), the matching `payroll_run` (or null), the `company`, and one row per active employee. `payroll_item_id` is null until the row is saved.\n\n`company_id` falls back to the active company; `period` defaults to the current month."
+                "description": "`GET /payroll/workspace` — computed payroll grid for a company/period. Nothing is persisted; `payroll_item_id` stays `null` for unsaved rows.\n\nWindow: `period` (`YYYY-MM`, or `YYYY-MM-DD`), `period_date`, `cutoff_start_date`, `cutoff_end_date`, `cutoff_day` = 21, `period_start_day` = 22 — attendance is counted **22nd of the previous month → 21st of the period month**. `effective_work_days` = Monday–Saturday days in the window (public holidays remain effective work days); `public_holiday_days` = active non-Sunday holidays inside the window.\n\nEach row carries the employee, `payroll_item_id`, `attendance_days`, row-level `effective_work_days`, `public_holiday_days`, `holiday_overtime_days`, `is_full_attendance`, `base_salary`, `bpjs_kesehatan`, `bpjs_ketenagakerjaan`, `bonus`, `overtime`, `deduction`, `thr`, `pph21`, `total_net` and `status`.\n\nRow-level `effective_work_days` is the number of scheduled days in the window from the employee's active shift assignment (`work_days`; default Mon–Sat). `attendance_days` credits `present`/`late`/`overtime`/`paid_leave` records on scheduled days plus scheduled non-Sunday holidays, capped at the scheduled count (unpaid `leave`, `sick`, `absent`, and `holiday` records do not count toward working days); `is_full_attendance` employees get the full scheduled count. Records (`present`/`late`/`overtime`) on non-scheduled days or non-Sunday holidays count as `holiday_overtime_days`.\n\n`base_salary` = payroll-grade `total_gross` ÷ row effective work days × attendance days; PPh 21 and `total_net` are recalculated from that base. Row `bpjs_kesehatan` / `bpjs_ketenagakerjaan` are the employee deductions from the grade (4% / 1% and 3.94% / 2% of base salary) and are only applied when the employee has the corresponding BPJS number. `company_id` falls back to the active company; `period` defaults to the current month."
               },
               "response": [
                 {
@@ -15328,7 +15328,7 @@
                     "save-row"
                   ]
                 },
-                "description": "`POST /payroll/save-row` — creates or updates the `draft` payroll item for one employee in the period (creating a draft payroll run when none exists) and syncs the run totals.\n\nRequired: `company_id`, `employee_id`, `period` (`YYYY-MM`). Optional: `payroll_group`, `bank_account_number`, `bonus`, `overtime`, `deduction`, `thr`, `notes`. `base_salary`, BPJS and PPh 21 are calculated server-side.\n\nReturns `PayrollItemResource` with `status: draft`; stores the item id in `payrollItemID`."
+                "description": "`POST /payroll/save-row` — creates or updates the `draft` payroll item for one employee in the period (creating a draft payroll run when none exists) and syncs the run totals.\n\nRequired: `company_id`, `employee_id`, `period` (`YYYY-MM`). Optional: `payroll_group`, `bank_account_number`, `bonus`, `overtime`, `deduction`, `thr`, `notes`.\n\nServer-side: `attendance_days` / `effective_work_days` come from the employee's active shift schedule and holidays (`is_full_attendance` uses the full scheduled count); `base_salary` = grade `total_gross` × attendance days ÷ scheduled days. Employee BPJS deductions come from the payroll grade (Kesehatan 1%, Ketenagakerjaan 2% of base salary) and only apply when the employee has the matching BPJS number; PPh 21 and `total_net` are derived. Amounts are stored for finalized rows.\n\nReturns `PayrollItemResource` with `status: draft`; stores the item id in `payrollItemID`."
               },
               "response": [
                 {
@@ -15476,7 +15476,7 @@
                     "finalize-row"
                   ]
                 },
-                "description": "`POST /payroll/finalize-row` — same payload as save-row, but sets the row to `status: finalized` with `finalized_by` (current user) and `finalized_at`. Finalized rows keep their stored amounts and are excluded from recalculation.\n\nReturns `201` when the row had to be created, `200` when an existing row was finalized."
+                "description": "`POST /payroll/finalize-row` — same payload and calculations as save-row, but sets the row to `status: finalized` with `finalized_by` (current user) and `finalized_at`. Finalized rows keep their stored amounts and are excluded from recalculation.\n\nReturns `201` when the row had to be created, `200` when an existing row was finalized."
               },
               "response": [
                 {
@@ -15557,7 +15557,7 @@
                 "enums"
               ]
             },
-            "description": "Reference values for CHO/HR forms: religion, blood type, gender, document types (with allowed file formats), payroll run statuses and payroll groups."
+            "description": "Reference values for CHO/HR forms returned as `{ value, nama }` option objects:\n\n- `agama`, `golongan_darah`, `jenis_kelamin`, `jenis_dokumen` (with allowed formats)\n- `payroll_run_status`, `payroll_group`, `payroll_item_status`\n- `attendance_status`: `present`, `late`, `absent`, `paid_leave`, `leave`, `sick`, `holiday`, `overtime`"
           },
           "response": [
             {
@@ -17718,6 +17718,350 @@
       "name": "HR",
       "item": [
         {
+          "name": "Holidays",
+          "description": "National holiday master data used by attendance and payroll (a non-Sunday holiday makes scans `overtime` and feeds `public_holiday_days` / `holiday_overtime_days`).\n\nManual CRUD plus Google Calendar synchronisation. `holiday_date` is unique among active rows; `year` / `month` are derived server-side. Holidays are global (no `active_company` scoping).",
+          "item": [
+            {
+              "name": "List holidays",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/hr/holidays",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "hr",
+                    "holidays"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Page number (1-based). Sending `page` or `per_page` enables pagination.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "per_page",
+                      "value": "10",
+                      "description": "Rows per page (default 10). Capped at 100 by the API.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[year]",
+                      "value": "2026",
+                      "description": "Exact match. Repeat the key for multiple values: `filter[year][]=a&filter[year][]=b` (OR-ed); `filter[year]=a,b` is matched literally.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[month]",
+                      "value": "8",
+                      "description": "Exact match (1–12). Repeat the key for multiple values: `filter[month][]=a&filter[month][]=b` (OR-ed); `filter[month]=a,b` is matched literally.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[source]",
+                      "value": "manual",
+                      "description": "Exact match. Values: manual, google_calendar. Repeat the key for multiple values: `filter[source][]=a&filter[source][]=b` (OR-ed).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[holiday_date]",
+                      "value": "2026-08-17",
+                      "description": "Exact `holiday_date` (`YYYY-MM-DD`).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[search]",
+                      "value": "Kemerdekaan",
+                      "description": "LIKE search over `name` and `notes` (single phrase; `%`/`_` escaped). Not a Scout resource, so space-separated keywords are not tokenised.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "sort",
+                      "value": "holiday_date,-id",
+                      "description": "Allowed sorts: id, holiday_date, name, year, month, source, created_at. Default: holiday_date,id. Multi-column: pass one comma-separated `sort` value (`sort=holiday_date,-id`; applied left to right, `-` = descending).",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/hr/holidays` — national holiday list.\n\n- Filters: `year`, `month`, `source`, `holiday_date` (exact) and `search` (LIKE over `name` + `notes`)\n- Sorts: `id`, `holiday_date`, `name`, `year`, `month`, `source`, `created_at` (default `holiday_date,id`)\n- Pagination: send `page`/`per_page`; without narrowing options the full list is returned and cached for 60 s.\n- No `include` relations and no `active_company` scoping — holidays are global HR master data.\n\n`year` and `month` are derived from `holiday_date`. `holiday_date` is unique among active rows. Synced rows use `source: google_calendar`; manual rows are preserved by the sync."
+              }
+            },
+            {
+              "name": "Sync holidays",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"year\": 2026\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/hr/holidays/sync",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "hr",
+                    "holidays",
+                    "sync"
+                  ]
+                },
+                "description": "`POST /api/v1/modules/hr/holidays/sync` — imports Indonesian national public holidays for a year.\n\nRequired: `year` (integer 2000–2100).\n\nProvider: Google Calendar API v3 when `GOOGLE_CALENDAR_API_KEY` is configured, otherwise the public iCal (.ics) feed. Cuti Bersama (\"joint holiday\") events, non-holiday observances and dates outside `year` are excluded; multi-day holidays are expanded per day.\n\nExisting `manual` rows are never overwritten (counted in `skipped_count`). Re-running is idempotent: only `google_calendar` rows whose name/external id changed are updated.\n\nResponse `data`: `year`, `provider` (`google_calendar_api` / `google_calendar_ics`), `fetched_count`, `created_count`, `updated_count`, `skipped_count`, and the resulting `holidays`. Provider/network failures return `422` with `errors.sync`; an out-of-range year returns `422` on `year`."
+              }
+            },
+            {
+              "name": "Create holiday",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const response = pm.response.json();",
+                      "",
+                      "if (response.data && response.data.id) {",
+                      "    pm.collectionVariables.set('holidayID', String(response.data.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}",
+                    "description": "Optional. Same key + payload within 300s replays the cached 2xx response (header `X-Idempotency-Replayed: true`); reuse with a different payload returns 422.",
+                    "disabled": true
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"holiday_date\": \"2026-12-25\",\n    \"name\": \"Hari Raya Natal\",\n    \"notes\": \"Libur nasional\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/hr/holidays",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "hr",
+                    "holidays"
+                  ]
+                },
+                "description": "`POST /api/v1/modules/hr/holidays` — creates a holiday.\n\nRequired: `holiday_date` (`YYYY-MM-DD`, unique among active rows), `name` (max 150). Optional: `notes` (max 500), `source` (`manual` default, or `google_calendar`).\n\n`year` and `month` are derived from `holiday_date` server-side and are not accepted in the payload. Text is trimmed/whitespace-collapsed. Returns `201` with the holiday (`source_label` included)."
+              }
+            },
+            {
+              "name": "Show holiday",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/hr/holidays/:holiday",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "hr",
+                    "holidays",
+                    ":holiday"
+                  ],
+                  "variable": [
+                    {
+                      "key": "holiday",
+                      "value": "{{holidayID}}",
+                      "description": "Holiday primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/hr/holidays/{holiday}` — returns one holiday.\n\nFields: `id`, `holiday_date` (`YYYY-MM-DD`), `name`, `year`, `month`, `source` (`manual` / `google_calendar`), `source_label`, `external_uid` (Google Calendar id, `null` for manual rows), `notes`, timestamps."
+              }
+            },
+            {
+              "name": "Update holiday (PUT)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"holiday_date\": \"2026-12-25\",\n    \"name\": \"Hari Raya Natal 2026\",\n    \"notes\": \"Libur nasional\",\n    \"source\": \"manual\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/hr/holidays/:holiday",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "hr",
+                    "holidays",
+                    ":holiday"
+                  ],
+                  "variable": [
+                    {
+                      "key": "holiday",
+                      "value": "{{holidayID}}",
+                      "description": "Holiday primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PUT /api/v1/modules/hr/holidays/{holiday}` — full update.\n\nSend `holiday_date` and `name`; `notes` and `source` are optional. Changing `holiday_date` recomputes `year`/`month`; the new date must stay unique among active rows (`422` on duplicates)."
+              }
+            },
+            {
+              "name": "Patch holiday",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"name\": \"Hari Raya Natal (revisi)\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/hr/holidays/:holiday",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "hr",
+                    "holidays",
+                    ":holiday"
+                  ],
+                  "variable": [
+                    {
+                      "key": "holiday",
+                      "value": "{{holidayID}}",
+                      "description": "Holiday primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PATCH /api/v1/modules/hr/holidays/{holiday}` — partial update (`sometimes` rules).\n\nSend only the fields to change; uniqueness and derived `year`/`month` fall back to the stored values.\n\nNote: a partial update that omits `source` resets it to `manual`, so editing a synced Google Calendar holiday takes manual ownership (a later sync will skip it)."
+              }
+            },
+            {
+              "name": "Delete holiday",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/hr/holidays/:holiday",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "hr",
+                    "holidays",
+                    ":holiday"
+                  ],
+                  "variable": [
+                    {
+                      "key": "holiday",
+                      "value": "{{holidayID}}",
+                      "description": "Holiday primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`DELETE /api/v1/modules/hr/holidays/{holiday}` — soft delete; the list cache is invalidated.\n\nDeleting a holiday stops it from affecting attendance overtime classification and payroll `public_holiday_days` for future runs."
+              }
+            }
+          ]
+        },
+        {
           "name": "Employee Shifts",
           "item": [
             {
@@ -17805,7 +18149,7 @@
                     }
                   ]
                 },
-                "description": "`GET /api/v1/modules/hr/employee-shifts` — Employee Shifts list.\n\n- Filters: `company_id`, `code`, `name`, `status`, `is_overnight`, `search`\n- Sorts: `id`, `code`, `name`, `start_time`, `created_at` (default `start_time,id`)\n- Includes: `company` (default loaded: company)\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n- Multiple values: exact filters take repeated arrays (`filter[x][]=a&filter[x][]=b`, OR-ed; `filter[x]=a,b` is literal); text filters (`search`, `name`, `code`) take a single keyword/phrase.\n\n`start_time` / `end_time` use `HH:MM` or `HH:MM:SS` (24h). `is_overnight` marks shifts crossing midnight; `grace_period_minutes` feeds lateness calculation."
+                "description": "`GET /api/v1/modules/hr/employee-shifts` — Employee Shifts list.\n\n- Filters: `company_id`, `code`, `name`, `status`, `is_overnight`, `search`\n- Sorts: `id`, `code`, `name`, `start_time`, `created_at` (default `start_time,id`)\n- Includes: `company` (default loaded: company)\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n\n`start_time` / `end_time` use `HH:MM` or `HH:MM:SS` (24h). `is_overnight` marks shifts crossing midnight; `grace_period_minutes` feeds lateness calculation.\n\n`work_days` holds ISO weekdays (1 = Monday … 7 = Sunday) and drives payroll scheduling; `saturday_start_time` / `saturday_end_time` override the window on Saturdays when `6` is included. Attendance lateness/overtime uses the effective window for the attendance date."
               },
               "response": [
                 {
@@ -17945,7 +18289,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n    \"company_id\": {{companyID}},\n    \"name\": \"Shift Pagi\",\n    \"start_time\": \"08:00\",\n    \"end_time\": \"17:00\",\n    \"code\": \"SHIFT-PAGI\",\n    \"break_minutes\": 60,\n    \"grace_period_minutes\": 10,\n    \"is_overnight\": false,\n    \"status\": \"active\",\n    \"description\": \"Data contoh untuk pengujian API.\"\n}",
+                  "raw": "{\n    \"company_id\": {{companyID}},\n    \"name\": \"Shift Pagi\",\n    \"start_time\": \"08:00\",\n    \"end_time\": \"17:00\",\n    \"code\": \"SHIFT-PAGI\",\n    \"break_minutes\": 60,\n    \"grace_period_minutes\": 10,\n    \"is_overnight\": false,\n    \"work_days\": [1, 2, 3, 4, 5, 6],\n    \"saturday_start_time\": \"08:00\",\n    \"saturday_end_time\": \"12:00\",\n    \"status\": \"active\",\n    \"description\": \"Data contoh untuk pengujian API.\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -17965,7 +18309,7 @@
                     "employee-shifts"
                   ]
                 },
-                "description": "`POST /api/v1/modules/hr/employee-shifts` — creates an employee shift.\n\nRequired: `company_id`, `name`, `start_time`, `end_time`.\n\n`start_time` / `end_time` use `HH:MM` or `HH:MM:SS` (24h). `is_overnight` marks shifts crossing midnight; `grace_period_minutes` feeds lateness calculation."
+                "description": "`POST /api/v1/modules/hr/employee-shifts` — creates an employee shift.\n\nRequired: `company_id`, `name`, `start_time`, `end_time`.\nOptional: `code` (nullable, unique per company), `break_minutes`, `grace_period_minutes`, `is_overnight`, `work_days`, `saturday_start_time`, `saturday_end_time`, `status` (`active` default), `description`.\n\n`start_time` / `end_time` accept `HH:MM` or `HH:MM:SS` (24h) and are normalised to `HH:MM:SS`. `end_time` must be after `start_time` unless `is_overnight` is true. `work_days` is a list of ISO weekdays (`1`–`7`, default `[1,2,3,4,5,6]`); `7` (Sunday) is normally excluded. Saturday times must be sent together and are cleared automatically when `6` is not in `work_days`."
               },
               "response": [
                 {
@@ -18115,7 +18459,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n    \"company_id\": {{companyID}},\n    \"name\": \"Shift Pagi\",\n    \"start_time\": \"08:00\",\n    \"end_time\": \"17:00\",\n    \"code\": \"SHIFT-PAGI\",\n    \"break_minutes\": 60,\n    \"grace_period_minutes\": 10,\n    \"is_overnight\": false,\n    \"status\": \"active\",\n    \"description\": \"Data contoh untuk pengujian API.\"\n}",
+                  "raw": "{\n    \"company_id\": {{companyID}},\n    \"name\": \"Shift Pagi\",\n    \"start_time\": \"08:00\",\n    \"end_time\": \"17:00\",\n    \"code\": \"SHIFT-PAGI\",\n    \"break_minutes\": 60,\n    \"grace_period_minutes\": 10,\n    \"is_overnight\": false,\n    \"work_days\": [1, 2, 3, 4, 5, 6],\n    \"saturday_start_time\": \"08:00\",\n    \"saturday_end_time\": \"12:00\",\n    \"status\": \"active\",\n    \"description\": \"Data contoh untuk pengujian API.\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -18143,7 +18487,7 @@
                     }
                   ]
                 },
-                "description": "`PUT /api/v1/modules/hr/employee-shifts/{employeeShift}` — full update. All required fields must be sent; omitted optional fields keep their current values."
+                "description": "`PUT /api/v1/modules/hr/employee-shifts/{employeeShift}` — full update. All required fields must be sent; omitted optional fields keep their current values.\n\nSame time, overnight and `work_days` / Saturday-window rules as create: Saturday times require `6` in `work_days`, and removing `6` clears them."
               },
               "response": [
                 {
@@ -18221,7 +18565,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n    \"break_minutes\": 60\n}",
+                  "raw": "{\n    \"break_minutes\": 60,\n    \"work_days\": [\n        1,\n        2,\n        3,\n        4,\n        5\n    ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -18249,7 +18593,7 @@
                     }
                   ]
                 },
-                "description": "`PATCH /api/v1/modules/hr/employee-shifts/{employeeShift}` — partial update (`sometimes` rules). Send only the fields to change; this example sends `break_minutes`. Uniqueness and cross-field checks fall back to the stored values."
+                "description": "`PATCH /api/v1/modules/hr/employee-shifts/{employeeShift}` — partial update (`sometimes` rules). This example changes `break_minutes` and switches to a Monday–Friday schedule (`work_days`), which clears any Saturday window. Uniqueness and cross-field checks fall back to the stored values."
               },
               "response": [
                 {
@@ -19124,13 +19468,25 @@
                     {
                       "key": "filter[attendance_date]",
                       "value": "2026-11-20",
-                      "description": "Exact attendance date (`Y-m-d`).",
+                      "description": "Exact `attendance_date` (`YYYY-MM-DD`); malformed dates return `422`.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[date-start]",
+                      "value": "2026-11-01",
+                      "description": "Inclusive lower bound for `attendance_date` (`YYYY-MM-DD`); malformed dates return `422`.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[date-end]",
+                      "value": "2026-11-30",
+                      "description": "Inclusive upper bound for `attendance_date` (`YYYY-MM-DD`); malformed dates return `422`.",
                       "disabled": true
                     },
                     {
                       "key": "filter[status]",
                       "value": "present",
-                      "description": "Exact match. Repeat the key for multiple values: `filter[status][]=a&filter[status][]=b` (OR-ed); `filter[status]=a,b` is matched literally. Values: present, late, absent, leave, sick, holiday.",
+                      "description": "Exact match. Repeat the key for multiple values: `filter[status][]=a&filter[status][]=b` (OR-ed); `filter[status]=a,b` is matched literally. Values: present, late, absent, paid_leave, leave, sick, holiday, overtime.",
                       "disabled": true
                     },
                     {
@@ -19147,7 +19503,7 @@
                     }
                   ]
                 },
-                "description": "`GET /api/v1/modules/hr/employee-attendances` — Employee Attendances list.\n\n- Filters: `company_id`, `employee_id`, `employee_attendance_code`, `employee_shift_id`, `attendance_date`, `status`\n- Sorts: `company_id`, `employee_id`, `employee_shift_id`, `attendance_date`, `clock_in_at`, `clock_out_at`, `late_minutes`, `overtime_minutes`, `status`, `notes`, `company_name`, `employee_name`, `employee_shift_name` (default `-attendance_date,-id`)\n- Includes: `company`, `employee`, `employeeShift` (default loaded: company, employee, employeeShift)\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n- Multiple values: exact filters take repeated arrays (`filter[x][]=a&filter[x][]=b`, OR-ed; `filter[x]=a,b` is literal); text filters (`search`, `name`, `code`) take a single keyword/phrase.\n\n`late_minutes` and `overtime_minutes` are computed from the shift. Create accepts `employee_id` or `employee_attendance_code`; one active attendance per employee per date. Use the Scan request for clock-in/clock-out."
+                "description": "`GET /api/v1/modules/hr/employee-attendances` — Employee Attendances list.\n\n- Filters: `company_id`, `employee_id`, `employee_attendance_code`, `employee_shift_id`, `attendance_date` (exact), `date-start` / `date-end` (inclusive range), `status`\n- Sorts: `company_id`, `employee_id`, `employee_shift_id`, `attendance_date`, `clock_in_at`, `clock_out_at`, `late_minutes`, `overtime_minutes`, `status`, `notes`, `company_name`, `employee_name`, `employee_shift_name` (default `-attendance_date,-id`)\n- Includes: `company`, `employee`, `employeeShift` (default loaded: company, employee, employeeShift)\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n\nDate filters use strict `YYYY-MM-DD` parsing: `filter[attendance_date]`, `filter[date-start]` and `filter[date-end]` return `422` for malformed or array values. Attendance is shift- and holiday-aware: `late_minutes` / `overtime_minutes` use the effective shift window (including a configured Saturday window), and scans on a non-Sunday public holiday or a non-scheduled day are classified `status: overtime`. One active attendance is allowed per employee per date."
               },
               "response": [
                 {
@@ -19218,7 +19574,7 @@
                         {
                           "key": "filter[status]",
                           "value": "present",
-                          "description": "Exact match. Multiple values accepted: comma-separated list (`filter[status]=a,b`, OR-ed) or repeated `filter[status][]=`. Values: present, late, absent, leave, sick, holiday.",
+                          "description": "Exact match. Multiple values accepted: comma-separated list (`filter[status]=a,b`, OR-ed) or repeated `filter[status][]=`. Values: present, late, absent, paid_leave, leave, sick, holiday, overtime.",
                           "disabled": true
                         },
                         {
@@ -19307,7 +19663,7 @@
                     "employee-attendances"
                   ]
                 },
-                "description": "`POST /api/v1/modules/hr/employee-attendances` — creates an employee attendance.\n\nRequired: `attendance_date`.\n\n`late_minutes` and `overtime_minutes` are computed from the shift. Create accepts `employee_id` or `employee_attendance_code`; one active attendance per employee per date. Use the Scan request for clock-in/clock-out."
+                "description": "`POST /api/v1/modules/hr/employee-attendances` — creates an employee attendance.\n\nRequired: `attendance_date` (`YYYY-MM-DD`) plus `company_id`/`employee_id` or `employee_attendance_code`. Optional: `employee_shift_id`, `clock_in_at`, `clock_out_at`, `status`, `notes`.\n\n`late_minutes` and `overtime_minutes` are computed from the effective shift window (incl. a Saturday window). A record on a non-Sunday public holiday or a non-scheduled shift day defaults to `status: overtime`; send `status` to override. One active attendance per employee per date; use the Scan request for clock-in/clock-out."
               },
               "response": [
                 {
@@ -19377,7 +19733,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n    \"employee_attendance_code\": \"{{employeeAttendanceCode}}\",\n    \"attendance_date\": \"2026-11-20\",\n    \"date_from\": \"2026-11-01\",\n    \"date_to\": \"2026-11-30\",\n    \"daterange\": \"2026-11-01..2026-11-30\"\n}",
+                  "raw": "{\n    \"employee_attendance_code\": \"{{employeeAttendanceCode}}\",\n    \"attendance_date\": \"2026-11-20\",\n    \"scanned_at\": \"2026-11-20 08:02:00\",\n    \"notes\": \"Scan contoh.\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -19398,7 +19754,7 @@
                     "scan"
                   ]
                 },
-                "description": "Barcode scan workflow for one `attendance_date`:\n\n- **First scan** records `clock_in_at` (and auto-resolves the active shift assignment when `employee_shift_id` is omitted). Returns `201` with `meta.action = clock_in`.\n- **Second scan** records `clock_out_at`, computes `overtime_minutes`, returns `200` with `meta.action = clock_out`.\n- A third scan is rejected with `422`.\n\nResolve the employee with `employee_attendance_code` (and optional `company_id`) or `employee_id`. `scanned_at` defaults to now."
+                "description": "Barcode scan workflow for one `attendance_date`:\n\n- **First scan** records `clock_in_at` (auto-resolves the active shift assignment when `employee_shift_id` is omitted) and returns `201`. The effective shift window for that date is used (Saturday window when configured).\n- **Second scan** records `clock_out_at`, computes `overtime_minutes` against the shift end, and returns `200`.\n- A third scan is rejected with `422`.\n\nStatus: `present`, `late` (when `clock_in_at` exceeds the shift start + `grace_period_minutes`), or `overtime` for a non-Sunday public holiday / a day the assigned shift does not work. Send `status` to override.\n\nResolve the employee with `employee_attendance_code` (and optional `company_id`) or `employee_id`; `scanned_at` defaults to now."
               },
               "response": [
                 {
@@ -19879,7 +20235,7 @@
           "description": "`late_minutes` and `overtime_minutes` are computed from the shift. Create accepts `employee_id` or `employee_attendance_code`; one active attendance per employee per date. Use the Scan request for clock-in/clock-out."
         }
       ],
-      "description": "HR: shift templates, per-employee shift assignments and attendance (including the barcode scan workflow). HR lists do not implement `active_company`; filter with `company_id`."
+      "description": "HR: shift templates (work_days + Saturday window), per-employee shift assignments, attendance (barcode scan workflow, shift- and holiday-aware overtime) and national holidays (manual CRUD + Google Calendar sync).\n\nHR lists do not implement `active_company`; filter with `company_id`."
     },
     {
       "name": "Lab Samples",
@@ -21150,6 +21506,12 @@
       "value": "",
       "type": "string",
       "description": "Contract signing token for the public contract endpoints (from the contract row or the signing email link)."
+    },
+    {
+      "key": "holidayID",
+      "value": "1",
+      "type": "string",
+      "description": "Holiday id used by paths; refreshed by **Create holiday**."
     }
   ]
 }

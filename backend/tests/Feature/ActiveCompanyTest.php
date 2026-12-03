@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Agama;
+use App\Enums\AttendanceStatusEnum;
 use App\Enums\GolonganDarah;
 use App\Enums\JenisDokumen;
 use App\Enums\JenisKelamin;
@@ -84,13 +85,19 @@ describe('Active Company global context & CHO enums/upload', function () {
             ->assertJsonValidationErrors(['company_id']);
     });
 
-    it('exposes CHO enum options for Agama, GolonganDarah, JenisKelamin, and JenisDokumen', function () {
+    it('exposes CHO enum options for Agama, GolonganDarah, JenisKelamin, JenisDokumen, and AttendanceStatusEnum', function () {
         $this->getJson('/api/v1/modules/cho/enums')
             ->assertOk()
             ->assertJsonPath('data.agama', Agama::options())
             ->assertJsonPath('data.golongan_darah', GolonganDarah::options())
             ->assertJsonPath('data.jenis_kelamin', JenisKelamin::options())
-            ->assertJsonPath('data.jenis_dokumen', JenisDokumen::options());
+            ->assertJsonPath('data.jenis_dokumen', JenisDokumen::options())
+            ->assertJsonPath('data.attendance_status', AttendanceStatusEnum::options());
+
+        expect(AttendanceStatusEnum::PAID_LEAVE->value)->toBe('paid_leave')
+            ->and(AttendanceStatusEnum::PAID_LEAVE->nama())->toBe('Cuti')
+            ->and(AttendanceStatusEnum::LEAVE->value)->toBe('leave')
+            ->and(AttendanceStatusEnum::LEAVE->nama())->toBe('Izin');
     });
 
     it('uploads employee documents using DocumentService and JenisDokumen validation', function () {

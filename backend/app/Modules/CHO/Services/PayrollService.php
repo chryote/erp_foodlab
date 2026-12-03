@@ -9,6 +9,9 @@ use App\Enums\PayrollRunStatus;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\EmployeeAttendance;
+use App\Models\EmployeeShift;
+use App\Models\EmployeeShiftAssignment;
+use App\Models\Holiday;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
 use App\Models\TaxStatus;
@@ -36,6 +39,22 @@ class PayrollService
      * Standard effective working days per period used to prorate attendance-based salary.
      */
     public const EFFECTIVE_WORK_DAYS = 25;
+
+    public const BPJS_KESEHATAN_COMPANY_RATE = PayrollGradeService::BPJS_KESEHATAN_COMPANY_RATE;
+
+    public const BPJS_KESEHATAN_EMPLOYEE_RATE = PayrollGradeService::BPJS_KESEHATAN_EMPLOYEE_RATE;
+
+    public const BPJS_KETENAGAKERJAAN_JKK_COMPANY_RATE = PayrollGradeService::BPJS_KETENAGAKERJAAN_JKK_COMPANY_RATE;
+
+    public const BPJS_KETENAGAKERJAAN_JKK_EMPLOYEE_RATE = PayrollGradeService::BPJS_KETENAGAKERJAAN_JKK_EMPLOYEE_RATE;
+
+    public const BPJS_KETENAGAKERJAAN_JHT_COMPANY_RATE = PayrollGradeService::BPJS_KETENAGAKERJAAN_JHT_COMPANY_RATE;
+
+    public const BPJS_KETENAGAKERJAAN_JHT_EMPLOYEE_RATE = PayrollGradeService::BPJS_KETENAGAKERJAAN_JHT_EMPLOYEE_RATE;
+
+    public const BPJS_KETENAGAKERJAAN_COMPANY_RATE = PayrollGradeService::BPJS_KETENAGAKERJAAN_COMPANY_RATE;
+
+    public const BPJS_KETENAGAKERJAAN_EMPLOYEE_RATE = PayrollGradeService::BPJS_KETENAGAKERJAAN_EMPLOYEE_RATE;
 
     private const MAX_DECIMAL_18_2 = 9999999999999999.99;
 
@@ -117,31 +136,106 @@ class PayrollService
         ];
     }
 
+    public function calculateEffectiveWorkDays(string $startDate, string $endDate): int
+    {
+        $cursor = CarbonImmutable::parse($startDate)->startOfDay();
+        $end = CarbonImmutable::parse($endDate)->startOfDay();
+
+        if ($end->lt($cursor)) {
+            return 0;
+        }
+
+        $workDays = 0;
+        while ($cursor->lte($end)) {
+            // Monday (1) through Saturday (6) are effective work days; Sunday (7) is excluded.
+            // Non-Sunday public holidays remain included in effective_work_days.
+            if ($cursor->dayOfWeekIso !== 7) {
+                $workDays++;
+            }
+            $cursor = $cursor->addDay();
+        }
+
+        return $workDays;
+    }
+
+    /**
+     * Resolve distinct active non-Sunday public holiday dates (Y-m-d) within the cutoff window.
+     *
+     * @return list<string>
+     */
+    public function resolveNonSundayHolidayDates(string $startDate, string $endDate): array
+    {
+        $rawDates = Holiday::query()
+            ->whereNull('deleted_at')
+            ->whereDate('holiday_date', '>=', $startDate)
+            ->whereDate('holiday_date', '<=', $endDate)
+            ->orderBy('holiday_date')
+            ->pluck('holiday_date');
+
+        $dates = [];
+        foreach ($rawDates as $rawDate) {
+            $parsed = $rawDate instanceof \DateTimeInterface
+                ? CarbonImmutable::instance($rawDate)
+                : CarbonImmutable::parse((string) $rawDate);
+
+            if ($parsed->dayOfWeekIso !== 7) {
+                $dates[$parsed->format('Y-m-d')] = true;
+            }
+        }
+
+        return array_keys($dates);
+    }
+
     public function countAttendanceDays(int $companyId, int $employeeId, string $startDate, string $endDate): int
     {
-        return (int) EmployeeAttendance::query()
+        $nonSundayHolidayDates = $this->resolveNonSundayHolidayDates($startDate, $endDate);
+        $assignments = EmployeeShiftAssignment::query()
+            ->with('employeeShift')
+            ->where('company_id', $companyId)
+            ->where('employee_id', $employeeId)
+            ->whereNull('deleted_at')
+            ->whereDate('effective_date', '<=', $endDate)
+            ->where(function ($query) use ($startDate): void {
+                $query->whereNull('end_date')
+                    ->orWhereDate('end_date', '>=', $startDate);
+            })
+            ->orderByDesc('effective_date')
+            ->orderByDesc('id')
+            ->get();
+
+        $scheduledDateMap = $this->buildScheduledDateMap($startDate, $endDate, $assignments);
+
+        $records = EmployeeAttendance::query()
             ->where('company_id', $companyId)
             ->where('employee_id', $employeeId)
             ->whereNull('deleted_at')
             ->whereDate('attendance_date', '>=', $startDate)
             ->whereDate('attendance_date', '<=', $endDate)
-            ->whereIn('status', [
-                AttendanceStatusEnum::PRESENT->value,
-                AttendanceStatusEnum::LATE->value,
-            ])
-            ->count();
+            ->whereIn('status', AttendanceStatusEnum::workingDayValues())
+            ->get(['attendance_date', 'status']);
+
+        $summary = $this->summarizeAttendanceRecords(
+            $records,
+            array_fill_keys($nonSundayHolidayDates, true),
+            $scheduledDateMap
+        );
+
+        return $summary['attendance_days'];
     }
 
-    public function calculateBaseSalary(Employee $employee, int $attendanceDays): float
-    {
+    public function calculateBaseSalary(
+        Employee $employee,
+        int $attendanceDays,
+        int $effectiveWorkDays = self::EFFECTIVE_WORK_DAYS,
+    ): float {
         $grade = $employee->payrollGrade;
         $gradeSalary = (float) ($grade?->total_gross ?? $grade?->base_salary ?? 0.0);
 
-        if ($gradeSalary <= 0.0 || $attendanceDays <= 0) {
+        if ($gradeSalary <= 0.0 || $attendanceDays <= 0 || $effectiveWorkDays <= 0) {
             return 0.0;
         }
 
-        return round(($gradeSalary / self::EFFECTIVE_WORK_DAYS) * $attendanceDays, 2);
+        return round(($gradeSalary / $effectiveWorkDays) * $attendanceDays, 2);
     }
 
     /**
@@ -308,6 +402,16 @@ class PayrollService
     public function workspace(?int $companyId, string $period): array
     {
         $window = $this->resolvePeriodWindow($period);
+        $effectiveWorkDays = $this->calculateEffectiveWorkDays(
+            $window['cutoff_start_date'],
+            $window['cutoff_end_date']
+        );
+        $nonSundayHolidayDates = $this->resolveNonSundayHolidayDates(
+            $window['cutoff_start_date'],
+            $window['cutoff_end_date']
+        );
+        $nonSundayHolidayMap = array_fill_keys($nonSundayHolidayDates, true);
+        $publicHolidayDays = count($nonSundayHolidayDates);
 
         if ($companyId !== null) {
             $company = Company::query()
@@ -331,7 +435,8 @@ class PayrollService
                     ...$window,
                     'cutoff_day' => self::CUTOFF_DAY,
                     'period_start_day' => self::PERIOD_START_DAY,
-                    'effective_work_days' => self::EFFECTIVE_WORK_DAYS,
+                    'effective_work_days' => $effectiveWorkDays,
+                    'public_holiday_days' => $publicHolidayDays,
                     'company' => null,
                     'payroll_run' => null,
                     'rows' => [],
@@ -356,18 +461,34 @@ class PayrollService
             ->orderBy('id')
             ->get();
 
-        $attendanceCounts = EmployeeAttendance::query()
-            ->selectRaw('employee_id, COUNT(*) as total_days')
+        $attendancesByEmployee = EmployeeAttendance::query()
             ->where('company_id', $companyId)
             ->whereNull('deleted_at')
             ->whereDate('attendance_date', '>=', $window['cutoff_start_date'])
             ->whereDate('attendance_date', '<=', $window['cutoff_end_date'])
-            ->whereIn('status', [
-                AttendanceStatusEnum::PRESENT->value,
-                AttendanceStatusEnum::LATE->value,
-            ])
-            ->groupBy('employee_id')
-            ->pluck('total_days', 'employee_id');
+            ->whereIn('status', AttendanceStatusEnum::workingDayValues())
+            ->get(['employee_id', 'attendance_date', 'status'])
+            ->groupBy('employee_id');
+
+        $assignmentsByEmployee = EmployeeShiftAssignment::query()
+            ->with('employeeShift')
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->whereDate('effective_date', '<=', $window['cutoff_end_date'])
+            ->where(function ($query) use ($window): void {
+                $query->whereNull('end_date')
+                    ->orWhereDate('end_date', '>=', $window['cutoff_start_date']);
+            })
+            ->orderByDesc('effective_date')
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy('employee_id');
+
+        $defaultScheduledDateMap = $this->buildScheduledDateMap(
+            $window['cutoff_start_date'],
+            $window['cutoff_end_date'],
+            collect()
+        );
 
         $existingItems = $payrollRun !== null
             ? PayrollItem::query()
@@ -388,9 +509,26 @@ class PayrollService
                 : PayrollItemStatus::tryFrom((string) ($existingItem?->status ?? PayrollItemStatus::DRAFT->value));
             $isFinalized = $itemStatus === PayrollItemStatus::FINALIZED;
 
+            $isFullAttendance = (bool) $employee->is_full_attendance;
+            $empAssignments = $assignmentsByEmployee->get($employee->id);
+            $scheduledDateMap = ($empAssignments !== null && $empAssignments->isNotEmpty())
+                ? $this->buildScheduledDateMap(
+                    $window['cutoff_start_date'],
+                    $window['cutoff_end_date'],
+                    $empAssignments
+                )
+                : $defaultScheduledDateMap;
+            $rowEffectiveWorkDays = count($scheduledDateMap);
+
+            $attendanceSummary = $this->summarizeAttendanceRecords(
+                $attendancesByEmployee->get($employee->id, collect()),
+                $nonSundayHolidayMap,
+                $scheduledDateMap
+            );
+
             $attendanceDays = $isFinalized
                 ? (int) ($existingItem?->attendance_days ?? 0)
-                : (int) ($attendanceCounts->get($employee->id) ?? 0);
+                : ($isFullAttendance ? $rowEffectiveWorkDays : $attendanceSummary['attendance_days']);
 
             $payrollGroup = $this->resolvePayrollGroup($employee, $existingItem);
 
@@ -405,7 +543,7 @@ class PayrollService
                 $pph21 = round((float) $existingItem->pph21, 2);
                 $totalNet = round((float) $existingItem->total_net, 2);
             } else {
-                $baseSalary = $this->calculateBaseSalary($employee, $attendanceDays);
+                $baseSalary = $this->calculateBaseSalary($employee, $attendanceDays, $rowEffectiveWorkDays);
                 $bpjs = $this->calculateBpjs($employee, $baseSalary);
                 $bpjsKesehatan = $bpjs['bpjs_kesehatan'];
                 $bpjsKetenagakerjaan = $bpjs['bpjs_ketenagakerjaan'];
@@ -442,7 +580,10 @@ class PayrollService
                 'payroll_run_id' => $payrollRun !== null ? (int) $payrollRun->id : null,
                 'payroll_group' => $payrollGroup->value,
                 'attendance_days' => $attendanceDays,
-                'effective_work_days' => self::EFFECTIVE_WORK_DAYS,
+                'effective_work_days' => $rowEffectiveWorkDays,
+                'public_holiday_days' => $attendanceSummary['scheduled_holiday_days'],
+                'holiday_overtime_days' => $attendanceSummary['holiday_overtime_days'],
+                'is_full_attendance' => $isFullAttendance,
                 'bank_account_number' => $existingItem?->bank_account_number,
                 'base_salary' => $baseSalary,
                 'bpjs_kesehatan' => $bpjsKesehatan,
@@ -464,7 +605,8 @@ class PayrollService
             ...$window,
             'cutoff_day' => self::CUTOFF_DAY,
             'period_start_day' => self::PERIOD_START_DAY,
-            'effective_work_days' => self::EFFECTIVE_WORK_DAYS,
+            'effective_work_days' => $effectiveWorkDays,
+            'public_holiday_days' => $publicHolidayDays,
             'company' => $company,
             'payroll_run' => $payrollRun,
             'rows' => $rows,
@@ -563,14 +705,36 @@ class PayrollService
                 }
             }
 
-            $attendanceDays = $this->countAttendanceDays(
-                $companyId,
-                $employeeId,
+            $assignments = EmployeeShiftAssignment::query()
+                ->with('employeeShift')
+                ->where('company_id', $companyId)
+                ->where('employee_id', $employeeId)
+                ->whereNull('deleted_at')
+                ->whereDate('effective_date', '<=', $window['cutoff_end_date'])
+                ->where(function ($query) use ($window): void {
+                    $query->whereNull('end_date')
+                        ->orWhereDate('end_date', '>=', $window['cutoff_start_date']);
+                })
+                ->orderByDesc('effective_date')
+                ->orderByDesc('id')
+                ->get();
+
+            $scheduledDateMap = $this->buildScheduledDateMap(
                 $window['cutoff_start_date'],
                 $window['cutoff_end_date'],
+                $assignments
             );
+            $effectiveWorkDays = count($scheduledDateMap);
+            $attendanceDays = $employee->is_full_attendance
+                ? $effectiveWorkDays
+                : $this->countAttendanceDays(
+                    $companyId,
+                    $employeeId,
+                    $window['cutoff_start_date'],
+                    $window['cutoff_end_date'],
+                );
 
-            $baseSalary = $this->calculateBaseSalary($employee, $attendanceDays);
+            $baseSalary = $this->calculateBaseSalary($employee, $attendanceDays, $effectiveWorkDays);
             $bpjs = $this->calculateBpjs($employee, $baseSalary);
             $bpjsKesehatan = $bpjs['bpjs_kesehatan'];
             $bpjsKetenagakerjaan = $bpjs['bpjs_ketenagakerjaan'];
@@ -714,6 +878,114 @@ class PayrollService
             'period_date' => $periodDate,
             'status' => PayrollRunStatus::DRAFT->value,
         ]);
+    }
+
+    /**
+     * Build a map of scheduled work dates (Y-m-d => true) for an employee across [startDate, endDate]
+     * using their active shift assignments (defaulting to Mon–Sat when unassigned).
+     *
+     * @param  iterable<int, EmployeeShiftAssignment>  $assignments  Pre-ordered by effective_date DESC, id DESC
+     * @return array<string, true>
+     */
+    private function buildScheduledDateMap(
+        string $startDate,
+        string $endDate,
+        iterable $assignments,
+    ): array {
+        $cursor = CarbonImmutable::parse($startDate)->startOfDay();
+        $end = CarbonImmutable::parse($endDate)->startOfDay();
+
+        if ($end->lt($cursor)) {
+            return [];
+        }
+
+        $normalizedAssignments = [];
+        foreach ($assignments as $assignment) {
+            if ($assignment->employeeShift === null) {
+                continue;
+            }
+            $normalizedAssignments[] = [
+                'start' => $assignment->effective_date->format('Y-m-d'),
+                'end' => $assignment->end_date?->format('Y-m-d'),
+                'work_days' => $assignment->employeeShift->effectiveWorkDays(),
+            ];
+        }
+
+        $scheduled = [];
+        while ($cursor->lte($end)) {
+            $dateStr = $cursor->format('Y-m-d');
+            $workDays = EmployeeShift::DEFAULT_WORK_DAYS;
+
+            foreach ($normalizedAssignments as $item) {
+                if ($item['start'] <= $dateStr && ($item['end'] === null || $item['end'] >= $dateStr)) {
+                    $workDays = $item['work_days'];
+                    break;
+                }
+            }
+
+            if (in_array($cursor->dayOfWeekIso, $workDays, true)) {
+                $scheduled[$dateStr] = true;
+            }
+
+            $cursor = $cursor->addDay();
+        }
+
+        return $scheduled;
+    }
+
+    /**
+     * @param  iterable<int, EmployeeAttendance>  $records
+     * @param  array<string, true>  $nonSundayHolidayMap
+     * @param  array<string, true>  $scheduledDateMap
+     * @return array{attendance_days: int, scheduled_holiday_days: int, holiday_overtime_days: int}
+     */
+    private function summarizeAttendanceRecords(
+        iterable $records,
+        array $nonSundayHolidayMap,
+        array $scheduledDateMap,
+    ): array {
+        $effectiveWorkDays = count($scheduledDateMap);
+        $scheduledHolidayMap = array_intersect_key($nonSundayHolidayMap, $scheduledDateMap);
+        $workedRegularDates = [];
+        $holidayOvertimeDates = [];
+
+        foreach ($records as $record) {
+            $dateKey = $record->attendance_date instanceof \DateTimeInterface
+                ? $record->attendance_date->format('Y-m-d')
+                : CarbonImmutable::parse((string) $record->attendance_date)->format('Y-m-d');
+
+            $statusValue = $record->status instanceof AttendanceStatusEnum
+                ? $record->status->value
+                : (string) $record->status;
+
+            $isOffDayOrHoliday = isset($nonSundayHolidayMap[$dateKey]) || ! isset($scheduledDateMap[$dateKey]);
+
+            if ($isOffDayOrHoliday) {
+                if (in_array($statusValue, [
+                    AttendanceStatusEnum::PRESENT->value,
+                    AttendanceStatusEnum::LATE->value,
+                    AttendanceStatusEnum::OVERTIME->value,
+                ], true)) {
+                    $holidayOvertimeDates[$dateKey] = true;
+                }
+
+                continue;
+            }
+
+            if ($statusValue === AttendanceStatusEnum::OVERTIME->value) {
+                $holidayOvertimeDates[$dateKey] = true;
+            }
+
+            if (in_array($statusValue, AttendanceStatusEnum::workingDayValues(), true)) {
+                $workedRegularDates[$dateKey] = true;
+            }
+        }
+
+        return [
+            'attendance_days' => min($effectiveWorkDays, count($workedRegularDates) + count($scheduledHolidayMap)),
+            'scheduled_holiday_days' => count($scheduledHolidayMap),
+            'holiday_overtime_days' => count($holidayOvertimeDates),
+        ];
     }
 
     private function resolvePayrollGroup(Employee $employee, ?PayrollItem $existing = null): PayrollGroup

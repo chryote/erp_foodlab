@@ -29,6 +29,7 @@ function renderApp() {
 describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     clearActiveCompanyId();
     window.localStorage.setItem('erp_foodlab.auth_token', 'test-token');
     vi.stubGlobal(
@@ -46,6 +47,7 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     clearActiveCompanyId();
     window.localStorage.clear();
     vi.unstubAllGlobals();
@@ -130,10 +132,11 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
       meta: { count: shiftsStore.length },
     }));
 
+    let nextShiftId = 2;
     vi.mocked(apiClient.createEmployeeShift).mockImplementation(
       async (payload) => {
         const created: apiClient.EmployeeShift = {
-          id: 2,
+          id: nextShiftId++,
           company_id: payload.company_id,
           code: payload.code ?? null,
           name: payload.name,
@@ -148,6 +151,9 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
           break_minutes: payload.break_minutes ?? 0,
           grace_period_minutes: payload.grace_period_minutes ?? 0,
           is_overnight: payload.is_overnight ?? false,
+          work_days: payload.work_days ?? [1, 2, 3, 4, 5, 6],
+          saturday_start_time: payload.saturday_start_time ?? null,
+          saturday_end_time: payload.saturday_end_time ?? null,
           status: payload.status ?? 'active',
           description: payload.description ?? null,
           company:
@@ -176,6 +182,9 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
           break_minutes: payload.break_minutes ?? 0,
           grace_period_minutes: payload.grace_period_minutes ?? 0,
           is_overnight: payload.is_overnight ?? false,
+          work_days: payload.work_days ?? [1, 2, 3, 4, 5, 6],
+          saturday_start_time: payload.saturday_start_time ?? null,
+          saturday_end_time: payload.saturday_end_time ?? null,
           status: payload.status ?? 'active',
           description: payload.description ?? null,
           company:
@@ -265,6 +274,89 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
         return { message: 'Employee shift assignment deleted successfully.' };
       }
     );
+
+    let holidaysStore: apiClient.Holiday[] = [
+      {
+        id: 30,
+        holiday_date: '2026-08-17',
+        name: 'Hari Kemerdekaan RI',
+        year: 2026,
+        month: 8,
+        source: 'google_calendar',
+        source_label: 'Google Calendar',
+        notes: null,
+      },
+    ];
+
+    vi.mocked(apiClient.fetchHolidays).mockImplementation(async () => ({
+      data: [...holidaysStore],
+      meta: { count: holidaysStore.length },
+    }));
+
+    vi.mocked(apiClient.createHoliday).mockImplementation(async (payload) => {
+      const [yearStr, monthStr] = payload.holiday_date.split('-');
+      const created: apiClient.Holiday = {
+        id: 31,
+        holiday_date: payload.holiday_date,
+        name: payload.name,
+        year: Number(yearStr),
+        month: Number(monthStr),
+        source: 'manual',
+        source_label: 'Input Manual',
+        notes: payload.notes ?? null,
+      };
+      holidaysStore = [...holidaysStore, created];
+      return { data: created };
+    });
+
+    vi.mocked(apiClient.updateHoliday).mockImplementation(
+      async (id, payload) => {
+        const [yearStr, monthStr] = payload.holiday_date.split('-');
+        const updated: apiClient.Holiday = {
+          id,
+          holiday_date: payload.holiday_date,
+          name: payload.name,
+          year: Number(yearStr),
+          month: Number(monthStr),
+          source: 'manual',
+          source_label: 'Input Manual',
+          notes: payload.notes ?? null,
+        };
+        holidaysStore = holidaysStore.map((h) => (h.id === id ? updated : h));
+        return { data: updated };
+      }
+    );
+
+    vi.mocked(apiClient.deleteHoliday).mockImplementation(async (id) => {
+      holidaysStore = holidaysStore.filter((h) => h.id !== id);
+      return { message: 'Holiday deleted successfully.' };
+    });
+
+    vi.mocked(apiClient.syncHolidays).mockImplementation(async ({ year }) => {
+      const synced: apiClient.Holiday = {
+        id: 32,
+        holiday_date: `${year}-12-25`,
+        name: 'Hari Raya Natal',
+        year,
+        month: 12,
+        source: 'google_calendar',
+        source_label: 'Google Calendar',
+        notes: null,
+      };
+      holidaysStore = [...holidaysStore, synced];
+      return {
+        data: {
+          year,
+          provider: 'google_calendar_ics',
+          fetched_count: 1,
+          created_count: 1,
+          updated_count: 0,
+          skipped_count: 0,
+          holidays: holidaysStore,
+        },
+        message: `Sinkronisasi hari libur nasional tahun ${year} berhasil.`,
+      };
+    });
 
     let attendancesStore: apiClient.EmployeeAttendance[] = [
       {
@@ -447,12 +539,49 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
         break_minutes: 0,
         grace_period_minutes: 0,
         is_overnight: true,
+        work_days: [1, 2, 3, 4, 5, 6],
+        saturday_start_time: null,
+        saturday_end_time: null,
         status: 'active',
         description: null,
       });
       expect(
         within(masterPresensiModal).getByText('Shift Malam')
       ).toBeInTheDocument();
+    });
+
+    // Create a Mon-Fri shift using the Sen-Jum preset (disables Saturday times)
+    fireEvent.change(within(masterPresensiModal).getByLabelText('Nama Shift'), {
+      target: { value: 'Shift Office 9-5' },
+    });
+    fireEvent.change(within(masterPresensiModal).getByLabelText('Jam Masuk'), {
+      target: { value: '09:00' },
+    });
+    fireEvent.change(within(masterPresensiModal).getByLabelText('Jam Pulang'), {
+      target: { value: '17:00' },
+    });
+    fireEvent.click(
+      within(masterPresensiModal).getByTestId('shift-preset-mon-fri')
+    );
+    expect(
+      within(masterPresensiModal).getByLabelText('Jam Masuk Sabtu')
+    ).toBeDisabled();
+    fireEvent.click(
+      within(masterPresensiModal).getByRole('button', { name: 'Tambah' })
+    );
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => {
+      expect(apiClient.createEmployeeShift).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Shift Office 9-5',
+          start_time: '09:00',
+          end_time: '17:00',
+          work_days: [1, 2, 3, 4, 5],
+          saturday_start_time: null,
+          saturday_end_time: null,
+        })
+      );
     });
 
     // Tab 2: Penugasan Shift CRUD
@@ -466,17 +595,17 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
     );
     expect(
       await screen.findByRole('option', {
-        name: 'Nadia Putri (EMP-001)',
+        name: 'Nadia Putri',
       })
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('option', {
-        name: 'Citra Lestari (EMP-002)',
+        name: 'Citra Lestari',
       })
     ).not.toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('option', {
-        name: 'Nadia Putri (EMP-001)',
+        name: 'Nadia Putri',
       })
     );
     fireEvent.change(
@@ -516,6 +645,88 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
     await waitFor(() => {
       expect(apiClient.deleteEmployeeShiftAssignment).toHaveBeenCalledWith(11);
+    });
+
+    // Tab 3: Hari Libur CRUD & Sync
+    fireEvent.click(screen.getByTestId('master-presensi-tab-holiday'));
+    expect(
+      await within(masterPresensiModal).findByText('Hari Kemerdekaan RI')
+    ).toBeInTheDocument();
+
+    // Sync holidays for selected year
+    fireEvent.click(
+      within(masterPresensiModal).getByTestId('holiday-sync-button')
+    );
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+    await waitFor(() => {
+      expect(apiClient.syncHolidays).toHaveBeenCalledWith({
+        year: new Date().getFullYear(),
+      });
+      expect(
+        within(masterPresensiModal).getByText('Hari Raya Natal')
+      ).toBeInTheDocument();
+    });
+
+    // Filter by month (August) hides December holiday
+    fireEvent.change(
+      within(masterPresensiModal).getByTestId('holiday-filter-month'),
+      { target: { value: '8' } }
+    );
+    expect(
+      within(masterPresensiModal).getByText('Hari Kemerdekaan RI')
+    ).toBeInTheDocument();
+    expect(
+      within(masterPresensiModal).queryByText('Hari Raya Natal')
+    ).not.toBeInTheDocument();
+
+    // Add manual holiday for August
+    fireEvent.change(
+      within(masterPresensiModal).getByLabelText('Tanggal Libur'),
+      { target: { value: '2026-08-20' } }
+    );
+    fireEvent.change(
+      within(masterPresensiModal).getByLabelText('Nama Hari Libur'),
+      { target: { value: 'Libur Khusus Perusahaan' } }
+    );
+    fireEvent.click(
+      within(masterPresensiModal).getByRole('button', { name: 'Tambah' })
+    );
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => {
+      expect(apiClient.createHoliday).toHaveBeenCalledWith({
+        holiday_date: '2026-08-20',
+        name: 'Libur Khusus Perusahaan',
+        notes: null,
+      });
+      expect(
+        within(masterPresensiModal).getByText('Libur Khusus Perusahaan')
+      ).toBeInTheDocument();
+    });
+
+    // Edit holiday row 31
+    fireEvent.click(within(masterPresensiModal).getByTestId('edit-row-31'));
+    fireEvent.change(
+      within(masterPresensiModal).getByLabelText('Nama Hari Libur'),
+      { target: { value: 'Libur Khusus Revisi' } }
+    );
+    fireEvent.click(
+      within(masterPresensiModal).getByRole('button', { name: 'Perbarui' })
+    );
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+    await waitFor(() => {
+      expect(apiClient.updateHoliday).toHaveBeenCalledWith(31, {
+        holiday_date: '2026-08-20',
+        name: 'Libur Khusus Revisi',
+        notes: null,
+      });
+    });
+
+    // Delete holiday row 31
+    fireEvent.click(within(masterPresensiModal).getByTestId('delete-row-31'));
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+    await waitFor(() => {
+      expect(apiClient.deleteHoliday).toHaveBeenCalledWith(31);
     });
 
     fireEvent.click(
@@ -632,5 +843,5 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
     await waitFor(() => {
       expect(apiClient.deleteEmployeeAttendance).toHaveBeenCalledWith(21);
     });
-  });
+  }, 30_000);
 });

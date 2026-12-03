@@ -98,12 +98,12 @@ describe('CHO (SDM) Input SDM flow: Master Karyawan, Input Karyawan, View Karyaw
         base_salary: 5000000,
         position_allowance: 500000,
         total_gross: 5500000,
-        bpjs_kesehatan_company: 220000,
-        bpjs_kesehatan_employee: 55000,
-        bpjs_ketenagakerjaan_company: 216700,
-        bpjs_ketenagakerjaan_employee: 110000,
-        net_employee_received: 5335000,
-        total_company_cost: 5936700,
+        bpjs_kesehatan_company: 200000,
+        bpjs_kesehatan_employee: 50000,
+        bpjs_ketenagakerjaan_company: 197000,
+        bpjs_ketenagakerjaan_employee: 100000,
+        net_employee_received: 5350000,
+        total_company_cost: 5897000,
       },
     ];
     let taxStatusesStore: apiClient.TaxStatus[] = [
@@ -200,21 +200,26 @@ describe('CHO (SDM) Input SDM flow: Master Karyawan, Input Karyawan, View Karyaw
       meta: { count: gradesStore.length },
     }));
     vi.mocked(apiClient.createPayrollGrade).mockImplementation(async (payload) => {
-      const gross = payload.base_salary + (payload.position_allowance ?? 0);
+      const baseSalary = payload.base_salary;
+      const gross = baseSalary + (payload.position_allowance ?? 0);
+      const bpjsKsCompany = Math.round(baseSalary * 0.04);
+      const bpjsKsEmployee = Math.round(baseSalary * 0.01);
+      const bpjsKtCompany = Math.round(baseSalary * 0.0394);
+      const bpjsKtEmployee = Math.round(baseSalary * 0.02);
       const created: apiClient.PayrollGrade = {
         id: 31,
         grade: payload.grade,
         sub_grade: payload.sub_grade,
         level_label: payload.level_label,
-        base_salary: payload.base_salary,
+        base_salary: baseSalary,
         position_allowance: payload.position_allowance ?? 0,
         total_gross: gross,
-        bpjs_kesehatan_company: Math.round(gross * 0.04),
-        bpjs_kesehatan_employee: Math.round(gross * 0.01),
-        bpjs_ketenagakerjaan_company: Math.round(gross * 0.0394),
-        bpjs_ketenagakerjaan_employee: Math.round(gross * 0.02),
-        net_employee_received: gross - Math.round(gross * 0.01) - Math.round(gross * 0.02),
-        total_company_cost: gross + Math.round(gross * 0.04) + Math.round(gross * 0.0394),
+        bpjs_kesehatan_company: bpjsKsCompany,
+        bpjs_kesehatan_employee: bpjsKsEmployee,
+        bpjs_ketenagakerjaan_company: bpjsKtCompany,
+        bpjs_ketenagakerjaan_employee: bpjsKtEmployee,
+        net_employee_received: gross - bpjsKsEmployee - bpjsKtEmployee,
+        total_company_cost: gross + bpjsKsCompany + bpjsKtCompany,
       };
       gradesStore = [created, ...gradesStore];
       return { data: created };
@@ -563,6 +568,12 @@ describe('CHO (SDM) Input SDM flow: Master Karyawan, Input Karyawan, View Karyaw
     fireEvent.change(within(inputKaryawanModal).getByLabelText('Status Pajak'), {
       target: { value: '40' },
     });
+    const fullAttendanceCheckbox = within(inputKaryawanModal).getByTestId(
+      'employee-full-attendance-checkbox'
+    ) as HTMLInputElement;
+    expect(fullAttendanceCheckbox.checked).toBe(false);
+    fireEvent.click(fullAttendanceCheckbox);
+    expect(fullAttendanceCheckbox.checked).toBe(true);
     fireEvent.change(
       within(inputKaryawanModal).getByLabelText('Jenis Kelamin'),
       { target: { value: 'laki_laki' } }
@@ -672,6 +683,7 @@ describe('CHO (SDM) Input SDM flow: Master Karyawan, Input Karyawan, View Karyaw
           name: 'Budi Santoso',
           religion: 'islam',
           blood_type: 'ab',
+          is_full_attendance: true,
           documents: [
             {
               document_type: 'ktp',

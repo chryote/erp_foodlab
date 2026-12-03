@@ -20,6 +20,7 @@ const ATTENDANCE_STATUS_OPTIONS = [
   { value: 'leave', label: 'Cuti / Izin' },
   { value: 'sick', label: 'Sakit' },
   { value: 'holiday', label: 'Libur' },
+  { value: 'overtime', label: 'Lembur' },
 ];
 
 const ATTENDANCE_STATUS_LABELS: Record<string, string> = Object.fromEntries(

@@ -1,12 +1,27 @@
-import { useEffect, useMemo, useState, type UIEvent } from 'react';
+import { useMemo, useState, type UIEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Eye, Search } from 'lucide-react';
-import type {
-  Company,
-  Employee,
-  EmployeeAttendance,
-} from '@/api/client';
-import { Button, CardHeader, Modal } from '@/components/ui';
 import {
+  type Company,
+  type Employee,
+  type EmployeeAttendance,
+  type EmployeeShiftAssignment,
+  type Holiday,
+  fetchEmployeeAttendances,
+  fetchEmployeeShiftAssignments,
+  fetchHolidays,
+} from '@/api/client';
+import {
+  Button,
+  CardHeader,
+  Modal,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui';
+import {
+  choQueryKeys,
   useInfiniteEmployeeAttendancesQuery,
   useInfiniteEmployeesQuery,
 } from '@/lib/choResources';
@@ -14,12 +29,50 @@ import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import { useMenuCompany } from '@/lib/useMenuCompany';
 
 const ATTENDANCE_STATUSES = [
-  { value: 'present', label: 'Tepat waktu', className: 'bg-emerald-100 text-emerald-800' },
-  { value: 'late', label: 'Terlambat', className: 'bg-amber-100 text-amber-800' },
-  { value: 'absent', label: 'Alpha', className: 'bg-rose-100 text-rose-800' },
-  { value: 'leave', label: 'Cuti', className: 'bg-blue-100 text-blue-800' },
-  { value: 'sick', label: 'Sakit', className: 'bg-purple-100 text-purple-800' },
-  { value: 'holiday', label: 'Libur', className: 'bg-slate-100 text-slate-700' },
+  {
+    value: 'present',
+    label: 'Tepat waktu',
+    shortLabel: 'H',
+    className:
+      'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-300',
+  },
+  {
+    value: 'late',
+    label: 'Terlambat',
+    shortLabel: 'TL',
+    className: 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-300',
+  },
+  {
+    value: 'absent',
+    label: 'Alpha',
+    shortLabel: 'A',
+    className: 'bg-rose-100 text-rose-800 dark:bg-rose-900 dark:text-rose-300',
+  },
+  {
+    value: 'leave',
+    label: 'Cuti',
+    shortLabel: 'C',
+    className: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300',
+  },
+  {
+    value: 'sick',
+    label: 'Sakit',
+    shortLabel: 'S',
+    className:
+      'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-300',
+  },
+  {
+    value: 'overtime',
+    label: 'Lembur',
+    shortLabel: 'LM',
+    className: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900 dark:text-cyan-300',
+  },
+  {
+    value: 'holiday',
+    label: 'Libur',
+    shortLabel: 'L',
+    className: 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
+  },
 ] as const;
 
 const ATTENDANCE_STATUS_BY_VALUE = new Map<
@@ -52,13 +105,47 @@ function formatDate(date: Date): string {
   });
 }
 
+function resolveEmployeeWorkDaysForDate(
+  employeeId: number | undefined,
+  dateKey: string,
+  assignmentsByEmployee: Map<number, EmployeeShiftAssignment[]>
+): number[] {
+  if (employeeId === undefined) {
+    return [1, 2, 3, 4, 5, 6];
+  }
+
+  const list = assignmentsByEmployee.get(employeeId);
+  if (!list || list.length === 0) {
+    return [1, 2, 3, 4, 5, 6];
+  }
+
+  for (const assignment of list) {
+    const start = assignment.effective_date.slice(0, 10);
+    const end = assignment.end_date ? assignment.end_date.slice(0, 10) : null;
+    if (start <= dateKey && (end === null || end >= dateKey)) {
+      const workDays = assignment.employee_shift?.work_days;
+      if (Array.isArray(workDays) && workDays.length > 0) {
+        return workDays;
+      }
+      break;
+    }
+  }
+
+  return [1, 2, 3, 4, 5, 6];
+}
+
 function getAttendanceStatus(
   attendance: EmployeeAttendance | undefined,
-  date: Date
+  date: Date,
+  holidaysByDate: Map<string, Holiday>,
+  workDays: number[] = [1, 2, 3, 4, 5, 6]
 ): (typeof ATTENDANCE_STATUSES)[number] | null {
+  const dateKey = createDateKey(date);
+  const isoDay = date.getDay() === 0 ? 7 : date.getDay();
+  const isDefaultHoliday =
+    !workDays.includes(isoDay) || holidaysByDate.has(dateKey);
   const statusValue =
-    attendance?.status ??
-    (date.getDay() === 0 || date.getDay() === 6 ? 'holiday' : null);
+    attendance?.status ?? (isDefaultHoliday ? 'holiday' : null);
   return statusValue
     ? (ATTENDANCE_STATUS_BY_VALUE.get(statusValue) ?? null)
     : null;
@@ -99,6 +186,8 @@ interface EmployeeMonthlyRecapModalProps {
   company: Company;
   month: Date;
   dates: Date[];
+  holidaysByDate: Map<string, Holiday>;
+  assignmentsByEmployee: Map<number, EmployeeShiftAssignment[]>;
   onClose: () => void;
 }
 
@@ -107,47 +196,33 @@ function EmployeeMonthlyRecapModal({
   company,
   month,
   dates,
+  holidaysByDate,
+  assignmentsByEmployee,
   onClose,
 }: EmployeeMonthlyRecapModalProps) {
-  const attendanceQuery = useInfiniteEmployeeAttendancesQuery(
-    company.id,
-    '-attendance_date',
-    Boolean(employee),
-    employee?.id
-  );
-  const records = useMemo(
-    () =>
-      attendanceQuery.data?.pages
-        .flatMap((page) => page.data)
-        .filter(
-          (attendance) =>
-            attendance.company_id === company.id &&
-            attendance.employee_id === employee?.id
-        ) ?? [],
-    [attendanceQuery.data, company.id, employee?.id]
-  );
-  const monthStart = createDateKey(dates[0]);
-  const hasLoadedBeforeMonth = records.some(
-    (attendance) => attendance.attendance_date.slice(0, 10) < monthStart
-  );
-  const needsMorePages = Boolean(
-    employee && attendanceQuery.hasNextPage && !hasLoadedBeforeMonth
-  );
-
-  useEffect(() => {
-    if (
-      needsMorePages &&
-      !attendanceQuery.isFetchingNextPage &&
-      !attendanceQuery.isFetchNextPageError
-    ) {
-      void attendanceQuery.fetchNextPage();
-    }
-  }, [
-    attendanceQuery.fetchNextPage,
-    attendanceQuery.isFetchNextPageError,
-    attendanceQuery.isFetchingNextPage,
-    needsMorePages,
-  ]);
+  const dateStart = createDateKey(dates[0]);
+  const dateEnd = createDateKey(dates[dates.length - 1]);
+  const attendanceQuery = useQuery({
+    queryKey: [
+      ...choQueryKeys.employeeAttendances,
+      'monthly-recap',
+      company.id,
+      employee?.id ?? null,
+      dateStart,
+      dateEnd,
+    ],
+    queryFn: () =>
+      fetchEmployeeAttendances({
+        company_id: company.id,
+        employee_id: employee?.id,
+        date_start: dateStart,
+        date_end: dateEnd,
+        per_page: 100,
+        sort: '-attendance_date',
+      }),
+    enabled: Boolean(employee),
+  });
+  const records = attendanceQuery.data?.data ?? [];
 
   const indexedRecords = useMemo(() => indexAttendances(records), [records]);
   const counts = useMemo(() => {
@@ -160,7 +235,18 @@ function EmployeeMonthlyRecapModal({
       const attendance = employee
         ? indexedRecords.get(`${employee.id}:${createDateKey(date)}`)
         : undefined;
-      const status = getAttendanceStatus(attendance, date);
+      const dateKey = createDateKey(date);
+      const workDays = resolveEmployeeWorkDaysForDate(
+        employee?.id,
+        dateKey,
+        assignmentsByEmployee
+      );
+      const status = getAttendanceStatus(
+        attendance,
+        date,
+        holidaysByDate,
+        workDays
+      );
       if (status) {
         statusCounts.set(status.value, (statusCounts.get(status.value) ?? 0) + 1);
       } else {
@@ -175,19 +261,17 @@ function EmployeeMonthlyRecapModal({
       })),
       unrecorded,
     };
-  }, [dates, employee, indexedRecords]);
+  }, [assignmentsByEmployee, dates, employee, holidaysByDate, indexedRecords]);
   const isComplete =
-    Boolean(employee) &&
-    !attendanceQuery.isLoading &&
-    (!attendanceQuery.hasNextPage || hasLoadedBeforeMonth);
+    Boolean(employee) && !attendanceQuery.isLoading;
 
   return (
     <Modal
       isOpen={employee !== null}
-      title="Rekap Presensi Bulanan"
+      title={employee?.name ?? ''}
       subtitle={
         employee
-          ? `${employee.name} • ${company.name} • ${formatMonth(month)}`
+          ? `${company.name} • ${formatMonth(month)}`
           : undefined
       }
       testId="presensi-monthly-recap-modal"
@@ -266,7 +350,7 @@ export default function ChoLihatPresensiPage() {
     return new Date(today.getFullYear(), today.getMonth(), 1);
   });
   const [isEmployeeColumnCollapsed, setIsEmployeeColumnCollapsed] =
-    useState(true);
+    useState(false);
   const [floatingEmployeeId, setFloatingEmployeeId] = useState<number | null>(
     null
   );
@@ -283,11 +367,68 @@ export default function ChoLihatPresensiPage() {
     'name,id',
     Boolean(company)
   );
+  const currentYear = currentMonth.getFullYear();
+  const currentMonthNumber = currentMonth.getMonth() + 1;
+  const dateStart = createDateKey(currentMonth);
+  const dateEnd = createDateKey(
+    new Date(currentYear, currentMonthNumber, 0)
+  );
   const attendanceQuery = useInfiniteEmployeeAttendancesQuery(
     company?.id ?? null,
     '-attendance_date,employee_id',
-    Boolean(company)
+    Boolean(company),
+    undefined,
+    dateStart,
+    dateEnd
   );
+  const holidaysQuery = useQuery<Holiday[]>({
+    queryKey: [
+      ...choQueryKeys.holidays,
+      'monthly',
+      currentYear,
+      currentMonthNumber,
+    ],
+    queryFn: async () => {
+      const res = await fetchHolidays({
+        year: currentYear,
+        month: currentMonthNumber,
+      });
+      return res?.data ?? [];
+    },
+    enabled: Boolean(company),
+  });
+  const holidaysByDate = useMemo(() => {
+    const map = new Map<string, Holiday>();
+    for (const holiday of holidaysQuery.data ?? []) {
+      map.set(holiday.holiday_date.slice(0, 10), holiday);
+    }
+    return map;
+  }, [holidaysQuery.data]);
+  const shiftAssignmentsQuery = useQuery<EmployeeShiftAssignment[]>({
+    queryKey: [
+      ...choQueryKeys.employeeShiftAssignments,
+      'company',
+      company?.id ?? null,
+    ],
+    queryFn: async () => {
+      const res = await fetchEmployeeShiftAssignments({
+        company_id: company?.id,
+        include: 'employeeShift',
+        sort: '-effective_date,-created_at',
+      });
+      return res?.data ?? [];
+    },
+    enabled: Boolean(company),
+  });
+  const assignmentsByEmployee = useMemo(() => {
+    const map = new Map<number, EmployeeShiftAssignment[]>();
+    for (const assignment of shiftAssignmentsQuery.data ?? []) {
+      const existing = map.get(assignment.employee_id) ?? [];
+      existing.push(assignment);
+      map.set(assignment.employee_id, existing);
+    }
+    return map;
+  }, [shiftAssignmentsQuery.data]);
 
   const employees = useMemo(
     () =>
@@ -398,8 +539,8 @@ export default function ChoLihatPresensiPage() {
             type="search"
             value={search}
             onChange={(event) => setSearch(event.currentTarget.value)}
-            placeholder="Cari nama atau ID karyawan..."
-            aria-label="Cari nama atau ID karyawan"
+            placeholder="Cari nama karyawan..."
+            aria-label="Cari nama karyawan"
             data-testid="presensi-employee-search"
             className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
@@ -449,18 +590,25 @@ export default function ChoLihatPresensiPage() {
         aria-label="Keterangan status presensi"
         className="flex flex-wrap gap-x-5 gap-y-2"
       >
-        {ATTENDANCE_STATUSES.map((status) => (
-          <li
-            key={status.value}
-            className="flex items-center gap-2 text-xs text-muted-foreground"
-          >
-            <span
-              aria-hidden="true"
-              className={`size-2.5 rounded-sm ${status.className.split(' ')[0]}`}
-            />
-            {status.label}
-          </li>
-        ))}
+        {ATTENDANCE_STATUSES.map((status) => {
+          const backgroundClasses = status.className
+            .split(' ')
+            .filter((className) => className.includes('bg-'))
+            .join(' ');
+
+          return (
+            <li
+              key={status.value}
+              className="flex items-center gap-2 text-xs text-muted-foreground"
+            >
+              <span
+                aria-hidden="true"
+                className={`size-2.5 rounded-sm ${backgroundClasses}`}
+              />
+              {status.label} ({status.shortLabel})
+            </li>
+          );
+        })}
       </ul>
 
       {queryError && (
@@ -473,30 +621,30 @@ export default function ChoLihatPresensiPage() {
 
       <div
         data-testid="presensi-calendar-scroll"
-        className="max-h-[calc(100dvh-20rem)] min-h-[24rem] overflow-auto rounded-xl border border-border bg-background"
+        className="w-full max-h-[calc(100dvh-20rem)] min-h-[24rem] overflow-auto rounded-xl border border-border bg-background"
         onScroll={handleScroll}
       >
-        <table className="min-w-max border-collapse text-xs">
+        <table className="w-full min-w-max border-collapse text-[11px] lg:table-fixed lg:min-w-0 xl:text-xs">
           <thead className="sticky top-0 z-30 bg-muted/80 backdrop-blur">
             <tr>
               <th
                 scope="col"
                 className={`sticky left-0 z-40 border-b border-r border-border bg-muted py-3 text-left font-semibold text-foreground ${
                   isEmployeeColumnCollapsed
-                    ? 'w-12 min-w-12 px-1 lg:w-56 lg:min-w-56 lg:px-4'
-                    : 'w-56 min-w-56 px-3'
+                    ? 'w-12 min-w-12 max-w-12 px-1 xl:w-40 xl:min-w-40 xl:max-w-40 xl:px-3'
+                    : 'w-[120px] min-w-[120px] max-w-[120px] px-2 xl:w-40 xl:min-w-40 xl:max-w-40 xl:px-3'
                 }`}
               >
                 <div
                   className={`flex items-center gap-1 ${
                     isEmployeeColumnCollapsed
-                      ? 'justify-center lg:justify-between'
+                      ? 'justify-center xl:justify-between'
                       : 'justify-between'
                   }`}
                 >
                   <span
                     className={
-                      isEmployeeColumnCollapsed ? 'hidden lg:inline' : ''
+                      isEmployeeColumnCollapsed ? 'hidden xl:inline' : ''
                     }
                   >
                     Karyawan
@@ -504,7 +652,7 @@ export default function ChoLihatPresensiPage() {
                   <Button
                     type="button"
                     variant="ghost"
-                    className="size-7 shrink-0 p-0 lg:hidden"
+                    className="size-7 shrink-0 p-0 xl:hidden"
                     aria-label={
                       isEmployeeColumnCollapsed
                         ? 'Perluas kolom karyawan'
@@ -525,24 +673,36 @@ export default function ChoLihatPresensiPage() {
                   </Button>
                 </div>
               </th>
-              {dates.map((date) => (
-                <th
-                  key={createDateKey(date)}
-                  scope="col"
-                  className="w-24 min-w-24 border-b border-r border-border px-2 py-2 text-center font-medium text-muted-foreground"
-                >
-                  <span className="block capitalize">
-                    {date.toLocaleDateString('id-ID', { weekday: 'short' })}
-                  </span>
-                  <span className="mt-1 block text-sm font-semibold text-foreground">
-                    {date.getDate()}
-                  </span>
-                </th>
-              ))}
+              <TooltipProvider>
+                {dates.map((date) => (
+                  <th
+                    key={createDateKey(date)}
+                    data-testid={`presensi-day-header-${date.getDate()}`}
+                    scope="col"
+                    className="w-7 min-w-7 border-b border-r border-border px-0 py-0 text-center font-medium text-muted-foreground lg:w-auto lg:min-w-0"
+                  >
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span
+                          tabIndex={0}
+                          className="block font-semibold text-foreground"
+                        >
+                          {String(date.getDate()).padStart(2, '0')}
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {date.toLocaleDateString('id-ID', {
+                          weekday: 'long',
+                        })}
+                      </TooltipContent>
+                    </Tooltip>
+                  </th>
+                ))}
+              </TooltipProvider>
               <th
                 scope="col"
                 data-testid="presensi-action-column-header"
-                className="sticky right-0 z-50 w-16 min-w-16 border-b border-l border-border bg-muted px-2 py-2 text-center font-semibold text-foreground"
+                className="sticky right-0 z-50 w-16 min-w-16 border-b border-l border-border bg-muted px-2 py-2 text-center font-semibold text-foreground lg:w-8 lg:min-w-8 lg:max-w-8 lg:px-0"
               >
                 Aksi
               </th>
@@ -569,24 +729,21 @@ export default function ChoLihatPresensiPage() {
                   scope="row"
                   className={`sticky left-0 z-10 border-r border-border bg-background py-2 text-left ${
                     isEmployeeColumnCollapsed
-                      ? 'w-12 min-w-12 px-1 lg:w-56 lg:min-w-56 lg:px-4'
-                      : 'w-56 min-w-56 px-3'
+                      ? 'w-12 min-w-12 max-w-12 px-1 xl:w-40 xl:min-w-40 xl:max-w-40 xl:px-3'
+                      : 'w-[120px] min-w-[120px] max-w-[120px] px-2 xl:w-40 xl:min-w-40 xl:max-w-40 xl:px-3'
                   }`}
                 >
                   <div className="relative flex min-h-8 items-center">
                     <div
-                      className={
-                        isEmployeeColumnCollapsed ? 'hidden lg:block' : ''
-                      }
+                      className={`min-w-0 w-full ${
+                        isEmployeeColumnCollapsed ? 'hidden xl:block' : ''
+                      }`}
                     >
                       <span
-                        className="block truncate font-semibold text-foreground"
+                        className="block w-full truncate font-semibold text-foreground"
                         data-testid={`presensi-employee-name-${employee.id}`}
                       >
                         {employee.name}
-                      </span>
-                      <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
-                        {employee.employee_attendance_code || `ID ${employee.id}`}
                       </span>
                     </div>
                     {isEmployeeColumnCollapsed && (
@@ -597,7 +754,7 @@ export default function ChoLihatPresensiPage() {
                           aria-expanded={floatingEmployeeId === employee.id}
                           title={employee.name}
                           data-testid={`presensi-employee-initials-${employee.id}`}
-                          className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+                          className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring xl:hidden"
                           onClick={() =>
                             setFloatingEmployeeId((currentId) =>
                               currentId === employee.id ? null : employee.id
@@ -625,19 +782,31 @@ export default function ChoLihatPresensiPage() {
                   const attendance = attendanceByEmployeeAndDate.get(
                     `${employee.id}:${dateKey}`
                   );
-                  const status = getAttendanceStatus(attendance, date);
+                  const workDays = resolveEmployeeWorkDaysForDate(
+                    employee.id,
+                    dateKey,
+                    assignmentsByEmployee
+                  );
+                  const status = getAttendanceStatus(
+                    attendance,
+                    date,
+                    holidaysByDate,
+                    workDays
+                  );
 
                   return (
                     <td
                       key={dateKey}
-                      className="border-r border-border/70 px-1.5 py-2 text-center"
+                      className="h-8 border-r border-border/70 p-0 text-center"
                     >
                       <button
                         type="button"
-                        aria-label={`Detail presensi ${employee.name}, ${formatDate(date)}`}
+                        aria-label={`Detail presensi ${employee.name}, ${formatDate(date)}${
+                          status ? `, ${status.label}` : ''
+                        }`}
                         data-testid={`presensi-day-cell-${employee.id}-${date.getDate()}`}
                         data-status={status?.value}
-                        className="inline-flex min-h-9 w-full items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex h-full min-h-8 w-full items-center justify-center rounded-sm p-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         onClick={() => {
                           setFloatingEmployeeId(null);
                           setSelectedDay({
@@ -651,12 +820,16 @@ export default function ChoLihatPresensiPage() {
                         {status ? (
                           <span
                             data-testid={`presensi-status-${employee.id}-${date.getDate()}`}
-                            className={`inline-flex min-w-20 justify-center rounded px-2 py-1.5 font-medium ${status.className}`}
+                            aria-label={status.label}
+                            title={status.label}
+                            className={`flex h-full min-h-full w-full items-center justify-center rounded px-0 py-0 font-medium ${status.className}`}
                           >
-                            {status.label}
+                            {status.shortLabel}
                           </span>
                         ) : (
-                          <span className="text-muted-foreground/50">—</span>
+                          <span className="flex h-full min-h-full w-full items-center justify-center text-muted-foreground/50 dark:text-slate-300">
+                            —
+                          </span>
                         )}
                       </button>
                     </td>
@@ -664,12 +837,12 @@ export default function ChoLihatPresensiPage() {
                 })}
                 <td
                   data-testid={`presensi-action-cell-${employee.id}`}
-                  className="sticky right-0 z-20 border-l border-border bg-background px-2 py-1 text-center"
+                  className="sticky right-0 z-20 border-l border-border bg-background px-2 py-1 text-center lg:w-8 lg:min-w-8 lg:max-w-8 lg:p-0"
                 >
                   <Button
                     type="button"
                     variant="ghost"
-                    className="size-8 p-0"
+                    className="size-8 p-0 lg:size-6"
                     aria-label={`Rekap presensi ${employee.name}`}
                     data-testid={`presensi-recap-button-${employee.id}`}
                     onClick={() => {
@@ -735,16 +908,16 @@ export default function ChoLihatPresensiPage() {
         company={company}
         month={currentMonth}
         dates={dates}
+        holidaysByDate={holidaysByDate}
+        assignmentsByEmployee={assignmentsByEmployee}
         onClose={() => setRecapEmployee(null)}
       />
 
       <Modal
         isOpen={selectedDay !== null}
-        title="Detail Presensi Harian"
+        title={selectedDay?.employee.name ?? ''}
         subtitle={
-          selectedDay
-            ? `${selectedDay.employee.name} • ${formatDate(selectedDay.date)}`
-            : undefined
+          selectedDay ? formatDate(selectedDay.date) : undefined
         }
         testId="presensi-day-detail-modal"
         maxWidthClass="max-w-xl"
@@ -753,19 +926,6 @@ export default function ChoLihatPresensiPage() {
         {selectedDay && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 text-sm">
-              <div>
-                <p className="text-xs text-muted-foreground">Karyawan</p>
-                <p className="font-medium text-foreground">
-                  {selectedDay.employee.name}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">ID Karyawan</p>
-                <p className="font-medium text-foreground">
-                  {selectedDay.employee.employee_attendance_code ||
-                    selectedDay.employee.id}
-                </p>
-              </div>
               <div>
                 <p className="text-xs text-muted-foreground">Status</p>
                 <p className="font-medium text-foreground">
@@ -810,13 +970,18 @@ export default function ChoLihatPresensiPage() {
                 </p>
               </div>
             </div>
-            <div className="rounded-lg bg-muted/40 px-3 py-2 text-sm">
-              <p className="text-xs text-muted-foreground">Catatan</p>
-              <p className="mt-1 text-foreground">
-                {selectedDay.attendance?.notes ??
-                  'Belum ada data presensi yang tercatat untuk tanggal ini.'}
-              </p>
-            </div>
+            {holidaysByDate.has(createDateKey(selectedDay.date)) && (
+              <div className="rounded-lg bg-muted/40 px-3 py-2 text-sm">
+                <p className="text-xs text-muted-foreground">Catatan</p>
+                <p
+                  data-testid="presensi-day-holiday-name"
+                  className="mt-1 font-medium text-primary"
+                >
+                  Hari Libur Nasional:{' '}
+                  {holidaysByDate.get(createDateKey(selectedDay.date))?.name}
+                </p>
+              </div>
+            )}
           </div>
         )}
       </Modal>

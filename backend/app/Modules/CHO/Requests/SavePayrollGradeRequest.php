@@ -3,6 +3,7 @@
 namespace App\Modules\CHO\Requests;
 
 use App\Models\PayrollGrade;
+use App\Modules\CHO\Services\PayrollGradeService;
 use App\Support\InputNormalizer;
 use App\Support\WriteGuard;
 use Illuminate\Foundation\Http\FormRequest;
@@ -71,9 +72,8 @@ class SavePayrollGradeRequest extends FormRequest
                         ? (float) ($this->input('position_allowance') ?? 0)
                         : (float) ($payrollGrade?->position_allowance ?? 0);
 
-                    $totalGross = $baseSalary + $positionAllowance;
-                    $totalCompanyCost = $totalGross + round($totalGross * 0.04) + round($totalGross * 0.0394);
-                    if ($totalCompanyCost > self::MAX_DECIMAL_18_2) {
+                    $computed = PayrollGradeService::computeDerivedPayroll($baseSalary, $positionAllowance);
+                    if ($computed['total_company_cost'] > self::MAX_DECIMAL_18_2) {
                         $validator->errors()->add(
                             'base_salary',
                             'The computed total company cost exceeds the maximum supported decimal(18,2) amount.'

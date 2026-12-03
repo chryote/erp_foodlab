@@ -24,6 +24,7 @@ const ATTENDANCE_STATUS_OPTIONS = [
   { value: 'leave', label: 'Cuti / Izin' },
   { value: 'sick', label: 'Sakit' },
   { value: 'holiday', label: 'Libur' },
+  { value: 'overtime', label: 'Lembur' },
 ];
 
 const ATTENDANCE_STATUS_LABELS = Object.fromEntries(
@@ -64,7 +65,6 @@ const ATTENDANCE_SORT_KEYS = [
   'late_minutes',
   'overtime_minutes',
   'status',
-  'notes',
 ] as const;
 
 export default function ChoInputAbsensiPage() {
@@ -145,7 +145,7 @@ export default function ChoInputAbsensiPage() {
           row.employee?.name ??
           allEmployees.find((employee) => employee.id === row.employee_id)
             ?.name ??
-          String(row.employee_id),
+          '-',
       },
       {
         key: 'employee_shift_id',
@@ -211,7 +211,8 @@ export default function ChoInputAbsensiPage() {
         rows: 2,
         optional: true,
         placeholder: 'Contoh: Hadir tepat waktu / lembur proyek lab',
-        sortable: true,
+        hideInForm: true,
+        hideInTable: true,
         renderValue: (row) => row.notes || '-',
       },
     ],

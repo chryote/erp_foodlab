@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import * as apiClient from '@/api/client';
 import CfoMasterModalPage from '@/pages/menu/CFO/INPUT_MODAL/master-modal';
 
@@ -27,16 +28,25 @@ describe('CFO master modal', () => {
     });
   });
 
+  const renderMasterModal = (queryClient: QueryClient) =>
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/dashboard/company/21/menu/CFO/INPUT_MODAL/kelola-pemegang-saham',
+        ]}
+      >
+        <QueryClientProvider client={queryClient}>
+          <CfoMasterModalPage />
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+
   it('keeps the split panel available and preserves stakeholder form data when closing the mobile modal', async () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
 
-    render(
-      <QueryClientProvider client={queryClient}>
-        <CfoMasterModalPage />
-      </QueryClientProvider>
-    );
+    renderMasterModal(queryClient);
 
     const companyPanel = screen.getByTestId('perusahaan-crud-page');
     expect(companyPanel).toBeInTheDocument();
@@ -73,11 +83,7 @@ describe('CFO master modal', () => {
       defaultOptions: { queries: { retry: false } },
     });
 
-    render(
-      <QueryClientProvider client={queryClient}>
-        <CfoMasterModalPage />
-      </QueryClientProvider>
-    );
+    renderMasterModal(queryClient);
 
     await user.type(
       await screen.findByLabelText('Nama Perusahaan'),
@@ -146,11 +152,7 @@ describe('CFO master modal', () => {
         })
     );
 
-    render(
-      <QueryClientProvider client={queryClient}>
-        <CfoMasterModalPage />
-      </QueryClientProvider>
-    );
+    renderMasterModal(queryClient);
 
     await user.type(
       await screen.findByLabelText('Nama Perusahaan'),
@@ -265,11 +267,7 @@ describe('CFO master modal', () => {
       defaultOptions: { queries: { retry: false } },
     });
 
-    render(
-      <QueryClientProvider client={queryClient}>
-        <CfoMasterModalPage />
-      </QueryClientProvider>
-    );
+    renderMasterModal(queryClient);
 
     expect(await screen.findByText('Company 1')).toBeInTheDocument();
     expect(screen.queryByText('Company 11')).not.toBeInTheDocument();
@@ -367,11 +365,7 @@ describe('CFO master modal', () => {
       defaultOptions: { queries: { retry: false } },
     });
 
-    render(
-      <QueryClientProvider client={queryClient}>
-        <CfoMasterModalPage />
-      </QueryClientProvider>
-    );
+    renderMasterModal(queryClient);
 
     expect(await screen.findByText('Company 1')).toBeInTheDocument();
     const scrollContainer = screen.getByTestId('perusahaan-table-scroll');
@@ -425,11 +419,7 @@ describe('CFO master modal', () => {
     });
 
     try {
-      render(
-        <QueryClientProvider client={queryClient}>
-          <CfoMasterModalPage />
-        </QueryClientProvider>
-      );
+      renderMasterModal(queryClient);
 
       expect(await screen.findByText('Company 2')).toBeInTheDocument();
       expect(observedOptions[0]?.root).toBe(
@@ -498,11 +488,7 @@ describe('CFO master modal', () => {
       defaultOptions: { queries: { retry: false } },
     });
 
-    render(
-      <QueryClientProvider client={queryClient}>
-        <CfoMasterModalPage />
-      </QueryClientProvider>
-    );
+    renderMasterModal(queryClient);
 
     const companySection = screen.getByTestId('perusahaan-crud-page');
     const getCompanyNames = () =>
@@ -595,11 +581,7 @@ describe('CFO master modal', () => {
       defaultOptions: { queries: { retry: false } },
     });
 
-    render(
-      <QueryClientProvider client={queryClient}>
-        <CfoMasterModalPage />
-      </QueryClientProvider>
-    );
+    renderMasterModal(queryClient);
 
     const companySection = screen.getByTestId('perusahaan-crud-page');
     expect(companySection.parentElement).toHaveClass(
@@ -631,11 +613,7 @@ describe('CFO master modal', () => {
       defaultOptions: { queries: { retry: false } },
     });
 
-    render(
-      <QueryClientProvider client={queryClient}>
-        <CfoMasterModalPage />
-      </QueryClientProvider>
-    );
+    renderMasterModal(queryClient);
 
     fireEvent.click(await screen.findByTestId('stakeholder-row-21'));
     expect(await screen.findByText('0,00%')).toBeInTheDocument();
