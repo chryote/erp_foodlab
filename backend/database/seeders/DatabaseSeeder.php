@@ -1179,7 +1179,7 @@ class DatabaseSeeder extends Seeder
                         'clock_out_at' => null,
                         'late_minutes' => 0,
                         'overtime_minutes' => 0,
-                        'status' => $index % 6 === 1 ? AttendanceStatusEnum::SICK : AttendanceStatusEnum::LEAVE,
+                        'status' => $index % 6 === 1 ? AttendanceStatusEnum::SICK : AttendanceStatusEnum::PAID_LEAVE,
                         'notes' => $index % 6 === 1 ? 'Izin sakit dengan surat keterangan' : 'Cuti tahunan disetujui',
                     ],
                 ];
