@@ -1470,6 +1470,8 @@ interface ListRequestParams {
   expense_type_id?: number;
   date_from?: string;
   date_to?: string;
+  date_start?: string;
+  date_end?: string;
   year?: number;
   month?: number;
   source?: string;
@@ -1523,6 +1525,12 @@ function buildListQuery(params?: ListRequestParams): string {
   }
   if (params.date_to) {
     query.set('filter[date_to]', params.date_to);
+  }
+  if (params.date_start) {
+    query.set('filter[date-start]', params.date_start);
+  }
+  if (params.date_end) {
+    query.set('filter[date-end]', params.date_end);
   }
   if (params.year !== undefined) {
     query.set('filter[year]', String(params.year));

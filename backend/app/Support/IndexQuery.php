@@ -84,6 +84,8 @@ final class IndexQuery
         'month',
         'holiday_date',
         'source',
+        'date-start',
+        'date-end',
     ];
 
     /**
@@ -283,5 +285,28 @@ final class IndexQuery
         }
 
         return $query;
+    }
+
+    public static function parseDateFilter(mixed $value, string $field): ?string
+    {
+        if (is_array($value)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                $field => ["The {$field} filter must be a valid date in YYYY-MM-DD format."],
+            ]);
+        }
+
+        $raw = trim((string) $value);
+        if ($raw === '') {
+            return null;
+        }
+
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $raw);
+        if ($parsed === false || $parsed->format('Y-m-d') !== $raw) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                $field => ["The {$field} filter must match the format YYYY-MM-DD."],
+            ]);
+        }
+
+        return $raw;
     }
 }

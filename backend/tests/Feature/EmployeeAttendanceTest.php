@@ -596,4 +596,54 @@ describe('EmployeeAttendance HR module', function () {
             ->assertJsonPath('data.status', AttendanceStatusEnum::PRESENT->value)
             ->assertJsonPath('data.overtime_minutes', 60);
     });
+
+    it('filters employee attendances by filter[date-start] and filter[date-end] and rejects invalid date formats', function () {
+        $company = Company::factory()->create();
+        $employee = Employee::factory()->create(['company_id' => $company->id]);
+
+        $day1 = EmployeeAttendance::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-08-10',
+        ]);
+        $day2 = EmployeeAttendance::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-08-15',
+        ]);
+        $day3 = EmployeeAttendance::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-08-20',
+        ]);
+
+        // Inclusive range filter[date-start]..filter[date-end]
+        $this->getJson('/api/v1/modules/hr/employee-attendances?filter[date-start]=2026-08-12&filter[date-end]=2026-08-18')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $day2->id);
+
+        // Open-ended start filter[date-start]
+        $this->getJson('/api/v1/modules/hr/employee-attendances?filter[date-start]=2026-08-15&sort=attendance_date')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $day2->id)
+            ->assertJsonPath('data.1.id', $day3->id);
+
+        // Open-ended end filter[date-end]
+        $this->getJson('/api/v1/modules/hr/employee-attendances?filter[date-end]=2026-08-15&sort=attendance_date')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $day1->id)
+            ->assertJsonPath('data.1.id', $day2->id);
+
+        // Invalid date format returns 422
+        $this->getJson('/api/v1/modules/hr/employee-attendances?filter[date-start]=15-08-2026')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['date-start']);
+
+        $this->getJson('/api/v1/modules/hr/employee-attendances?filter[date-end]=invalid-date')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['date-end']);
+    });
 });
