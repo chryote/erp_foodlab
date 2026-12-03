@@ -125,6 +125,7 @@ class Employee extends Model
         'bpjs_ketenagakerjaan',
         'bpjs_kesehatan',
         'npwp_number',
+        'is_full_attendance',
     ];
 
     protected $hidden = [
@@ -143,6 +144,7 @@ class Employee extends Model
             'gender' => JenisKelamin::class,
             'religion' => Agama::class,
             'blood_type' => GolonganDarah::class,
+            'is_full_attendance' => 'boolean',
         ];
     }
 

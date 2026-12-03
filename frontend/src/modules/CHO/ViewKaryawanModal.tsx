@@ -224,6 +224,12 @@ export const ViewKaryawanModal: React.FC<ViewKaryawanModalProps> = ({
                   'Kode Absensi (Barcode)',
                   selectedEmployee.employee_attendance_code ?? '-',
                 ],
+                [
+                  'Absensi Payroll',
+                  selectedEmployee.is_full_attendance
+                    ? 'Absensi Penuh Otomatis (25 Hari)'
+                    : 'Sesuai Rekap Absensi',
+                ],
                 ['NIK KTP', selectedEmployee.nik_ktp ?? '-'],
                 ['Nama Panggilan', selectedEmployee.nickname ?? '-'],
                 [

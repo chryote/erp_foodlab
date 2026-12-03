@@ -20,6 +20,31 @@ class PayrollGradeService
 {
     public const CACHE_KEY_LIST = 'erp_foodlab:cho:payroll_grades:list';
 
+    public const BPJS_KESEHATAN_COMPANY_RATE = 0.04;
+
+    public const BPJS_KESEHATAN_EMPLOYEE_RATE = 0.01;
+
+    /**
+     * Jaminan Kecelakaan Kerja (JKK) BPJS Ketenagakerjaan rates.
+     */
+    public const BPJS_KETENAGAKERJAAN_JKK_COMPANY_RATE = 0.0024;
+
+    public const BPJS_KETENAGAKERJAAN_JKK_EMPLOYEE_RATE = 0.0;
+
+    /**
+     * Jaminan Hari Tua (JHT) BPJS Ketenagakerjaan rates.
+     */
+    public const BPJS_KETENAGAKERJAAN_JHT_COMPANY_RATE = 0.037;
+
+    public const BPJS_KETENAGAKERJAAN_JHT_EMPLOYEE_RATE = 0.02;
+
+    /**
+     * Composite BPJS Ketenagakerjaan rates (JKK + JHT).
+     */
+    public const BPJS_KETENAGAKERJAAN_COMPANY_RATE = 0.0394;
+
+    public const BPJS_KETENAGAKERJAAN_EMPLOYEE_RATE = 0.02;
+
     private const MAX_DECIMAL_18_2 = 9999999999999999.99;
 
     /**
@@ -157,6 +182,48 @@ class PayrollGradeService
     }
 
     /**
+     * Compute all derived gross, BPJS, net received, and company cost fields from base salary and allowance.
+     *
+     * @return array{
+     *     base_salary: float,
+     *     position_allowance: float,
+     *     total_gross: float,
+     *     bpjs_kesehatan_company: float,
+     *     bpjs_kesehatan_employee: float,
+     *     bpjs_ketenagakerjaan_company: float,
+     *     bpjs_ketenagakerjaan_employee: float,
+     *     net_employee_received: float,
+     *     total_company_cost: float,
+     * }
+     */
+    public static function computeDerivedPayroll(float $baseSalary, float $positionAllowance = 0.0): array
+    {
+        $base = round($baseSalary, 2);
+        $allowance = round($positionAllowance, 2);
+        $totalGross = round($base + $allowance, 2);
+
+        $bpjsKesehatanCompany = (float) round($base * self::BPJS_KESEHATAN_COMPANY_RATE);
+        $bpjsKesehatanEmployee = (float) round($base * self::BPJS_KESEHATAN_EMPLOYEE_RATE);
+        $bpjsKetenagakerjaanCompany = (float) round($base * self::BPJS_KETENAGAKERJAAN_COMPANY_RATE);
+        $bpjsKetenagakerjaanEmployee = (float) round($base * self::BPJS_KETENAGAKERJAAN_EMPLOYEE_RATE);
+
+        $netEmployeeReceived = round($totalGross - $bpjsKesehatanEmployee - $bpjsKetenagakerjaanEmployee, 2);
+        $totalCompanyCost = round($totalGross + $bpjsKesehatanCompany + $bpjsKetenagakerjaanCompany, 2);
+
+        return [
+            'base_salary' => $base,
+            'position_allowance' => $allowance,
+            'total_gross' => $totalGross,
+            'bpjs_kesehatan_company' => $bpjsKesehatanCompany,
+            'bpjs_kesehatan_employee' => $bpjsKesehatanEmployee,
+            'bpjs_ketenagakerjaan_company' => $bpjsKetenagakerjaanCompany,
+            'bpjs_ketenagakerjaan_employee' => $bpjsKetenagakerjaanEmployee,
+            'net_employee_received' => $netEmployeeReceived,
+            'total_company_cost' => $totalCompanyCost,
+        ];
+    }
+
+    /**
      * Compute all derived gross, BPJS, net received, and company cost fields server-side.
      *
      * @param  array<string, mixed>  $attributes
@@ -165,38 +232,22 @@ class PayrollGradeService
     private function withComputedPayroll(array $attributes, ?PayrollGrade $existing = null): array
     {
         $baseSalary = array_key_exists('base_salary', $attributes)
-            ? round((float) $attributes['base_salary'], 2)
-            : round((float) ($existing?->base_salary ?? 0), 2);
+            ? (float) $attributes['base_salary']
+            : (float) ($existing?->base_salary ?? 0);
 
         $positionAllowance = array_key_exists('position_allowance', $attributes)
-            ? round((float) ($attributes['position_allowance'] ?? 0), 2)
-            : round((float) ($existing?->position_allowance ?? 0), 2);
+            ? (float) ($attributes['position_allowance'] ?? 0)
+            : (float) ($existing?->position_allowance ?? 0);
 
-        $totalGross = round($baseSalary + $positionAllowance, 2);
-        $bpjsKesehatanCompany = (float) round($totalGross * 0.04);
-        $bpjsKesehatanEmployee = (float) round($totalGross * 0.01);
-        $bpjsKetenagakerjaanCompany = (float) round($totalGross * 0.0394);
-        $bpjsKetenagakerjaanEmployee = (float) round($totalGross * 0.02);
-        $netEmployeeReceived = round($totalGross - $bpjsKesehatanEmployee - $bpjsKetenagakerjaanEmployee, 2);
-        $totalCompanyCost = round($totalGross + $bpjsKesehatanCompany + $bpjsKetenagakerjaanCompany, 2);
+        $computed = self::computeDerivedPayroll($baseSalary, $positionAllowance);
 
-        if ($totalCompanyCost > self::MAX_DECIMAL_18_2) {
+        if ($computed['total_company_cost'] > self::MAX_DECIMAL_18_2) {
             throw ValidationException::withMessages([
                 'base_salary' => ['The computed total company cost exceeds the maximum supported decimal(18,2) amount.'],
             ]);
         }
 
-        $attributes['base_salary'] = $baseSalary;
-        $attributes['position_allowance'] = $positionAllowance;
-        $attributes['total_gross'] = $totalGross;
-        $attributes['bpjs_kesehatan_company'] = $bpjsKesehatanCompany;
-        $attributes['bpjs_kesehatan_employee'] = $bpjsKesehatanEmployee;
-        $attributes['bpjs_ketenagakerjaan_company'] = $bpjsKetenagakerjaanCompany;
-        $attributes['bpjs_ketenagakerjaan_employee'] = $bpjsKetenagakerjaanEmployee;
-        $attributes['net_employee_received'] = $netEmployeeReceived;
-        $attributes['total_company_cost'] = $totalCompanyCost;
-
-        return $attributes;
+        return array_merge($attributes, $computed);
     }
 
     private function assertWriteConstraints(int $grade, string $subGrade, ?PayrollGrade $existing = null): void

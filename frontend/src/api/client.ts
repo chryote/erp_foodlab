@@ -422,6 +422,7 @@ export interface Employee {
   bpjs_ketenagakerjaan?: string | null;
   bpjs_kesehatan?: string | null;
   npwp_number?: string | null;
+  is_full_attendance?: boolean;
   company?: Company | null;
   employee_position?: EmployeePosition | null;
   employment_status?: EmploymentStatus | null;
@@ -461,6 +462,7 @@ export interface EmployeePayload {
   bpjs_ketenagakerjaan?: string | null;
   bpjs_kesehatan?: string | null;
   npwp_number?: string | null;
+  is_full_attendance?: boolean;
   documents?: EmployeeDocumentInput[];
 }
 
@@ -549,6 +551,7 @@ export interface PayrollWorkspaceRow {
   payroll_group: PayrollGroup;
   attendance_days: number;
   effective_work_days: number;
+  is_full_attendance?: boolean;
   bank_account_number?: string | null;
   base_salary: number;
   bpjs_kesehatan: number;

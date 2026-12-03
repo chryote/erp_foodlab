@@ -576,6 +576,12 @@ export const InputPayrollModal: React.FC<InputPayrollModalProps> = ({
                               >
                                 Hadir {row.attendance_days}/
                                 {row.effective_work_days} hr
+                                {Boolean(
+                                  row.is_full_attendance ??
+                                    row.employee.is_full_attendance
+                                )
+                                  ? ' (Absensi Penuh)'
+                                  : ''}
                               </span>
                               {row.employee.tax_status?.code && (
                                 <>

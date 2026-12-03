@@ -37,6 +37,22 @@ class PayrollService
      */
     public const EFFECTIVE_WORK_DAYS = 25;
 
+    public const BPJS_KESEHATAN_COMPANY_RATE = PayrollGradeService::BPJS_KESEHATAN_COMPANY_RATE;
+
+    public const BPJS_KESEHATAN_EMPLOYEE_RATE = PayrollGradeService::BPJS_KESEHATAN_EMPLOYEE_RATE;
+
+    public const BPJS_KETENAGAKERJAAN_JKK_COMPANY_RATE = PayrollGradeService::BPJS_KETENAGAKERJAAN_JKK_COMPANY_RATE;
+
+    public const BPJS_KETENAGAKERJAAN_JKK_EMPLOYEE_RATE = PayrollGradeService::BPJS_KETENAGAKERJAAN_JKK_EMPLOYEE_RATE;
+
+    public const BPJS_KETENAGAKERJAAN_JHT_COMPANY_RATE = PayrollGradeService::BPJS_KETENAGAKERJAAN_JHT_COMPANY_RATE;
+
+    public const BPJS_KETENAGAKERJAAN_JHT_EMPLOYEE_RATE = PayrollGradeService::BPJS_KETENAGAKERJAAN_JHT_EMPLOYEE_RATE;
+
+    public const BPJS_KETENAGAKERJAAN_COMPANY_RATE = PayrollGradeService::BPJS_KETENAGAKERJAAN_COMPANY_RATE;
+
+    public const BPJS_KETENAGAKERJAAN_EMPLOYEE_RATE = PayrollGradeService::BPJS_KETENAGAKERJAAN_EMPLOYEE_RATE;
+
     private const MAX_DECIMAL_18_2 = 9999999999999999.99;
 
     private const ANNUAL_BIAYA_JABATAN_RATE = 0.05;
@@ -388,9 +404,10 @@ class PayrollService
                 : PayrollItemStatus::tryFrom((string) ($existingItem?->status ?? PayrollItemStatus::DRAFT->value));
             $isFinalized = $itemStatus === PayrollItemStatus::FINALIZED;
 
+            $isFullAttendance = (bool) $employee->is_full_attendance;
             $attendanceDays = $isFinalized
                 ? (int) ($existingItem?->attendance_days ?? 0)
-                : (int) ($attendanceCounts->get($employee->id) ?? 0);
+                : $this->resolveAttendanceDays($employee, (int) ($attendanceCounts->get($employee->id) ?? 0));
 
             $payrollGroup = $this->resolvePayrollGroup($employee, $existingItem);
 
@@ -443,6 +460,7 @@ class PayrollService
                 'payroll_group' => $payrollGroup->value,
                 'attendance_days' => $attendanceDays,
                 'effective_work_days' => self::EFFECTIVE_WORK_DAYS,
+                'is_full_attendance' => $isFullAttendance,
                 'bank_account_number' => $existingItem?->bank_account_number,
                 'base_salary' => $baseSalary,
                 'bpjs_kesehatan' => $bpjsKesehatan,
@@ -563,12 +581,14 @@ class PayrollService
                 }
             }
 
-            $attendanceDays = $this->countAttendanceDays(
-                $companyId,
-                $employeeId,
-                $window['cutoff_start_date'],
-                $window['cutoff_end_date'],
-            );
+            $attendanceDays = $employee->is_full_attendance
+                ? self::EFFECTIVE_WORK_DAYS
+                : $this->countAttendanceDays(
+                    $companyId,
+                    $employeeId,
+                    $window['cutoff_start_date'],
+                    $window['cutoff_end_date'],
+                );
 
             $baseSalary = $this->calculateBaseSalary($employee, $attendanceDays);
             $bpjs = $this->calculateBpjs($employee, $baseSalary);
@@ -714,6 +734,11 @@ class PayrollService
             'period_date' => $periodDate,
             'status' => PayrollRunStatus::DRAFT->value,
         ]);
+    }
+
+    private function resolveAttendanceDays(Employee $employee, int $countedDays): int
+    {
+        return $employee->is_full_attendance ? self::EFFECTIVE_WORK_DAYS : $countedDays;
     }
 
     private function resolvePayrollGroup(Employee $employee, ?PayrollItem $existing = null): PayrollGroup

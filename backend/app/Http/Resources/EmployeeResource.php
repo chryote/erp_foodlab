@@ -45,6 +45,7 @@ class EmployeeResource extends JsonResource
             'bpjs_ketenagakerjaan' => $this->bpjs_ketenagakerjaan,
             'bpjs_kesehatan' => $this->bpjs_kesehatan,
             'npwp_number' => $this->npwp_number,
+            'is_full_attendance' => (bool) $this->is_full_attendance,
             'company' => $this->whenLoaded('company', fn ($company) => new CompanyResource($company)),
             'employee_position' => $this->whenLoaded(
                 'employeePosition',

@@ -288,4 +288,59 @@ describe('PayrollService & Input Payroll CHO workflow', function () {
         ])->assertSuccessful()
             ->assertJsonPath('data.status', PayrollItemStatus::FINALIZED->value);
     });
+
+    it('treats employees with is_full_attendance=true as perfect 25-day attendance even without attendance records', function () {
+        $company = Company::factory()->create(['name' => 'PT. Fixed Attendance']);
+        $position = EmployeePosition::factory()->create(['name' => 'Director']);
+        $grade = PayrollGrade::factory()->create([
+            'grade' => 4,
+            'sub_grade' => 'A',
+            'base_salary' => 10000000,
+            'position_allowance' => 2000000,
+        ]);
+        $tk0 = TaxStatus::factory()->create(['code' => 'TK/0', 'name' => 'TK/0']);
+
+        $fixedEmp = Employee::factory()->create([
+            'company_id' => $company->id,
+            'employee_position_id' => $position->id,
+            'payroll_grade_id' => $grade->id,
+            'tax_status_id' => $tk0->id,
+            'name' => 'Rina Direktur',
+            'bpjs_kesehatan' => '000999888',
+            'bpjs_ketenagakerjaan' => '1900999888',
+            'is_full_attendance' => true,
+        ]);
+
+        // Zero attendance records exist in 2026-01 cutoff window, yet workspace uses 25/25 effective days
+        $workspaceRes = $this->getJson("/api/v1/modules/cho/payroll/workspace?company_id={$company->id}&period=2026-01")
+            ->assertOk()
+            ->assertJsonCount(1, 'data.rows');
+
+        $row = $workspaceRes->json('data.rows.0');
+        expect($row['employee_id'])->toBe($fixedEmp->id);
+        expect($row['is_full_attendance'])->toBeTrue();
+        expect($row['employee']['is_full_attendance'])->toBeTrue();
+        expect($row['attendance_days'])->toBe(25);
+        expect((float) $row['base_salary'])->toBe(12000000.0);
+
+        // Save and finalize also compute 25 attendance_days and full 12,000,000 base_salary
+        $saveRes = $this->postJson('/api/v1/modules/cho/payroll/save-row', [
+            'company_id' => $company->id,
+            'employee_id' => $fixedEmp->id,
+            'period' => '2026-01',
+        ])->assertSuccessful();
+
+        expect($saveRes->json('data.attendance_days'))->toBe(25);
+        expect((float) $saveRes->json('data.base_salary'))->toBe(12000000.0);
+
+        $finalizeRes = $this->postJson('/api/v1/modules/cho/payroll/finalize-row', [
+            'company_id' => $company->id,
+            'employee_id' => $fixedEmp->id,
+            'period' => '2026-01',
+        ])->assertOk();
+
+        expect($finalizeRes->json('data.attendance_days'))->toBe(25);
+        expect((float) $finalizeRes->json('data.base_salary'))->toBe(12000000.0);
+        expect($finalizeRes->json('data.status'))->toBe(PayrollItemStatus::FINALIZED->value);
+    });
 });
