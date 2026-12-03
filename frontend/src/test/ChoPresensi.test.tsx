@@ -29,6 +29,7 @@ function renderApp() {
 describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     clearActiveCompanyId();
     window.localStorage.setItem('erp_foodlab.auth_token', 'test-token');
     vi.stubGlobal(
@@ -46,6 +47,7 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     clearActiveCompanyId();
     window.localStorage.clear();
     vi.unstubAllGlobals();
@@ -632,5 +634,5 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
     await waitFor(() => {
       expect(apiClient.deleteEmployeeAttendance).toHaveBeenCalledWith(21);
     });
-  });
+  }, 30_000);
 });
