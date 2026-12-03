@@ -367,6 +367,12 @@ export default function ChoInputKaryawanPage() {
             <div className="grid gap-3 rounded-xl border border-border bg-muted/25 p-4">
               {[
                 ['Kode Absensi', selectedEmployee.employee_attendance_code],
+                [
+                  'Absensi Payroll',
+                  selectedEmployee.is_full_attendance
+                    ? 'Absensi Penuh Otomatis (25 Hari)'
+                    : 'Sesuai Rekap Absensi',
+                ],
                 ['NIK KTP', selectedEmployee.nik_ktp],
                 ['Nama Panggilan', selectedEmployee.nickname],
                 [

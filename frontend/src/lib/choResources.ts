@@ -22,6 +22,8 @@ import {
   type EmployeeShiftPayload,
   type EmploymentStatus,
   type EmploymentStatusPayload,
+  type Holiday,
+  type HolidayPayload,
   type PayrollGrade,
   type PayrollGradePayload,
   type PayrollWorkspaceData,
@@ -34,6 +36,7 @@ import {
   createEmployeeShift,
   createEmployeeShiftAssignment,
   createEmploymentStatus,
+  createHoliday,
   createPayrollGrade,
   createTaxStatus,
   deleteEmployee,
@@ -42,6 +45,7 @@ import {
   deleteEmployeeShift,
   deleteEmployeeShiftAssignment,
   deleteEmploymentStatus,
+  deleteHoliday,
   deletePayrollGrade,
   deleteTaxStatus,
   fetchActiveCompanyEmployees,
@@ -52,17 +56,20 @@ import {
   fetchEmployeeShifts,
   fetchEmployees,
   fetchEmploymentStatuses,
+  fetchHolidays,
   fetchPayrollGrades,
   fetchPayrollWorkspace,
   fetchTaxStatuses,
   finalizeEmployeePayrollRow,
   saveEmployeePayrollRow,
+  syncHolidays,
   updateEmployee,
   updateEmployeeAttendance,
   updateEmployeePosition,
   updateEmployeeShift,
   updateEmployeeShiftAssignment,
   updateEmploymentStatus,
+  updateHoliday,
   updatePayrollGrade,
   updateTaxStatus,
   uploadEmployeeDocument,
@@ -116,6 +123,7 @@ export const choQueryKeys = {
   employeeShifts: ['cho', 'hr', 'employee-shifts'] as const,
   employeeShiftAssignments: ['cho', 'hr', 'employee-shift-assignments'] as const,
   employeeAttendances: ['cho', 'hr', 'employee-attendances'] as const,
+  holidays: ['cho', 'hr', 'holidays'] as const,
   payrollWorkspace: (companyId: number | null, period: string) =>
     ['cho', 'payroll', 'workspace', companyId, period] as const,
 };
@@ -270,6 +278,41 @@ export function useInfiniteEmployeeAttendancesQuery(
     getNextPageParam: (lastPage, _allPages, lastPageParam) =>
       getNextChoListPage(lastPage, lastPageParam),
     enabled: enabled && companyId !== null,
+  });
+}
+
+export function useInfiniteHolidaysQuery(
+  year: number,
+  month: number | null,
+  search: string,
+  sort: string,
+  enabled = true
+) {
+  return useInfiniteQuery({
+    queryKey: [
+      ...choQueryKeys.holidays,
+      'infinite',
+      year,
+      month ?? 'all',
+      search,
+      sort,
+    ],
+    queryFn: ({ pageParam }) =>
+      requireChoListPage(
+        fetchHolidays({
+          page: pageParam,
+          per_page: CHO_LIST_PAGE_SIZE,
+          year,
+          month: month ?? undefined,
+          search: search.trim() || undefined,
+          sort,
+        }),
+        'hari libur'
+      ),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextChoListPage(lastPage, lastPageParam),
+    enabled,
   });
 }
 
@@ -1118,9 +1161,19 @@ export function useMasterPresensiCrudResource(
     enabled,
   });
 
+  const holidaysQuery = useQuery<Holiday[]>({
+    queryKey: choQueryKeys.holidays,
+    queryFn: async () => {
+      const res = await fetchHolidays();
+      return res?.data ?? [];
+    },
+    enabled: enabled && loadLists,
+  });
+
   const allShifts = shiftsQuery.data ?? [];
   const allAssignments = assignmentsQuery.data ?? [];
   const allEmployees = employeesQuery.data ?? [];
+  const allHolidays = holidaysQuery.data ?? [];
 
   const shifts = useMemo(
     () =>
@@ -1250,6 +1303,66 @@ export function useMasterPresensiCrudResource(
     },
   });
 
+  const createHolidayMutation = useMutation({
+    mutationFn: async (payload: HolidayPayload) => {
+      const res = await createHoliday(payload);
+      return res.data;
+    },
+    onSuccess: (created) => {
+      queryClient.setQueryData<Holiday[]>(
+        choQueryKeys.holidays,
+        (prev = []) => [...prev, created].sort((a, b) => a.holiday_date.localeCompare(b.holiday_date))
+      );
+      void queryClient.invalidateQueries({
+        queryKey: choQueryKeys.holidays,
+      });
+    },
+  });
+
+  const updateHolidayMutation = useMutation({
+    mutationFn: async (input: { id: number; payload: HolidayPayload }) => {
+      const res = await updateHoliday(input.id, input.payload);
+      return res.data;
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData<Holiday[]>(
+        choQueryKeys.holidays,
+        (prev = []) =>
+          prev
+            .map((item) => (item.id === updated.id ? updated : item))
+            .sort((a, b) => a.holiday_date.localeCompare(b.holiday_date))
+      );
+      void queryClient.invalidateQueries({
+        queryKey: choQueryKeys.holidays,
+      });
+    },
+  });
+
+  const deleteHolidayMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await deleteHoliday(id);
+      return id;
+    },
+    onSuccess: (deletedId) => {
+      queryClient.setQueryData<Holiday[]>(
+        choQueryKeys.holidays,
+        (prev = []) => prev.filter((item) => item.id !== deletedId)
+      );
+      void queryClient.invalidateQueries({
+        queryKey: choQueryKeys.holidays,
+      });
+    },
+  });
+
+  const syncHolidaysMutation = useMutation({
+    mutationFn: async (year: number) => syncHolidays({ year }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: choQueryKeys.holidays,
+      });
+    },
+  });
+
   const runMutation = useCallback(
     async <T>(fn: () => Promise<T>, fallbackError: string): Promise<T | null> => {
       setMutationError(null);
@@ -1317,29 +1430,75 @@ export function useMasterPresensiCrudResource(
     [deleteAssignmentMutation, runMutation]
   );
 
+  const createHolidayItem = useCallback(
+    (payload: HolidayPayload) =>
+      runMutation(
+        () => createHolidayMutation.mutateAsync(payload),
+        'Gagal menambahkan hari libur.'
+      ),
+    [createHolidayMutation, runMutation]
+  );
+
+  const updateHolidayItem = useCallback(
+    (id: number, payload: HolidayPayload) =>
+      runMutation(
+        () => updateHolidayMutation.mutateAsync({ id, payload }),
+        'Gagal memperbarui hari libur.'
+      ),
+    [updateHolidayMutation, runMutation]
+  );
+
+  const removeHolidayItem = useCallback(
+    async (id: number) =>
+      (await runMutation(
+        () => deleteHolidayMutation.mutateAsync(id),
+        'Gagal menghapus hari libur.'
+      )) !== null,
+    [deleteHolidayMutation, runMutation]
+  );
+
+  const syncHolidaysByYear = useCallback(
+    (year: number) =>
+      runMutation(
+        () => syncHolidaysMutation.mutateAsync(year),
+        'Gagal menyinkronkan hari libur nasional.'
+      ),
+    [runMutation, syncHolidaysMutation]
+  );
+
   const clearError = useCallback(() => setMutationError(null), []);
 
   const loading =
     shiftsQuery.isLoading ||
     assignmentsQuery.isLoading ||
     employeesQuery.isLoading ||
+    holidaysQuery.isLoading ||
     createShiftMutation.isPending ||
     updateShiftMutation.isPending ||
     deleteShiftMutation.isPending ||
     createAssignmentMutation.isPending ||
     updateAssignmentMutation.isPending ||
-    deleteAssignmentMutation.isPending;
+    deleteAssignmentMutation.isPending ||
+    createHolidayMutation.isPending ||
+    updateHolidayMutation.isPending ||
+    deleteHolidayMutation.isPending ||
+    syncHolidaysMutation.isPending;
 
   const queryError =
-    shiftsQuery.error ?? assignmentsQuery.error ?? employeesQuery.error;
+    shiftsQuery.error ??
+    assignmentsQuery.error ??
+    employeesQuery.error ??
+    holidaysQuery.error;
 
   return {
     allShifts,
     allAssignments,
     allEmployees,
+    allHolidays,
     shifts,
     assignments,
     loading,
+    syncingHolidays: syncHolidaysMutation.isPending,
     error:
       mutationError ??
       getErrorMessage(queryError, 'Gagal memuat data master presensi.'),
@@ -1350,6 +1509,10 @@ export function useMasterPresensiCrudResource(
     createAssignment,
     updateAssignment,
     removeAssignment,
+    createHoliday: createHolidayItem,
+    updateHoliday: updateHolidayItem,
+    removeHoliday: removeHolidayItem,
+    syncHolidaysByYear,
   };
 }
 

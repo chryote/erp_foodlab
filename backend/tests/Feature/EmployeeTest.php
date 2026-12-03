@@ -100,6 +100,7 @@ describe('Employee CHO module', function () {
                     'bpjs_ketenagakerjaan',
                     'bpjs_kesehatan',
                     'npwp_number',
+                    'is_full_attendance',
                     'company',
                     'employee_position',
                     'employment_status',
@@ -128,6 +129,7 @@ describe('Employee CHO module', function () {
             ->assertJsonPath('data.gender', 'laki_laki')
             ->assertJsonPath('data.religion', 'islam')
             ->assertJsonPath('data.blood_type', 'o')
+            ->assertJsonPath('data.is_full_attendance', false)
             ->assertJsonCount(2, 'data.documents');
 
         $budiId = $createRes->json('data.id');
@@ -274,6 +276,7 @@ describe('Employee CHO module', function () {
             'bpjs_ketenagakerjaan' => '11223344556',
             'bpjs_kesehatan' => '0001122334455',
             'npwp_number' => '123456789012345',
+            'is_full_attendance' => true,
             'documents' => [
                 [
                     'document_type' => JenisDokumen::KTP->value,
@@ -287,6 +290,7 @@ describe('Employee CHO module', function () {
         ])->assertOk()
             ->assertJsonPath('data.name', 'Budi Santoso, S.Si.')
             ->assertJsonPath('data.blood_type', 'ab')
+            ->assertJsonPath('data.is_full_attendance', true)
             ->assertJsonCount(2, 'data.documents');
 
         expect(Cache::has(EmployeeService::CACHE_KEY_LIST))->toBeFalse();
@@ -294,12 +298,19 @@ describe('Employee CHO module', function () {
         expect(EmployeeDocument::query()->findOrFail($ktpDocId)->file_url)
             ->toBe('https://cdn.foodlab.test/docs/budi-ktp-v2.pdf');
 
-        // PATCH partial update without documents preserves existing documents
+        // Filter by is_full_attendance=true returns only Budi
+        $this->getJson('/api/v1/modules/cho/employees?filter[is_full_attendance]=true')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $budiId);
+
+        // PATCH partial update without documents or is_full_attendance preserves both
         $this->patchJson("/api/v1/modules/cho/employees/{$budiId}", [
             'nickname' => 'Pak Budi',
         ])->assertOk()
             ->assertJsonPath('data.nickname', 'Pak Budi')
             ->assertJsonPath('data.name', 'Budi Santoso, S.Si.')
+            ->assertJsonPath('data.is_full_attendance', true)
             ->assertJsonCount(2, 'data.documents');
 
         // Soft delete employee + active documents

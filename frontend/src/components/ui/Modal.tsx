@@ -1213,6 +1213,7 @@ export function CrudModal<T extends CrudEntity>({
         label={field.label}
         labelPlacement={labelPlacement}
         placeholder={field.placeholder}
+        disabled={Boolean(isFieldDisabled)}
         className={
           isPickerOnlyDate
             ? 'cursor-pointer select-none caret-transparent'

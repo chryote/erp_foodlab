@@ -71,6 +71,9 @@ export const PayrollDetailModal: React.FC<PayrollDetailModalProps> = ({
     ? `Grade ${grade.grade}${grade.sub_grade}${grade.level_label ? ` (${grade.level_label})` : ''}`
     : '-';
   const finalizedAtLabel = formatFinalizedAt(row.finalized_at);
+  const isFullAttendance = Boolean(
+    row.is_full_attendance ?? employee.is_full_attendance
+  );
 
   const handlePrint = () => {
     const contentEl = printAreaRef.current;
@@ -220,9 +223,13 @@ export const PayrollDetailModal: React.FC<PayrollDetailModalProps> = ({
               </div>
               <div className="meta-row flex justify-between gap-2">
                 <span className="text-muted-foreground">Kehadiran</span>
-                <span className="text-right font-medium">
+                <span
+                  className="text-right font-medium"
+                  data-testid="payroll-detail-attendance"
+                >
                   {row.attendance_days}/{row.effective_work_days} hari (
-                  {row.payroll_group === 'outlet' ? 'Outlet' : 'Office'})
+                  {row.payroll_group === 'outlet' ? 'Outlet' : 'Office'}
+                  {isFullAttendance ? ' • Absensi Penuh' : ''})
                 </span>
               </div>
             </div>
@@ -673,6 +680,7 @@ export const PayrollDetailModal: React.FC<PayrollDetailModalProps> = ({
               )}
               <p className="text-[11px] text-muted-foreground">
                 Hadir {row.attendance_days}/{row.effective_work_days} hari kerja
+                {isFullAttendance ? ' (Absensi Penuh)' : ''}
               </p>
             </div>
           </div>

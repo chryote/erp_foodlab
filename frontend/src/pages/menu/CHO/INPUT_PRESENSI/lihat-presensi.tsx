@@ -1,12 +1,18 @@
 import { useEffect, useMemo, useState, type UIEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Eye, Search } from 'lucide-react';
-import type {
-  Company,
-  Employee,
-  EmployeeAttendance,
+import {
+  type Company,
+  type Employee,
+  type EmployeeAttendance,
+  type EmployeeShiftAssignment,
+  type Holiday,
+  fetchEmployeeShiftAssignments,
+  fetchHolidays,
 } from '@/api/client';
 import { Button, CardHeader, Modal } from '@/components/ui';
 import {
+  choQueryKeys,
   useInfiniteEmployeeAttendancesQuery,
   useInfiniteEmployeesQuery,
 } from '@/lib/choResources';
@@ -20,6 +26,7 @@ const ATTENDANCE_STATUSES = [
   { value: 'leave', label: 'Cuti', className: 'bg-blue-100 text-blue-800' },
   { value: 'sick', label: 'Sakit', className: 'bg-purple-100 text-purple-800' },
   { value: 'holiday', label: 'Libur', className: 'bg-slate-100 text-slate-700' },
+  { value: 'overtime', label: 'Lembur', className: 'bg-indigo-100 text-indigo-800' },
 ] as const;
 
 const ATTENDANCE_STATUS_BY_VALUE = new Map<
@@ -52,13 +59,47 @@ function formatDate(date: Date): string {
   });
 }
 
+function resolveEmployeeWorkDaysForDate(
+  employeeId: number | undefined,
+  dateKey: string,
+  assignmentsByEmployee: Map<number, EmployeeShiftAssignment[]>
+): number[] {
+  if (employeeId === undefined) {
+    return [1, 2, 3, 4, 5, 6];
+  }
+
+  const list = assignmentsByEmployee.get(employeeId);
+  if (!list || list.length === 0) {
+    return [1, 2, 3, 4, 5, 6];
+  }
+
+  for (const assignment of list) {
+    const start = assignment.effective_date.slice(0, 10);
+    const end = assignment.end_date ? assignment.end_date.slice(0, 10) : null;
+    if (start <= dateKey && (end === null || end >= dateKey)) {
+      const workDays = assignment.employee_shift?.work_days;
+      if (Array.isArray(workDays) && workDays.length > 0) {
+        return workDays;
+      }
+      break;
+    }
+  }
+
+  return [1, 2, 3, 4, 5, 6];
+}
+
 function getAttendanceStatus(
   attendance: EmployeeAttendance | undefined,
-  date: Date
+  date: Date,
+  holidaysByDate: Map<string, Holiday>,
+  workDays: number[] = [1, 2, 3, 4, 5, 6]
 ): (typeof ATTENDANCE_STATUSES)[number] | null {
+  const dateKey = createDateKey(date);
+  const isoDay = date.getDay() === 0 ? 7 : date.getDay();
+  const isDefaultHoliday =
+    !workDays.includes(isoDay) || holidaysByDate.has(dateKey);
   const statusValue =
-    attendance?.status ??
-    (date.getDay() === 0 || date.getDay() === 6 ? 'holiday' : null);
+    attendance?.status ?? (isDefaultHoliday ? 'holiday' : null);
   return statusValue
     ? (ATTENDANCE_STATUS_BY_VALUE.get(statusValue) ?? null)
     : null;
@@ -99,6 +140,8 @@ interface EmployeeMonthlyRecapModalProps {
   company: Company;
   month: Date;
   dates: Date[];
+  holidaysByDate: Map<string, Holiday>;
+  assignmentsByEmployee: Map<number, EmployeeShiftAssignment[]>;
   onClose: () => void;
 }
 
@@ -107,6 +150,8 @@ function EmployeeMonthlyRecapModal({
   company,
   month,
   dates,
+  holidaysByDate,
+  assignmentsByEmployee,
   onClose,
 }: EmployeeMonthlyRecapModalProps) {
   const attendanceQuery = useInfiniteEmployeeAttendancesQuery(
@@ -160,7 +205,18 @@ function EmployeeMonthlyRecapModal({
       const attendance = employee
         ? indexedRecords.get(`${employee.id}:${createDateKey(date)}`)
         : undefined;
-      const status = getAttendanceStatus(attendance, date);
+      const dateKey = createDateKey(date);
+      const workDays = resolveEmployeeWorkDaysForDate(
+        employee?.id,
+        dateKey,
+        assignmentsByEmployee
+      );
+      const status = getAttendanceStatus(
+        attendance,
+        date,
+        holidaysByDate,
+        workDays
+      );
       if (status) {
         statusCounts.set(status.value, (statusCounts.get(status.value) ?? 0) + 1);
       } else {
@@ -175,7 +231,7 @@ function EmployeeMonthlyRecapModal({
       })),
       unrecorded,
     };
-  }, [dates, employee, indexedRecords]);
+  }, [assignmentsByEmployee, dates, employee, holidaysByDate, indexedRecords]);
   const isComplete =
     Boolean(employee) &&
     !attendanceQuery.isLoading &&
@@ -288,6 +344,56 @@ export default function ChoLihatPresensiPage() {
     '-attendance_date,employee_id',
     Boolean(company)
   );
+  const currentYear = currentMonth.getFullYear();
+  const currentMonthNumber = currentMonth.getMonth() + 1;
+  const holidaysQuery = useQuery<Holiday[]>({
+    queryKey: [
+      ...choQueryKeys.holidays,
+      'monthly',
+      currentYear,
+      currentMonthNumber,
+    ],
+    queryFn: async () => {
+      const res = await fetchHolidays({
+        year: currentYear,
+        month: currentMonthNumber,
+      });
+      return res?.data ?? [];
+    },
+    enabled: Boolean(company),
+  });
+  const holidaysByDate = useMemo(() => {
+    const map = new Map<string, Holiday>();
+    for (const holiday of holidaysQuery.data ?? []) {
+      map.set(holiday.holiday_date.slice(0, 10), holiday);
+    }
+    return map;
+  }, [holidaysQuery.data]);
+  const shiftAssignmentsQuery = useQuery<EmployeeShiftAssignment[]>({
+    queryKey: [
+      ...choQueryKeys.employeeShiftAssignments,
+      'company',
+      company?.id ?? null,
+    ],
+    queryFn: async () => {
+      const res = await fetchEmployeeShiftAssignments({
+        company_id: company?.id,
+        include: 'employeeShift',
+        sort: '-effective_date,-id',
+      });
+      return res?.data ?? [];
+    },
+    enabled: Boolean(company),
+  });
+  const assignmentsByEmployee = useMemo(() => {
+    const map = new Map<number, EmployeeShiftAssignment[]>();
+    for (const assignment of shiftAssignmentsQuery.data ?? []) {
+      const existing = map.get(assignment.employee_id) ?? [];
+      existing.push(assignment);
+      map.set(assignment.employee_id, existing);
+    }
+    return map;
+  }, [shiftAssignmentsQuery.data]);
 
   const employees = useMemo(
     () =>
@@ -625,7 +731,17 @@ export default function ChoLihatPresensiPage() {
                   const attendance = attendanceByEmployeeAndDate.get(
                     `${employee.id}:${dateKey}`
                   );
-                  const status = getAttendanceStatus(attendance, date);
+                  const workDays = resolveEmployeeWorkDaysForDate(
+                    employee.id,
+                    dateKey,
+                    assignmentsByEmployee
+                  );
+                  const status = getAttendanceStatus(
+                    attendance,
+                    date,
+                    holidaysByDate,
+                    workDays
+                  );
 
                   return (
                     <td
@@ -735,6 +851,8 @@ export default function ChoLihatPresensiPage() {
         company={company}
         month={currentMonth}
         dates={dates}
+        holidaysByDate={holidaysByDate}
+        assignmentsByEmployee={assignmentsByEmployee}
         onClose={() => setRecapEmployee(null)}
       />
 
@@ -812,6 +930,15 @@ export default function ChoLihatPresensiPage() {
             </div>
             <div className="rounded-lg bg-muted/40 px-3 py-2 text-sm">
               <p className="text-xs text-muted-foreground">Catatan</p>
+              {holidaysByDate.has(createDateKey(selectedDay.date)) && (
+                <p
+                  data-testid="presensi-day-holiday-name"
+                  className="mt-1 font-medium text-primary"
+                >
+                  Hari Libur Nasional:{' '}
+                  {holidaysByDate.get(createDateKey(selectedDay.date))?.name}
+                </p>
+              )}
               <p className="mt-1 text-foreground">
                 {selectedDay.attendance?.notes ??
                   'Belum ada data presensi yang tercatat untuk tanggal ini.'}

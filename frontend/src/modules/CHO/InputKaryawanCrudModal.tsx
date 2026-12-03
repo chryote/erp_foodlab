@@ -48,7 +48,13 @@ interface EmployeeFormState {
   bpjs_kesehatan: string;
   npwp_number: string;
   photo_url: string;
+  is_full_attendance: boolean;
 }
+
+type EmployeeStringFieldKey = Exclude<
+  keyof EmployeeFormState,
+  'is_full_attendance'
+>;
 
 type PendingEmployeeAction =
   | { type: 'create'; payload: EmployeePayload }
@@ -83,6 +89,7 @@ function createEmptyEmployeeForm(defaultCompanyId: string): EmployeeFormState {
     bpjs_kesehatan: '',
     npwp_number: '',
     photo_url: '',
+    is_full_attendance: false,
   };
 }
 
@@ -129,6 +136,7 @@ function employeeToFormState(employee: Employee): EmployeeFormState {
     bpjs_kesehatan: employee.bpjs_kesehatan ?? '',
     npwp_number: employee.npwp_number ?? '',
     photo_url: employee.photo_url ?? '',
+    is_full_attendance: Boolean(employee.is_full_attendance),
   };
 }
 
@@ -186,7 +194,7 @@ function validateEmployeeForm(
   };
 
   const requirePositiveInt = (
-    fieldKey: keyof EmployeeFormState,
+    fieldKey: EmployeeStringFieldKey,
     label: string
   ) => {
     const parsed = parseInt(form[fieldKey], 10);
@@ -196,7 +204,7 @@ function validateEmployeeForm(
   };
 
   const requireText = (
-    fieldKey: keyof EmployeeFormState,
+    fieldKey: EmployeeStringFieldKey,
     label: string,
     maxLength?: number,
     verb: 'diisi' | 'dipilih' = 'diisi'
@@ -538,7 +546,7 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
     });
   };
 
-  const handleFieldChange = (key: keyof EmployeeFormState, value: string) => {
+  const handleFieldChange = (key: EmployeeStringFieldKey, value: string) => {
     clearFieldError([key]);
     setForm((prev) => ({ ...prev, [key]: value }));
   };
@@ -635,6 +643,7 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
       bpjs_kesehatan: form.bpjs_kesehatan.trim(),
       npwp_number: form.npwp_number.trim(),
       photo_url: form.photo_url.trim(),
+      is_full_attendance: form.is_full_attendance,
       documents: filledDocuments,
     };
   };
@@ -1023,6 +1032,35 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
                     handleFieldChange('tax_status_id', e.target.value)
                   }
                 />
+                <div
+                  data-testid="employee-full-attendance-input-field"
+                  className="grid grid-cols-1 gap-1.5 sm:grid-cols-[140px_minmax(0,1fr)] sm:items-center sm:gap-3"
+                >
+                  <span className="text-xs font-semibold text-foreground">
+                    Absensi Payroll
+                  </span>
+                  <label
+                    htmlFor="employee-full-attendance-input"
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+                  >
+                    <input
+                      id="employee-full-attendance-input"
+                      type="checkbox"
+                      data-testid="employee-full-attendance-checkbox"
+                      checked={form.is_full_attendance}
+                      onChange={(e) => {
+                        clearFieldError(['is_full_attendance']);
+                        setForm((prev) => ({
+                          ...prev,
+                          is_full_attendance: e.target.checked,
+                        }));
+                      }}
+                    />
+                    <span>
+                      Absensi penuh otomatis (selalu dihitung 25 hari efektif)
+                    </span>
+                  </label>
+                </div>
 
                 <SelectInput
                   id="employee-gender-input"

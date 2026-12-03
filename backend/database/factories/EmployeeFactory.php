@@ -49,6 +49,7 @@ class EmployeeFactory extends Factory
             'bpjs_ketenagakerjaan' => $this->faker->numerify('###########'),
             'bpjs_kesehatan' => $this->faker->numerify('#############'),
             'npwp_number' => $this->faker->numerify('################'),
+            'is_full_attendance' => false,
         ];
     }
 }

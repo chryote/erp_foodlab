@@ -25,6 +25,9 @@ class EmployeeShiftFactory extends Factory
             'break_minutes' => 60,
             'grace_period_minutes' => 15,
             'is_overnight' => false,
+            'work_days' => EmployeeShift::DEFAULT_WORK_DAYS,
+            'saturday_start_time' => null,
+            'saturday_end_time' => null,
             'status' => ShiftStatusEnum::ACTIVE,
             'description' => $this->faker->sentence(),
         ];

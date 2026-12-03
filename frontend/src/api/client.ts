@@ -422,6 +422,7 @@ export interface Employee {
   bpjs_ketenagakerjaan?: string | null;
   bpjs_kesehatan?: string | null;
   npwp_number?: string | null;
+  is_full_attendance?: boolean;
   company?: Company | null;
   employee_position?: EmployeePosition | null;
   employment_status?: EmploymentStatus | null;
@@ -461,6 +462,7 @@ export interface EmployeePayload {
   bpjs_ketenagakerjaan?: string | null;
   bpjs_kesehatan?: string | null;
   npwp_number?: string | null;
+  is_full_attendance?: boolean;
   documents?: EmployeeDocumentInput[];
 }
 
@@ -549,6 +551,9 @@ export interface PayrollWorkspaceRow {
   payroll_group: PayrollGroup;
   attendance_days: number;
   effective_work_days: number;
+  public_holiday_days?: number;
+  holiday_overtime_days?: number;
+  is_full_attendance?: boolean;
   bank_account_number?: string | null;
   base_salary: number;
   bpjs_kesehatan: number;
@@ -573,6 +578,7 @@ export interface PayrollWorkspaceData {
   cutoff_day: number;
   period_start_day: number;
   effective_work_days: number;
+  public_holiday_days?: number;
   company: Company;
   payroll_run: PayrollRun | null;
   rows: PayrollWorkspaceRow[];
@@ -601,6 +607,9 @@ export interface EmployeeShift {
   break_minutes: number;
   grace_period_minutes: number;
   is_overnight: boolean;
+  work_days?: number[];
+  saturday_start_time?: string | null;
+  saturday_end_time?: string | null;
   status: string;
   description?: string | null;
   company?: Company | null;
@@ -618,6 +627,9 @@ export interface EmployeeShiftPayload {
   break_minutes?: number | null;
   grace_period_minutes?: number | null;
   is_overnight?: boolean;
+  work_days?: number[];
+  saturday_start_time?: string | null;
+  saturday_end_time?: string | null;
   status?: string;
   description?: string | null;
 }
@@ -669,6 +681,58 @@ export interface EmployeeShiftAssignmentsListResponse {
     last_page?: number;
     cache_key?: string;
   };
+}
+
+export type HolidaySource = 'manual' | 'google_calendar' | (string & {});
+
+export interface Holiday {
+  id: number;
+  holiday_date: string;
+  name: string;
+  year: number;
+  month: number;
+  source: HolidaySource;
+  source_label?: string;
+  external_uid?: string | null;
+  notes?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface HolidayPayload {
+  holiday_date: string;
+  name: string;
+  notes?: string | null;
+}
+
+export interface HolidaysListResponse {
+  data: Holiday[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
+export interface SyncHolidaysPayload {
+  year: number;
+}
+
+export interface SyncHolidaysResponse {
+  data: {
+    year: number;
+    provider: string;
+    fetched_count: number;
+    created_count: number;
+    updated_count: number;
+    skipped_count: number;
+    holidays: Holiday[];
+  };
+  message: string;
 }
 
 export interface EmployeeAttendance {
@@ -1406,6 +1470,11 @@ interface ListRequestParams {
   expense_type_id?: number;
   date_from?: string;
   date_to?: string;
+  date_start?: string;
+  date_end?: string;
+  year?: number;
+  month?: number;
+  source?: string;
 }
 
 
@@ -1456,6 +1525,21 @@ function buildListQuery(params?: ListRequestParams): string {
   }
   if (params.date_to) {
     query.set('filter[date_to]', params.date_to);
+  }
+  if (params.date_start) {
+    query.set('filter[date-start]', params.date_start);
+  }
+  if (params.date_end) {
+    query.set('filter[date-end]', params.date_end);
+  }
+  if (params.year !== undefined) {
+    query.set('filter[year]', String(params.year));
+  }
+  if (params.month !== undefined) {
+    query.set('filter[month]', String(params.month));
+  }
+  if (params.source) {
+    query.set('filter[source]', params.source);
   }
 
   const queryString = query.toString();
@@ -2209,6 +2293,67 @@ export async function deleteEmployeeShiftAssignment(
     `/v1/modules/hr/employee-shift-assignments/${id}`,
     { method: 'DELETE' },
     'Failed to delete employee shift assignment'
+  );
+}
+
+export async function fetchHolidays(
+  params?: ListRequestParams
+): Promise<HolidaysListResponse> {
+  return requestJson<HolidaysListResponse>(
+    `/v1/modules/hr/holidays${buildListQuery(params)}`,
+    {},
+    'Failed to fetch holidays'
+  );
+}
+
+export async function createHoliday(
+  payload: HolidayPayload
+): Promise<{ data: Holiday }> {
+  return requestJson<{ data: Holiday }>(
+    '/v1/modules/hr/holidays',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create holiday'
+  );
+}
+
+export async function updateHoliday(
+  id: number,
+  payload: HolidayPayload
+): Promise<{ data: Holiday }> {
+  return requestJson<{ data: Holiday }>(
+    `/v1/modules/hr/holidays/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update holiday'
+  );
+}
+
+export async function deleteHoliday(id: number): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/hr/holidays/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete holiday'
+  );
+}
+
+export async function syncHolidays(
+  payload: SyncHolidaysPayload
+): Promise<SyncHolidaysResponse> {
+  return requestJson<SyncHolidaysResponse>(
+    '/v1/modules/hr/holidays/sync',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to sync holidays'
   );
 }
 
