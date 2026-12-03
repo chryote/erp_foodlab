@@ -595,17 +595,17 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
     );
     expect(
       await screen.findByRole('option', {
-        name: 'Nadia Putri (EMP-001)',
+        name: 'Nadia Putri',
       })
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('option', {
-        name: 'Citra Lestari (EMP-002)',
+        name: 'Citra Lestari',
       })
     ).not.toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('option', {
-        name: 'Nadia Putri (EMP-001)',
+        name: 'Nadia Putri',
       })
     );
     fireEvent.change(

@@ -29,6 +29,19 @@ const employees: apiClient.Employee[] = Array.from(
   })
 );
 
+function getCurrentMonthDateRange(monthOffset = 0) {
+  const now = new Date();
+  const month = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1);
+  const formatDate = (date: Date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  return {
+    date_start: formatDate(month),
+    date_end: formatDate(
+      new Date(month.getFullYear(), month.getMonth() + 1, 0)
+    ),
+  };
+}
+
 class TestResizeObserver implements ResizeObserver {
   constructor(_callback: ResizeObserverCallback) {}
 
@@ -143,9 +156,15 @@ describe('CHO Lihat Presensi page', () => {
     );
     const employeeRow = screen.getByTestId('presensi-employee-row-101');
     expect(employeeRow.querySelector('th')).toHaveClass(
-      'max-w-12',
+      'max-w-[120px]',
       'xl:max-w-40'
     );
+    expect(
+      screen.getByTestId('presensi-toggle-employee-column')
+    ).toHaveAttribute('aria-label', 'Ciutkan kolom karyawan');
+    expect(
+      screen.getByTestId('presensi-employee-name-101')
+    ).toBeInTheDocument();
     expect(within(employeeRow).queryByText('EMP-001')).not.toBeInTheDocument();
     expect(screen.getByTestId('presensi-status-101-1')).toHaveClass(
       'h-full',
@@ -156,6 +175,8 @@ describe('CHO Lihat Presensi page', () => {
     const statusLegend = screen.getByRole('list', {
       name: 'Keterangan status presensi',
     });
+    expect(within(statusLegend).getByText('Libur (L)')).toBeInTheDocument();
+    expect(within(statusLegend).getByText('Cuti (C)')).toBeInTheDocument();
     expect(within(statusLegend).getAllByRole('listitem')[0].querySelector('span'))
       .toHaveClass('bg-emerald-100', 'dark:bg-emerald-900');
     expect(
@@ -201,6 +222,14 @@ describe('CHO Lihat Presensi page', () => {
       expect.objectContaining({
         company_id: 1,
         sort: '-attendance_date,employee_id',
+        ...getCurrentMonthDateRange(),
+      })
+    );
+    expect(apiClient.fetchEmployeeShiftAssignments).toHaveBeenCalledWith(
+      expect.objectContaining({
+        company_id: 1,
+        include: 'employeeShift',
+        sort: '-effective_date,-created_at',
       })
     );
 
@@ -216,13 +245,33 @@ describe('CHO Lihat Presensi page', () => {
         expect.objectContaining({ company_id: 1, page: 2 })
       );
       expect(apiClient.fetchEmployeeAttendances).toHaveBeenCalledWith(
-        expect.objectContaining({ company_id: 1, page: 2 })
+        expect.objectContaining({
+          company_id: 1,
+          page: 2,
+          ...getCurrentMonthDateRange(),
+        })
       );
     });
 
     expect(
       await screen.findByTestId('presensi-employee-row-111')
     ).toBeInTheDocument();
+  });
+
+  it('updates attendance date filters when navigating to another month', async () => {
+    renderPage();
+
+    expect(await screen.findByTestId('presensi-status-101-1')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('presensi-previous-month'));
+
+    await waitFor(() => {
+      expect(apiClient.fetchEmployeeAttendances).toHaveBeenCalledWith(
+        expect.objectContaining({
+          company_id: 1,
+          ...getCurrentMonthDateRange(-1),
+        })
+      );
+    });
   });
 
   it('collapses the employee column and floats a selected name without resizing its row', async () => {
@@ -233,15 +282,33 @@ describe('CHO Lihat Presensi page', () => {
     );
     expect(columnToggle).toHaveAttribute(
       'aria-label',
-      'Perluas kolom karyawan'
+      'Ciutkan kolom karyawan'
     );
     expect(columnToggle).toHaveClass('xl:hidden');
     expect(
       screen.getByTestId('presensi-employee-row-101').querySelector('th')
+    ).toHaveClass('max-w-[120px]');
+    expect(
+      screen.getByTestId('presensi-employee-name-101').parentElement
+    ).not.toHaveClass('hidden');
+    expect(
+      screen.queryByTestId('presensi-employee-initials-101')
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(columnToggle);
+    expect(columnToggle).toHaveAttribute(
+      'aria-label',
+      'Perluas kolom karyawan'
+    );
+    expect(
+      screen.getByTestId('presensi-employee-row-101').querySelector('th')
     ).toHaveClass('w-12');
     expect(
+      screen.getByTestId('presensi-employee-name-101').parentElement
+    ).toHaveClass('hidden', 'xl:block');
+    expect(
       screen.getByTestId('presensi-employee-initials-101')
-    ).toHaveClass('xl:hidden');
+    ).toBeVisible();
 
     fireEvent.click(screen.getByTestId('presensi-employee-initials-101'));
 
@@ -278,26 +345,61 @@ describe('CHO Lihat Presensi page', () => {
     const detailModal = await screen.findByTestId(
       'presensi-day-detail-modal'
     );
-    expect(detailModal).toHaveTextContent('Nadia Putri');
+    expect(detailModal).toHaveAttribute('aria-label', 'Nadia Putri');
+    expect(
+      within(detailModal).getByRole('heading', { name: 'Nadia Putri' })
+    ).toBeInTheDocument();
+    expect(within(detailModal).getAllByText('Nadia Putri')).toHaveLength(1);
+    const firstOfCurrentMonth = new Date(
+      new Date().getFullYear(),
+      new Date().getMonth(),
+      1
+    );
+    expect(detailModal).toHaveTextContent(
+      firstOfCurrentMonth.toLocaleDateString('id-ID', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })
+    );
     expect(detailModal).toHaveTextContent('Tepat waktu');
     expect(detailModal).toHaveTextContent('08:03');
     expect(detailModal).toHaveTextContent('17:05');
-    expect(detailModal).toHaveTextContent('Presensi tercatat');
+    expect(within(detailModal).queryByText('ID Karyawan')).not.toBeInTheDocument();
+    expect(within(detailModal).queryByText('Catatan')).not.toBeInTheDocument();
+    expect(detailModal).not.toHaveTextContent('Presensi tercatat');
 
     fireEvent.click(screen.getByRole('button', { name: 'Tutup Modal' }));
     fireEvent.click(screen.getByTestId('presensi-day-cell-101-3'));
 
+    const unrecordedDetail = await screen.findByTestId(
+      'presensi-day-detail-modal'
+    );
+    expect(unrecordedDetail).toHaveTextContent('Belum ada data');
     expect(
-      await screen.findByText(
-        'Belum ada data presensi yang tercatat untuk tanggal ini.'
-      )
-    ).toBeInTheDocument();
+      within(unrecordedDetail).queryByText('Catatan')
+    ).not.toBeInTheDocument();
   });
 
-  it('opens a monthly recap using employee-filtered attendance pages', async () => {
+  it('opens a monthly recap using server-filtered attendance for the selected month', async () => {
     renderPage();
 
     fireEvent.click(await screen.findByTestId('presensi-recap-button-101'));
+
+    const recapModal = await screen.findByTestId(
+      'presensi-monthly-recap-modal'
+    );
+    expect(recapModal).toHaveAttribute('aria-label', 'Nadia Putri');
+    expect(
+      within(recapModal).getByRole('heading', { name: 'Nadia Putri' })
+    ).toBeInTheDocument();
+    expect(within(recapModal).getAllByText('Nadia Putri')).toHaveLength(1);
+    expect(recapModal).toHaveTextContent(
+      `${companies[0].name} • ${
+        screen.getByTestId('presensi-current-month').textContent ?? ''
+      }`
+    );
 
     expect(
       await screen.findByTestId('presensi-summary-count-present')
@@ -310,8 +412,9 @@ describe('CHO Lihat Presensi page', () => {
         expect.objectContaining({
           company_id: 1,
           employee_id: 101,
-          page: 2,
+          per_page: 100,
           sort: '-attendance_date',
+          ...getCurrentMonthDateRange(),
         })
       );
     });
@@ -382,17 +485,18 @@ describe('CHO Lihat Presensi page', () => {
     // Sunday defaults to Libur
     expect(
       await screen.findByTestId(`presensi-status-101-${firstSundayDay}`)
-    ).toHaveTextContent('Libur');
+    ).toHaveTextContent('L');
 
     // Public holiday defaults to Libur and shows holiday name on click
     expect(
       await screen.findByTestId(
         `presensi-status-101-${firstWeekdayHolidayDay}`
       )
-    ).toHaveTextContent('Libur');
+    ).toHaveTextContent('L');
     fireEvent.click(
       screen.getByTestId(`presensi-day-cell-101-${firstWeekdayHolidayDay}`)
     );
+    expect(await screen.findByText('Catatan')).toBeInTheDocument();
     expect(
       await screen.findByTestId('presensi-day-holiday-name')
     ).toHaveTextContent('Hari Libur Nasional: Hari Libur Nasional Uji');
@@ -406,7 +510,7 @@ describe('CHO Lihat Presensi page', () => {
     // Overtime status renders Lembur
     expect(
       screen.getByTestId(`presensi-status-101-${overtimeDay}`)
-    ).toHaveTextContent('Lembur');
+    ).toHaveTextContent('LM');
   });
 
   it('defaults Saturdays to Libur for employees assigned to a Mon-Fri shift', async () => {
@@ -458,7 +562,7 @@ describe('CHO Lihat Presensi page', () => {
     // Employee 101 (Mon-Fri) has Saturday defaulted to Libur
     expect(
       await screen.findByTestId(`presensi-status-101-${firstSaturdayDay}`)
-    ).toHaveTextContent('Libur');
+    ).toHaveTextContent('L');
 
     // Employee 102 (no assignment -> default Mon-Sat) leaves Saturday unrecorded
     expect(

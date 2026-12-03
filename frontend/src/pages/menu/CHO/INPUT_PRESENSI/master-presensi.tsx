@@ -207,7 +207,7 @@ export default function ChoMasterPresensiPage() {
           allEmployees.find((employee) => employee.id === Number(row.employee_id))
             ?.name ??
           row.employee?.name ??
-          String(row.employee_id),
+          '-',
       },
       {
         key: 'employee_shift_id',
@@ -258,6 +258,8 @@ export default function ChoMasterPresensiPage() {
         rows: 2,
         optional: true,
         placeholder: 'Contoh: Penugasan shift reguler',
+        hideInForm: true,
+        hideInTable: true,
         renderValue: (row) => row.notes || '-',
       },
     ],

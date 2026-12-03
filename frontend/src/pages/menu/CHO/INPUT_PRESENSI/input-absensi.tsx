@@ -65,7 +65,6 @@ const ATTENDANCE_SORT_KEYS = [
   'late_minutes',
   'overtime_minutes',
   'status',
-  'notes',
 ] as const;
 
 export default function ChoInputAbsensiPage() {
@@ -146,7 +145,7 @@ export default function ChoInputAbsensiPage() {
           row.employee?.name ??
           allEmployees.find((employee) => employee.id === row.employee_id)
             ?.name ??
-          String(row.employee_id),
+          '-',
       },
       {
         key: 'employee_shift_id',
@@ -212,7 +211,8 @@ export default function ChoInputAbsensiPage() {
         rows: 2,
         optional: true,
         placeholder: 'Contoh: Hadir tepat waktu / lembur proyek lab',
-        sortable: true,
+        hideInForm: true,
+        hideInTable: true,
         renderValue: (row) => row.notes || '-',
       },
     ],

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type UIEvent } from 'react';
+import { useMemo, useState, type UIEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Eye, Search } from 'lucide-react';
 import {
@@ -7,6 +7,7 @@ import {
   type EmployeeAttendance,
   type EmployeeShiftAssignment,
   type Holiday,
+  fetchEmployeeAttendances,
   fetchEmployeeShiftAssignments,
   fetchHolidays,
 } from '@/api/client';
@@ -59,6 +60,12 @@ const ATTENDANCE_STATUSES = [
     shortLabel: 'S',
     className:
       'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-300',
+  },
+  {
+    value: 'overtime',
+    label: 'Lembur',
+    shortLabel: 'LM',
+    className: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900 dark:text-cyan-300',
   },
   {
     value: 'holiday',
@@ -193,45 +200,29 @@ function EmployeeMonthlyRecapModal({
   assignmentsByEmployee,
   onClose,
 }: EmployeeMonthlyRecapModalProps) {
-  const attendanceQuery = useInfiniteEmployeeAttendancesQuery(
-    company.id,
-    '-attendance_date',
-    Boolean(employee),
-    employee?.id
-  );
-  const records = useMemo(
-    () =>
-      attendanceQuery.data?.pages
-        .flatMap((page) => page.data)
-        .filter(
-          (attendance) =>
-            attendance.company_id === company.id &&
-            attendance.employee_id === employee?.id
-        ) ?? [],
-    [attendanceQuery.data, company.id, employee?.id]
-  );
-  const monthStart = createDateKey(dates[0]);
-  const hasLoadedBeforeMonth = records.some(
-    (attendance) => attendance.attendance_date.slice(0, 10) < monthStart
-  );
-  const needsMorePages = Boolean(
-    employee && attendanceQuery.hasNextPage && !hasLoadedBeforeMonth
-  );
-
-  useEffect(() => {
-    if (
-      needsMorePages &&
-      !attendanceQuery.isFetchingNextPage &&
-      !attendanceQuery.isFetchNextPageError
-    ) {
-      void attendanceQuery.fetchNextPage();
-    }
-  }, [
-    attendanceQuery.fetchNextPage,
-    attendanceQuery.isFetchNextPageError,
-    attendanceQuery.isFetchingNextPage,
-    needsMorePages,
-  ]);
+  const dateStart = createDateKey(dates[0]);
+  const dateEnd = createDateKey(dates[dates.length - 1]);
+  const attendanceQuery = useQuery({
+    queryKey: [
+      ...choQueryKeys.employeeAttendances,
+      'monthly-recap',
+      company.id,
+      employee?.id ?? null,
+      dateStart,
+      dateEnd,
+    ],
+    queryFn: () =>
+      fetchEmployeeAttendances({
+        company_id: company.id,
+        employee_id: employee?.id,
+        date_start: dateStart,
+        date_end: dateEnd,
+        per_page: 100,
+        sort: '-attendance_date',
+      }),
+    enabled: Boolean(employee),
+  });
+  const records = attendanceQuery.data?.data ?? [];
 
   const indexedRecords = useMemo(() => indexAttendances(records), [records]);
   const counts = useMemo(() => {
@@ -272,17 +263,15 @@ function EmployeeMonthlyRecapModal({
     };
   }, [assignmentsByEmployee, dates, employee, holidaysByDate, indexedRecords]);
   const isComplete =
-    Boolean(employee) &&
-    !attendanceQuery.isLoading &&
-    (!attendanceQuery.hasNextPage || hasLoadedBeforeMonth);
+    Boolean(employee) && !attendanceQuery.isLoading;
 
   return (
     <Modal
       isOpen={employee !== null}
-      title="Rekap Presensi Bulanan"
+      title={employee?.name ?? ''}
       subtitle={
         employee
-          ? `${employee.name} • ${company.name} • ${formatMonth(month)}`
+          ? `${company.name} • ${formatMonth(month)}`
           : undefined
       }
       testId="presensi-monthly-recap-modal"
@@ -361,7 +350,7 @@ export default function ChoLihatPresensiPage() {
     return new Date(today.getFullYear(), today.getMonth(), 1);
   });
   const [isEmployeeColumnCollapsed, setIsEmployeeColumnCollapsed] =
-    useState(true);
+    useState(false);
   const [floatingEmployeeId, setFloatingEmployeeId] = useState<number | null>(
     null
   );
@@ -378,13 +367,20 @@ export default function ChoLihatPresensiPage() {
     'name,id',
     Boolean(company)
   );
+  const currentYear = currentMonth.getFullYear();
+  const currentMonthNumber = currentMonth.getMonth() + 1;
+  const dateStart = createDateKey(currentMonth);
+  const dateEnd = createDateKey(
+    new Date(currentYear, currentMonthNumber, 0)
+  );
   const attendanceQuery = useInfiniteEmployeeAttendancesQuery(
     company?.id ?? null,
     '-attendance_date,employee_id',
-    Boolean(company)
+    Boolean(company),
+    undefined,
+    dateStart,
+    dateEnd
   );
-  const currentYear = currentMonth.getFullYear();
-  const currentMonthNumber = currentMonth.getMonth() + 1;
   const holidaysQuery = useQuery<Holiday[]>({
     queryKey: [
       ...choQueryKeys.holidays,
@@ -418,7 +414,7 @@ export default function ChoLihatPresensiPage() {
       const res = await fetchEmployeeShiftAssignments({
         company_id: company?.id,
         include: 'employeeShift',
-        sort: '-effective_date,-id',
+        sort: '-effective_date,-created_at',
       });
       return res?.data ?? [];
     },
@@ -543,8 +539,8 @@ export default function ChoLihatPresensiPage() {
             type="search"
             value={search}
             onChange={(event) => setSearch(event.currentTarget.value)}
-            placeholder="Cari nama atau ID karyawan..."
-            aria-label="Cari nama atau ID karyawan"
+            placeholder="Cari nama karyawan..."
+            aria-label="Cari nama karyawan"
             data-testid="presensi-employee-search"
             className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
@@ -609,7 +605,7 @@ export default function ChoLihatPresensiPage() {
                 aria-hidden="true"
                 className={`size-2.5 rounded-sm ${backgroundClasses}`}
               />
-              {status.label}
+              {status.label} ({status.shortLabel})
             </li>
           );
         })}
@@ -919,11 +915,9 @@ export default function ChoLihatPresensiPage() {
 
       <Modal
         isOpen={selectedDay !== null}
-        title="Detail Presensi Harian"
+        title={selectedDay?.employee.name ?? ''}
         subtitle={
-          selectedDay
-            ? `${selectedDay.employee.name} • ${formatDate(selectedDay.date)}`
-            : undefined
+          selectedDay ? formatDate(selectedDay.date) : undefined
         }
         testId="presensi-day-detail-modal"
         maxWidthClass="max-w-xl"
@@ -932,19 +926,6 @@ export default function ChoLihatPresensiPage() {
         {selectedDay && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 text-sm">
-              <div>
-                <p className="text-xs text-muted-foreground">Karyawan</p>
-                <p className="font-medium text-foreground">
-                  {selectedDay.employee.name}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">ID Karyawan</p>
-                <p className="font-medium text-foreground">
-                  {selectedDay.employee.employee_attendance_code ||
-                    selectedDay.employee.id}
-                </p>
-              </div>
               <div>
                 <p className="text-xs text-muted-foreground">Status</p>
                 <p className="font-medium text-foreground">
@@ -989,9 +970,9 @@ export default function ChoLihatPresensiPage() {
                 </p>
               </div>
             </div>
-            <div className="rounded-lg bg-muted/40 px-3 py-2 text-sm">
-              <p className="text-xs text-muted-foreground">Catatan</p>
-              {holidaysByDate.has(createDateKey(selectedDay.date)) && (
+            {holidaysByDate.has(createDateKey(selectedDay.date)) && (
+              <div className="rounded-lg bg-muted/40 px-3 py-2 text-sm">
+                <p className="text-xs text-muted-foreground">Catatan</p>
                 <p
                   data-testid="presensi-day-holiday-name"
                   className="mt-1 font-medium text-primary"
@@ -999,12 +980,8 @@ export default function ChoLihatPresensiPage() {
                   Hari Libur Nasional:{' '}
                   {holidaysByDate.get(createDateKey(selectedDay.date))?.name}
                 </p>
-              )}
-              <p className="mt-1 text-foreground">
-                {selectedDay.attendance?.notes ??
-                  'Belum ada data presensi yang tercatat untuk tanggal ini.'}
-              </p>
-            </div>
+              </div>
+            )}
           </div>
         )}
       </Modal>
