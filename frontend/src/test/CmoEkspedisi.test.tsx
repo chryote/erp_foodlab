@@ -197,6 +197,12 @@ describe('CMO Master Ekspedisi & Expedition CRUD', () => {
     renderExpedisiPage();
 
     expect(await screen.findByText('Ekspedisi 01')).toBeInTheDocument();
+    expect(
+      screen.getByRole('navigation', { name: 'Breadcrumb' })
+    ).toHaveTextContent('CMO / Master Ekspedisi');
+    expect(
+      screen.queryByText(/Kelola master ekspedisi dan biaya pengiriman/)
+    ).not.toBeInTheDocument();
     expect(screen.queryByText('Ekspedisi 11')).not.toBeInTheDocument();
     expect(apiClient.fetchExpeditions).toHaveBeenCalledWith(
       expect.objectContaining({

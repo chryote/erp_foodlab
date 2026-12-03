@@ -2,9 +2,26 @@ import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { DashboardHeader } from '../components/ui/DashboardHeader';
+import {
+  COMPANY_MENU_MODULES,
+  DashboardHeader,
+} from '../components/ui/DashboardHeader';
 
 describe('DashboardHeader', () => {
+  it('includes Lihat Presensi under CHO attendance management', () => {
+    const choModule = COMPANY_MENU_MODULES.find(
+      (module) => module.code === 'CHO'
+    );
+    const attendanceMenu = choModule?.items.find(
+      (item) => item.code === 'INPUT_PRESENSI'
+    );
+
+    expect(attendanceMenu?.children).toContainEqual({
+      code: 'VIEW_PRESENSI',
+      title: 'Lihat presensi',
+    });
+  });
+
   it('opens company menus on click, not while scrolling the menubar', async () => {
     const user = userEvent.setup();
     render(
