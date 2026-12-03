@@ -81,6 +81,15 @@ describe('CHO Lihat Presensi page', () => {
       };
     });
 
+    vi.mocked(apiClient.fetchHolidays).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+    vi.mocked(apiClient.fetchEmployeeShiftAssignments).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+
     const today = new Date();
     const month = String(today.getMonth() + 1).padStart(2, '0');
     const monthDate = `${today.getFullYear()}-${month}`;
@@ -306,5 +315,154 @@ describe('CHO Lihat Presensi page', () => {
         })
       );
     });
+  });
+
+  it('defaults Sundays and holidays table dates to Libur, leaves Saturdays unrecorded, and renders Lembur status', async () => {
+    const today = new Date();
+    const year = today.getFullYear();
+    const monthIndex = today.getMonth();
+    const monthStr = String(monthIndex + 1).padStart(2, '0');
+    const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+
+    let firstSundayDay = 1;
+    let firstSaturdayDay = 1;
+    let firstWeekdayHolidayDay = 1;
+    let overtimeDay = 1;
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const dow = new Date(year, monthIndex, d).getDay();
+      if (dow === 0 && firstSundayDay === 1 && d > 3) {
+        firstSundayDay = d;
+      }
+      if (dow === 6 && firstSaturdayDay === 1 && d > 3) {
+        firstSaturdayDay = d;
+      }
+      if (dow >= 1 && dow <= 5 && d > 3) {
+        if (firstWeekdayHolidayDay === 1) {
+          firstWeekdayHolidayDay = d;
+        } else if (overtimeDay === 1) {
+          overtimeDay = d;
+        }
+      }
+    }
+
+    const holidayDateStr = `${year}-${monthStr}-${String(firstWeekdayHolidayDay).padStart(2, '0')}`;
+    const overtimeDateStr = `${year}-${monthStr}-${String(overtimeDay).padStart(2, '0')}`;
+
+    vi.mocked(apiClient.fetchHolidays).mockResolvedValue({
+      data: [
+        {
+          id: 99,
+          holiday_date: holidayDateStr,
+          name: 'Hari Libur Nasional Uji',
+          year,
+          month: monthIndex + 1,
+          source: 'google_calendar',
+        },
+      ],
+      meta: { count: 1 },
+    });
+
+    vi.mocked(apiClient.fetchEmployeeAttendances).mockResolvedValue({
+      data: [
+        {
+          id: 501,
+          company_id: 1,
+          employee_id: 101,
+          attendance_date: overtimeDateStr,
+          late_minutes: 0,
+          overtime_minutes: 60,
+          status: 'overtime',
+        },
+      ],
+      meta: { count: 1, last_page: 1 },
+    });
+
+    renderPage();
+
+    // Sunday defaults to Libur
+    expect(
+      await screen.findByTestId(`presensi-status-101-${firstSundayDay}`)
+    ).toHaveTextContent('Libur');
+
+    // Public holiday defaults to Libur and shows holiday name on click
+    expect(
+      await screen.findByTestId(
+        `presensi-status-101-${firstWeekdayHolidayDay}`
+      )
+    ).toHaveTextContent('Libur');
+    fireEvent.click(
+      screen.getByTestId(`presensi-day-cell-101-${firstWeekdayHolidayDay}`)
+    );
+    expect(
+      await screen.findByTestId('presensi-day-holiday-name')
+    ).toHaveTextContent('Hari Libur Nasional: Hari Libur Nasional Uji');
+    fireEvent.click(screen.getByRole('button', { name: 'Tutup Modal' }));
+
+    // Unrecorded Saturday is NOT defaulted to Libur
+    expect(
+      screen.queryByTestId(`presensi-status-101-${firstSaturdayDay}`)
+    ).not.toBeInTheDocument();
+
+    // Overtime status renders Lembur
+    expect(
+      screen.getByTestId(`presensi-status-101-${overtimeDay}`)
+    ).toHaveTextContent('Lembur');
+  });
+
+  it('defaults Saturdays to Libur for employees assigned to a Mon-Fri shift', async () => {
+    const today = new Date();
+    const year = today.getFullYear();
+    const monthIndex = today.getMonth();
+    const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+
+    let firstSaturdayDay = 1;
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      if (new Date(year, monthIndex, d).getDay() === 6) {
+        firstSaturdayDay = d;
+        break;
+      }
+    }
+
+    vi.mocked(apiClient.fetchEmployeeAttendances).mockResolvedValue({
+      data: [],
+      meta: { count: 0, last_page: 1 },
+    });
+    vi.mocked(apiClient.fetchEmployeeShiftAssignments).mockResolvedValue({
+      data: [
+        {
+          id: 77,
+          company_id: 1,
+          employee_id: 101,
+          employee_shift_id: 5,
+          effective_date: `${year}-01-01`,
+          end_date: null,
+          employee_shift: {
+            id: 5,
+            company_id: 1,
+            name: 'Office 9-5',
+            start_time: '09:00:00',
+            end_time: '17:00:00',
+            break_minutes: 60,
+            grace_period_minutes: 15,
+            is_overnight: false,
+            work_days: [1, 2, 3, 4, 5],
+            status: 'active',
+          },
+        },
+      ],
+      meta: { count: 1 },
+    });
+
+    renderPage();
+
+    // Employee 101 (Mon-Fri) has Saturday defaulted to Libur
+    expect(
+      await screen.findByTestId(`presensi-status-101-${firstSaturdayDay}`)
+    ).toHaveTextContent('Libur');
+
+    // Employee 102 (no assignment -> default Mon-Sat) leaves Saturday unrecorded
+    expect(
+      screen.queryByTestId(`presensi-status-102-${firstSaturdayDay}`)
+    ).not.toBeInTheDocument();
   });
 });

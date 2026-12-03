@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\PayrollGrade;
+use App\Modules\CHO\Services\PayrollGradeService;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -24,29 +25,25 @@ class PayrollGradeFactory extends Factory
             ]),
             'base_salary' => $this->faker->numberBetween(30, 150) * 100000,
             'position_allowance' => $this->faker->numberBetween(0, 30) * 100000,
-            'total_gross' => fn (array $attributes): float => $this->gross($attributes),
-            'bpjs_kesehatan_company' => fn (array $attributes): float => (float) round($this->gross($attributes) * 0.04),
-            'bpjs_kesehatan_employee' => fn (array $attributes): float => (float) round($this->gross($attributes) * 0.01),
-            'bpjs_ketenagakerjaan_company' => fn (array $attributes): float => (float) round($this->gross($attributes) * 0.0394),
-            'bpjs_ketenagakerjaan_employee' => fn (array $attributes): float => (float) round($this->gross($attributes) * 0.02),
-            'net_employee_received' => function (array $attributes): float {
-                $gross = $this->gross($attributes);
-
-                return $gross - (float) round($gross * 0.01) - (float) round($gross * 0.02);
-            },
-            'total_company_cost' => function (array $attributes): float {
-                $gross = $this->gross($attributes);
-
-                return $gross + (float) round($gross * 0.04) + (float) round($gross * 0.0394);
-            },
+            'total_gross' => fn (array $attributes): float => $this->computed($attributes)['total_gross'],
+            'bpjs_kesehatan_company' => fn (array $attributes): float => $this->computed($attributes)['bpjs_kesehatan_company'],
+            'bpjs_kesehatan_employee' => fn (array $attributes): float => $this->computed($attributes)['bpjs_kesehatan_employee'],
+            'bpjs_ketenagakerjaan_company' => fn (array $attributes): float => $this->computed($attributes)['bpjs_ketenagakerjaan_company'],
+            'bpjs_ketenagakerjaan_employee' => fn (array $attributes): float => $this->computed($attributes)['bpjs_ketenagakerjaan_employee'],
+            'net_employee_received' => fn (array $attributes): float => $this->computed($attributes)['net_employee_received'],
+            'total_company_cost' => fn (array $attributes): float => $this->computed($attributes)['total_company_cost'],
         ];
     }
 
     /**
      * @param  array<string, mixed>  $attributes
+     * @return array<string, float>
      */
-    private function gross(array $attributes): float
+    private function computed(array $attributes): array
     {
-        return (float) $attributes['base_salary'] + (float) ($attributes['position_allowance'] ?? 0);
+        return PayrollGradeService::computeDerivedPayroll(
+            (float) $attributes['base_salary'],
+            (float) ($attributes['position_allowance'] ?? 0)
+        );
     }
 }

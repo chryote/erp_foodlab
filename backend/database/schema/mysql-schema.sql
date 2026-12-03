@@ -232,6 +232,9 @@ CREATE TABLE `employee_shifts` (
   `break_minutes` smallint unsigned NOT NULL DEFAULT '0',
   `grace_period_minutes` smallint unsigned NOT NULL DEFAULT '0',
   `is_overnight` tinyint(1) NOT NULL DEFAULT '0',
+  `work_days` json DEFAULT NULL,
+  `saturday_start_time` time DEFAULT NULL,
+  `saturday_end_time` time DEFAULT NULL,
   `status` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'active',
   `description` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp NULL DEFAULT NULL,
@@ -277,6 +280,7 @@ CREATE TABLE `employees` (
   `bpjs_kesehatan` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `npwp_number` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `employee_attendance_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `is_full_attendance` tinyint(1) NOT NULL DEFAULT '0',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -410,6 +414,28 @@ CREATE TABLE `expense_types` (
   KEY `expense_types_deleted_id_idx` (`deleted_at`,`id`),
   CONSTRAINT `expense_types_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `expense_types_expense_category_id_foreign` FOREIGN KEY (`expense_category_id`) REFERENCES `expense_categories` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `holidays`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `holidays` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `holiday_date` date NOT NULL,
+  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `year` smallint unsigned NOT NULL,
+  `month` tinyint unsigned NOT NULL,
+  `source` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'manual',
+  `external_uid` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `notes` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `holidays_date_active_unique` (`holiday_date`,`active_flag`),
+  KEY `holidays_del_year_month_date_id_idx` (`deleted_at`,`year`,`month`,`holiday_date`,`id`),
+  KEY `holidays_del_date_id_idx` (`deleted_at`,`holiday_date`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `ingredients`;
@@ -1109,5 +1135,8 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (74,'2026_11_30_170
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (75,'2026_12_01_100000_consolidate_packet_names_into_packets',54);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (76,'2026_12_01_120000_add_wizard_fields_to_cmo_payment_packet_tables',55);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (77,'2026_12_02_100000_create_whatsapp_messages_table',56);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (78,'2026_12_03_100000_add_is_full_attendance_to_employees_table',57);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (79,'2026_12_03_120000_create_holidays_table',58);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (80,'2026_12_03_130000_add_schedule_columns_to_employee_shifts_table',59);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\EmployeeAttendance;
 use App\Models\EmployeeShift;
 use App\Models\EmployeeShiftAssignment;
+use App\Models\Holiday;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -65,6 +66,27 @@ class RecordAttendanceAction
             }
 
             $payload = $this->withComputedMetrics($attributes, $locked);
+
+            $effectiveShiftId = array_key_exists('employee_shift_id', $payload)
+                ? ($payload['employee_shift_id'] !== null ? (int) $payload['employee_shift_id'] : null)
+                : ($locked?->employee_shift_id !== null ? (int) $locked->employee_shift_id : null);
+
+            if (
+                $effectiveDate !== null
+                && $this->shouldClassifyAsOvertime($effectiveCompanyId, $effectiveEmployeeId, $effectiveShiftId, $effectiveDate)
+            ) {
+                $resolvedStatus = $payload['status'] ?? ($locked?->status instanceof AttendanceStatusEnum ? $locked->status->value : $locked?->status);
+
+                if (
+                    $resolvedStatus === null
+                    || in_array($resolvedStatus, [
+                        AttendanceStatusEnum::PRESENT->value,
+                        AttendanceStatusEnum::LATE->value,
+                    ], true)
+                ) {
+                    $payload['status'] = AttendanceStatusEnum::OVERTIME->value;
+                }
+            }
 
             if ($locked !== null) {
                 $locked->update($payload);
@@ -131,10 +153,15 @@ class RecordAttendanceAction
                 }
 
                 $computed = $this->withComputedMetrics($clockInPayload, $existing);
-                $computed['status'] = $attributes['status']
-                    ?? (($computed['late_minutes'] ?? 0) > 0
+                if (array_key_exists('status', $attributes)) {
+                    $computed['status'] = $attributes['status'];
+                } elseif ($this->shouldClassifyAsOvertime($employee->company_id, $employee->id, $shiftId, $attendanceDate)) {
+                    $computed['status'] = AttendanceStatusEnum::OVERTIME->value;
+                } else {
+                    $computed['status'] = ($computed['late_minutes'] ?? 0) > 0
                         ? AttendanceStatusEnum::LATE->value
-                        : AttendanceStatusEnum::PRESENT->value);
+                        : AttendanceStatusEnum::PRESENT->value;
+                }
 
                 if ($existing !== null) {
                     $existing->update($computed);
@@ -286,10 +313,12 @@ class RecordAttendanceAction
         }
 
         $timezone = config('app.timezone', 'UTC');
-        $dateString = CarbonImmutable::parse($attendanceDateRaw, $timezone)->format('Y-m-d');
+        $attendanceDateObj = CarbonImmutable::parse($attendanceDateRaw, $timezone);
+        $dateString = $attendanceDateObj->format('Y-m-d');
+        $shiftWindow = $shift->timeWindowForDate($attendanceDateObj);
 
-        $shiftStart = CarbonImmutable::parse("{$dateString} {$shift->start_time}", $timezone);
-        $shiftEnd = CarbonImmutable::parse("{$dateString} {$shift->end_time}", $timezone);
+        $shiftStart = CarbonImmutable::parse("{$dateString} {$shiftWindow['start_time']}", $timezone);
+        $shiftEnd = CarbonImmutable::parse("{$dateString} {$shiftWindow['end_time']}", $timezone);
 
         if ($shift->is_overnight || $shiftEnd->lessThanOrEqualTo($shiftStart)) {
             $shiftEnd = $shiftEnd->addDay();
@@ -318,5 +347,46 @@ class RecordAttendanceAction
         $attributes['overtime_minutes'] = $overtimeMinutes;
 
         return $attributes;
+    }
+
+    private function shouldClassifyAsOvertime(
+        int $companyId,
+        int $employeeId,
+        ?int $shiftId,
+        string $attendanceDate,
+    ): bool {
+        if ($this->isNonSundayPublicHoliday($attendanceDate)) {
+            return true;
+        }
+
+        $resolvedShiftId = $shiftId ?? ($companyId > 0 && $employeeId > 0
+            ? $this->resolveActiveShiftId($companyId, $employeeId, $attendanceDate)
+            : null);
+
+        if ($resolvedShiftId === null) {
+            return false;
+        }
+
+        $shift = EmployeeShift::query()->find($resolvedShiftId);
+        if ($shift === null) {
+            return false;
+        }
+
+        $dayOfWeekIso = CarbonImmutable::parse($attendanceDate)->dayOfWeekIso;
+
+        return ! $shift->worksOnDayOfWeek($dayOfWeekIso);
+    }
+
+    private function isNonSundayPublicHoliday(string $attendanceDate): bool
+    {
+        $parsed = CarbonImmutable::parse($attendanceDate);
+        if ($parsed->dayOfWeekIso === 7) {
+            return false;
+        }
+
+        return Holiday::query()
+            ->whereNull('deleted_at')
+            ->whereDate('holiday_date', $parsed->format('Y-m-d'))
+            ->exists();
     }
 }

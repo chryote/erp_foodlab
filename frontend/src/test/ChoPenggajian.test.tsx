@@ -135,12 +135,14 @@ describe('CHO Input Penggajian flow: Input Payroll', () => {
               total_company_cost: 2608478,
             },
             tax_status: { id: 1, code: 'TK/0', name: 'TK/0' },
+            is_full_attendance: true,
           },
           payroll_item_id: null,
           payroll_run_id: null,
           payroll_group: 'office',
           attendance_days: 25,
           effective_work_days: 25,
+          is_full_attendance: true,
           bank_account_number: '1380017389045',
           base_salary: 2416600,
           bpjs_kesehatan: 24166,
@@ -310,10 +312,13 @@ describe('CHO Input Penggajian flow: Input Payroll', () => {
     // Verify attendance indicator
     expect(
       within(modal).getByTestId('payroll-attendance-101')
-    ).toHaveTextContent('Hadir 25/25 hr');
+    ).toHaveTextContent('Hadir 25/25 hr (Absensi Penuh)');
     expect(
       within(modal).getByTestId('payroll-attendance-102')
     ).toHaveTextContent('Hadir 18/25 hr');
+    expect(
+      within(modal).getByTestId('payroll-attendance-102')
+    ).not.toHaveTextContent('Absensi Penuh');
 
     // Fill Bonus & Potongan on Harno Fiqriandi (2416600 + 3454898 - 24166 - 48332 - 402600 = 5396400 -> PPh 21 = Rp 31.325)
     fireEvent.change(
@@ -381,6 +386,10 @@ describe('CHO Input Penggajian flow: Input Payroll', () => {
     expect(detailModal).toHaveTextContent('Gaji yang diterima');
     expect(detailModal).toHaveTextContent('SLIP GAJI');
     expect(detailModal).toHaveTextContent('JANUARI 2026');
+    expect(
+      within(detailModal).getByTestId('payroll-detail-attendance')
+    ).toHaveTextContent('25/25 hari (Office • Absensi Penuh)');
+    expect(detailModal).toHaveTextContent('Hadir 25/25 hari kerja (Absensi Penuh)');
     expect(
       within(detailModal).getByTestId('payroll-detail-net-received')
     ).toHaveTextContent('5.365.075');

@@ -119,6 +119,12 @@ class EmployeeService
                 AllowedFilter::exact('gender'),
                 AllowedFilter::exact('religion'),
                 AllowedFilter::exact('blood_type'),
+                AllowedFilter::callback('is_full_attendance', function (Builder $query, mixed $value): void {
+                    $parsed = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                    if ($parsed !== null) {
+                        $query->where('is_full_attendance', $parsed);
+                    }
+                }),
                 AllowedFilter::callback('search', function (Builder $query, mixed $value) use ($request): void {
                     IndexQuery::applySearch($query, $value, function (Builder $searchQuery, string $escaped): void {
                         $searchQuery->where(function (Builder $likeQuery) use ($escaped): void {

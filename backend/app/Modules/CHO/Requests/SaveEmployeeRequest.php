@@ -157,6 +157,7 @@ class SaveEmployeeRequest extends FormRequest
             'bpjs_ketenagakerjaan' => [...$presence, 'string', 'max:50'],
             'bpjs_kesehatan' => [...$presence, 'string', 'max:50'],
             'npwp_number' => [...$presence, 'string', 'max:30'],
+            'is_full_attendance' => ['sometimes', 'boolean'],
             'documents' => [...$presence, 'array', 'min:1'],
             'documents.*' => ['required', 'array'],
             'documents.*.document_type' => ['required', Rule::enum(JenisDokumen::class), 'distinct'],
@@ -196,6 +197,7 @@ class SaveEmployeeRequest extends FormRequest
             'bpjs_ketenagakerjaan' => 'BPJS Ketenagakerjaan',
             'bpjs_kesehatan' => 'BPJS Kesehatan',
             'npwp_number' => 'Nomor NPWP',
+            'is_full_attendance' => 'Absensi Penuh Otomatis',
             'documents' => 'Dokumen Karyawan',
             'documents.*.document_type' => 'Jenis Dokumen',
             'documents.*.file_url' => 'URL Dokumen',
@@ -231,6 +233,12 @@ class SaveEmployeeRequest extends FormRequest
             if (array_key_exists($field, $validated) && $validated[$field] !== null) {
                 $validated[$field] = (int) $validated[$field];
             }
+        }
+
+        if (array_key_exists('is_full_attendance', $validated)) {
+            $validated['is_full_attendance'] = (bool) $validated['is_full_attendance'];
+        } elseif (! $this->isMethod('PATCH')) {
+            $validated['is_full_attendance'] = false;
         }
 
         if (isset($validated['documents']) && is_array($validated['documents'])) {

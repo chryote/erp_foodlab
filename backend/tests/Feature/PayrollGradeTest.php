@@ -62,9 +62,9 @@ describe('PayrollGrade CHO module', function () {
         expect((float) $createNoAllowanceRes->json('data.bpjs_kesehatan_company'))->toBe(142222.0);
         // 3555555 * 0.01 = 35555.55 -> 35556
         expect((float) $createNoAllowanceRes->json('data.bpjs_kesehatan_employee'))->toBe(35556.0);
-        // 3555555 * 0.0394 = 140088.867 -> 140089
+        // 3555555 * 0.0394 (JKK 0.24% + JHT 3.7%) = 140088.867 -> 140089
         expect((float) $createNoAllowanceRes->json('data.bpjs_ketenagakerjaan_company'))->toBe(140089.0);
-        // 3555555 * 0.02 = 71111.1 -> 71111
+        // 3555555 * 0.02 (JKK 0% + JHT 2%) = 71111.1 -> 71111
         expect((float) $createNoAllowanceRes->json('data.bpjs_ketenagakerjaan_employee'))->toBe(71111.0);
         // 3555555 - 35556 - 71111 = 3448888
         expect((float) $createNoAllowanceRes->json('data.net_employee_received'))->toBe(3448888.0);
@@ -73,7 +73,7 @@ describe('PayrollGrade CHO module', function () {
 
         $grade1BId = $createNoAllowanceRes->json('data.id');
 
-        // Store with base_salary + position_allowance
+        // Store with base_salary + position_allowance (BPJS computed from base_salary only)
         $createWithAllowanceRes = $this->postJson('/api/v1/modules/cho/payroll-grades', [
             'grade' => 1,
             'sub_grade' => 'A',
@@ -84,12 +84,12 @@ describe('PayrollGrade CHO module', function () {
 
         $createWithAllowanceRes->assertCreated();
         expect((float) $createWithAllowanceRes->json('data.total_gross'))->toBe(6000000.0);
-        expect((float) $createWithAllowanceRes->json('data.bpjs_kesehatan_company'))->toBe(240000.0);
-        expect((float) $createWithAllowanceRes->json('data.bpjs_kesehatan_employee'))->toBe(60000.0);
-        expect((float) $createWithAllowanceRes->json('data.bpjs_ketenagakerjaan_company'))->toBe(236400.0);
-        expect((float) $createWithAllowanceRes->json('data.bpjs_ketenagakerjaan_employee'))->toBe(120000.0);
-        expect((float) $createWithAllowanceRes->json('data.net_employee_received'))->toBe(5820000.0);
-        expect((float) $createWithAllowanceRes->json('data.total_company_cost'))->toBe(6476400.0);
+        expect((float) $createWithAllowanceRes->json('data.bpjs_kesehatan_company'))->toBe(200000.0);
+        expect((float) $createWithAllowanceRes->json('data.bpjs_kesehatan_employee'))->toBe(50000.0);
+        expect((float) $createWithAllowanceRes->json('data.bpjs_ketenagakerjaan_company'))->toBe(197000.0);
+        expect((float) $createWithAllowanceRes->json('data.bpjs_ketenagakerjaan_employee'))->toBe(100000.0);
+        expect((float) $createWithAllowanceRes->json('data.net_employee_received'))->toBe(5850000.0);
+        expect((float) $createWithAllowanceRes->json('data.total_company_cost'))->toBe(6397000.0);
 
         $grade1AId = $createWithAllowanceRes->json('data.id');
 
@@ -179,12 +179,12 @@ describe('PayrollGrade CHO module', function () {
         $putRes->assertOk()
             ->assertJsonPath('data.level_label', 'staff senior');
         expect((float) $putRes->json('data.total_gross'))->toBe(5000000.0);
-        expect((float) $putRes->json('data.bpjs_kesehatan_company'))->toBe(200000.0);
-        expect((float) $putRes->json('data.bpjs_kesehatan_employee'))->toBe(50000.0);
-        expect((float) $putRes->json('data.bpjs_ketenagakerjaan_company'))->toBe(197000.0);
-        expect((float) $putRes->json('data.bpjs_ketenagakerjaan_employee'))->toBe(100000.0);
-        expect((float) $putRes->json('data.net_employee_received'))->toBe(4850000.0);
-        expect((float) $putRes->json('data.total_company_cost'))->toBe(5397000.0);
+        expect((float) $putRes->json('data.bpjs_kesehatan_company'))->toBe(160000.0);
+        expect((float) $putRes->json('data.bpjs_kesehatan_employee'))->toBe(40000.0);
+        expect((float) $putRes->json('data.bpjs_ketenagakerjaan_company'))->toBe(157600.0);
+        expect((float) $putRes->json('data.bpjs_ketenagakerjaan_employee'))->toBe(80000.0);
+        expect((float) $putRes->json('data.net_employee_received'))->toBe(4880000.0);
+        expect((float) $putRes->json('data.total_company_cost'))->toBe(5317600.0);
         expect(Cache::has(PayrollGradeService::CACHE_KEY_LIST))->toBeFalse();
 
         // Update (PATCH) partial payload keeps existing position_allowance and recomputes derived fields
@@ -197,12 +197,22 @@ describe('PayrollGrade CHO module', function () {
             ->assertJsonPath('data.sub_grade', 'B');
         expect((float) $patchRes->json('data.position_allowance'))->toBe(1000000.0);
         expect((float) $patchRes->json('data.total_gross'))->toBe(8000000.0);
-        expect((float) $patchRes->json('data.bpjs_kesehatan_company'))->toBe(320000.0);
-        expect((float) $patchRes->json('data.bpjs_kesehatan_employee'))->toBe(80000.0);
-        expect((float) $patchRes->json('data.bpjs_ketenagakerjaan_company'))->toBe(315200.0);
-        expect((float) $patchRes->json('data.bpjs_ketenagakerjaan_employee'))->toBe(160000.0);
-        expect((float) $patchRes->json('data.net_employee_received'))->toBe(7760000.0);
-        expect((float) $patchRes->json('data.total_company_cost'))->toBe(8635200.0);
+        expect((float) $patchRes->json('data.bpjs_kesehatan_company'))->toBe(280000.0);
+        expect((float) $patchRes->json('data.bpjs_kesehatan_employee'))->toBe(70000.0);
+        expect((float) $patchRes->json('data.bpjs_ketenagakerjaan_company'))->toBe(275800.0);
+        expect((float) $patchRes->json('data.bpjs_ketenagakerjaan_employee'))->toBe(140000.0);
+        expect((float) $patchRes->json('data.net_employee_received'))->toBe(7790000.0);
+        expect((float) $patchRes->json('data.total_company_cost'))->toBe(8555800.0);
+
+        // Verify BPJS pipeline rate constants (Kesehatan 4%/1%, Ketenagakerjaan JKK 0.24%/0% + JHT 3.7%/2%)
+        expect(PayrollGradeService::BPJS_KESEHATAN_COMPANY_RATE)->toBe(0.04);
+        expect(PayrollGradeService::BPJS_KESEHATAN_EMPLOYEE_RATE)->toBe(0.01);
+        expect(PayrollGradeService::BPJS_KETENAGAKERJAAN_JKK_COMPANY_RATE)->toBe(0.0024);
+        expect(PayrollGradeService::BPJS_KETENAGAKERJAAN_JKK_EMPLOYEE_RATE)->toBe(0.0);
+        expect(PayrollGradeService::BPJS_KETENAGAKERJAAN_JHT_COMPANY_RATE)->toBe(0.037);
+        expect(PayrollGradeService::BPJS_KETENAGAKERJAAN_JHT_EMPLOYEE_RATE)->toBe(0.02);
+        expect(PayrollGradeService::BPJS_KETENAGAKERJAAN_COMPANY_RATE)->toBe(0.0394);
+        expect(PayrollGradeService::BPJS_KETENAGAKERJAAN_EMPLOYEE_RATE)->toBe(0.02);
 
         // Soft delete unused grade
         $this->deleteJson("/api/v1/modules/cho/payroll-grades/{$grade1BId}")

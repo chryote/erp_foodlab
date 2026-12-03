@@ -26,10 +26,19 @@ class SaveEmployeeShiftRequest extends FormRequest
             }
         }
 
-        foreach (['name', 'start_time', 'end_time'] as $textField) {
-            if ($this->has($textField) && is_string($this->input($textField))) {
-                $normalized[$textField] = trim($this->input($textField));
+        foreach (['start_time', 'end_time', 'saturday_start_time', 'saturday_end_time'] as $timeField) {
+            if ($this->has($timeField) && is_string($this->input($timeField))) {
+                $trimmed = trim($this->input($timeField));
+                if (in_array($timeField, ['saturday_start_time', 'saturday_end_time'], true)) {
+                    $normalized[$timeField] = $trimmed === '' ? null : $trimmed;
+                } else {
+                    $normalized[$timeField] = $trimmed;
+                }
             }
+        }
+
+        if ($this->has('name') && is_string($this->input('name'))) {
+            $normalized['name'] = trim($this->input('name'));
         }
 
         if ($normalized !== []) {
@@ -72,6 +81,10 @@ class SaveEmployeeShiftRequest extends FormRequest
             'break_minutes' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:1440'],
             'grace_period_minutes' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:1440'],
             'is_overnight' => ['sometimes', 'boolean'],
+            'work_days' => ['sometimes', 'nullable', 'array', 'min:1', 'max:7'],
+            'work_days.*' => ['required', 'integer', 'between:1,7'],
+            'saturday_start_time' => ['sometimes', 'nullable', 'string', $timeFormatRule],
+            'saturday_end_time' => ['sometimes', 'nullable', 'string', $timeFormatRule],
             'status' => ['sometimes', Rule::enum(ShiftStatusEnum::class)],
             'description' => ['sometimes', 'nullable', 'string'],
         ];
@@ -106,6 +119,35 @@ class SaveEmployeeShiftRequest extends FormRequest
                             $validator->errors()->add(
                                 'end_time',
                                 'End time must be after start time unless the shift is overnight.'
+                            );
+                        }
+                    }
+                }
+
+                if (! $validator->errors()->hasAny(['saturday_start_time', 'saturday_end_time', 'is_overnight'])) {
+                    $satStartRaw = $this->has('saturday_start_time')
+                        ? $this->input('saturday_start_time')
+                        : $employeeShift?->saturday_start_time;
+                    $satEndRaw = $this->has('saturday_end_time')
+                        ? $this->input('saturday_end_time')
+                        : $employeeShift?->saturday_end_time;
+                    $isOvernight = $this->has('is_overnight')
+                        ? filter_var($this->input('is_overnight'), FILTER_VALIDATE_BOOLEAN)
+                        : (bool) ($employeeShift?->is_overnight ?? false);
+
+                    if (($satStartRaw !== null) !== ($satEndRaw !== null)) {
+                        $validator->errors()->add(
+                            $satStartRaw === null ? 'saturday_start_time' : 'saturday_end_time',
+                            'Both Saturday start time and Saturday end time must be provided together.'
+                        );
+                    } elseif (is_string($satStartRaw) && is_string($satEndRaw)) {
+                        $satStart = $this->normalizeTime($satStartRaw);
+                        $satEnd = $this->normalizeTime($satEndRaw);
+
+                        if (! $isOvernight && $satEnd <= $satStart) {
+                            $validator->errors()->add(
+                                'saturday_end_time',
+                                'Saturday end time must be after Saturday start time unless the shift is overnight.'
                             );
                         }
                     }
@@ -177,6 +219,30 @@ class SaveEmployeeShiftRequest extends FormRequest
             $validated['is_overnight'] = (bool) $validated['is_overnight'];
         } elseif (! $isPatch) {
             $validated['is_overnight'] = false;
+        }
+
+        if (array_key_exists('work_days', $validated)) {
+            $validated['work_days'] = EmployeeShift::normalizeWorkDays(
+                is_array($validated['work_days']) ? $validated['work_days'] : null
+            );
+        } elseif (! $isPatch) {
+            $validated['work_days'] = EmployeeShift::DEFAULT_WORK_DAYS;
+        }
+
+        foreach (['saturday_start_time', 'saturday_end_time'] as $satField) {
+            if (array_key_exists($satField, $validated)) {
+                $validated[$satField] = $validated[$satField] !== null
+                    ? $this->normalizeTime((string) $validated[$satField])
+                    : null;
+            }
+        }
+
+        if (
+            array_key_exists('work_days', $validated)
+            && ! in_array(6, $validated['work_days'], true)
+        ) {
+            $validated['saturday_start_time'] = null;
+            $validated['saturday_end_time'] = null;
         }
 
         if (! array_key_exists('status', $validated) && ! $isPatch) {

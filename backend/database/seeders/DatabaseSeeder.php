@@ -7,6 +7,7 @@ use App\Enums\AttendanceStatusEnum;
 use App\Enums\CompanyType;
 use App\Enums\ContractDocumentType;
 use App\Enums\GolonganDarah;
+use App\Enums\HolidaySource;
 use App\Enums\ItemType;
 use App\Enums\JenisDokumen;
 use App\Enums\JenisKelamin;
@@ -36,6 +37,7 @@ use App\Models\Expedition;
 use App\Models\ExpenseCategory;
 use App\Models\ExpenseItem;
 use App\Models\ExpenseType;
+use App\Models\Holiday;
 use App\Models\Ingredient;
 use App\Models\Item;
 use App\Models\ItemPacket;
@@ -54,7 +56,6 @@ use App\Models\PayrollRun;
 use App\Models\Kelurahan;
 use App\Models\TaxStatus;
 use App\Models\User;
-use App\Models\WhatsAppMessage;
 use App\Modules\CHO\Services\PayrollItemService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Seeder;
@@ -98,6 +99,7 @@ class DatabaseSeeder extends Seeder
             $shiftsByCompany = $this->seedEmployeeShifts($companies);
             $this->seedEmployeeShiftAssignments($employees, $shiftsByCompany);
             $this->seedEmployeeAttendances($employees, $shiftsByCompany);
+            $this->seedHolidays();
 
             $packetVendors = $this->seedCpoPacketVendors($primaryCompany);
             $items = $this->seedCpoItems($companies, $packetVendors);
@@ -119,10 +121,6 @@ class DatabaseSeeder extends Seeder
                 $this->seedCmoPaymentPacketInvoices($primaryCompany, $paymentPackets);
                 $contracts = $this->seedCmoPaymentPacketContracts($paymentPackets);
                 $this->seedCmoPaymentPacketContractDocuments($contracts);
-            }
-
-            if ($primaryCompany !== null) {
-                $this->seedWhatsAppMessages($primaryCompany);
             }
         });
 
@@ -2326,6 +2324,33 @@ class DatabaseSeeder extends Seeder
             $record->response_payload = ['messaging_product' => 'whatsapp'];
             $record->sent_at = $sample['sent_at'];
             $record->delivered_at = $sample['delivered_at'];
+            $record->deleted_at = null;
+            $record->save();
+        }
+    }
+
+    private function seedHolidays(): void
+    {
+        $samples = [
+            ['holiday_date' => '2026-01-01', 'name' => 'Tahun Baru 2026 Masehi'],
+            ['holiday_date' => '2026-08-17', 'name' => 'Hari Kemerdekaan Republik Indonesia'],
+            ['holiday_date' => '2026-12-25', 'name' => 'Hari Raya Natal'],
+        ];
+
+        $existingByDate = Holiday::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy(fn (Holiday $holiday): string => $holiday->holiday_date->format('Y-m-d'));
+
+        foreach ($samples as $sample) {
+            /** @var Holiday $record */
+            $record = $existingByDate->get($sample['holiday_date'])
+                ?? new Holiday(['holiday_date' => $sample['holiday_date']]);
+
+            $record->holiday_date = $sample['holiday_date'];
+            $record->name = $sample['name'];
+            $record->source = HolidaySource::MANUAL;
+            $record->notes = 'Hari libur nasional resmi';
             $record->deleted_at = null;
             $record->save();
         }
