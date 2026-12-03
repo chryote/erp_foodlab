@@ -15216,7 +15216,7 @@
                     }
                   ]
                 },
-                "description": "`GET /payroll/workspace` — computed payroll grid for a company/period. Nothing is persisted; `payroll_item_id` stays `null` for unsaved rows.\n\nWindow: `period` (`YYYY-MM`, or `YYYY-MM-DD`), `period_date`, `cutoff_start_date`, `cutoff_end_date`, `cutoff_day` = 21, `period_start_day` = 22 — attendance is counted **22nd of the previous month → 21st of the period month**. `effective_work_days` = Monday–Saturday days in the window (public holidays remain effective work days); `public_holiday_days` = active non-Sunday holidays inside the window.\n\nEach row carries the employee, `payroll_item_id`, `attendance_days`, row-level `effective_work_days`, `public_holiday_days`, `holiday_overtime_days`, `is_full_attendance`, `base_salary`, `bpjs_kesehatan`, `bpjs_ketenagakerjaan`, `bonus`, `overtime`, `deduction`, `thr`, `pph21`, `total_net` and `status`.\n\nRow-level `effective_work_days` is the number of scheduled days in the window from the employee's active shift assignment (`work_days`; default Mon–Sat). `attendance_days` credits `present`/`late`/`overtime` records on scheduled days plus scheduled non-Sunday holidays, capped at the scheduled count; `is_full_attendance` employees get the full scheduled count. Records on non-scheduled days or non-Sunday holidays count as `holiday_overtime_days`.\n\n`base_salary` = payroll-grade `total_gross` ÷ row effective work days × attendance days; PPh 21 and `total_net` are recalculated from that base. Row `bpjs_kesehatan` / `bpjs_ketenagakerjaan` are the employee deductions from the grade (4% / 1% and 3.94% / 2% of base salary) and are only applied when the employee has the corresponding BPJS number. `company_id` falls back to the active company; `period` defaults to the current month."
+                "description": "`GET /payroll/workspace` — computed payroll grid for a company/period. Nothing is persisted; `payroll_item_id` stays `null` for unsaved rows.\n\nWindow: `period` (`YYYY-MM`, or `YYYY-MM-DD`), `period_date`, `cutoff_start_date`, `cutoff_end_date`, `cutoff_day` = 21, `period_start_day` = 22 — attendance is counted **22nd of the previous month → 21st of the period month**. `effective_work_days` = Monday–Saturday days in the window (public holidays remain effective work days); `public_holiday_days` = active non-Sunday holidays inside the window.\n\nEach row carries the employee, `payroll_item_id`, `attendance_days`, row-level `effective_work_days`, `public_holiday_days`, `holiday_overtime_days`, `is_full_attendance`, `base_salary`, `bpjs_kesehatan`, `bpjs_ketenagakerjaan`, `bonus`, `overtime`, `deduction`, `thr`, `pph21`, `total_net` and `status`.\n\nRow-level `effective_work_days` is the number of scheduled days in the window from the employee's active shift assignment (`work_days`; default Mon–Sat). `attendance_days` credits `present`/`late`/`overtime`/`paid_leave` records on scheduled days plus scheduled non-Sunday holidays, capped at the scheduled count (unpaid `leave`, `sick`, `absent`, and `holiday` records do not count toward working days); `is_full_attendance` employees get the full scheduled count. Records (`present`/`late`/`overtime`) on non-scheduled days or non-Sunday holidays count as `holiday_overtime_days`.\n\n`base_salary` = payroll-grade `total_gross` ÷ row effective work days × attendance days; PPh 21 and `total_net` are recalculated from that base. Row `bpjs_kesehatan` / `bpjs_ketenagakerjaan` are the employee deductions from the grade (4% / 1% and 3.94% / 2% of base salary) and are only applied when the employee has the corresponding BPJS number. `company_id` falls back to the active company; `period` defaults to the current month."
               },
               "response": [
                 {
@@ -15557,7 +15557,7 @@
                 "enums"
               ]
             },
-            "description": "Reference values for CHO/HR forms returned as `{ value, nama }` option objects:\n\n- `agama`, `golongan_darah`, `jenis_kelamin`, `jenis_dokumen` (with allowed formats)\n- `payroll_run_status`, `payroll_group`, `payroll_item_status`\n- `attendance_status`: `present`, `late`, `absent`, `leave`, `sick`, `holiday`, `overtime`"
+            "description": "Reference values for CHO/HR forms returned as `{ value, nama }` option objects:\n\n- `agama`, `golongan_darah`, `jenis_kelamin`, `jenis_dokumen` (with allowed formats)\n- `payroll_run_status`, `payroll_group`, `payroll_item_status`\n- `attendance_status`: `present`, `late`, `absent`, `paid_leave`, `leave`, `sick`, `holiday`, `overtime`"
           },
           "response": [
             {
@@ -19486,7 +19486,7 @@
                     {
                       "key": "filter[status]",
                       "value": "present",
-                      "description": "Exact match. Repeat the key for multiple values: `filter[status][]=a&filter[status][]=b` (OR-ed); `filter[status]=a,b` is matched literally. Values: present, late, absent, leave, sick, holiday, overtime.",
+                      "description": "Exact match. Repeat the key for multiple values: `filter[status][]=a&filter[status][]=b` (OR-ed); `filter[status]=a,b` is matched literally. Values: present, late, absent, paid_leave, leave, sick, holiday, overtime.",
                       "disabled": true
                     },
                     {
@@ -19574,7 +19574,7 @@
                         {
                           "key": "filter[status]",
                           "value": "present",
-                          "description": "Exact match. Multiple values accepted: comma-separated list (`filter[status]=a,b`, OR-ed) or repeated `filter[status][]=`. Values: present, late, absent, leave, sick, holiday.",
+                          "description": "Exact match. Multiple values accepted: comma-separated list (`filter[status]=a,b`, OR-ed) or repeated `filter[status][]=`. Values: present, late, absent, paid_leave, leave, sick, holiday, overtime.",
                           "disabled": true
                         },
                         {

@@ -646,4 +646,42 @@ describe('EmployeeAttendance HR module', function () {
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['date-end']);
     });
+
+    it('supports creating and filtering distinct paid_leave and leave attendance statuses including on holidays without turning into overtime', function () {
+        $company = Company::factory()->create();
+        $employee = Employee::factory()->create(['company_id' => $company->id]);
+
+        Holiday::factory()->create([
+            'holiday_date' => '2026-08-17',
+            'name' => 'Hari Kemerdekaan RI',
+        ]);
+
+        $paidLeaveRes = $this->postJson('/api/v1/modules/hr/employee-attendances', [
+            'company_id' => $company->id,
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-08-17',
+            'status' => AttendanceStatusEnum::PAID_LEAVE->value,
+            'notes' => 'Cuti tahunan',
+        ])->assertCreated()
+            ->assertJsonPath('data.status', 'paid_leave');
+
+        $leaveRes = $this->postJson('/api/v1/modules/hr/employee-attendances', [
+            'company_id' => $company->id,
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-08-18',
+            'status' => AttendanceStatusEnum::LEAVE->value,
+            'notes' => 'Izin keperluan pribadi',
+        ])->assertCreated()
+            ->assertJsonPath('data.status', 'leave');
+
+        $this->getJson('/api/v1/modules/hr/employee-attendances?filter[status]=paid_leave')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $paidLeaveRes->json('data.id'));
+
+        $this->getJson('/api/v1/modules/hr/employee-attendances?filter[status]=leave')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $leaveRes->json('data.id'));
+    });
 });
