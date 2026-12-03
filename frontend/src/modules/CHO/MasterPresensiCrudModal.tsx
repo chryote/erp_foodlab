@@ -20,6 +20,10 @@ import {
   HolidayToolbar,
   parseHolidayPayload,
 } from '@/modules/CHO/holidayMaster';
+import {
+  createShiftScheduleFields,
+  parseShiftSchedulePayload,
+} from '@/modules/CHO/shiftScheduleHelpers';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import { EmployeeCombobox } from '@/pages/menu/CHO/INPUT_PRESENSI/EmployeeCombobox';
 
@@ -178,95 +182,12 @@ export const MasterPresensiCrudModal: React.FC<
   );
 
   const shiftFields = useMemo<CrudFieldConfig<EmployeeShift>[]>(
-    () => [
-      {
-        key: 'company_id',
-        label: 'Perusahaan',
-        defaultValue: defaultCompanyId,
-        hideInForm: true,
-        hideInTable: true,
-      },
-      {
-        key: 'code',
-        label: 'Kode Shift',
-        sortable: true,
-        optional: true,
-        placeholder: 'Contoh: SHIFT-PAGI',
-        renderValue: (row) => row.code || '-',
-      },
-      {
-        key: 'name',
-        label: 'Nama Shift',
-        sortable: true,
-        placeholder: 'Contoh: Shift Pagi',
-      },
-      {
-        key: 'start_time',
-        label: 'Jam Masuk',
-        sortable: true,
-        type: 'time',
-        placeholder: '08:00',
-        renderValue: (row) =>
-          row.start_time ? row.start_time.slice(0, 5) : '-',
-      },
-      {
-        key: 'end_time',
-        label: 'Jam Pulang',
-        type: 'time',
-        placeholder: '17:00',
-        renderValue: (row) => (row.end_time ? row.end_time.slice(0, 5) : '-'),
-      },
-      {
-        key: 'break_minutes',
-        label: 'Istirahat (Menit)',
-        type: 'number',
-        min: 0,
-        step: 1,
-        optional: true,
-        defaultValue: '0',
-        placeholder: 'Contoh: 60',
-        renderValue: (row) => `${row.break_minutes ?? 0} menit`,
-      },
-      {
-        key: 'grace_period_minutes',
-        label: 'Toleransi (Menit)',
-        type: 'number',
-        min: 0,
-        step: 1,
-        optional: true,
-        defaultValue: '0',
-        placeholder: 'Contoh: 15',
-        renderValue: (row) => `${row.grace_period_minutes ?? 0} menit`,
-      },
-      {
-        key: 'is_overnight',
-        label: 'Shift Lintas Hari',
-        type: 'select',
-        optional: true,
-        defaultValue: 'false',
-        options: OVERNIGHT_OPTIONS,
-        renderValue: (row) => (row.is_overnight ? 'Ya' : 'Tidak'),
-      },
-      {
-        key: 'status',
-        label: 'Status Shift',
-        type: 'select',
-        optional: true,
-        defaultValue: 'active',
-        options: SHIFT_STATUS_OPTIONS,
-        renderValue: (row) =>
-          row.status === 'inactive' ? 'Tidak Aktif' : 'Aktif',
-      },
-      {
-        key: 'description',
-        label: 'Deskripsi',
-        type: 'textarea',
-        rows: 2,
-        optional: true,
-        hideInTable: true,
-        placeholder: 'Contoh: Jam kerja reguler ',
-      },
-    ],
+    () =>
+      createShiftScheduleFields(
+        SHIFT_STATUS_OPTIONS,
+        OVERNIGHT_OPTIONS,
+        defaultCompanyId
+      ),
     [defaultCompanyId]
   );
 
@@ -493,47 +414,7 @@ export const MasterPresensiCrudModal: React.FC<
 
   const parseShiftPayload = (
     values: Record<string, string>
-  ): EmployeeShiftPayload | null => {
-    const companyId = company?.id;
-    const code = (values.code ?? '').trim();
-    const name = (values.name ?? '').trim();
-    const startTime = (values.start_time ?? '').trim();
-    const endTime = (values.end_time ?? '').trim();
-    const breakMinutesRaw = (values.break_minutes ?? '').trim();
-    const graceMinutesRaw = (values.grace_period_minutes ?? '').trim();
-    const breakMinutes = breakMinutesRaw ? parseInt(breakMinutesRaw, 10) : 0;
-    const gracePeriodMinutes = graceMinutesRaw
-      ? parseInt(graceMinutesRaw, 10)
-      : 0;
-    const isOvernight = values.is_overnight === 'true';
-    const status = values.status === 'inactive' ? 'inactive' : 'active';
-    const description = (values.description ?? '').trim();
-
-    if (
-      companyId === undefined ||
-      !Number.isFinite(companyId) ||
-      !name ||
-      !startTime ||
-      !endTime
-    ) {
-      return null;
-    }
-
-    return {
-      company_id: companyId,
-      code: code || null,
-      name,
-      start_time: startTime,
-      end_time: endTime,
-      break_minutes: Number.isFinite(breakMinutes) ? breakMinutes : 0,
-      grace_period_minutes: Number.isFinite(gracePeriodMinutes)
-        ? gracePeriodMinutes
-        : 0,
-      is_overnight: isOvernight,
-      status,
-      description: description || null,
-    };
-  };
+  ): EmployeeShiftPayload | null => parseShiftSchedulePayload(company?.id, values);
 
   const parseAssignmentPayload = (
     values: Record<string, string>

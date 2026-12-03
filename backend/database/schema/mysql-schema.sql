@@ -232,6 +232,9 @@ CREATE TABLE `employee_shifts` (
   `break_minutes` smallint unsigned NOT NULL DEFAULT '0',
   `grace_period_minutes` smallint unsigned NOT NULL DEFAULT '0',
   `is_overnight` tinyint(1) NOT NULL DEFAULT '0',
+  `work_days` json DEFAULT NULL,
+  `saturday_start_time` time DEFAULT NULL,
+  `saturday_end_time` time DEFAULT NULL,
   `status` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'active',
   `description` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp NULL DEFAULT NULL,
@@ -1134,5 +1137,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (76,'2026_12_01_120
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (77,'2026_12_02_100000_create_whatsapp_messages_table',56);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (78,'2026_12_03_100000_add_is_full_attendance_to_employees_table',57);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (79,'2026_12_03_120000_create_holidays_table',58);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (80,'2026_12_03_130000_add_schedule_columns_to_employee_shifts_table',59);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

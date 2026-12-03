@@ -17,6 +17,7 @@ enum AttendanceStatusEnum: string
     case LEAVE = 'leave';
     case SICK = 'sick';
     case HOLIDAY = 'holiday';
+    case OVERTIME = 'overtime';
 
     /**
      * Human-readable Indonesian display name.
@@ -30,6 +31,7 @@ enum AttendanceStatusEnum: string
             self::LEAVE => 'Cuti / Izin',
             self::SICK => 'Sakit',
             self::HOLIDAY => 'Libur',
+            self::OVERTIME => 'Lembur',
         };
     }
 }

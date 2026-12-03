@@ -479,7 +479,11 @@ export const InputPayrollModal: React.FC<InputPayrollModalProps> = ({
             </span>
             <span className="text-muted-foreground">
               {workspace
-                ? `${workspace.cutoff_start_date} s/d ${workspace.cutoff_end_date} • Efektif ${workspace.effective_work_days} hari kerja`
+                ? `${workspace.cutoff_start_date} s/d ${workspace.cutoff_end_date} • Efektif ${workspace.effective_work_days} hari kerja${
+                    (workspace.public_holiday_days ?? 0) > 0
+                      ? ` (${workspace.public_holiday_days} libur nasional)`
+                      : ''
+                  }`
                 : 'Memuat rentang absensi...'}
             </span>
           </div>
@@ -583,6 +587,17 @@ export const InputPayrollModal: React.FC<InputPayrollModalProps> = ({
                                   ? ' (Absensi Penuh)'
                                   : ''}
                               </span>
+                              {(row.holiday_overtime_days ?? 0) > 0 && (
+                                <>
+                                  <span>•</span>
+                                  <span
+                                    data-testid={`payroll-holiday-overtime-${row.employee_id}`}
+                                    className="font-medium text-indigo-600 dark:text-indigo-400"
+                                  >
+                                    Lembur Libur {row.holiday_overtime_days} hr
+                                  </span>
+                                </>
+                              )}
                               {row.employee.tax_status?.code && (
                                 <>
                                   <span>•</span>

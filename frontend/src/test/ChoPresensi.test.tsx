@@ -130,10 +130,11 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
       meta: { count: shiftsStore.length },
     }));
 
+    let nextShiftId = 2;
     vi.mocked(apiClient.createEmployeeShift).mockImplementation(
       async (payload) => {
         const created: apiClient.EmployeeShift = {
-          id: 2,
+          id: nextShiftId++,
           company_id: payload.company_id,
           code: payload.code ?? null,
           name: payload.name,
@@ -148,6 +149,9 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
           break_minutes: payload.break_minutes ?? 0,
           grace_period_minutes: payload.grace_period_minutes ?? 0,
           is_overnight: payload.is_overnight ?? false,
+          work_days: payload.work_days ?? [1, 2, 3, 4, 5, 6],
+          saturday_start_time: payload.saturday_start_time ?? null,
+          saturday_end_time: payload.saturday_end_time ?? null,
           status: payload.status ?? 'active',
           description: payload.description ?? null,
           company:
@@ -176,6 +180,9 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
           break_minutes: payload.break_minutes ?? 0,
           grace_period_minutes: payload.grace_period_minutes ?? 0,
           is_overnight: payload.is_overnight ?? false,
+          work_days: payload.work_days ?? [1, 2, 3, 4, 5, 6],
+          saturday_start_time: payload.saturday_start_time ?? null,
+          saturday_end_time: payload.saturday_end_time ?? null,
           status: payload.status ?? 'active',
           description: payload.description ?? null,
           company:
@@ -530,12 +537,49 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
         break_minutes: 0,
         grace_period_minutes: 0,
         is_overnight: true,
+        work_days: [1, 2, 3, 4, 5, 6],
+        saturday_start_time: null,
+        saturday_end_time: null,
         status: 'active',
         description: null,
       });
       expect(
         within(masterPresensiModal).getByText('Shift Malam')
       ).toBeInTheDocument();
+    });
+
+    // Create a Mon-Fri shift using the Sen-Jum preset (disables Saturday times)
+    fireEvent.change(within(masterPresensiModal).getByLabelText('Nama Shift'), {
+      target: { value: 'Shift Office 9-5' },
+    });
+    fireEvent.change(within(masterPresensiModal).getByLabelText('Jam Masuk'), {
+      target: { value: '09:00' },
+    });
+    fireEvent.change(within(masterPresensiModal).getByLabelText('Jam Pulang'), {
+      target: { value: '17:00' },
+    });
+    fireEvent.click(
+      within(masterPresensiModal).getByTestId('shift-preset-mon-fri')
+    );
+    expect(
+      within(masterPresensiModal).getByLabelText('Jam Masuk Sabtu')
+    ).toBeDisabled();
+    fireEvent.click(
+      within(masterPresensiModal).getByRole('button', { name: 'Tambah' })
+    );
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => {
+      expect(apiClient.createEmployeeShift).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Shift Office 9-5',
+          start_time: '09:00',
+          end_time: '17:00',
+          work_days: [1, 2, 3, 4, 5],
+          saturday_start_time: null,
+          saturday_end_time: null,
+        })
+      );
     });
 
     // Tab 2: Penugasan Shift CRUD

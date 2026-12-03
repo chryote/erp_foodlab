@@ -38,6 +38,7 @@ class PayrollController extends Controller
                 'cutoff_day' => $workspace['cutoff_day'],
                 'period_start_day' => $workspace['period_start_day'],
                 'effective_work_days' => $workspace['effective_work_days'],
+                'public_holiday_days' => $workspace['public_holiday_days'],
                 'company' => $workspace['company'] !== null
                     ? new CompanyResource($workspace['company'])
                     : null,

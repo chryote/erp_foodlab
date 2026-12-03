@@ -7,6 +7,7 @@ use App\Models\EmployeeAttendance;
 use App\Models\EmployeePosition;
 use App\Models\EmployeeShift;
 use App\Models\EmployeeShiftAssignment;
+use App\Models\Holiday;
 use App\Modules\HR\Actions\RecordAttendanceAction;
 use App\Modules\HR\Services\EmployeeAttendanceService;
 use Illuminate\Database\QueryException;
@@ -468,5 +469,131 @@ describe('EmployeeAttendance HR module', function () {
         ]);
         expect($directClockOut->id)->toBe($directClockIn->id)
             ->and($directClockOut->clock_out_at)->not->toBeNull();
+    });
+
+    it('records real attendance on non-Sunday public holidays as Lembur (overtime)', function () {
+        $company = Company::factory()->create(['name' => 'PT. Holiday Overtime']);
+        $employee = Employee::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Dina Lembur',
+            'employee_attendance_code' => 'DINA-OT-01',
+        ]);
+        $shift = EmployeeShift::factory()->create([
+            'company_id' => $company->id,
+            'start_time' => '08:00:00',
+            'end_time' => '17:00:00',
+            'grace_period_minutes' => 15,
+        ]);
+
+        // 2026-08-17 is Monday (non-Sunday public holiday)
+        Holiday::factory()->create([
+            'holiday_date' => '2026-08-17',
+            'name' => 'Hari Kemerdekaan RI',
+        ]);
+
+        // Barcode scan on non-Sunday public holiday resolves to overtime (Lembur)
+        $scanIn = $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $employee->employee_attendance_code,
+            'employee_shift_id' => $shift->id,
+            'scanned_at' => '2026-08-17 08:05:00',
+        ]);
+
+        $scanIn->assertCreated()
+            ->assertJsonPath('data.status', AttendanceStatusEnum::OVERTIME->value)
+            ->assertJsonPath('data.attendance_date', '2026-08-17');
+
+        // Second scan clock-out preserves overtime status
+        $scanOut = $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $employee->employee_attendance_code,
+            'scanned_at' => '2026-08-17 17:30:00',
+        ]);
+
+        $scanOut->assertOk()
+            ->assertJsonPath('data.status', AttendanceStatusEnum::OVERTIME->value)
+            ->assertJsonPath('data.overtime_minutes', 30);
+
+        // Manual CRUD entry with status 'present' on a non-Sunday public holiday also resolves to 'overtime'
+        $employee2 = Employee::factory()->create(['company_id' => $company->id, 'name' => 'Budi Lembur']);
+        $manualRes = $this->postJson('/api/v1/modules/hr/employee-attendances', [
+            'company_id' => $company->id,
+            'employee_id' => $employee2->id,
+            'employee_shift_id' => $shift->id,
+            'attendance_date' => '2026-08-17',
+            'clock_in_at' => '2026-08-17 08:00:00',
+            'status' => AttendanceStatusEnum::PRESENT->value,
+        ]);
+
+        $manualRes->assertCreated()
+            ->assertJsonPath('data.status', AttendanceStatusEnum::OVERTIME->value);
+    });
+
+    it('marks Mon-Fri employee Saturday scans as Lembur and uses Saturday half-day window for overtime calculation', function () {
+        $company = Company::factory()->create(['name' => 'PT. Shift Schedule']);
+
+        // Mon-Fri 9 to 5
+        $monFriShift = EmployeeShift::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Office Mon-Fri',
+            'start_time' => '09:00:00',
+            'end_time' => '17:00:00',
+            'grace_period_minutes' => 15,
+            'work_days' => [1, 2, 3, 4, 5],
+        ]);
+        $monFriEmp = Employee::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Sari MonFri',
+            'employee_attendance_code' => 'SARI-MF-01',
+        ]);
+        EmployeeShiftAssignment::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $monFriEmp->id,
+            'employee_shift_id' => $monFriShift->id,
+            'effective_date' => '2026-01-01',
+        ]);
+
+        // 2026-01-10 is a Saturday (non-holiday). Mon-Fri employee scanning on Saturday -> Lembur (overtime)
+        $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $monFriEmp->employee_attendance_code,
+            'scanned_at' => '2026-01-10 09:05:00',
+        ])->assertCreated()
+            ->assertJsonPath('data.status', AttendanceStatusEnum::OVERTIME->value);
+
+        // Mon-Sat with Saturday half-day (09:00 - 13:00)
+        $halfSatShift = EmployeeShift::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Office Sat Half',
+            'start_time' => '09:00:00',
+            'end_time' => '17:00:00',
+            'grace_period_minutes' => 15,
+            'work_days' => [1, 2, 3, 4, 5, 6],
+            'saturday_start_time' => '09:00:00',
+            'saturday_end_time' => '13:00:00',
+        ]);
+        $halfSatEmp = Employee::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Tono HalfSat',
+            'employee_attendance_code' => 'TONO-HS-01',
+        ]);
+        EmployeeShiftAssignment::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $halfSatEmp->id,
+            'employee_shift_id' => $halfSatShift->id,
+            'effective_date' => '2026-01-01',
+        ]);
+
+        // Scan in at 09:05 (within 15m grace -> present, 0 late), out at 14:00 (60m past 13:00 Sat end)
+        $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $halfSatEmp->employee_attendance_code,
+            'scanned_at' => '2026-01-10 09:05:00',
+        ])->assertCreated()
+            ->assertJsonPath('data.status', AttendanceStatusEnum::PRESENT->value)
+            ->assertJsonPath('data.late_minutes', 0);
+
+        $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $halfSatEmp->employee_attendance_code,
+            'scanned_at' => '2026-01-10 14:00:00',
+        ])->assertOk()
+            ->assertJsonPath('data.status', AttendanceStatusEnum::PRESENT->value)
+            ->assertJsonPath('data.overtime_minutes', 60);
     });
 });

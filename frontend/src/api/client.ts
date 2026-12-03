@@ -551,6 +551,8 @@ export interface PayrollWorkspaceRow {
   payroll_group: PayrollGroup;
   attendance_days: number;
   effective_work_days: number;
+  public_holiday_days?: number;
+  holiday_overtime_days?: number;
   is_full_attendance?: boolean;
   bank_account_number?: string | null;
   base_salary: number;
@@ -576,6 +578,7 @@ export interface PayrollWorkspaceData {
   cutoff_day: number;
   period_start_day: number;
   effective_work_days: number;
+  public_holiday_days?: number;
   company: Company;
   payroll_run: PayrollRun | null;
   rows: PayrollWorkspaceRow[];
@@ -604,6 +607,9 @@ export interface EmployeeShift {
   break_minutes: number;
   grace_period_minutes: number;
   is_overnight: boolean;
+  work_days?: number[];
+  saturday_start_time?: string | null;
+  saturday_end_time?: string | null;
   status: string;
   description?: string | null;
   company?: Company | null;
@@ -621,6 +627,9 @@ export interface EmployeeShiftPayload {
   break_minutes?: number | null;
   grace_period_minutes?: number | null;
   is_overnight?: boolean;
+  work_days?: number[];
+  saturday_start_time?: string | null;
+  saturday_end_time?: string | null;
   status?: string;
   description?: string | null;
 }
