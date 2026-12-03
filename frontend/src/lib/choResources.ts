@@ -253,7 +253,9 @@ export function useInfiniteEmployeeAttendancesQuery(
   companyId: number | null,
   sort: string,
   enabled = true,
-  employeeId?: number
+  employeeId?: number,
+  dateStart?: string,
+  dateEnd?: string
 ) {
   return useInfiniteQuery({
     queryKey: [
@@ -262,6 +264,8 @@ export function useInfiniteEmployeeAttendancesQuery(
       companyId,
       sort,
       employeeId ?? null,
+      dateStart ?? null,
+      dateEnd ?? null,
     ],
     queryFn: ({ pageParam }) =>
       requireChoListPage(
@@ -270,6 +274,8 @@ export function useInfiniteEmployeeAttendancesQuery(
           per_page: CHO_LIST_PAGE_SIZE,
           company_id: companyId ?? undefined,
           employee_id: employeeId,
+          date_start: dateStart,
+          date_end: dateEnd,
           sort,
         }),
         'absensi'

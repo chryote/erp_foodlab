@@ -189,6 +189,34 @@ describe('CPO page lazy loading', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('submits only the vendor name and omits the vendor type column', async () => {
+    vi.mocked(apiClient.fetchPacketVendors).mockResolvedValue({
+      data: vendors,
+      meta: { count: vendors.length },
+    });
+    vi.mocked(apiClient.createPacketVendor).mockResolvedValue({
+      data: { id: 3, name: 'Vendor Baru', type: 'Bahan' },
+    });
+    renderMasterPackagePages();
+
+    await screen.findByTestId('packet-vendor-crud-modal-page');
+    await screen.findByText(vendors[0].name);
+    expect(screen.queryByLabelText('Tipe Vendor')).not.toBeInTheDocument();
+    expect(screen.queryByText('Tipe Vendor')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Nama Vendor'), {
+      target: { value: 'Vendor Baru' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah' }));
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => {
+      expect(apiClient.createPacketVendor).toHaveBeenCalledWith({
+        name: 'Vendor Baru',
+      });
+    });
+  });
+
   it('shows a single Master Item header without a duplicate subtitle', async () => {
     renderMasterPackagePages(
       '/dashboard/company/1/menu/CPO/INPUT_ITEM/master-item'

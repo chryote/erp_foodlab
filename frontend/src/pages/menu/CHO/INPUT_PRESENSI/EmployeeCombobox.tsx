@@ -1,6 +1,5 @@
 import { useMemo, useState, type UIEvent } from 'react';
 import { Check, ChevronsUpDown } from 'lucide-react';
-import type { Employee } from '@/api/client';
 import { useInfiniteEmployeesQuery } from '@/lib/choResources';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { cn } from '@/lib/utils';
@@ -26,12 +25,6 @@ interface EmployeeComboboxProps {
   disabled?: boolean;
   placeholder?: string;
   onChange: (value: string) => void;
-}
-
-function getEmployeeLabel(employee: Employee): string {
-  return employee.employee_attendance_code
-    ? `${employee.name} (${employee.employee_attendance_code})`
-    : employee.name;
 }
 
 export function EmployeeCombobox({
@@ -60,7 +53,7 @@ export function EmployeeCombobox({
     (employee) => String(employee.id) === value
   );
   const label = selectedEmployee
-    ? getEmployeeLabel(selectedEmployee)
+    ? selectedEmployee.name
     : selectedLabel || '';
 
   const loadMoreOnScroll = (event: UIEvent<HTMLDivElement>) => {
@@ -145,7 +138,7 @@ export function EmployeeCombobox({
                     )}
                     aria-hidden="true"
                   />
-                  {getEmployeeLabel(employee)}
+                  {employee.name}
                 </CommandItem>
               ))}
               {employeesQuery.isFetchingNextPage && (

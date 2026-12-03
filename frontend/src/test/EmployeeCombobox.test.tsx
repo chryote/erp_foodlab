@@ -62,7 +62,8 @@ describe('EmployeeCombobox', () => {
     );
 
     fireEvent.click(screen.getByRole('combobox', { name: 'Karyawan' }));
-    expect(await screen.findByText('Ayu Pratiwi (EMP-21)')).toBeInTheDocument();
+    expect(await screen.findByText('Ayu Pratiwi')).toBeInTheDocument();
+    expect(screen.queryByText('EMP-21')).not.toBeInTheDocument();
 
     await waitFor(() => {
       expect(mocks.useInfiniteEmployeesQuery).toHaveBeenLastCalledWith(
@@ -82,7 +83,7 @@ describe('EmployeeCombobox', () => {
     fireEvent.scroll(list);
     expect(mocks.fetchNextPage).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByText('Ayu Pratiwi (EMP-21)'));
+    fireEvent.click(screen.getByText('Ayu Pratiwi'));
     expect(onChange).toHaveBeenCalledWith('21');
   });
 
@@ -97,7 +98,7 @@ describe('EmployeeCombobox', () => {
     );
 
     fireEvent.click(screen.getByRole('combobox', { name: 'Karyawan' }));
-    const option = await screen.findByText('Ayu Pratiwi (EMP-21)');
+    const option = await screen.findByText('Ayu Pratiwi');
     expect(option.closest('[cmdk-item]')).toHaveClass(
       'border-b',
       'border-input',

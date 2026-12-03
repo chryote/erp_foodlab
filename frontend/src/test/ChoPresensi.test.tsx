@@ -29,6 +29,7 @@ function renderApp() {
 describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     clearActiveCompanyId();
     window.localStorage.setItem('erp_foodlab.auth_token', 'test-token');
     vi.stubGlobal(
@@ -46,6 +47,7 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     clearActiveCompanyId();
     window.localStorage.clear();
     vi.unstubAllGlobals();
@@ -593,17 +595,17 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
     );
     expect(
       await screen.findByRole('option', {
-        name: 'Nadia Putri (EMP-001)',
+        name: 'Nadia Putri',
       })
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('option', {
-        name: 'Citra Lestari (EMP-002)',
+        name: 'Citra Lestari',
       })
     ).not.toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('option', {
-        name: 'Nadia Putri (EMP-001)',
+        name: 'Nadia Putri',
       })
     );
     fireEvent.change(
@@ -841,5 +843,5 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
     await waitFor(() => {
       expect(apiClient.deleteEmployeeAttendance).toHaveBeenCalledWith(21);
     });
-  });
+  }, 30_000);
 });

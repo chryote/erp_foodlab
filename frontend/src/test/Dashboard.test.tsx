@@ -120,7 +120,7 @@ describe('Dashboard', () => {
       'true'
     );
     expect(screen.getByTestId('current-path')).toHaveTextContent(
-      '/dashboard/company/3/menu/CFO/INPUT_MODAL/view-modal'
+      '/dashboard/company/3/menu/CFO/INPUT_MODAL/daftar-pemegang-saham'
     );
     expect(getActiveCompanyId()).toBe(3);
 
@@ -134,7 +134,7 @@ describe('Dashboard', () => {
       'true'
     );
     expect(screen.getByTestId('current-path')).toHaveTextContent(
-      '/dashboard/company/3/menu/CFO/INPUT_MODAL/view-modal'
+      '/dashboard/company/3/menu/CFO/INPUT_MODAL/daftar-pemegang-saham'
     );
     expect(getActiveCompanyId()).toBe(3);
     expect(apiClient.syncActiveCompany).not.toHaveBeenCalledWith(1);
@@ -163,7 +163,7 @@ describe('Dashboard', () => {
     await user.keyboard('{ArrowDown}{ArrowRight}{ArrowRight}{Enter}');
 
     expect(screen.getByTestId('current-path')).toHaveTextContent(
-      '/dashboard/company/1/menu/CFO/INPUT_MODAL/view-modal'
+      '/dashboard/company/1/menu/CFO/INPUT_MODAL/daftar-pemegang-saham'
     );
     expect(await screen.findByTestId('view-modal-card')).toBeInTheDocument();
   });
@@ -196,7 +196,9 @@ describe('Dashboard', () => {
     expect(screen.getByTestId('current-path')).toHaveTextContent(
       '/dashboard/admin/master-modal'
     );
-    expect(await screen.findByText('Manajemen Perusahaan')).toBeInTheDocument();
+    expect(await screen.findByTestId('master-modal-card')).toHaveTextContent(
+      'Kelola Perusahaan'
+    );
   });
 
   it('redirects non-admin users away from the standalone master modal', async () => {
