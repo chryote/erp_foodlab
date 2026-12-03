@@ -413,6 +413,28 @@ CREATE TABLE `expense_types` (
   CONSTRAINT `expense_types_expense_category_id_foreign` FOREIGN KEY (`expense_category_id`) REFERENCES `expense_categories` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `holidays`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `holidays` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `holiday_date` date NOT NULL,
+  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `year` smallint unsigned NOT NULL,
+  `month` tinyint unsigned NOT NULL,
+  `source` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'manual',
+  `external_uid` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `notes` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `holidays_date_active_unique` (`holiday_date`,`active_flag`),
+  KEY `holidays_del_year_month_date_id_idx` (`deleted_at`,`year`,`month`,`holiday_date`,`id`),
+  KEY `holidays_del_date_id_idx` (`deleted_at`,`holiday_date`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `ingredients`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -1111,5 +1133,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (75,'2026_12_01_100
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (76,'2026_12_01_120000_add_wizard_fields_to_cmo_payment_packet_tables',55);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (77,'2026_12_02_100000_create_whatsapp_messages_table',56);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (78,'2026_12_03_100000_add_is_full_attendance_to_employees_table',57);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (79,'2026_12_03_120000_create_holidays_table',58);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

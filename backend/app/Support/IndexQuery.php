@@ -80,6 +80,10 @@ final class IndexQuery
         'recipient_phone',
         'wamid',
         'template_name',
+        'year',
+        'month',
+        'holiday_date',
+        'source',
     ];
 
     /**

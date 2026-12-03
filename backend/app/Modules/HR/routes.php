@@ -3,9 +3,18 @@
 use App\Modules\HR\Controllers\EmployeeAttendanceController;
 use App\Modules\HR\Controllers\EmployeeShiftAssignmentController;
 use App\Modules\HR\Controllers\EmployeeShiftController;
+use App\Modules\HR\Controllers\HolidayController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('hr')->group(function () {
+    Route::get('/holidays', [HolidayController::class, 'index'])->name('api.modules.hr.holidays.index');
+    Route::post('/holidays/sync', [HolidayController::class, 'sync'])->name('api.modules.hr.holidays.sync');
+    Route::post('/holidays', [HolidayController::class, 'store'])->name('api.modules.hr.holidays.store');
+    Route::get('/holidays/{holiday}', [HolidayController::class, 'show'])->name('api.modules.hr.holidays.show');
+    Route::put('/holidays/{holiday}', [HolidayController::class, 'update'])->name('api.modules.hr.holidays.update');
+    Route::patch('/holidays/{holiday}', [HolidayController::class, 'update'])->name('api.modules.hr.holidays.patch');
+    Route::delete('/holidays/{holiday}', [HolidayController::class, 'destroy'])->name('api.modules.hr.holidays.destroy');
+
     Route::get('/employee-shifts', [EmployeeShiftController::class, 'index'])->name('api.modules.hr.employee-shifts.index');
     Route::post('/employee-shifts', [EmployeeShiftController::class, 'store'])->name('api.modules.hr.employee-shifts.store');
     Route::get('/employee-shifts/{employeeShift}', [EmployeeShiftController::class, 'show'])->name('api.modules.hr.employee-shifts.show');

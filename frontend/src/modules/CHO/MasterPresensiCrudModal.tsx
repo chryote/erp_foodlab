@@ -12,11 +12,18 @@ import { cn } from '@/lib/utils';
 import {
   useInfiniteEmployeeShiftAssignmentsQuery,
   useInfiniteEmployeeShiftsQuery,
+  useInfiniteHolidaysQuery,
 } from '@/lib/choResources';
+import {
+  createHolidayFields,
+  getDefaultHolidayDate,
+  HolidayToolbar,
+  parseHolidayPayload,
+} from '@/modules/CHO/holidayMaster';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import { EmployeeCombobox } from '@/pages/menu/CHO/INPUT_PRESENSI/EmployeeCombobox';
 
-export type MasterPresensiTabKey = 'shift' | 'assignment';
+export type MasterPresensiTabKey = 'shift' | 'assignment' | 'holiday';
 
 export const MASTER_PRESENSI_TABS: Array<{
   key: MasterPresensiTabKey;
@@ -24,6 +31,7 @@ export const MASTER_PRESENSI_TABS: Array<{
 }> = [
   { key: 'shift', label: 'Master Shift' },
   { key: 'assignment', label: 'Penugasan Shift' },
+  { key: 'holiday', label: 'Hari Libur' },
 ];
 
 const SHIFT_STATUS_OPTIONS = [
@@ -62,6 +70,10 @@ export const MasterPresensiCrudModal: React.FC<
   MasterPresensiCrudModalProps
 > = ({ isOpen, pageMode = false, company, onClose }) => {
   const [activeTab, setActiveTab] = useState<MasterPresensiTabKey>('shift');
+  const [holidayYear, setHolidayYear] = useState<number>(() =>
+    new Date().getFullYear()
+  );
+  const [holidayMonth, setHolidayMonth] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [debouncedSearch, submitSearch] = useDebouncedSearch(search);
   const [sort, setSort] = useState<{
@@ -73,7 +85,9 @@ export const MasterPresensiCrudModal: React.FC<
     allShifts,
     allAssignments,
     allEmployees,
+    allHolidays,
     loading,
+    syncingHolidays,
     error,
     clearError,
     createShift,
@@ -82,6 +96,10 @@ export const MasterPresensiCrudModal: React.FC<
     createAssignment,
     updateAssignment,
     removeAssignment,
+    createHoliday,
+    updateHoliday,
+    removeHoliday,
+    syncHolidaysByYear,
   } = useMasterPresensiCrudResource(isOpen, company, !pageMode);
   const shiftSort =
     activeTab === 'shift' ? (sort?.key ?? 'start_time') : 'start_time';
@@ -89,8 +107,11 @@ export const MasterPresensiCrudModal: React.FC<
     activeTab === 'assignment'
       ? (sort?.key ?? 'effective_date')
       : 'effective_date';
+  const holidaySort =
+    activeTab === 'holiday' ? (sort?.key ?? 'holiday_date') : 'holiday_date';
   const shiftSortParam = `${sort?.direction === 'desc' ? '-' : ''}${shiftSort},-id`;
   const assignmentSortParam = `${sort?.direction === 'asc' ? '' : '-'}${assignmentSort},-id`;
+  const holidaySortParam = `${sort?.direction === 'desc' ? '-' : ''}${holidaySort},id`;
   const shiftsQuery = useInfiniteEmployeeShiftsQuery(
     company?.id ?? null,
     shiftSortParam,
@@ -102,17 +123,41 @@ export const MasterPresensiCrudModal: React.FC<
     assignmentSortParam,
     pageMode
   );
+  const holidaysQuery = useInfiniteHolidaysQuery(
+    holidayYear,
+    holidayMonth,
+    debouncedSearch,
+    holidaySortParam,
+    isOpen && pageMode && activeTab === 'holiday'
+  );
   const shiftsForPage =
     shiftsQuery.data?.pages.flatMap((page) => page.data) ?? [];
   const assignmentsForPage =
     assignmentsQuery.data?.pages.flatMap((page) => page.data) ?? [];
+  const holidaysForPage =
+    holidaysQuery.data?.pages.flatMap((page) => page.data) ?? [];
+  const filteredHolidays = useMemo(
+    () =>
+      allHolidays.filter(
+        (holiday) =>
+          Number(holiday.year) === holidayYear &&
+          (holidayMonth === null || Number(holiday.month) === holidayMonth)
+      ),
+    [allHolidays, holidayYear, holidayMonth]
+  );
   const shiftOptions = pageMode ? shiftsForPage : allShifts;
   const pageItems =
     activeTab === 'shift'
-      ? shiftsQuery.data?.pages.flatMap((page) => page.data) ?? []
-      : assignmentsQuery.data?.pages.flatMap((page) => page.data) ?? [];
+      ? shiftsForPage
+      : activeTab === 'assignment'
+        ? assignmentsForPage
+        : holidaysForPage;
   const activeListQuery =
-    activeTab === 'shift' ? shiftsQuery : assignmentsQuery;
+    activeTab === 'shift'
+      ? shiftsQuery
+      : activeTab === 'assignment'
+        ? assignmentsQuery
+        : holidaysQuery;
 
   useEffect(() => {
     if (!isOpen) {
@@ -123,6 +168,14 @@ export const MasterPresensiCrudModal: React.FC<
 
   const defaultCompanyId = company ? String(company.id) : '';
   const todayDate = useMemo(() => getTodayDateString(), []);
+  const defaultHolidayDate = useMemo(
+    () => getDefaultHolidayDate(holidayYear, holidayMonth, todayDate),
+    [holidayYear, holidayMonth, todayDate]
+  );
+  const holidayFields = useMemo(
+    () => createHolidayFields(defaultHolidayDate),
+    [defaultHolidayDate]
+  );
 
   const shiftFields = useMemo<CrudFieldConfig<EmployeeShift>[]>(
     () => [
@@ -336,7 +389,9 @@ export const MasterPresensiCrudModal: React.FC<
               setSort(
                 tab.key === 'shift'
                   ? { key: 'start_time', direction: 'asc' }
-                  : { key: 'effective_date', direction: 'desc' }
+                  : tab.key === 'assignment'
+                    ? { key: 'effective_date', direction: 'desc' }
+                    : { key: 'holiday_date', direction: 'asc' }
               );
               setActiveTab(tab.key);
             }}
@@ -358,7 +413,7 @@ export const MasterPresensiCrudModal: React.FC<
     isOpen,
     pageMode,
     title: 'Master Presensi',
-    subtitle: 'Kelola master shift kerja dan penugasan shift karyawan',
+    subtitle: 'Kelola master shift kerja, penugasan shift, dan hari libur nasional',
     testId: 'master-presensi-crud-modal',
     tabs: tabsBar,
     layout: 'split' as const,
@@ -390,14 +445,27 @@ export const MasterPresensiCrudModal: React.FC<
           }
         }
       : undefined,
-    sortKey: sort?.key ?? (activeTab === 'shift' ? 'start_time' : 'effective_date'),
-    sortDirection: sort?.direction ?? (activeTab === 'shift' ? 'asc' : 'desc'),
+    sortKey:
+      sort?.key ??
+      (activeTab === 'shift'
+        ? 'start_time'
+        : activeTab === 'assignment'
+          ? 'effective_date'
+          : 'holiday_date'),
+    sortDirection:
+      sort?.direction ?? (activeTab === 'assignment' ? 'desc' : 'asc'),
     onSort: pageMode
       ? (key: string) => {
           if (
-            !['code', 'name', 'start_time', 'effective_date', 'end_date'].includes(
-              key
-            )
+            ![
+              'code',
+              'name',
+              'start_time',
+              'effective_date',
+              'end_date',
+              'holiday_date',
+              'source',
+            ].includes(key)
           ) {
             return;
           }
@@ -408,11 +476,18 @@ export const MasterPresensiCrudModal: React.FC<
           );
         }
       : undefined,
-    searchValue: pageMode && activeTab === 'shift' ? search : undefined,
+    searchValue:
+      pageMode && (activeTab === 'shift' || activeTab === 'holiday')
+        ? search
+        : undefined,
     onSearchChange:
-      pageMode && activeTab === 'shift' ? setSearch : undefined,
+      pageMode && (activeTab === 'shift' || activeTab === 'holiday')
+        ? setSearch
+        : undefined,
     onSearchSubmit:
-      pageMode && activeTab === 'shift' ? submitSearch : undefined,
+      pageMode && (activeTab === 'shift' || activeTab === 'holiday')
+        ? submitSearch
+        : undefined,
     onClose,
   };
 
@@ -489,6 +564,44 @@ export const MasterPresensiCrudModal: React.FC<
       notes: notes || null,
     };
   };
+
+  if (activeTab === 'holiday') {
+    return (
+      <CrudModal
+        {...commonCrudProps}
+        resetKey={`holiday-${holidayYear}-${holidayMonth ?? 'all'}`}
+        fields={holidayFields}
+        summary={
+          <HolidayToolbar
+            year={holidayYear}
+            month={holidayMonth}
+            syncing={syncingHolidays}
+            onYearChange={setHolidayYear}
+            onMonthChange={setHolidayMonth}
+            onSync={syncHolidaysByYear}
+          />
+        }
+        emptyMessage="Belum ada data hari libur untuk periode ini."
+        items={filteredHolidays}
+        displayItems={pageMode ? holidaysForPage : undefined}
+        onCreate={async (values) => {
+          const payload = parseHolidayPayload(values);
+          if (payload) {
+            await createHoliday(payload);
+          }
+        }}
+        onUpdate={async (id, values) => {
+          const payload = parseHolidayPayload(values);
+          if (payload) {
+            await updateHoliday(id, payload);
+          }
+        }}
+        onDelete={async (id) => {
+          await removeHoliday(id);
+        }}
+      />
+    );
+  }
 
   if (activeTab === 'assignment') {
     return (

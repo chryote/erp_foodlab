@@ -266,6 +266,89 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
       }
     );
 
+    let holidaysStore: apiClient.Holiday[] = [
+      {
+        id: 30,
+        holiday_date: '2026-08-17',
+        name: 'Hari Kemerdekaan RI',
+        year: 2026,
+        month: 8,
+        source: 'google_calendar',
+        source_label: 'Google Calendar',
+        notes: null,
+      },
+    ];
+
+    vi.mocked(apiClient.fetchHolidays).mockImplementation(async () => ({
+      data: [...holidaysStore],
+      meta: { count: holidaysStore.length },
+    }));
+
+    vi.mocked(apiClient.createHoliday).mockImplementation(async (payload) => {
+      const [yearStr, monthStr] = payload.holiday_date.split('-');
+      const created: apiClient.Holiday = {
+        id: 31,
+        holiday_date: payload.holiday_date,
+        name: payload.name,
+        year: Number(yearStr),
+        month: Number(monthStr),
+        source: 'manual',
+        source_label: 'Input Manual',
+        notes: payload.notes ?? null,
+      };
+      holidaysStore = [...holidaysStore, created];
+      return { data: created };
+    });
+
+    vi.mocked(apiClient.updateHoliday).mockImplementation(
+      async (id, payload) => {
+        const [yearStr, monthStr] = payload.holiday_date.split('-');
+        const updated: apiClient.Holiday = {
+          id,
+          holiday_date: payload.holiday_date,
+          name: payload.name,
+          year: Number(yearStr),
+          month: Number(monthStr),
+          source: 'manual',
+          source_label: 'Input Manual',
+          notes: payload.notes ?? null,
+        };
+        holidaysStore = holidaysStore.map((h) => (h.id === id ? updated : h));
+        return { data: updated };
+      }
+    );
+
+    vi.mocked(apiClient.deleteHoliday).mockImplementation(async (id) => {
+      holidaysStore = holidaysStore.filter((h) => h.id !== id);
+      return { message: 'Holiday deleted successfully.' };
+    });
+
+    vi.mocked(apiClient.syncHolidays).mockImplementation(async ({ year }) => {
+      const synced: apiClient.Holiday = {
+        id: 32,
+        holiday_date: `${year}-12-25`,
+        name: 'Hari Raya Natal',
+        year,
+        month: 12,
+        source: 'google_calendar',
+        source_label: 'Google Calendar',
+        notes: null,
+      };
+      holidaysStore = [...holidaysStore, synced];
+      return {
+        data: {
+          year,
+          provider: 'google_calendar_ics',
+          fetched_count: 1,
+          created_count: 1,
+          updated_count: 0,
+          skipped_count: 0,
+          holidays: holidaysStore,
+        },
+        message: `Sinkronisasi hari libur nasional tahun ${year} berhasil.`,
+      };
+    });
+
     let attendancesStore: apiClient.EmployeeAttendance[] = [
       {
         id: 20,
@@ -516,6 +599,88 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
     await waitFor(() => {
       expect(apiClient.deleteEmployeeShiftAssignment).toHaveBeenCalledWith(11);
+    });
+
+    // Tab 3: Hari Libur CRUD & Sync
+    fireEvent.click(screen.getByTestId('master-presensi-tab-holiday'));
+    expect(
+      await within(masterPresensiModal).findByText('Hari Kemerdekaan RI')
+    ).toBeInTheDocument();
+
+    // Sync holidays for selected year
+    fireEvent.click(
+      within(masterPresensiModal).getByTestId('holiday-sync-button')
+    );
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+    await waitFor(() => {
+      expect(apiClient.syncHolidays).toHaveBeenCalledWith({
+        year: new Date().getFullYear(),
+      });
+      expect(
+        within(masterPresensiModal).getByText('Hari Raya Natal')
+      ).toBeInTheDocument();
+    });
+
+    // Filter by month (August) hides December holiday
+    fireEvent.change(
+      within(masterPresensiModal).getByTestId('holiday-filter-month'),
+      { target: { value: '8' } }
+    );
+    expect(
+      within(masterPresensiModal).getByText('Hari Kemerdekaan RI')
+    ).toBeInTheDocument();
+    expect(
+      within(masterPresensiModal).queryByText('Hari Raya Natal')
+    ).not.toBeInTheDocument();
+
+    // Add manual holiday for August
+    fireEvent.change(
+      within(masterPresensiModal).getByLabelText('Tanggal Libur'),
+      { target: { value: '2026-08-20' } }
+    );
+    fireEvent.change(
+      within(masterPresensiModal).getByLabelText('Nama Hari Libur'),
+      { target: { value: 'Libur Khusus Perusahaan' } }
+    );
+    fireEvent.click(
+      within(masterPresensiModal).getByRole('button', { name: 'Tambah' })
+    );
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => {
+      expect(apiClient.createHoliday).toHaveBeenCalledWith({
+        holiday_date: '2026-08-20',
+        name: 'Libur Khusus Perusahaan',
+        notes: null,
+      });
+      expect(
+        within(masterPresensiModal).getByText('Libur Khusus Perusahaan')
+      ).toBeInTheDocument();
+    });
+
+    // Edit holiday row 31
+    fireEvent.click(within(masterPresensiModal).getByTestId('edit-row-31'));
+    fireEvent.change(
+      within(masterPresensiModal).getByLabelText('Nama Hari Libur'),
+      { target: { value: 'Libur Khusus Revisi' } }
+    );
+    fireEvent.click(
+      within(masterPresensiModal).getByRole('button', { name: 'Perbarui' })
+    );
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+    await waitFor(() => {
+      expect(apiClient.updateHoliday).toHaveBeenCalledWith(31, {
+        holiday_date: '2026-08-20',
+        name: 'Libur Khusus Revisi',
+        notes: null,
+      });
+    });
+
+    // Delete holiday row 31
+    fireEvent.click(within(masterPresensiModal).getByTestId('delete-row-31'));
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+    await waitFor(() => {
+      expect(apiClient.deleteHoliday).toHaveBeenCalledWith(31);
     });
 
     fireEvent.click(
