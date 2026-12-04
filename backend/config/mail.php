@@ -55,19 +55,19 @@ return [
 
     'from' => [
         'address' => env('MAIL_FROM_ADDRESS', 'noreply@example.com'),
-        'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'ERP FoodLab')),
+        'name' => env('MAIL_FROM_NAME', 'PT. Slaras Nusa Foodlab'),
     ],
 
     'reply_to' => [
         'address' => env('MAIL_REPLY_TO_ADDRESS'),
-        'name' => env('MAIL_REPLY_TO_NAME', env('MAIL_FROM_NAME', env('APP_NAME', 'ERP FoodLab'))),
+        'name' => env('MAIL_REPLY_TO_NAME', env('MAIL_FROM_NAME', 'PT. Slaras Nusa Foodlab')),
     ],
 
     'hostinger' => [
         'token' => env('HOSTINGER_EMAIL_API_TOKEN'),
         'mailbox_id' => env('HOSTINGER_EMAIL_MAILBOX_ID'),
         'base_url' => env('HOSTINGER_EMAIL_API_BASE_URL', 'https://api.mail.hostinger.com'),
-        'display_name' => env('HOSTINGER_EMAIL_DISPLAY_NAME', env('MAIL_FROM_NAME', env('APP_NAME', 'ERP FoodLab'))),
+        'display_name' => trim((string) env('HOSTINGER_EMAIL_DISPLAY_NAME', '')) ?: 'PT. Slaras Nusa Foodlab',
         'send_in_tests' => filter_var(env('HOSTINGER_EMAIL_SEND_IN_TESTS', false), FILTER_VALIDATE_BOOLEAN),
     ],
 ];
