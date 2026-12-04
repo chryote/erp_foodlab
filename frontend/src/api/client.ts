@@ -1535,6 +1535,7 @@ interface ListRequestParams {
   company_id?: number;
   employee_id?: number;
   company_owner_id?: number;
+  owner_type?: 'company' | 'vendor';
   series?: number;
   expense_category_id?: number;
   expense_type_id?: number;
@@ -1580,6 +1581,9 @@ function buildListQuery(params?: ListRequestParams): string {
   }
   if (params.company_owner_id !== undefined) {
     query.set('filter[company_owner_id]', String(params.company_owner_id));
+  }
+  if (params.owner_type !== undefined) {
+    query.set('filter[owner_type]', params.owner_type);
   }
   if (params.expense_category_id !== undefined) {
     query.set(

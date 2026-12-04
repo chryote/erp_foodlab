@@ -368,7 +368,7 @@ describe('General API Client Contract & Error Handling', () => {
       json: async () => ({ data: [] }),
     } as Response);
 
-    await fetchDefaultPackages();
+    await fetchDefaultPackages({ owner_type: 'vendor' });
     await createDefaultPackage({
       brand_name: 'Brand Hemat',
       packet_id: 1,
@@ -389,7 +389,9 @@ describe('General API Client Contract & Error Handling', () => {
 
     const calls = vi.mocked(globalThis.fetch).mock.calls;
     expect(calls).toHaveLength(4);
-    expect(String(calls[0][0])).toContain('/v1/modules/cpo/default-packages');
+    const listUrl = new URL(String(calls[0][0]), 'http://localhost');
+    expect(listUrl.pathname).toContain('/v1/modules/cpo/default-packages');
+    expect(listUrl.searchParams.get('filter[owner_type]')).toBe('vendor');
     expect(String(calls[1][0])).toContain('/v1/modules/cpo/default-packages');
     expect(String(calls[2][0])).toContain('/v1/modules/cpo/default-packages/9');
     expect(String(calls[3][0])).toContain('/v1/modules/cpo/default-packages/9');
