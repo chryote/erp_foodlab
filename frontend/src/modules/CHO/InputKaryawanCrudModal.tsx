@@ -935,7 +935,7 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
                 <p className="text-xs text-muted-foreground">
                   {editingEmployee
                     ? 'Perbarui data karyawan yang dipilih. Semua kolom wajib diisi dan minimal 1 dokumen harus terlampir.'
-                    : 'Lengkapi seluruh kolom di bawah ini dan unggah minimal 1 dokumen untuk menambahkan karyawan baru.'}
+                    : 'Lengkapi seluruh kolom di bawah ini dan unggah minimal 1 dokumen. Akun login karyawan dibuat otomatis dengan kata sandi default 123456789.'}
                 </p>
               </div>
 

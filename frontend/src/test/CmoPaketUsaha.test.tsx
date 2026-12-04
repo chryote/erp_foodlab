@@ -203,10 +203,12 @@ describe('CMO Paket Usaha cascading menu', () => {
     ).not.toBeInTheDocument();
 
     fireEvent.click(paketUsahaCard);
-    expect(onSelect).toHaveBeenCalledWith({
-      code: 'PAKET_USAHA',
-      title: 'Paket Usaha',
-    });
+    expect(onSelect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'PAKET_USAHA',
+        title: 'Paket Usaha',
+      })
+    );
 
     await waitFor(() => {
       expect(apiClient.fetchDefaultPackages).toHaveBeenCalledWith({
@@ -370,7 +372,7 @@ describe('CMO Paket Usaha cascading menu', () => {
     await user.keyboard('{ArrowDown}{Enter}');
     expect(onSelectPaketUsahaItem).toHaveBeenCalledWith(
       companies[0],
-      { code: 'PAKET_USAHA', title: 'Paket Usaha' },
+      expect.objectContaining({ code: 'PAKET_USAHA', title: 'Paket Usaha' }),
       'Brand C',
       { value: 'Pelunasan', nama: 'Pelunasan' }
     );

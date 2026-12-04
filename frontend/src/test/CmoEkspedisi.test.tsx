@@ -187,10 +187,12 @@ describe('CMO Master Ekspedisi & Expedition CRUD', () => {
     expect(inputCard).toHaveTextContent('Input Ekspedisi');
 
     fireEvent.click(inputCard);
-    expect(onSelectChild).toHaveBeenCalledWith({
-      code: 'INPUT_EKSPEDISI',
-      title: 'Input Ekspedisi',
-    });
+    expect(onSelectChild).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'INPUT_EKSPEDISI',
+        title: 'Input Ekspedisi',
+      })
+    );
   });
 
   it('performs Expedition CRUD, incremental loading, search, and sort on the CMO page', async () => {

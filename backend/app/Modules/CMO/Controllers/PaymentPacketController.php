@@ -2,6 +2,7 @@
 
 namespace App\Modules\CMO\Controllers;
 
+use App\Enums\MenuPermission;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PaymentPacketInvoiceResource;
@@ -14,10 +15,19 @@ use App\Modules\CMO\Requests\SyncPaymentPacketItemsRequest;
 use App\Modules\CMO\Services\PaymentPacketService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class PaymentPacketController extends Controller
+class PaymentPacketController extends Controller implements HasMiddleware
 {
     use RespondsWithApiList;
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:'.MenuPermission::CMO_PAKET_USAHA->value),
+        ];
+    }
 
     public function __construct(
         protected PaymentPacketService $paymentPacketService,

@@ -3,6 +3,7 @@ import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { logout as logoutRequest } from '@/api/client';
 import {
   clearAuthToken,
+  getAuthUser,
   getDevelopmentMode,
   getAuthToken,
   setDevelopmentMode as persistDevelopmentMode,
@@ -47,6 +48,10 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
       setAuthToken(nextToken);
       persistDevelopmentMode(useDevelopmentMode);
       client.clear();
+      const storedUser = getAuthUser();
+      if (storedUser) {
+        client.setQueryData(['auth', 'current-user'], storedUser);
+      }
       setToken(nextToken);
       setDevelopmentMode(useDevelopmentMode);
       navigate(

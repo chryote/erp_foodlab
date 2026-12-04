@@ -95,10 +95,12 @@ describe('Dashboard menu pages', () => {
     );
 
     expect(masterEkspedisiMenu?.title).toBe('Master Ekspedisi');
-    expect(inputEkspedisiItem).toEqual({
-      code: 'INPUT_EKSPEDISI',
-      title: 'Input Ekspedisi',
-    });
+    expect(inputEkspedisiItem).toEqual(
+      expect.objectContaining({
+        code: 'INPUT_EKSPEDISI',
+        title: 'Input Ekspedisi',
+      })
+    );
 
     const route =
       masterEkspedisiMenu && inputEkspedisiItem
@@ -123,10 +125,12 @@ describe('Dashboard menu pages', () => {
       (menuItem) => menuItem.code === 'PAKET_USAHA'
     );
 
-    expect(paketUsahaMenu).toEqual({
-      code: 'PAKET_USAHA',
-      title: 'Paket Usaha',
-    });
+    expect(paketUsahaMenu).toEqual(
+      expect.objectContaining({
+        code: 'PAKET_USAHA',
+        title: 'Paket Usaha',
+      })
+    );
 
     const route = paketUsahaMenu
       ? getDashboardMenuRoute(1, 'CMO', paketUsahaMenu)

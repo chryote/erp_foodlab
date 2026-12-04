@@ -1,0 +1,484 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import type { PermissionOption, RoleRecord } from '@/api/client';
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  DataTable,
+  DataTableSearch,
+  type DataTableColumn,
+  Modal,
+  Pagination,
+  TextInput,
+} from '@/components/ui';
+import { useChoRoleManagementResource } from '@/lib/choUserResources';
+import { SUPERADMIN_ROLE } from '@/lib/permissions';
+
+export interface ManajemenRoleCrudModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+type PendingRoleAction =
+  | { type: 'create'; payload: { name: string; permissions: string[] } }
+  | {
+      type: 'update';
+      id: number;
+      payload: { name: string; permissions: string[] };
+    }
+  | { type: 'delete'; id: number; roleName: string };
+
+export const ManajemenRoleCrudModal: React.FC<ManajemenRoleCrudModalProps> = ({
+  isOpen,
+  onClose,
+}) => {
+  const {
+    permissions,
+    roles,
+    loading,
+    error,
+    clearError,
+    createRole,
+    updateRole,
+    removeRole,
+  } = useChoRoleManagementResource(isOpen);
+
+  const [roleName, setRoleName] = useState('');
+  const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
+  const [editingRole, setEditingRole] = useState<RoleRecord | null>(null);
+  const [search, setSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<PendingRoleAction | null>(
+    null
+  );
+
+  const pageSize = 10;
+
+  const resetForm = () => {
+    setRoleName('');
+    setSelectedPermissions([]);
+    setEditingRole(null);
+    setFormError(null);
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      resetForm();
+      setSearch('');
+      setCurrentPage(1);
+      setPendingAction(null);
+      clearError();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  const groupedPermissions = useMemo(() => {
+    const groups = new Map<string, PermissionOption[]>();
+    for (const perm of permissions) {
+      const list = groups.get(perm.module_code) ?? [];
+      list.push(perm);
+      groups.set(perm.module_code, list);
+    }
+    return Array.from(groups.entries());
+  }, [permissions]);
+
+  const filteredRoles = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) {
+      return roles;
+    }
+    return roles.filter(
+      (role) =>
+        role.name.toLowerCase().includes(q) ||
+        (role.permissions ?? []).some((p) => p.toLowerCase().includes(q))
+    );
+  }, [roles, search]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRoles.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedRoles = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredRoles.slice(start, start + pageSize);
+  }, [filteredRoles, safePage]);
+
+  const handleTogglePermission = (permName: string) => {
+    setSelectedPermissions((prev) =>
+      prev.includes(permName)
+        ? prev.filter((p) => p !== permName)
+        : [...prev, permName]
+    );
+  };
+
+  const handleToggleModuleGroup = (groupPerms: PermissionOption[]) => {
+    const names = groupPerms.map((p) => p.name);
+    const allSelected = names.every((n) => selectedPermissions.includes(n));
+    setSelectedPermissions((prev) => {
+      if (allSelected) {
+        return prev.filter((p) => !names.includes(p));
+      }
+      const next = new Set([...prev, ...names]);
+      return Array.from(next);
+    });
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    const normalized = roleName.trim().toLowerCase();
+    if (!normalized) {
+      setFormError('Nama role wajib diisi.');
+      return;
+    }
+    if (!/^[a-z0-9._-]+$/.test(normalized)) {
+      setFormError(
+        'Nama role hanya boleh berisi huruf kecil, angka, titik, garis bawah, atau tanda hubung.'
+      );
+      return;
+    }
+
+    if (editingRole) {
+      setPendingAction({
+        type: 'update',
+        id: editingRole.id,
+        payload: {
+          name: normalized,
+          permissions: selectedPermissions,
+        },
+      });
+      return;
+    }
+
+    setPendingAction({
+      type: 'create',
+      payload: {
+        name: normalized,
+        permissions: selectedPermissions,
+      },
+    });
+  };
+
+  const handleConfirm = async () => {
+    if (!pendingAction) {
+      return;
+    }
+    const action = pendingAction;
+    setPendingAction(null);
+
+    if (action.type === 'create') {
+      const created = await createRole(action.payload);
+      if (created) {
+        resetForm();
+        setCurrentPage(1);
+      }
+    } else if (action.type === 'update') {
+      const updated = await updateRole(action.id, action.payload);
+      if (updated) {
+        resetForm();
+      }
+    } else if (action.type === 'delete') {
+      const removed = await removeRole(action.id);
+      if (removed && editingRole?.id === action.id) {
+        resetForm();
+      }
+    }
+  };
+
+  const handleStartEdit = (role: RoleRecord) => {
+    clearError();
+    setFormError(null);
+    setEditingRole(role);
+    setRoleName(role.name);
+    setSelectedPermissions(role.permissions ?? []);
+  };
+
+  const columns: DataTableColumn<RoleRecord>[] = [
+    {
+      key: 'no',
+      header: 'No',
+      render: (_row, index) => (
+        <code>{(safePage - 1) * pageSize + index + 1}</code>
+      ),
+    },
+    {
+      key: 'name',
+      header: 'Nama Role',
+      render: (row) => (
+        <div className="flex items-center gap-2">
+          <span className="font-semibold text-foreground">{row.name}</span>
+          {row.name === SUPERADMIN_ROLE && (
+            <Badge variant="ok">System</Badge>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'permissions',
+      header: 'Akses Menu / Route',
+      render: (row) => (
+        <Badge variant={(row.permissions?.length ?? 0) > 0 ? 'ok' : 'neutral'}>
+          {row.permissions?.length ?? 0} permission
+        </Badge>
+      ),
+    },
+    {
+      key: 'users_count',
+      header: 'Pengguna',
+      render: (row) => (
+        <Badge variant="neutral">{row.users_count ?? 0} user</Badge>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Aksi',
+      render: (row) => (
+        <div
+          className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap"
+          data-testid={`role-actions-row-${row.id}`}
+        >
+          <Button
+            variant="secondary"
+            className="h-7 px-2.5 py-1 text-xs"
+            data-testid={`edit-role-row-${row.id}`}
+            onClick={() => handleStartEdit(row)}
+          >
+            Edit
+          </Button>
+          {row.name !== SUPERADMIN_ROLE && (
+            <Button
+              variant="ghost"
+              className="h-7 px-2.5 py-1 text-xs"
+              data-testid={`delete-role-row-${row.id}`}
+              onClick={() =>
+                setPendingAction({
+                  type: 'delete',
+                  id: row.id,
+                  roleName: row.name,
+                })
+              }
+            >
+              Hapus
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  const confirmConfig = useMemo(() => {
+    if (!pendingAction) {
+      return { title: '', message: '' };
+    }
+    if (pendingAction.type === 'create') {
+      return {
+        title: 'Konfirmasi Tambah Role',
+        message: `Apakah Anda yakin ingin menambahkan role "${pendingAction.payload.name}"?`,
+      };
+    }
+    if (pendingAction.type === 'update') {
+      return {
+        title: 'Konfirmasi Perbarui Role',
+        message: `Apakah Anda yakin ingin memperbarui permission role "${pendingAction.payload.name}"?`,
+      };
+    }
+    return {
+      title: 'Konfirmasi Hapus Role',
+      message: `Apakah Anda yakin ingin menghapus role "${pendingAction.roleName}"?`,
+    };
+  }, [pendingAction]);
+
+  const editingSuperAdmin = editingRole?.name === SUPERADMIN_ROLE;
+
+  return (
+    <>
+      <Modal
+        isOpen={isOpen}
+        title="Role & Permission (Spatie)"
+        subtitle="Atur role dan batasi akses menu / route tiap role"
+        testId="manajemen-role-crud-modal"
+        maxWidthClass="max-w-[95vw]"
+        dialogClassName="h-[92vh] max-h-[92vh]"
+        bodyClassName="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden"
+        onClose={onClose}
+      >
+        {(error || formError) && (
+          <div
+            role="alert"
+            className="shrink-0 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
+          >
+            {formError ?? error}
+          </div>
+        )}
+
+        <div
+          data-testid="manajemen-role-split-layout"
+          className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[520px_minmax(0,1fr)]"
+        >
+          <div className="flex min-h-0 flex-col rounded-xl border border-border bg-muted/25 p-4 lg:overflow-y-auto">
+            <form
+              onSubmit={handleSubmit}
+              data-testid="manajemen-role-form"
+              className="flex flex-col gap-4"
+            >
+              <div className="border-b border-border pb-2.5">
+                <h3 className="text-sm font-semibold text-foreground">
+                  {editingRole ? 'Edit Role & Permission' : 'Tambah Role Baru'}
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Centang menu/route yang dapat diakses oleh pengguna dengan role ini.
+                </p>
+              </div>
+
+              <TextInput
+                id="cho-role-name-input"
+                label="Nama Role"
+                labelPlacement="left"
+                placeholder="Contoh: finance_staff"
+                value={roleName}
+                disabled={editingSuperAdmin}
+                onChange={(e) => setRoleName(e.target.value)}
+                required
+              />
+
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Permission Menu & Route
+                  </span>
+                  <Badge variant="neutral">
+                    {selectedPermissions.length} dipilih
+                  </Badge>
+                </div>
+
+                {groupedPermissions.map(([moduleCode, groupPerms]) => {
+                  const allSelected = groupPerms.every((p) =>
+                    selectedPermissions.includes(p.name)
+                  );
+                  return (
+                    <div
+                      key={moduleCode}
+                      className="rounded-xl border border-border bg-card p-3"
+                    >
+                      <div className="mb-2 flex items-center justify-between border-b border-border/60 pb-1.5">
+                        <span className="text-xs font-bold text-foreground">
+                          Modul {moduleCode}
+                        </span>
+                        {!editingSuperAdmin && (
+                          <button
+                            type="button"
+                            className="text-xs font-medium text-primary hover:underline cursor-pointer"
+                            onClick={() => handleToggleModuleGroup(groupPerms)}
+                          >
+                            {allSelected ? 'Batal Semua' : 'Pilih Semua'}
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                        {groupPerms.map((perm) => {
+                          const checked =
+                            editingSuperAdmin ||
+                            selectedPermissions.includes(perm.name);
+                          return (
+                            <label
+                              key={perm.name}
+                              className={`flex items-start gap-2 rounded-lg border border-border/70 px-2.5 py-2 text-xs ${
+                                editingSuperAdmin
+                                  ? 'cursor-not-allowed opacity-70'
+                                  : 'cursor-pointer hover:bg-muted/50'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                className="mt-0.5"
+                                data-testid={`role-permission-checkbox-${perm.name}`}
+                                checked={checked}
+                                disabled={editingSuperAdmin}
+                                onChange={() =>
+                                  handleTogglePermission(perm.name)
+                                }
+                              />
+                              <span className="min-w-0">
+                                <span className="block font-medium text-foreground">
+                                  {perm.label}
+                                </span>
+                                <span className="block truncate text-[11px] text-muted-foreground">
+                                  {perm.name}
+                                </span>
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={loading || editingSuperAdmin}
+                >
+                  {editingRole ? 'Perbarui' : 'Tambah'}
+                </Button>
+                {editingRole && (
+                  <Button type="button" variant="ghost" onClick={resetForm}>
+                    Batal
+                  </Button>
+                )}
+              </div>
+            </form>
+          </div>
+
+          <div className="flex min-h-0 min-w-0 flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Daftar Role
+                  </h3>
+                  <Badge variant="neutral">{filteredRoles.length} role</Badge>
+                </div>
+                <DataTableSearch
+                  searchValue={search}
+                  searchPlaceholder="Cari role atau permission..."
+                  onSearchChange={(value) => {
+                    setSearch(value);
+                    setCurrentPage(1);
+                  }}
+                />
+              </div>
+
+              <DataTable
+                columns={columns}
+                data={paginatedRoles}
+                rowKey={(row) => row.id}
+                emptyMessage="Belum ada data role."
+              />
+            </div>
+
+            <div className="shrink-0 border-t border-border pt-3">
+              <Pagination
+                currentPage={safePage}
+                totalPages={totalPages}
+                totalItems={filteredRoles.length}
+                testId="manajemen-role-pagination"
+                onPageChange={setCurrentPage}
+              />
+            </div>
+          </div>
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={isOpen && pendingAction !== null}
+        title={confirmConfig.title}
+        message={confirmConfig.message}
+        loading={loading}
+        onConfirm={handleConfirm}
+        onCancel={() => setPendingAction(null)}
+      />
+    </>
+  );
+};

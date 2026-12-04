@@ -80,6 +80,7 @@ class DatabaseSeeder extends Seeder
         $expeditions = null;
 
         DB::transaction(function () use (&$primaryCompany, &$items, &$defaultPackages, &$expeditions): void {
+            PermissionSeeder::seedDefaults();
             $users = $this->seedUsers();
             $this->seedLabSamples();
 
@@ -143,6 +144,9 @@ class DatabaseSeeder extends Seeder
         }
         $admin->email_verified_at ??= $verifiedAt;
         $admin->save();
+        if (! $admin->hasRole(User::SUPERADMIN_ROLE)) {
+            $admin->assignRole(User::SUPERADMIN_ROLE);
+        }
 
         $users = new EloquentCollection([$admin]);
 
@@ -156,6 +160,9 @@ class DatabaseSeeder extends Seeder
             }
             $user->email_verified_at ??= $verifiedAt;
             $user->save();
+            if ($user->roles()->count() === 0) {
+                $user->assignRole('staff');
+            }
             $users->push($user);
         }
 
@@ -790,6 +797,24 @@ class DatabaseSeeder extends Seeder
         /** @var Employee $employee */
         $employee = $existing->get($key) ?? new Employee;
         $employee->fill($payload);
+
+        $email = isset($payload['email']) ? strtolower(trim((string) $payload['email'])) : '';
+        if ($email !== '') {
+            $user = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+            if ($user === null) {
+                $user = User::query()->create([
+                    'name' => (string) $payload['name'],
+                    'email' => $email,
+                    'password' => Hash::make(User::DEFAULT_EMPLOYEE_PASSWORD),
+                    'email_verified_at' => now(),
+                ]);
+                $user->assignRole('staff');
+            } elseif ($user->roles()->count() === 0) {
+                $user->assignRole('staff');
+            }
+            $employee->user_id = $user->id;
+        }
+
         $employee->deleted_at = null;
         $employee->save();
         $employee->syncAttendanceCode();

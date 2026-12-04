@@ -264,6 +264,12 @@ export const ViewKaryawanModal: React.FC<ViewKaryawanModalProps> = ({
                   `${selectedEmployee.bpjs_ketenagakerjaan ?? '-'} / ${selectedEmployee.bpjs_kesehatan ?? '-'}`,
                 ],
                 ['NPWP', selectedEmployee.npwp_number ?? '-'],
+                [
+                  'Akun Login',
+                  selectedEmployee.email
+                    ? `${selectedEmployee.email} (Password default: 123456789)`
+                    : '-',
+                ],
                 ['Alamat KTP', selectedEmployee.ktp_address ?? '-'],
                 ['Alamat Domisili', selectedEmployee.domicile_address ?? '-'],
               ].map(([detailLabel, detailValue]) => (

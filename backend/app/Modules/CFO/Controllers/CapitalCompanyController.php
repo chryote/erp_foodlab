@@ -2,6 +2,7 @@
 
 namespace App\Modules\CFO\Controllers;
 
+use App\Enums\MenuPermission;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CapitalCompanyResource;
@@ -10,10 +11,21 @@ use App\Modules\CFO\Requests\SaveCapitalCompanyRequest;
 use App\Modules\CFO\Services\CapitalCompanyService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class CapitalCompanyController extends Controller
+class CapitalCompanyController extends Controller implements HasMiddleware
 {
     use RespondsWithApiList;
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware(
+                'permission:'.MenuPermission::CFO_DAFTAR_KAPITAL_PERUSAHAAN->value.'|'.MenuPermission::CFO_PERUSAHAAN->value
+            ),
+        ];
+    }
 
     public function __construct(
         protected CapitalCompanyService $capitalCompanyService
