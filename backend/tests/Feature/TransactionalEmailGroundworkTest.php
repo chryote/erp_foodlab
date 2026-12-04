@@ -67,6 +67,8 @@ describe('Transactional email groundwork', function () {
 
         $rendered = $mail->render();
         expect($rendered)
+            ->toContain('PT. Slaras Nusa Foodlab')
+            ->not->toContain('ERP FoodLab API')
             ->toContain('Detail Pembayaran Mandiri VA')
             ->toContain('INV-CMO-1-ABC123')
             ->toContain('70012 - 998877665544')

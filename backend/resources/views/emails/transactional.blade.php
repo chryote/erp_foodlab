@@ -1,3 +1,6 @@
+@php
+    $brandName = trim((string) (config('mail.hostinger.display_name') ?: config('mail.from.name') ?: 'PT. Slaras Nusa Foodlab'));
+@endphp
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -13,7 +16,7 @@
                     <tr>
                         <td style="padding:24px 28px 16px;border-bottom:1px solid #e4e4e7;background-color:#fafafa;">
                             <div style="font-size:12px;font-weight:600;color:#71717a;text-transform:uppercase;letter-spacing:0.05em;">
-                                {{ config('app.name', 'ERP FoodLab') }}
+                                {{ $brandName }}
                             </div>
                             <h1 style="margin:8px 0 0;font-size:20px;line-height:1.3;font-weight:700;color:#18181b;">
                                 {{ $heading }}
@@ -63,7 +66,7 @@
                     </tr>
                     <tr>
                         <td style="padding:16px 28px;border-top:1px solid #e4e4e7;background-color:#fafafa;font-size:12px;color:#71717a;text-align:center;">
-                            Email ini dikirim secara otomatis oleh sistem {{ config('app.name', 'ERP FoodLab') }}.
+                            Email ini dikirim secara otomatis oleh sistem {{ $brandName }}.
                         </td>
                     </tr>
                 </table>
