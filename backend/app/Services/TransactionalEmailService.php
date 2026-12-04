@@ -219,7 +219,7 @@ class TransactionalEmailService
             return $mailable->subject;
         }
 
-        return (string) config('app.name', 'ERP FoodLab');
+        return (string) (config('mail.hostinger.display_name') ?: 'PT. Slaras Nusa Foodlab');
     }
 
     private function htmlToPlainText(string $html): string

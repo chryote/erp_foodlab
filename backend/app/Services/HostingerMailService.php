@@ -117,7 +117,10 @@ class HostingerMailService
         $mailboxId = $mailbox['resourceId'];
         $baseUrl = rtrim((string) config('mail.hostinger.base_url', 'https://api.mail.hostinger.com'), '/');
 
-        $resolvedDisplayName = trim((string) ($displayName ?? config('mail.hostinger.display_name', config('app.name', 'ERP FoodLab'))));
+        $resolvedDisplayName = trim((string) ($displayName ?? config('mail.hostinger.display_name', 'PT. Slaras Nusa Foodlab')));
+        if ($resolvedDisplayName === '') {
+            $resolvedDisplayName = 'PT. Slaras Nusa Foodlab';
+        }
 
         $payload = array_filter([
             'to' => array_values($to),
