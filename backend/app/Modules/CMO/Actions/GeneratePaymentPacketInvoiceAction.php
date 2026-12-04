@@ -46,6 +46,11 @@ class GeneratePaymentPacketInvoiceAction
             ]);
         }
 
+        $existingPaid = $this->findLatestPaidInvoice((int) $snapshotPacket->getKey());
+        if ($existingPaid !== null) {
+            return $this->loadInvoiceRelations($existingPaid, includeContract: true);
+        }
+
         $packagePrice = round((float) ($defaultPackage->price ?? 0), 2);
         $additionalItemsTotal = round((float) PaymentPacketItem::query()
             ->where('payment_packet_id', $snapshotPacket->getKey())
@@ -112,8 +117,11 @@ class GeneratePaymentPacketInvoiceAction
             );
         }
 
-        /** @var PaymentPacketInvoice $invoice */
-        $invoice = DB::transaction(function () use (
+        [
+            'invoice' => $invoice,
+            'mutated' => $mutated,
+            'should_notify' => $shouldNotify,
+        ] = DB::transaction(function () use (
             $paymentPacket,
             $attributes,
             $requestedBank,
@@ -121,7 +129,7 @@ class GeneratePaymentPacketInvoiceAction
             $needsNewOrderId,
             $targetOrderId,
             $chargeResult
-        ): PaymentPacketInvoice {
+        ): array {
             $lockedPacket = PaymentPacket::query()
                 ->with([
                     'defaultPackage.packet',
@@ -138,6 +146,15 @@ class GeneratePaymentPacketInvoiceAction
                 throw ValidationException::withMessages([
                     'default_package_id' => ['Paket default tidak ditemukan atau sudah dihapus.'],
                 ]);
+            }
+
+            $existingPaid = $this->findLatestPaidInvoice((int) $lockedPacket->getKey(), lockForUpdate: true);
+            if ($existingPaid !== null) {
+                return [
+                    'invoice' => $existingPaid,
+                    'mutated' => false,
+                    'should_notify' => false,
+                ];
             }
 
             $ownerId = (int) $lockedPacket->company_owner_id;
@@ -198,10 +215,14 @@ class GeneratePaymentPacketInvoiceAction
 
                 $existingPending->update($updateData);
 
-                return $existingPending;
+                return [
+                    'invoice' => $existingPending,
+                    'mutated' => true,
+                    'should_notify' => $needsNewOrderId,
+                ];
             }
 
-            return PaymentPacketInvoice::query()->create([
+            $created = PaymentPacketInvoice::query()->create([
                 'order_id' => $targetOrderId,
                 'company_owner_id' => $ownerId,
                 'payment_packet_id' => (int) $lockedPacket->getKey(),
@@ -217,26 +238,62 @@ class GeneratePaymentPacketInvoiceAction
                 'expires_at' => $resolvedExpiresAt,
                 'paid_at' => null,
             ]);
+
+            return [
+                'invoice' => $created,
+                'mutated' => true,
+                'should_notify' => true,
+            ];
         });
+
+        if (! $mutated) {
+            return $this->loadInvoiceRelations($invoice, includeContract: true);
+        }
 
         $ownerId = (int) $invoice->company_owner_id;
         CompanyOwnerScope::forgetListCache(PaymentPacketInvoiceService::CACHE_KEY_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(PaymentPacketService::CACHE_KEY_LIST, $ownerId);
         Cache::forget(CmoService::CACHE_KEY);
 
-        $loadedInvoice = $invoice->refresh()->load([
+        $loadedInvoice = $this->loadInvoiceRelations($invoice->refresh());
+
+        if ($shouldNotify) {
+            app(PaymentPacketEmailNotifier::class)->sendInvoiceDetail($loadedInvoice);
+        }
+
+        return $loadedInvoice;
+    }
+
+    private function findLatestPaidInvoice(int $paymentPacketId, bool $lockForUpdate = false): ?PaymentPacketInvoice
+    {
+        $query = PaymentPacketInvoice::query()
+            ->where('payment_packet_id', $paymentPacketId)
+            ->where('payment_status', PaymentInvoiceStatus::Paid->value)
+            ->whereNull('deleted_at')
+            ->latest('id');
+
+        if ($lockForUpdate) {
+            $query->lockForUpdate();
+        }
+
+        return $query->first();
+    }
+
+    private function loadInvoiceRelations(PaymentPacketInvoice $invoice, bool $includeContract = false): PaymentPacketInvoice
+    {
+        $relations = [
             'companyOwner',
             'paymentPacket.expedition',
             'defaultPackage.packet',
             'defaultPackage.company',
             'defaultPackage.packetVendor',
-        ]);
+        ];
 
-        if ($existingPending === null || $needsNewOrderId) {
-            app(PaymentPacketEmailNotifier::class)->sendInvoiceDetail($loadedInvoice);
+        if ($includeContract) {
+            $relations[] = 'paymentPacket.contract.primaryDocument';
         }
 
-        return $loadedInvoice;
+        return $invoice->load($relations);
     }
 
     private function computeGrossAmount(float $packagePrice, float $additionalItemsTotal, float $deliveryFee): float

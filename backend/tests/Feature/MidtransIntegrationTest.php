@@ -115,6 +115,51 @@ describe('Midtrans CMO PaymentPacketInvoice integration', function () {
         Http::assertSentCount(3);
     });
 
+    it('skips Midtrans charge and invoice email when generate-invoice is called on a PaymentPacket that already has a paid invoice', function () {
+        config()->set('midtrans.server_key', 'SB-Mid-server-PAIDSKIP');
+        config()->set('midtrans.base_url', 'https://api.sandbox.midtrans.com');
+        config()->set('midtrans.charge_in_tests', true);
+        config()->set('mail.hostinger.token', 'test-hostinger-paid-skip');
+        config()->set('mail.hostinger.mailbox_id', 'ACtestmailbox01');
+        config()->set('mail.hostinger.send_in_tests', true);
+
+        Http::fake();
+
+        $company = Company::factory()->create();
+        $package = DefaultPackage::factory()->create([
+            'company_owner_id' => $company->id,
+            'price' => 500000.00,
+        ]);
+        $packet = PaymentPacket::factory()->create([
+            'company_owner_id' => $company->id,
+            'default_package_id' => $package->id,
+            'email' => 'paid-mitra@example.com',
+        ]);
+
+        $paidInvoice = PaymentPacketInvoice::factory()->create([
+            'order_id' => 'INV-CMO-PAID-001',
+            'company_owner_id' => $company->id,
+            'payment_packet_id' => $packet->id,
+            'default_package_id' => $package->id,
+            'gross_amount' => 500000.00,
+            'payment_status' => PaymentInvoiceStatus::Paid,
+            'bank' => 'MANDIRI',
+            'va_number' => '70012 - 999888777666',
+            'paid_at' => now()->subMinutes(5),
+        ]);
+
+        $this->postJson("/api/v1/modules/cmo/payment-packets/{$packet->id}/generate-invoice", [
+            'bank' => 'bca',
+        ])->assertOk()
+            ->assertJsonPath('data.id', $paidInvoice->id)
+            ->assertJsonPath('data.order_id', 'INV-CMO-PAID-001')
+            ->assertJsonPath('data.payment_status', PaymentInvoiceStatus::Paid->value)
+            ->assertJsonPath('data.bank', 'MANDIRI');
+
+        Http::assertNothingSent();
+        expect(PaymentPacketInvoice::query()->where('payment_packet_id', $packet->id)->count())->toBe(1);
+    });
+
     it('verifies Midtrans webhook SHA-512 signature, updates invoice status across lifecycle, and invalidates caches', function () {
         config()->set('midtrans.server_key', 'SB-Mid-server-WEBHOOK');
         config()->set('midtrans.signature_secret_key', 'Mid-server-ALTSECRET');

@@ -364,6 +364,20 @@ class DefaultPackageService
                 AllowedFilter::exact('company_owner_id'),
                 AllowedFilter::exact('company_id'),
                 AllowedFilter::exact('packet_vendor_id'),
+                $this->notNullBooleanFilter('has_company', 'company_id'),
+                $this->notNullBooleanFilter('has_packet_vendor', 'packet_vendor_id'),
+                AllowedFilter::callback('owner_type', function (Builder $query, mixed $value): void {
+                    if (is_array($value)) {
+                        return;
+                    }
+
+                    $normalized = strtolower(trim((string) $value));
+                    if ($normalized === 'company') {
+                        $query->whereNotNull('company_id');
+                    } elseif (in_array($normalized, ['packet_vendor', 'vendor'], true)) {
+                        $query->whereNotNull('packet_vendor_id');
+                    }
+                }),
                 AllowedFilter::exact('packet_category_id'),
                 AllowedFilter::exact('packet_id'),
                 AllowedFilter::exact('item_packet_id'),
@@ -412,6 +426,22 @@ class DefaultPackageService
         $query->allowedIncludes($availableIncludes);
 
         return $query;
+    }
+
+    private function notNullBooleanFilter(string $name, string $column): AllowedFilter
+    {
+        return AllowedFilter::callback($name, static function (Builder $query, mixed $value) use ($column): void {
+            if (is_array($value)) {
+                return;
+            }
+
+            $parsed = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($parsed === null) {
+                return;
+            }
+
+            $parsed ? $query->whereNotNull($column) : $query->whereNull($column);
+        });
     }
 
     private function assertActiveParents(
