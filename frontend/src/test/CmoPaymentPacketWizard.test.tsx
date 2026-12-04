@@ -414,10 +414,27 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     renderPage();
 
     const workspace = await screen.findByTestId('payment-packet-crud-workspace');
+    expect(
+      screen.queryByTestId('cmo-paket-usaha-selection-card')
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Input Paket Pembayaran')).toBeInTheDocument();
     expect(workspace).not.toHaveAttribute('role', 'dialog');
     expect(screen.getByTestId('payment-packet-split-layout')).toBeInTheDocument();
     expect(screen.getByTestId('payment-packet-form-panel')).toBeInTheDocument();
     expect(screen.getByTestId('payment-packet-table-panel')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Input DP' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('tablist', { name: 'Jenis pembayaran' })).toHaveClass(
+      'gap-1',
+      'border-b',
+      'border-border'
+    );
+    expect(screen.getByRole('tab', { name: 'Input Pelunasan' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('tab', { name: 'Input Langsung Lunas' })
+    ).toBeInTheDocument();
     expect(screen.getByTestId('payment-packet-wizard')).not.toHaveClass(
       'rounded-xl',
       'border',
@@ -430,8 +447,32 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     // Existing row appears in right DataTable
     expect(await screen.findByText('Budi Existing')).toBeInTheDocument();
 
-    // Pilih Paket only includes Brand A packages (not Brand B)
+    // The brand selector precedes Pilih Paket and scopes the available packages.
     const packageSelect = screen.getByRole('combobox', { name: 'Pilih Paket' });
+    const brandSelect = screen.getByRole('combobox', { name: 'Pilih Brand' });
+    expect(screen.getByTestId('payment-packet-brand-select-field')).toHaveClass(
+      'sm:grid-cols-[140px_minmax(0,1fr)]'
+    );
+    expect(
+      screen.getByTestId('payment-packet-default_package_id-select-field')
+    ).toHaveClass('sm:grid-cols-[140px_minmax(0,1fr)]');
+    expect(
+      Boolean(
+        brandSelect.compareDocumentPosition(packageSelect) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    ).toBe(true);
+    fireEvent.focus(brandSelect);
+    fireEvent.change(brandSelect, { target: { value: 'Brand B' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'Brand B' }));
+    expect(brandSelect).toHaveValue('Brand B');
+    fireEvent.focus(packageSelect);
+    expect(
+      await screen.findByRole('option', { name: /Paket Sultan B/ })
+    ).toBeInTheDocument();
+    fireEvent.focus(brandSelect);
+    fireEvent.change(brandSelect, { target: { value: 'Brand A' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'Brand A' }));
     fireEvent.focus(packageSelect);
     expect(
       await screen.findByRole('option', { name: /Paket Hemat A/ })
@@ -590,10 +631,108 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     expect(await screen.findByTestId('payment-packet-wizard-step-1')).toBeInTheDocument();
   });
 
+  it('switches payment tabs while reusing the same packet input form', async () => {
+    renderPage();
+
+    await screen.findByTestId('payment-packet-wizard-step-1');
+    fireEvent.click(screen.getByRole('tab', { name: 'Input Pelunasan' }));
+
+    expect(screen.getByRole('tab', { name: 'Input Pelunasan' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByTestId('payment-packet-nik-input')).toBeInTheDocument();
+    expect(screen.getByTestId('payment-packet-brand-select')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(apiClient.fetchPaymentPackets).toHaveBeenCalledWith(
+        expect.objectContaining({ payment_type: 'Pelunasan' })
+      );
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Input Langsung Lunas' }));
+    expect(
+      screen.getByRole('tab', { name: 'Input Langsung Lunas' })
+    ).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('payment-packet-nik-input')).toBeInTheDocument();
+  });
+
+  it('lazy-loads brand options in pages of ten within a five-row combobox', async () => {
+    const packages = Array.from({ length: 12 }, (_, index) => ({
+      id: 200 + index,
+      company_owner_id: 21,
+      brand_name: `Lazy Brand ${String(index + 1).padStart(2, '0')}`,
+      packet_id: 200 + index,
+      packet_category_id: 1,
+      price: 1000,
+    }));
+    vi.mocked(apiClient.fetchDefaultPackages).mockImplementation(
+      async (params) => {
+        if (params?.page !== undefined) {
+          const page = params.page;
+          const data = page === 2 ? packages.slice(10) : packages.slice(0, 10);
+          return {
+            data,
+            meta: {
+              count: data.length,
+              total: packages.length,
+              page,
+              per_page: 10,
+              last_page: 2,
+            },
+          };
+        }
+        return {
+          data: defaultPackages,
+          meta: { count: defaultPackages.length },
+        };
+      }
+    );
+
+    renderPage();
+
+    const brandCombobox = await screen.findByTestId('payment-packet-brand-select');
+    fireEvent.focus(brandCombobox);
+    expect(
+      await screen.findByRole('option', { name: 'Lazy Brand 01' })
+    ).toBeInTheDocument();
+    const listbox = screen.getByRole('listbox', { name: 'Pilih Brand' });
+    expect(listbox).toHaveClass('max-h-48');
+    expect(apiClient.fetchDefaultPackages).toHaveBeenCalledWith(
+      expect.objectContaining({
+        company_owner_id: 21,
+        page: 1,
+        per_page: 10,
+      })
+    );
+
+    Object.defineProperties(listbox, {
+      scrollHeight: { configurable: true, value: 360 },
+      clientHeight: { configurable: true, value: 180 },
+      scrollTop: { configurable: true, writable: true, value: 160 },
+    });
+    fireEvent.scroll(listbox);
+
+    expect(
+      await screen.findByRole('option', { name: 'Lazy Brand 12' })
+    ).toBeInTheDocument();
+    expect(apiClient.fetchDefaultPackages).toHaveBeenCalledWith(
+      expect.objectContaining({
+        company_owner_id: 21,
+        page: 2,
+        per_page: 10,
+      })
+    );
+  });
+
   it('supports Detail modal, Invoice modal, Edit wizard hydration, and Delete confirmation', async () => {
     renderPage();
 
     expect(await screen.findByText('Budi Existing')).toBeInTheDocument();
+    const editAction = screen.getByRole('button', { name: 'Ubah Budi Existing' });
+    const deleteAction = screen.getByRole('button', { name: 'Hapus Budi Existing' });
+    expect(editAction).toHaveClass('h-8', 'w-8', 'p-0');
+    expect(deleteAction).toHaveClass('h-8', 'w-8', 'p-0');
+    expect(deleteAction.className).toBe(editAction.className);
 
     // Detail modal
     fireEvent.click(screen.getByTestId('detail-row-1'));

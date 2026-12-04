@@ -10,9 +10,10 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/api/client';
 import {
-  CmoHorizontalMenu,
   DEFAULT_CMO_MODULE,
 } from '@/modules/CMO/CmoModuleCard';
+import { CascadingHorizontalMenu } from '@/components/ui/HorizontalMenuCard';
+import { CMO_PAGE_MENU_ITEMS } from '@/pages/menu/CMO/cmoMenuItems';
 import { DEFAULT_CFO_MODULE } from '@/modules/CFO/CfoModuleCard';
 import { DEFAULT_CHO_MODULE } from '@/modules/CHO/ChoModuleCard';
 import { DEFAULT_CPO_MODULE } from '@/modules/CPO/CpoModuleCard';
@@ -157,42 +158,37 @@ describe('CMO Master Ekspedisi & Expedition CRUD', () => {
     });
   });
 
-  it('renders Master Ekspedisi HorizontalMenuCard with child menu Input Ekspedisi', () => {
+  it('renders Kelola ekspedisi as a direct CMO menu item', () => {
     const onSelect = vi.fn();
     const onSelectChild = vi.fn();
 
     render(
-      <CmoHorizontalMenu onSelect={onSelect} onSelectChild={onSelectChild} />
+      <CascadingHorizontalMenu
+        items={CMO_PAGE_MENU_ITEMS}
+        accent="cmo"
+        ariaLabel="CMO Submenu"
+        testId="cmo-horizontal-menu"
+        onSelect={onSelect}
+        onSelectChild={onSelectChild}
+      />
     );
 
-    const masterCard = screen.getByTestId(
-      'horizontal-menu-card-MASTER_EKSPEDISI'
-    );
-    expect(masterCard).toHaveTextContent('Master Ekspedisi');
-    expect(
-      screen.queryByTestId('horizontal-menu-card-INPUT_EKSPEDISI')
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(masterCard);
-    expect(onSelect).toHaveBeenCalledWith(
-      expect.objectContaining({
-        code: 'MASTER_EKSPEDISI',
-        title: 'Master Ekspedisi',
-      })
-    );
-
-    const inputCard = screen.getByTestId(
+    const expeditionCard = screen.getByTestId(
       'horizontal-menu-card-INPUT_EKSPEDISI'
     );
-    expect(inputCard).toHaveTextContent('Input Ekspedisi');
+    expect(expeditionCard).toHaveTextContent('Kelola ekspedisi');
+    expect(
+      screen.queryByTestId('horizontal-menu-card-MASTER_EKSPEDISI')
+    ).not.toBeInTheDocument();
 
-    fireEvent.click(inputCard);
-    expect(onSelectChild).toHaveBeenCalledWith(
+    fireEvent.click(expeditionCard);
+    expect(onSelect).toHaveBeenCalledWith(
       expect.objectContaining({
         code: 'INPUT_EKSPEDISI',
-        title: 'Input Ekspedisi',
+        title: 'Kelola ekspedisi',
       })
     );
+    expect(onSelectChild).not.toHaveBeenCalled();
   });
 
   it('performs Expedition CRUD, incremental loading, search, and sort on the CMO page', async () => {
@@ -308,7 +304,7 @@ describe('CMO Master Ekspedisi & Expedition CRUD', () => {
     });
   });
 
-  it('opens Input Ekspedisi modal from CMO -> Master Ekspedisi in DashboardFlowSimulator', async () => {
+  it('opens Input Ekspedisi modal from the direct CMO menu item in DashboardFlowSimulator', async () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -325,9 +321,6 @@ describe('CMO Master Ekspedisi & Expedition CRUD', () => {
     fireEvent.click(screen.getByTestId('module-card-CMO'));
 
     expect(screen.getByTestId('cmo-horizontal-menu')).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByTestId('horizontal-menu-card-MASTER_EKSPEDISI')
-    );
     fireEvent.click(
       screen.getByTestId('horizontal-menu-card-INPUT_EKSPEDISI')
     );

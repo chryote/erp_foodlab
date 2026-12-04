@@ -40,8 +40,17 @@ export const getDashboardMenuRoute = (
   moduleCode: ErpModuleCode,
   menuItem: HorizontalMenuItem,
   childItem?: HorizontalMenuItem
-) =>
-  `/dashboard/company/${companyId}/menu/${moduleCode}/${menuItem.code}/${childItem ? toSlug(childItem.title) : 'direct'}`;
+) => {
+  if (
+    moduleCode === 'CMO' &&
+    menuItem.code === 'INPUT_EKSPEDISI' &&
+    !childItem
+  ) {
+    return `/dashboard/company/${companyId}/menu/CMO/MASTER_EKSPEDISI/input-ekspedisi`;
+  }
+
+  return `/dashboard/company/${companyId}/menu/${moduleCode}/${menuItem.code}/${childItem ? toSlug(childItem.title) : 'direct'}`;
+};
 
 export const getDashboardMenuCompanyId = (pathname: string) => {
   const match = pathname.match(/^\/dashboard\/company\/(\d+)\/menu\//);

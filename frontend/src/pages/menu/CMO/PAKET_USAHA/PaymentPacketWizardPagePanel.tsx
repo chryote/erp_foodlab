@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import type {
   Company,
   DefaultPackage,
@@ -13,6 +14,7 @@ import type {
   PaymentType,
   SyncPaymentPacketItemInput,
 } from '@/api/client';
+import { fetchDefaultPackages } from '@/api/client';
 import {
   Badge,
   Button,
@@ -52,6 +54,8 @@ interface WizardPacketItemDraft {
   price: string;
 }
 
+const BRAND_OPTIONS_PAGE_SIZE = 10;
+
 interface ApiComboboxOption {
   value: string;
   label: string;
@@ -65,6 +69,14 @@ interface ApiComboboxProps {
   placeholder: string;
   disabled?: boolean;
   onChange: (value: string) => void;
+  loading?: boolean;
+  loadingMore?: boolean;
+  hasMore?: boolean;
+  error?: string | null;
+  onOpenChange?: (open: boolean) => void;
+  onSearchChange?: (search: string) => void;
+  onLoadMore?: () => void;
+  onRetry?: () => void;
 }
 
 const ApiCombobox: React.FC<ApiComboboxProps> = ({
@@ -75,6 +87,14 @@ const ApiCombobox: React.FC<ApiComboboxProps> = ({
   placeholder,
   disabled = false,
   onChange,
+  loading = false,
+  loadingMore = false,
+  hasMore = false,
+  error = null,
+  onOpenChange,
+  onSearchChange,
+  onLoadMore,
+  onRetry,
 }) => {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -93,25 +113,35 @@ const ApiCombobox: React.FC<ApiComboboxProps> = ({
       .slice(0, 50);
   }, [options, search]);
 
+  const updateOpen = (nextOpen: boolean) => {
+    setOpen(nextOpen);
+    onOpenChange?.(nextOpen);
+  };
+
   const selectOption = (option: ApiComboboxOption) => {
     onChange(option.value);
     setSearch('');
-    setOpen(false);
+    onSearchChange?.('');
+    updateOpen(false);
     setActiveIndex(0);
   };
 
   return (
     <div
-      className="grid grid-cols-1 items-center gap-1 md:grid-cols-[150px_minmax(0,1fr)] md:gap-3"
+      data-testid={`${id}-field`}
+      className="grid grid-cols-1 items-center gap-1.5 sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-3"
       onBlur={(event) => {
         if (
           !event.currentTarget.contains(event.relatedTarget as Node | null)
         ) {
-          setOpen(false);
+          updateOpen(false);
         }
       }}
     >
-      <label htmlFor={id} className="text-sm font-medium text-foreground">
+      <label
+        htmlFor={id}
+        className="text-sm font-medium leading-snug text-foreground"
+      >
         {label}
       </label>
       <div className="relative min-w-0">
@@ -127,13 +157,15 @@ const ApiCombobox: React.FC<ApiComboboxProps> = ({
           value={open ? search : (selected?.label ?? '')}
           placeholder={placeholder}
           onFocus={() => {
-            setOpen(true);
+            updateOpen(true);
             setSearch('');
+            onSearchChange?.('');
           }}
           onChange={(event) => {
             setSearch(event.currentTarget.value);
+            onSearchChange?.(event.currentTarget.value);
             setActiveIndex(0);
-            setOpen(true);
+            updateOpen(true);
           }}
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown') {
@@ -148,7 +180,7 @@ const ApiCombobox: React.FC<ApiComboboxProps> = ({
               event.preventDefault();
               selectOption(filteredOptions[activeIndex]);
             } else if (event.key === 'Escape') {
-              setOpen(false);
+              updateOpen(false);
             }
           }}
           className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
@@ -158,9 +190,24 @@ const ApiCombobox: React.FC<ApiComboboxProps> = ({
             id={`${id}-listbox`}
             role="listbox"
             aria-label={label}
-            className="absolute z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md"
+            className="absolute z-50 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md"
+            onScroll={(event) => {
+              const element = event.currentTarget;
+              if (
+                element.scrollHeight - element.scrollTop - element.clientHeight <
+                  32 &&
+                hasMore &&
+                !loadingMore
+              ) {
+                onLoadMore?.();
+              }
+            }}
           >
-            {filteredOptions.length === 0 ? (
+            {loading && filteredOptions.length === 0 ? (
+              <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
+                Memuat brand...
+              </p>
+            ) : filteredOptions.length === 0 && !error ? (
               <p className="px-3 py-2 text-sm text-muted-foreground">
                 Data tidak ditemukan.
               </p>
@@ -187,6 +234,24 @@ const ApiCombobox: React.FC<ApiComboboxProps> = ({
                 </button>
               ))
             )}
+            {error && (
+              <div className="px-3 py-2 text-sm text-destructive">
+                <p role="alert">{error}</p>
+                <button
+                  type="button"
+                  className="mt-1 underline"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={onRetry}
+                >
+                  Coba lagi
+                </button>
+              </div>
+            )}
+            {loadingMore && (
+              <p role="status" className="px-3 py-2 text-center text-xs text-muted-foreground">
+                Memuat lebih banyak...
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -196,7 +261,8 @@ const ApiCombobox: React.FC<ApiComboboxProps> = ({
 
 export interface PaymentPacketWizardPanelProps {
   activeCompany: Company | null;
-  brandName: string | null;
+  brandName: string;
+  onBrandChange: (brandName: string) => void;
   initialPaymentType: string | null;
   defaultPackages: DefaultPackage[];
   expeditions: Expedition[];
@@ -246,6 +312,7 @@ export const PaymentPacketWizardPanel: React.FC<
 > = ({
   activeCompany,
   brandName,
+  onBrandChange,
   initialPaymentType,
   defaultPackages,
   expeditions,
@@ -315,6 +382,8 @@ export const PaymentPacketWizardPanel: React.FC<
 
   const [localError, setLocalError] = useState<string | null>(null);
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
+  const [brandSearch, setBrandSearch] = useState('');
+  const [brandComboboxOpen, setBrandComboboxOpen] = useState(false);
 
   useEffect(() => {
     const handleOutside = (event: MouseEvent) => {
@@ -349,24 +418,104 @@ export const PaymentPacketWizardPanel: React.FC<
     true
   );
 
+  const normalizedBrandSearch = brandSearch.trim();
+  const brandOptionsQuery = useInfiniteQuery({
+    queryKey: [
+      'cmo',
+      'payment-packet-brand-options',
+      activeCompany?.id,
+      normalizedBrandSearch,
+    ],
+    queryFn: ({ pageParam }) =>
+      fetchDefaultPackages({
+        page: pageParam,
+        per_page: BRAND_OPTIONS_PAGE_SIZE,
+        company_owner_id: activeCompany?.id,
+        search: normalizedBrandSearch || undefined,
+        sort: 'brand_name,id',
+        include: 'company,packetVendor,packetCategory,packet,ingredients.item',
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) => {
+      if (lastPage.meta.last_page !== undefined) {
+        return lastPageParam < lastPage.meta.last_page
+          ? lastPageParam + 1
+          : undefined;
+      }
+      return lastPage.data.length === BRAND_OPTIONS_PAGE_SIZE
+        ? lastPageParam + 1
+        : undefined;
+    },
+    enabled: brandComboboxOpen && activeCompany !== null,
+  });
+  const brandOptionPackages = useMemo(
+    () => brandOptionsQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    [brandOptionsQuery.data]
+  );
+  const pagedBrandNames = useMemo(() => {
+    const namesByBrand = new Map<string, string>();
+    brandOptionPackages.forEach((pkg) => {
+      const name = pkg.brand_name.trim();
+      const normalizedName = name.toLocaleLowerCase();
+      if (name && !namesByBrand.has(normalizedName)) {
+        namesByBrand.set(normalizedName, name);
+      }
+    });
+    return Array.from(namesByBrand.values()).sort((first, second) =>
+      first.localeCompare(second, 'id', { sensitivity: 'base' })
+    );
+  }, [brandOptionPackages]);
+  const brandOptionsError =
+    brandOptionsQuery.error instanceof Error
+      ? brandOptionsQuery.error.message
+      : brandOptionsQuery.error
+        ? 'Gagal memuat daftar brand Paket Usaha.'
+        : null;
+  const availableDefaultPackages = useMemo(() => {
+    const packagesById = new Map<number, DefaultPackage>();
+    brandOptionPackages.forEach((pkg) => packagesById.set(pkg.id, pkg));
+    defaultPackages.forEach((pkg) => packagesById.set(pkg.id, pkg));
+    return Array.from(packagesById.values());
+  }, [brandOptionPackages, defaultPackages]);
+
   const brandPackages = useMemo(() => {
     const normalizedBrand = brandName?.trim().toLowerCase() ?? '';
     if (!normalizedBrand) {
-      return defaultPackages;
+      return availableDefaultPackages;
     }
-    return defaultPackages.filter(
+    return availableDefaultPackages.filter(
       (pkg) => pkg.brand_name?.trim().toLowerCase() === normalizedBrand
     );
-  }, [brandName, defaultPackages]);
+  }, [availableDefaultPackages, brandName]);
 
   const packageOptions = useMemo(() => {
     const source =
-      brandPackages.length > 0 ? brandPackages : defaultPackages;
+      brandPackages.length > 0 ? brandPackages : availableDefaultPackages;
     return source.map((pkg) => ({
       value: String(pkg.id),
       label: `${pkg.packet?.name ?? pkg.brand_name} — ${pkg.packet_category?.name ?? '-'} (${getDefaultPackageOwnerLabel(pkg)}) • ${formatCapitalIdr(Number(pkg.price ?? 0))}`,
     }));
-  }, [brandPackages, defaultPackages]);
+  }, [availableDefaultPackages, brandPackages]);
+
+  const brandOptions = useMemo(
+    () => {
+      const optionsByBrand = new Map<string, string>();
+      [...pagedBrandNames, brandName]
+        .map((name) => name.trim())
+        .filter(Boolean)
+        .forEach((name) => {
+          const normalized = name.toLocaleLowerCase();
+          if (!optionsByBrand.has(normalized)) {
+            optionsByBrand.set(normalized, name);
+          }
+        });
+      return Array.from(optionsByBrand.values()).map((name) => ({
+        value: name,
+        label: name,
+      }));
+    },
+    [brandName, pagedBrandNames]
+  );
 
   const resetWizard = useCallback(() => {
     setStep(1);
@@ -374,7 +523,8 @@ export const PaymentPacketWizardPanel: React.FC<
     setGeneratedInvoice(null);
     setStatusSyncMessage(null);
     setCountdownLabel(null);
-    const firstPkg = brandPackages[0] ?? defaultPackages[0] ?? null;
+    const firstPkg =
+      brandPackages[0] ?? availableDefaultPackages[0] ?? null;
     setDefaultPackageId(firstPkg ? String(firstPkg.id) : '');
     setPaymentType(
       initialPaymentType || DEFAULT_CMO_ENUMS.payment_type[0]?.value || 'DP'
@@ -400,7 +550,7 @@ export const PaymentPacketWizardPanel: React.FC<
     setDropdownOpen(false);
     setNextRowId(1);
     setLocalError(null);
-  }, [brandPackages, defaultPackages, initialPaymentType]);
+  }, [availableDefaultPackages, brandPackages, initialPaymentType]);
 
   // Pre-select first package & payment_type when entering fresh
   useEffect(() => {
@@ -410,17 +560,29 @@ export const PaymentPacketWizardPanel: React.FC<
     if (initialPaymentType) {
       setPaymentType(initialPaymentType);
     }
-    const available = brandPackages.length > 0 ? brandPackages : defaultPackages;
+    const available =
+      brandPackages.length > 0 ? brandPackages : availableDefaultPackages;
     if (available.length > 0 && !available.some((p) => String(p.id) === defaultPackageId)) {
       setDefaultPackageId(String(available[0].id));
     }
+    const selectedPackage = availableDefaultPackages.find(
+      (pkg) => String(pkg.id) === defaultPackageId
+    );
+    if (
+      selectedPackage &&
+      selectedPackage.brand_name.trim() !== brandName
+    ) {
+      onBrandChange(selectedPackage.brand_name.trim());
+    }
   }, [
+    availableDefaultPackages,
     brandPackages,
+    brandName,
     defaultPackageId,
-    defaultPackages,
     draftPacket,
     editingPacket,
     initialPaymentType,
+    onBrandChange,
   ]);
 
   // Hydrate when editing an existing packet
@@ -432,6 +594,13 @@ export const PaymentPacketWizardPanel: React.FC<
     setDraftPacket(editingPacket);
     setGeneratedInvoice(editingPacket.invoices?.[0] ?? null);
     setDefaultPackageId(String(editingPacket.default_package_id));
+    onBrandChange(
+      editingPacket.default_package?.brand_name?.trim() ??
+        availableDefaultPackages.find(
+          (pkg) => pkg.id === editingPacket.default_package_id
+        )?.brand_name ??
+        ''
+    );
     setPaymentType(String(editingPacket.payment_type));
     setNik(editingPacket.nik ?? '');
     setName(editingPacket.name ?? '');
@@ -486,7 +655,7 @@ export const PaymentPacketWizardPanel: React.FC<
     setItemSearch('');
     setDropdownOpen(false);
     setLocalError(null);
-  }, [editingPacket]);
+  }, [availableDefaultPackages, editingPacket, onBrandChange]);
 
   const populateDefaultItemsFromPackage = useCallback(
     (packageId: number, existingPacket: PaymentPacket | null) => {
@@ -514,7 +683,7 @@ export const PaymentPacketWizardPanel: React.FC<
       }
 
       const pkg =
-        defaultPackages.find((p) => Number(p.id) === packageId) ??
+        availableDefaultPackages.find((p) => Number(p.id) === packageId) ??
         existingPacket?.default_package ??
         null;
 
@@ -569,7 +738,7 @@ export const PaymentPacketWizardPanel: React.FC<
 
       setDefaultItemRows(rows);
     },
-    [defaultPackages, ingredients, itemPackets, items]
+    [availableDefaultPackages, ingredients, itemPackets, items]
   );
 
   // Screen 1 Submit -> Next
@@ -969,6 +1138,41 @@ export const PaymentPacketWizardPanel: React.FC<
           className="flex flex-col gap-3"
         >
           <ApiCombobox
+            id="payment-packet-brand-select"
+            label="Pilih Brand"
+            options={brandOptions}
+            value={brandName}
+            placeholder="Cari atau pilih brand..."
+            loading={brandOptionsQuery.isLoading}
+            loadingMore={brandOptionsQuery.isFetchingNextPage}
+            hasMore={Boolean(brandOptionsQuery.hasNextPage)}
+            error={brandOptionsError}
+            onOpenChange={setBrandComboboxOpen}
+            onSearchChange={setBrandSearch}
+            onLoadMore={() => {
+              if (
+                brandOptionsQuery.hasNextPage &&
+                !brandOptionsQuery.isFetchingNextPage
+              ) {
+                void brandOptionsQuery.fetchNextPage();
+              }
+            }}
+            onRetry={() => void brandOptionsQuery.refetch()}
+            onChange={(nextBrand) => {
+              setLocalError(null);
+              onBrandChange(nextBrand);
+              const normalizedBrand = nextBrand.trim().toLocaleLowerCase();
+              const firstBrandPackage = availableDefaultPackages.find(
+                (pkg) =>
+                  pkg.brand_name.trim().toLocaleLowerCase() === normalizedBrand
+              );
+              setDefaultPackageId(
+                firstBrandPackage ? String(firstBrandPackage.id) : ''
+              );
+            }}
+          />
+
+          <ApiCombobox
             id="payment-packet-default_package_id-select"
             label="Pilih Paket"
             options={packageOptions}
@@ -977,22 +1181,12 @@ export const PaymentPacketWizardPanel: React.FC<
             onChange={(nextValue) => {
               setLocalError(null);
               setDefaultPackageId(nextValue);
-            }}
-          />
-
-          <SelectInput
-            id="payment-packet-payment_type-select"
-            data-testid="payment-packet-payment_type-select"
-            label="Jenis Pembayaran"
-            labelPlacement="left"
-            options={DEFAULT_CMO_ENUMS.payment_type.map((opt) => ({
-              value: opt.value,
-              label: opt.nama,
-            }))}
-            value={paymentType}
-            onChange={(e) => {
-              setLocalError(null);
-              setPaymentType(e.target.value);
+              const selectedPackage = availableDefaultPackages.find(
+                (pkg) => String(pkg.id) === nextValue
+              );
+              if (selectedPackage) {
+                onBrandChange(selectedPackage.brand_name.trim());
+              }
             }}
           />
 

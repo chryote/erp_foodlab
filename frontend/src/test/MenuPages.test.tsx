@@ -83,41 +83,31 @@ describe('Dashboard menu pages', () => {
     ).toBeNull();
   });
 
-  it('places Input Ekspedisi under Master Ekspedisi in CMO and resolves its page', () => {
+  it('places Kelola ekspedisi in the CMO menu and keeps its current route', () => {
     const cmoMenu = COMPANY_MENU_MODULES.find(
       (module) => module.code === 'CMO'
     );
-    const masterEkspedisiMenu = cmoMenu?.items.find(
-      (menuItem) => menuItem.code === 'MASTER_EKSPEDISI'
-    );
-    const inputEkspedisiItem = masterEkspedisiMenu?.children?.find(
-      (childItem) => childItem.code === 'INPUT_EKSPEDISI'
+    const expeditionMenu = cmoMenu?.items.find(
+      (menuItem) => menuItem.code === 'INPUT_EKSPEDISI'
     );
 
-    expect(masterEkspedisiMenu?.title).toBe('Master Ekspedisi');
-    expect(inputEkspedisiItem).toEqual(
+    expect(expeditionMenu).toEqual(
       expect.objectContaining({
         code: 'INPUT_EKSPEDISI',
-        title: 'Input Ekspedisi',
+        title: 'Kelola ekspedisi',
       })
     );
 
-    const route =
-      masterEkspedisiMenu && inputEkspedisiItem
-        ? getDashboardMenuRoute(
-            1,
-            'CMO',
-            masterEkspedisiMenu,
-            inputEkspedisiItem
-          )
-        : '';
+    const route = expeditionMenu
+      ? getDashboardMenuRoute(1, 'CMO', expeditionMenu)
+      : '';
     expect(route).toBe(
       '/dashboard/company/1/menu/CMO/MASTER_EKSPEDISI/input-ekspedisi'
     );
     expect(getDashboardMenuPage(route)).not.toBeNull();
   });
 
-  it('places Paket Usaha in CMO and resolves its page', () => {
+  it('places Input paket pembayaran in CMO and resolves its page', () => {
     const cmoMenu = COMPANY_MENU_MODULES.find(
       (module) => module.code === 'CMO'
     );
@@ -128,7 +118,7 @@ describe('Dashboard menu pages', () => {
     expect(paketUsahaMenu).toEqual(
       expect.objectContaining({
         code: 'PAKET_USAHA',
-        title: 'Paket Usaha',
+        title: 'Input paket pembayaran',
       })
     );
 
