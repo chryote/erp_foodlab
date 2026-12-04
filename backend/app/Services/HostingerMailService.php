@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 
-class HostingerMailClient
+class HostingerMailService
 {
     public function hasToken(): bool
     {
@@ -49,7 +49,7 @@ class HostingerMailClient
             ]);
         }
 
-        $cacheKey = 'erp_foodlab:mail:hostinger_mailbox:'.sha1($token);
+        $cacheKey = 'erp_foodlab:mail:hostinger_mailbox:'.hash('sha256', $token);
 
         return Cache::remember($cacheKey, 3600, function () use ($token): array {
             $baseUrl = rtrim((string) config('mail.hostinger.base_url', 'https://api.mail.hostinger.com'), '/');

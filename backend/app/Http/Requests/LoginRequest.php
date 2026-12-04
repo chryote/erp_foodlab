@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Employee;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Hash;
@@ -39,6 +40,21 @@ class LoginRequest extends FormRequest
         if (! $user || ! Hash::check((string) $this->input('password'), $user->password)) {
             throw ValidationException::withMessages([
                 'email' => ['These credentials do not match our records.'],
+            ]);
+        }
+
+        $hasActiveEmployee = Employee::query()
+            ->whereNull('deleted_at')
+            ->where('user_id', $user->id)
+            ->exists();
+
+        $hasTrashedEmployee = Employee::onlyTrashed()
+            ->where('user_id', $user->id)
+            ->exists();
+
+        if ($hasTrashedEmployee && ! $hasActiveEmployee) {
+            throw ValidationException::withMessages([
+                'email' => ['Akun karyawan telah dinonaktifkan.'],
             ]);
         }
 

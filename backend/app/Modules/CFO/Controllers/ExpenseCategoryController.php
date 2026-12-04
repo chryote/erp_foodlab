@@ -2,6 +2,7 @@
 
 namespace App\Modules\CFO\Controllers;
 
+use App\Enums\MenuPermission;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ExpenseCategoryResource;
@@ -10,10 +11,30 @@ use App\Modules\CFO\Requests\SaveExpenseCategoryRequest;
 use App\Modules\CFO\Services\ExpenseCategoryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class ExpenseCategoryController extends Controller
+class ExpenseCategoryController extends Controller implements HasMiddleware
 {
     use RespondsWithApiList;
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware(
+                'permission:'.implode('|', [
+                    MenuPermission::CFO_MASTER_OPERASIONAL->value,
+                    MenuPermission::CFO_ITEM_OPERASIONAL->value,
+                    MenuPermission::CFO_VIEW_OPERASIONAL->value,
+                ]),
+                only: ['index', 'show']
+            ),
+            new Middleware(
+                'permission:'.MenuPermission::CFO_MASTER_OPERASIONAL->value,
+                only: ['store', 'update', 'destroy']
+            ),
+        ];
+    }
 
     public function __construct(
         protected ExpenseCategoryService $expenseCategoryService

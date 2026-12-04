@@ -4,12 +4,15 @@ namespace App\Modules\CMO\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\PaymentPacketContract;
-use App\Modules\CMO\Actions\SignPaymentPacketContractAction;
+use App\Modules\CMO\Services\PaymentPacketContractService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class PublicContractController extends Controller
 {
+    public function __construct(
+        protected PaymentPacketContractService $paymentPacketContractService,
+    ) {}
     private const RELATIONS = [
         'primaryDocument',
         'paymentPacket.companyOwner',
@@ -48,8 +51,7 @@ class PublicContractController extends Controller
 
     public function sign(
         Request $request,
-        PaymentPacketContract $paymentPacketContract,
-        SignPaymentPacketContractAction $action
+        PaymentPacketContract $paymentPacketContract
     ): JsonResponse {
         $validated = $request->validate([
             'token' => ['required', 'string', 'max:128'],
@@ -62,7 +64,10 @@ class PublicContractController extends Controller
             ], 403);
         }
 
-        $signedContract = $action->execute($paymentPacketContract, $validated['signature_data_url']);
+        $signedContract = $this->paymentPacketContractService->signContract(
+            $paymentPacketContract,
+            $validated['signature_data_url']
+        );
 
         return response()->json([
             'data' => $this->formatContract($signedContract),

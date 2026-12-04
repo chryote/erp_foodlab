@@ -12,7 +12,7 @@ describe('API JSON response enforcement', function () {
                 $methods = $route->methods();
 
                 return str_starts_with($uri, 'api/')
-                    && $uri !== 'api/metrics'
+                    && ! in_array($uri, ['api/metrics', 'api/v1/webhooks/whatsapp', 'api/v1/whatsapp/templates'], true)
                     && in_array('GET', $methods, true)
                     && ! str_contains($uri, '{');
             });
@@ -115,6 +115,19 @@ describe('API JSON response enforcement', function () {
         $documentValidation->assertUnprocessable();
         expect($documentValidation->headers->get('Content-Type'))->toContain('application/json');
         $documentValidation->assertJsonStructure(['message', 'errors' => ['document']]);
+
+        // 403 / 422 JSON for webhook challenge & unconfigured WhatsApp templates proxy
+        $waChallenge = $this->withHeaders(['Accept' => 'text/html'])
+            ->get('/api/v1/webhooks/whatsapp');
+        $waChallenge->assertForbidden();
+        expect($waChallenge->headers->get('Content-Type'))->toContain('application/json');
+        $waChallenge->assertJsonStructure(['message']);
+
+        $waTemplates = $this->withHeaders(['Accept' => 'text/html'])
+            ->get('/api/v1/whatsapp/templates');
+        $waTemplates->assertUnprocessable();
+        expect($waTemplates->headers->get('Content-Type'))->toContain('application/json');
+        $waTemplates->assertJsonStructure(['message', 'errors']);
 
         // 500 Unhandled Server Error
         Route::get('/api/_test-server-error', function () {

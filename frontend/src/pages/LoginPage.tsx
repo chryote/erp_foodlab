@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { login } from '@/api/client';
+import { setAuthUser } from '@/lib/authStorage';
 import { Button, Card, CardHeader, TextInput, ThemeToggle } from '@/components/ui';
 
 export interface LoginPageProps {
@@ -24,6 +25,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
         password,
         device_name: 'erp-web',
       });
+      setAuthUser(response.data.user ?? null);
       onAuthenticated(response.data.token, developmentMode);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal masuk.');

@@ -3,9 +3,11 @@
 namespace App\Modules\CHO\Services;
 
 use App\Models\Employee;
+use App\Models\User;
 use App\Modules\CHO\Actions\CreateEmployeeAction;
 use App\Modules\CHO\Actions\UpdateEmployeeAction;
 use App\Support\IndexQuery;
+use App\Support\UserAuthzCache;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -99,6 +101,14 @@ class EmployeeService
                 ]);
             }
 
+            if ($locked->user_id !== null) {
+                $linkedUser = User::query()->lockForUpdate()->find($locked->user_id);
+                if ($linkedUser !== null) {
+                    $linkedUser->tokens()->delete();
+                    UserAuthzCache::forgetForUser((int) $linkedUser->getKey());
+                }
+            }
+
             $locked->documents()->delete();
             $locked->delete();
         });
@@ -139,13 +149,14 @@ class EmployeeService
                 }),
             ])
             ->allowedSorts(['id', 'name', 'nik_ktp', 'employee_attendance_code', 'birth_date', 'created_at'])
-            ->allowedIncludes(self::RELATIONS)
+            ->allowedIncludes([...self::RELATIONS, 'user', 'user.roles'])
             ->defaultSort('name', '-id');
     }
 
     private function forgetCaches(): void
     {
         Cache::forget(self::CACHE_KEY_LIST);
+        Cache::forget(ChoUserService::CACHE_KEY_LIST);
         Cache::forget(PayrollItemService::CACHE_KEY_LIST);
         Cache::forget('erp_foodlab:hr:employee_attendances:list');
         Cache::forget('erp_foodlab:hr:employee_shift_assignments:list');

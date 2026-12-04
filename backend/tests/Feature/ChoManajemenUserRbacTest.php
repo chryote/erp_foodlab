@@ -1,0 +1,230 @@
+<?php
+
+use App\Enums\Agama;
+use App\Enums\GolonganDarah;
+use App\Enums\JenisDokumen;
+use App\Enums\JenisKelamin;
+use App\Enums\MenuPermission;
+use App\Models\Company;
+use App\Models\Employee;
+use App\Models\EmployeePosition;
+use App\Models\EmploymentStatus;
+use App\Models\PayrollGrade;
+use App\Models\TaxStatus;
+use App\Models\User;
+use App\Modules\CHO\Services\ChoRoleService;
+use App\Modules\CHO\Services\ChoUserService;
+use Database\Seeders\PermissionSeeder;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\Sanctum;
+use Spatie\Permission\Models\Role;
+
+describe('Spatie Permission & CHO Manajemen User RBAC', function () {
+    beforeEach(function () {
+        Cache::flush();
+        PermissionSeeder::seedDefaults();
+    });
+
+    it('creates a linked User with default password 123456789 for each employee, syncs updates, and blocks login when soft-deleted', function () {
+        actingAsErpUser();
+
+        $company = Company::factory()->create(['name' => 'PT. FoodLab Utama']);
+        $position = EmployeePosition::factory()->create(['name' => 'Analis Pangan']);
+        $status = EmploymentStatus::factory()->create(['name' => 'PKWTT']);
+        $grade = PayrollGrade::factory()->create(['grade' => 1, 'sub_grade' => 'A']);
+        $taxStatus = TaxStatus::factory()->create(['code' => 'TK/0', 'name' => 'TK/0']);
+
+        $res = $this->postJson('/api/v1/modules/cho/employees', [
+            'company_id' => $company->id,
+            'employee_position_id' => $position->id,
+            'employment_status_id' => $status->id,
+            'payroll_grade_id' => $grade->id,
+            'tax_status_id' => $taxStatus->id,
+            'name' => 'Rina Kartika',
+            'email' => 'rina.kartika@foodlab.test',
+            'phone' => '081234567801',
+            'photo_url' => 'https://cdn.foodlab.test/photos/rina.jpg',
+            'nik_ktp' => '3273011504960099',
+            'nickname' => 'Rina',
+            'birth_place' => 'Bandung',
+            'birth_date' => '1996-04-15',
+            'gender' => JenisKelamin::PEREMPUAN->value,
+            'religion' => Agama::ISLAM->value,
+            'blood_type' => GolonganDarah::O->value,
+            'mother_name' => 'Siti Aminah',
+            'ktp_address' => 'Jl. Sukajadi No. 45, Bandung',
+            'domicile_address' => 'Jl. Dago Asri No. 12, Bandung',
+            'whatsapp_number' => '081234567801',
+            'emergency_phone_number' => '081299998888',
+            'instagram' => '@rina',
+            'tiktok' => '@rinatt',
+            'bpjs_ketenagakerjaan' => '19001234567',
+            'bpjs_kesehatan' => '0001234567801',
+            'npwp_number' => '9123456789012000',
+            'documents' => [
+                [
+                    'document_type' => JenisDokumen::KTP->value,
+                    'file_url' => 'https://cdn.foodlab.test/docs/rina-ktp.pdf',
+                ],
+            ],
+        ])->assertCreated();
+
+        $employeeId = (int) $res->json('data.id');
+        $userId = (int) $res->json('data.user_id');
+        expect($userId)->toBeGreaterThan(0);
+
+        $linkedUser = User::query()->findOrFail($userId);
+        expect($linkedUser->email)->toBe('rina.kartika@foodlab.test')
+            ->and($linkedUser->name)->toBe('Rina Kartika')
+            ->and(Hash::check('123456789', $linkedUser->password))->toBeTrue()
+            ->and($linkedUser->hasRole('staff'))->toBeTrue();
+
+        // Employee can log in using default password 123456789
+        $loginRes = $this->postJson('/api/v1/auth/login', [
+            'email' => 'rina.kartika@foodlab.test',
+            'password' => '123456789',
+        ])->assertOk()
+            ->assertJsonPath('data.user.id', $userId)
+            ->assertJsonPath('data.user.is_superadmin', false)
+            ->assertJsonPath('data.user.employee.id', $employeeId);
+
+        expect($loginRes->json('data.user.roles'))->toContain('staff')
+            ->and($loginRes->json('data.user.permissions'))->toContain(MenuPermission::CHO_VIEW_KARYAWAN->value);
+
+        // Updating employee name & email syncs to linked User
+        actingAsErpUser();
+        $this->patchJson("/api/v1/modules/cho/employees/{$employeeId}", [
+            'name' => 'Rina Kartika, S.Tp.',
+            'email' => 'rina.baru@foodlab.test',
+        ])->assertOk();
+
+        $linkedUser->refresh();
+        expect($linkedUser->name)->toBe('Rina Kartika, S.Tp.')
+            ->and($linkedUser->email)->toBe('rina.baru@foodlab.test');
+
+        // Soft-deleting employee revokes tokens and prevents login
+        $this->deleteJson("/api/v1/modules/cho/employees/{$employeeId}")->assertOk();
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'rina.baru@foodlab.test',
+            'password' => '123456789',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['email']);
+    });
+
+    it('restricts password changes strictly to superadmin role and enforces role permissions across menu routes', function () {
+        $superadmin = User::factory()->create(['email' => 'boss@foodlab.test']);
+        $superadmin->assignRole(User::SUPERADMIN_ROLE);
+
+        // Create a CHO manager role (has kelola_user + kelola_role, NOT superadmin)
+        $choManager = actingAsErpUserWithRole('cho_manager', [
+            MenuPermission::CHO_KELOLA_USER->value,
+            MenuPermission::CHO_KELOLA_ROLE->value,
+        ]);
+
+        $targetEmployeeUser = User::factory()->create([
+            'name' => 'Target Karyawan',
+            'email' => 'target@foodlab.test',
+            'password' => Hash::make('123456789'),
+        ]);
+        $targetEmployeeUser->assignRole('staff');
+
+        // Non-superadmin CHO manager CAN list users & roles and update user roles
+        $this->getJson('/api/v1/modules/cho/users')
+            ->assertOk()
+            ->assertJsonPath('meta.cache_key', ChoUserService::CACHE_KEY_LIST);
+
+        $this->getJson('/api/v1/modules/cho/roles')
+            ->assertOk()
+            ->assertJsonPath('meta.cache_key', ChoRoleService::CACHE_KEY_LIST);
+
+        $this->putJson("/api/v1/modules/cho/users/{$targetEmployeeUser->id}", [
+            'name' => 'Target Karyawan Updated',
+            'email' => 'target@foodlab.test',
+            'roles' => ['cfo'],
+        ])->assertOk()
+            ->assertJsonPath('data.roles.0', 'cfo');
+
+        // Non-superadmin CHO manager CANNOT change password via dedicated endpoint or payload
+        $this->putJson("/api/v1/modules/cho/users/{$targetEmployeeUser->id}/password", [
+            'password' => 'newpass999',
+        ])->assertForbidden();
+
+        $this->putJson("/api/v1/modules/cho/users/{$targetEmployeeUser->id}", [
+            'name' => 'Target Karyawan Updated',
+            'email' => 'target@foodlab.test',
+            'roles' => ['cfo'],
+            'password' => 'newpass999',
+        ])->assertForbidden();
+
+        // Non-superadmin CANNOT assign superadmin role
+        $this->putJson("/api/v1/modules/cho/users/{$targetEmployeeUser->id}", [
+            'name' => 'Target Karyawan Updated',
+            'email' => 'target@foodlab.test',
+            'roles' => [User::SUPERADMIN_ROLE],
+        ])->assertForbidden();
+
+        // Non-superadmin CANNOT access CFO or CPO routes
+        $this->getJson('/api/v1/modules/cfo/expense-items')->assertForbidden();
+        $this->postJson('/api/v1/modules/cfo/companies', ['name' => 'Denied PT', 'series' => 1])->assertForbidden();
+        $this->getJson('/api/v1/modules/cmo/payment-packets')->assertForbidden();
+
+        // Switch to superadmin: CAN change target employee's password
+        Sanctum::actingAs($superadmin);
+        $this->putJson("/api/v1/modules/cho/users/{$targetEmployeeUser->id}/password", [
+            'password' => 'secret-new-pass',
+        ])->assertOk();
+
+        // Old password fails; new password succeeds
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'target@foodlab.test',
+            'password' => '123456789',
+        ])->assertUnprocessable();
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'target@foodlab.test',
+            'password' => 'secret-new-pass',
+        ])->assertOk();
+
+        // Verify permission-based access limits: targetEmployeeUser currently has 'cfo' role (all menu.cfo.*)
+        Sanctum::actingAs($targetEmployeeUser->fresh());
+        $this->getJson('/api/v1/modules/cfo/expense-items')->assertOk();
+        $this->getJson('/api/v1/modules/cho/users')->assertForbidden();
+
+        // Custom role with ONLY menu.cho.kelola_role & menu.cho.kelola_user -> updating role permissions invalidates authz cache immediately
+        Sanctum::actingAs($superadmin);
+        $roleRes = $this->postJson('/api/v1/modules/cho/roles', [
+            'name' => 'ops_viewer',
+            'permissions' => [MenuPermission::CFO_VIEW_OPERASIONAL->value],
+        ])->assertCreated();
+        $opsViewerRoleId = (int) $roleRes->json('data.id');
+
+        $this->putJson("/api/v1/modules/cho/users/{$targetEmployeeUser->id}", [
+            'name' => 'Target Karyawan Updated',
+            'email' => 'target@foodlab.test',
+            'roles' => ['ops_viewer'],
+        ])->assertOk();
+
+        Sanctum::actingAs($targetEmployeeUser->fresh());
+        $this->getJson('/api/v1/modules/cfo/expense-items')->assertOk();
+        $this->postJson('/api/v1/modules/cfo/expense-items', [])->assertForbidden();
+
+        // Update ops_viewer role to remove CFO_VIEW_OPERASIONAL and grant CHO_KELOLA_USER
+        Sanctum::actingAs($superadmin);
+        $this->putJson("/api/v1/modules/cho/roles/{$opsViewerRoleId}", [
+            'name' => 'ops_viewer',
+            'permissions' => [MenuPermission::CHO_KELOLA_USER->value],
+        ])->assertOk();
+
+        Sanctum::actingAs($targetEmployeeUser->fresh());
+        $this->getJson('/api/v1/modules/cfo/expense-items')->assertForbidden();
+        $this->getJson('/api/v1/modules/cho/users')->assertOk();
+
+        // Protecting system superadmin role & assigned roles from deletion
+        Sanctum::actingAs($superadmin);
+        $superRole = Role::query()->where('name', User::SUPERADMIN_ROLE)->firstOrFail();
+        $this->deleteJson("/api/v1/modules/cho/roles/{$superRole->id}")->assertUnprocessable();
+        $this->deleteJson("/api/v1/modules/cho/roles/{$opsViewerRoleId}")->assertUnprocessable();
+    });
+});

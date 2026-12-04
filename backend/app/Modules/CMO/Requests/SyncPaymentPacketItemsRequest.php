@@ -4,6 +4,7 @@ namespace App\Modules\CMO\Requests;
 
 use App\Models\Item;
 use App\Models\PaymentPacket;
+use App\Support\InputNormalizer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -15,6 +16,33 @@ class SyncPaymentPacketItemsRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $items = $this->input('items');
+        if (! is_array($items)) {
+            return;
+        }
+
+        $normalized = [];
+        foreach ($items as $index => $row) {
+            if (! is_array($row)) {
+                $normalized[$index] = $row;
+
+                continue;
+            }
+
+            foreach (['item_id', 'quantity', 'price'] as $scalarKey) {
+                if (array_key_exists($scalarKey, $row) && is_string($row[$scalarKey])) {
+                    $row[$scalarKey] = InputNormalizer::text($row[$scalarKey]);
+                }
+            }
+
+            $normalized[$index] = $row;
+        }
+
+        $this->merge(['items' => $normalized]);
     }
 
     /**
@@ -127,7 +155,7 @@ class SyncPaymentPacketItemsRequest extends FormRequest
     /**
      * @return list<array{item_id: int, is_addition: bool, quantity: int, price: float}>
      */
-    public function itemsPayload(): array
+    public function payload(): array
     {
         $items = $this->validated('items', []);
 

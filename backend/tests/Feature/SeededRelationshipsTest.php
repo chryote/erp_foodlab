@@ -24,6 +24,7 @@ use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
+use App\Models\User;
 use App\Support\ActiveCompany;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Database\Eloquent\Model;
@@ -95,6 +96,12 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
             expect($sampleRows)->not->toBeEmpty();
 
             foreach ($relationMethods as $relationName) {
+                // Spatie HasPermissions::permissions() represents optional direct user overrides;
+                // ERP RBAC grants permissions through User::roles() instead.
+                if ($modelClass === User::class && $relationName === 'permissions') {
+                    continue;
+                }
+
                 $verifiedRelations++;
 
                 $relationObj = $prototype->{$relationName}();
@@ -150,8 +157,12 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
         expect(PayrollItem::query()->whereDoesntHave('company')->count())->toBe(0);
         expect(PayrollItem::query()->whereDoesntHave('payrollRun')->count())->toBe(0);
         expect(PayrollItem::query()->whereDoesntHave('employee')->count())->toBe(0);
-        expect(Item::query()->whereDoesntHave('company')->count())->toBe(0);
-        expect(ItemPacket::query()->whereDoesntHave('company')->count())->toBe(0);
+        expect(Item::query()->whereDoesntHave('companyOwner')->count())->toBe(0);
+        expect(Item::query()->whereNull('company_id')->whereNull('packet_vendor_id')->count())->toBe(0);
+        expect(Item::query()->whereNotNull('company_id')->whereNotNull('packet_vendor_id')->count())->toBe(0);
+        expect(ItemPacket::query()->whereDoesntHave('companyOwner')->count())->toBe(0);
+        expect(ItemPacket::query()->whereNull('company_id')->whereNull('packet_vendor_id')->count())->toBe(0);
+        expect(ItemPacket::query()->whereNotNull('company_id')->whereNotNull('packet_vendor_id')->count())->toBe(0);
         expect(ItemPacket::query()->whereDoesntHave('packet')->count())->toBe(0);
         expect(ItemPacket::query()->whereDoesntHave('item')->count())->toBe(0);
         expect(Ingredient::query()->whereDoesntHave('defaultPackage')->count())->toBe(0);
@@ -439,9 +450,13 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
 
         // Verify ?active_company=1 isolates seeded relationships to the requested active company
         $primaryCompany = Company::query()->where('name', 'PT. Slaras Nusa Foodlab')->firstOrFail();
-        $secondaryCompany = Company::query()->where('id', '!=', $primaryCompany->id)->orderBy('id')->firstOrFail();
+        $secondaryCompany = Company::query()->where('id', '!=', $primaryCompany->id)->orderBy('id')->first();
 
-        foreach ([$primaryCompany, $secondaryCompany] as $targetCompany) {
+        $companiesToCheck = $secondaryCompany !== null
+            ? [$primaryCompany, $secondaryCompany]
+            : [$primaryCompany];
+
+        foreach ($companiesToCheck as $targetCompany) {
             foreach ([
                 '/api/v1/modules/cfo/expense-items?active_company=1',
                 '/api/v1/modules/cho/employees?active_company=1',
@@ -456,8 +471,26 @@ describe('Automated Seeded Relationships & Multi-Row Integrity Strategy', functi
                 $rows = $res->json('data');
                 expect($rows)->not->toBeEmpty("Expected {$scopedEndpoint} to have seeded rows for company #{$targetCompany->id}");
                 foreach ($rows as $row) {
-                    expect($row['company_id'])->toBe($targetCompany->id);
+                    $ownerId = str_starts_with($scopedEndpoint, '/api/v1/modules/cpo/item-packets')
+                        ? ($row['company_owner_id'] ?? $row['company_id'])
+                        : $row['company_id'];
+                    expect($ownerId)->toBe($targetCompany->id);
                 }
+            }
+        }
+
+        if ($secondaryCompany === null) {
+            $isolatedCompany = Company::factory()->create(['name' => 'PT. Isolated Scoping Check']);
+            foreach ([
+                '/api/v1/modules/cfo/expense-items?active_company=1',
+                '/api/v1/modules/cho/employees?active_company=1',
+                '/api/v1/modules/cho/payroll-runs?active_company=1',
+                '/api/v1/modules/cho/payroll-items?active_company=1',
+                '/api/v1/modules/cpo/item-packets?active_company=1',
+            ] as $scopedEndpoint) {
+                $this->getJson($scopedEndpoint, [
+                    'X-Active-Company-Id' => (string) $isolatedCompany->id,
+                ])->assertOk()->assertJsonCount(0, 'data');
             }
         }
 

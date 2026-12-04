@@ -201,8 +201,7 @@ describe('PayrollRun CHO module', function () {
         expect($approvedAt)->not->toBeNull();
 
         // Partial PATCH updating notes on approved run preserves approved_by and approved_at
-        $anotherUser = User::factory()->create();
-        $this->actingAs($anotherUser, 'sanctum');
+        actingAsErpUser();
 
         $this->patchJson("/api/v1/modules/cho/payroll-runs/{$run1Id}", [
             'notes' => 'Catatan setelah disetujui',

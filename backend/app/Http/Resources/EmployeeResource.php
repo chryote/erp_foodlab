@@ -19,6 +19,7 @@ class EmployeeResource extends JsonResource
         return [
             'id' => (int) $this->id,
             'company_id' => (int) $this->company_id,
+            'user_id' => $this->user_id !== null ? (int) $this->user_id : null,
             'employee_position_id' => $this->employee_position_id !== null ? (int) $this->employee_position_id : null,
             'employment_status_id' => $this->employment_status_id !== null ? (int) $this->employment_status_id : null,
             'payroll_grade_id' => $this->payroll_grade_id !== null ? (int) $this->payroll_grade_id : null,
@@ -62,6 +63,10 @@ class EmployeeResource extends JsonResource
             'tax_status' => $this->whenLoaded(
                 'taxStatus',
                 fn ($taxStatus) => new TaxStatusResource($taxStatus)
+            ),
+            'user' => $this->whenLoaded(
+                'user',
+                fn ($user) => $user !== null ? new UserResource($user) : null
             ),
             'documents' => EmployeeDocumentResource::collection($this->whenLoaded('documents')),
             'created_at' => $this->created_at?->toISOString(),

@@ -16,10 +16,12 @@ describe('DashboardHeader', () => {
       (item) => item.code === 'INPUT_PRESENSI'
     );
 
-    expect(attendanceMenu?.children).toContainEqual({
-      code: 'VIEW_PRESENSI',
-      title: 'Lihat presensi',
-    });
+    expect(attendanceMenu?.children).toContainEqual(
+      expect.objectContaining({
+        code: 'VIEW_PRESENSI',
+        title: 'Lihat presensi',
+      })
+    );
   });
 
   it('opens company menus on click, not while scrolling the menubar', async () => {
@@ -108,10 +110,12 @@ describe('DashboardHeader', () => {
     expect(onSelectSubMenu).toHaveBeenCalledWith(
       expect.objectContaining({ code: 'INPUT_MODAL', title: 'Kelola pemegang saham' })
     );
-    expect(onSelectChildSubMenu).toHaveBeenCalledWith({
-      code: 'DAFTAR_KAPITAL_PERUSAHAAN',
-      title: 'Daftar pemegang saham',
-    });
+    expect(onSelectChildSubMenu).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'DAFTAR_KAPITAL_PERUSAHAAN',
+        title: 'Daftar pemegang saham',
+      })
+    );
   });
 
   it('shows CHO-specific employee and attendance menu children', async () => {
@@ -239,10 +243,12 @@ describe('DashboardHeader', () => {
     expect(onSelectModule).toHaveBeenCalledWith(
       expect.objectContaining({ code: 'CFO' })
     );
-    expect(onSelectSubMenu).toHaveBeenCalledWith({
-      code: 'ARUS_KAS',
-      title: 'Arus kas',
-    });
+    expect(onSelectSubMenu).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'ARUS_KAS',
+        title: 'Arus kas',
+      })
+    );
     expect(onSelectChildSubMenu).not.toHaveBeenCalled();
   });
 });

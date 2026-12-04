@@ -2,6 +2,7 @@
 
 namespace App\Modules\CMO\Controllers;
 
+use App\Enums\MenuPermission;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ExpeditionResource;
@@ -10,10 +11,26 @@ use App\Modules\CMO\Requests\SaveExpeditionRequest;
 use App\Modules\CMO\Services\ExpeditionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class ExpeditionController extends Controller
+class ExpeditionController extends Controller implements HasMiddleware
 {
     use RespondsWithApiList;
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware(
+                'permission:'.MenuPermission::CMO_INPUT_EKSPEDISI->value.'|'.MenuPermission::CMO_PAKET_USAHA->value,
+                only: ['index', 'show']
+            ),
+            new Middleware(
+                'permission:'.MenuPermission::CMO_INPUT_EKSPEDISI->value,
+                only: ['store', 'update', 'destroy']
+            ),
+        ];
+    }
 
     public function __construct(
         protected ExpeditionService $expeditionService,

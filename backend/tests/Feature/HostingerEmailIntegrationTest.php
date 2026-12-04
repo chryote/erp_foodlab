@@ -6,7 +6,7 @@ use App\Models\DefaultPackage;
 use App\Models\Expedition;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketInvoice;
-use App\Services\HostingerMailClient;
+use App\Services\HostingerMailService;
 use Illuminate\Http\Client\Request as HttpClientRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -37,7 +37,7 @@ describe('Hostinger Email API integration for CMO invoices & contracts', functio
                 'transaction_status' => 'pending',
                 'biller_code' => '70012',
                 'bill_key' => '556677889900',
-                'expiry_time' => '2026-12-03 10:00:00',
+                'expiry_time' => now('Asia/Jakarta')->addMinutes(10)->format('Y-m-d H:i:s'),
             ], 200),
             'https://api.mail.hostinger.com/api/v1/me' => Http::response([
                 'data' => [
@@ -221,7 +221,7 @@ describe('Hostinger Email API integration for CMO invoices & contracts', functio
         config()->set('mail.hostinger.mailbox_id', null);
         config()->set('mail.hostinger.base_url', 'https://api.mail.hostinger.com');
 
-        $mailbox = app(HostingerMailClient::class)->resolveMailbox();
+        $mailbox = app(HostingerMailService::class)->resolveMailbox();
 
         expect($mailbox['resourceId'])->toBeString()->not->toBeEmpty();
         expect($mailbox['address'])->toBeString()->toContain('@');

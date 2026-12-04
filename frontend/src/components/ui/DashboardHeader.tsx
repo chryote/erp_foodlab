@@ -49,12 +49,19 @@ import {
   CMO_MENU_ITEMS,
   DEFAULT_CMO_MODULE,
 } from '@/modules/CMO/CmoModuleCard';
+import {
+  canAccessModule,
+  filterMenuItemsByPermission,
+  hasPermission,
+  isRbacEnforced,
+  isSuperAdminUser,
+} from '@/lib/permissions';
 import { useTheme } from '@/lib/theme';
 
 const CPO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
-  { code: 'KELOLA_VENDOR', title: 'Kelola Vendor' },
-  { code: 'INPUT_ITEM', title: 'Kelola Item' },
-  { code: 'INPUT_PAKET', title: 'Kelola Paket Awal' },
+  { code: 'KELOLA_VENDOR', title: 'Kelola Vendor', permission: 'menu.cpo.kelola_vendor' },
+  { code: 'INPUT_ITEM', title: 'Kelola Item', permission: 'menu.cpo.master_item' },
+  { code: 'INPUT_PAKET', title: 'Kelola Paket Awal', permission: 'menu.cpo.master_paket' },
 ];
 
 const CFO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
@@ -62,26 +69,46 @@ const CFO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
     code: 'INPUT_MODAL',
     title: 'Kelola pemegang saham',
     children: [
-      { code: 'PERUSAHAAN', title: 'Kelola pemegang saham' },
-      { code: 'DAFTAR_KAPITAL_PERUSAHAAN', title: 'Daftar pemegang saham' },
+      { code: 'PERUSAHAAN', title: 'Kelola pemegang saham', permission: 'menu.cfo.perusahaan' },
+      {
+        code: 'DAFTAR_KAPITAL_PERUSAHAAN',
+        title: 'Daftar pemegang saham',
+        permission: 'menu.cfo.daftar_kapital_perusahaan',
+      },
     ],
   },
   {
     code: 'INPUT_OPERASIONAL',
     title: 'Kelola data operasional',
     children: [
-      { code: 'MASTER_OPERASIONAL', title: 'Kelola kategori dan tipe' },
-      { code: 'ITEM_OPERASIONAL', title: 'Kelola item operasional' },
-      { code: 'VIEW_OPERASIONAL', title: 'Ringkasan pengeluaran' },
+      {
+        code: 'MASTER_OPERASIONAL',
+        title: 'Kelola kategori dan tipe',
+        permission: 'menu.cfo.master_operasional',
+      },
+      {
+        code: 'ITEM_OPERASIONAL',
+        title: 'Kelola item operasional',
+        permission: 'menu.cfo.item_operasional',
+      },
+      {
+        code: 'VIEW_OPERASIONAL',
+        title: 'Ringkasan pengeluaran',
+        permission: 'menu.cfo.view_operasional',
+      },
     ],
   },
-  { code: 'INPUT_ASET', title: 'Kelola asset', children: [
-    { code: 'MASTER_ASET', title: 'Master data asset' },
-    { code: 'VIEW_ASET', title: 'Ringkasan asset' },
-  ] },
-  { code: 'ARUS_KAS', title: 'Arus kas' },
-  { code: 'LABA_RUGI', title: 'Laba dan rugi' },
-  { code: 'NERACA', title: 'Neraca' },
+  {
+    code: 'INPUT_ASET',
+    title: 'Kelola asset',
+    children: [
+      { code: 'MASTER_ASET', title: 'Master data asset', permission: 'menu.cfo.master_aset' },
+      { code: 'VIEW_ASET', title: 'Ringkasan asset', permission: 'menu.cfo.view_aset' },
+    ],
+  },
+  { code: 'ARUS_KAS', title: 'Arus kas', permission: 'menu.cfo.arus_kas' },
+  { code: 'LABA_RUGI', title: 'Laba dan rugi', permission: 'menu.cfo.laba_rugi' },
+  { code: 'NERACA', title: 'Neraca', permission: 'menu.cfo.neraca' },
 ];
 
 const CHO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
@@ -89,24 +116,48 @@ const CHO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
     code: 'INPUT_SDM',
     title: 'Kelola karyawan (SDM)',
     children: [
-      { code: 'MASTER_KARYAWAN', title: 'Master data karyawan' },
-      { code: 'INPUT_KARYAWAN', title: 'Input karyawan' },
+      {
+        code: 'MASTER_KARYAWAN',
+        title: 'Master data karyawan',
+        permission: 'menu.cho.master_karyawan',
+      },
+      {
+        code: 'INPUT_KARYAWAN',
+        title: 'Input karyawan',
+        permission: 'menu.cho.input_karyawan',
+      },
     ],
   },
   {
     code: 'INPUT_PRESENSI',
     title: 'Kelola presensi',
     children: [
-      { code: 'MASTER_PRESENSI', title: 'Master data presensi' },
-      { code: 'INPUT_ABSENSI', title: 'Input presensi' },
-      { code: 'VIEW_PRESENSI', title: 'Lihat presensi' },
+      {
+        code: 'MASTER_PRESENSI',
+        title: 'Master data presensi',
+        permission: 'menu.cho.master_presensi',
+      },
+      {
+        code: 'INPUT_ABSENSI',
+        title: 'Input presensi',
+        permission: 'menu.cho.input_absensi',
+      },
+      {
+        code: 'VIEW_PRESENSI',
+        title: 'Lihat presensi',
+        permission: 'menu.cho.view_presensi',
+      },
     ],
   },
   {
     code: 'INPUT_PENGGAJIAN',
     title: 'Kelola penggajian',
     children: [
-      { code: 'INPUT_PAYROLL', title: 'Input payroll' },
+      {
+        code: 'INPUT_PAYROLL',
+        title: 'Input payroll',
+        permission: 'menu.cho.input_payroll',
+      },
     ],
   },
 ];
@@ -549,7 +600,9 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 </button>
               );
             })}
-            {user?.role === 'admin' && (
+            {(isRbacEnforced(user)
+              ? isSuperAdminUser(user) || hasPermission(user, 'menu.cfo.perusahaan')
+              : user?.role === 'admin') && (
               <button
                 type="button"
                 aria-current={isAdminMasterModalActive ? 'page' : undefined}
@@ -646,7 +699,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                     {COMPANY_MENU_MODULES.map((moduleConfig) => {
                       const module =
                         modulesMap[moduleConfig.code] ?? moduleConfig.fallback;
-                      const menuItems =
+                      const baseMenuItems =
                         moduleConfig.code === 'CFO'
                           ? moduleConfig.items.map((menuItem) =>
                               menuItem.code === 'INPUT_MODAL'
@@ -660,6 +713,18 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                                 : menuItem
                             )
                           : moduleConfig.items;
+
+                      const menuItems = filterMenuItemsByPermission(
+                        baseMenuItems,
+                        user
+                      );
+
+                      if (
+                        isRbacEnforced(user) &&
+                        !canAccessModule(baseMenuItems, user)
+                      ) {
+                        return null;
+                      }
 
                       return (
                         <MenubarSub key={moduleConfig.code}>

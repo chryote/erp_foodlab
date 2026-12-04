@@ -42,7 +42,7 @@ class WilayahSeeder extends Seeder
             throw new RuntimeException("Wilayah kecamatan/kelurahan population dataset file not found at {$kecKelPopulationPath}");
         }
 
-        ['provinsi' => $provinsi, 'kabupaten_kotas' => $kabupatenKotas, 'kecamatans' => $kecamatans, 'kelurahans' => $kelurahans] = $this->parseDataset($path);
+        ['provinsi' => $provinsi, 'kabupaten_kotas' => $kabupatenKotas, 'kecamatans' => $kecamatans] = $this->parseDataset($path);
 
         // Merge level 3-4 first, then level 1-2 so Kepmendagri 2025 level 1-2 totals remain authoritative.
         $populationByCode = $this->parsePopulationDataset($kecKelPopulationPath)
@@ -50,7 +50,7 @@ class WilayahSeeder extends Seeder
 
         $now = now()->toDateTimeString();
 
-        DB::transaction(function () use ($provinsi, $kabupatenKotas, $kecamatans, $kelurahans, $populationByCode, $now): void {
+        DB::transaction(function () use ($path, &$provinsi, &$kabupatenKotas, &$kecamatans, &$populationByCode, $now): void {
             $provinsiIds = $this->seedLevel(
                 table: 'provinsi',
                 rows: $provinsi,
@@ -63,6 +63,7 @@ class WilayahSeeder extends Seeder
                 ],
                 loadIds: true,
             );
+            $provinsi = [];
             $this->syncPopulation('provinsi', $populationByCode, $now);
 
             $kabupatenIds = $this->seedLevel(
@@ -88,6 +89,8 @@ class WilayahSeeder extends Seeder
                 },
                 loadIds: true,
             );
+            $kabupatenKotas = [];
+            unset($provinsiIds);
             $this->syncPopulation('kabupaten_kotas', $populationByCode, $now);
 
             $kecamatanIds = $this->seedLevel(
@@ -110,29 +113,14 @@ class WilayahSeeder extends Seeder
                 },
                 loadIds: true,
             );
+            $kecamatans = [];
+            unset($kabupatenIds);
             $this->syncPopulation('kecamatans', $populationByCode, $now);
 
-            $this->seedLevel(
-                table: 'kelurahans',
-                rows: $kelurahans,
-                mapRow: function (array $row) use ($kecamatanIds, $populationByCode, $now): array {
-                    $kecamatanId = $kecamatanIds[$row['parent_code']] ?? null;
-                    if ($kecamatanId === null) {
-                        throw new RuntimeException("Missing kecamatan for kelurahan {$row['code']} (parent {$row['parent_code']}).");
-                    }
-
-                    return [
-                        'kecamatan_id' => $kecamatanId,
-                        'code' => $row['code'],
-                        'name' => $row['name'],
-                        'sum_population' => $populationByCode[$row['code']] ?? null,
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ];
-                },
-                loadIds: false,
-            );
+            $this->seedKelurahansFromDataset($path, $kecamatanIds, $populationByCode, $now);
+            unset($kecamatanIds);
             $this->syncPopulation('kelurahans', $populationByCode, $now);
+            $populationByCode = [];
         });
     }
 
@@ -140,8 +128,7 @@ class WilayahSeeder extends Seeder
      * @return array{
      *     provinsi: list<array{code: string, name: string}>,
      *     kabupaten_kotas: list<array{code: string, parent_code: string, name: string}>,
-     *     kecamatans: list<array{code: string, parent_code: string, name: string}>,
-     *     kelurahans: list<array{code: string, parent_code: string, name: string}>
+     *     kecamatans: list<array{code: string, parent_code: string, name: string}>
      * }
      */
     private function parseDataset(string $path): array
@@ -154,7 +141,6 @@ class WilayahSeeder extends Seeder
         $provinsi = [];
         $kabupatenKotas = [];
         $kecamatans = [];
-        $kelurahans = [];
 
         try {
             while (($line = gzgets($handle)) !== false) {
@@ -185,12 +171,6 @@ class WilayahSeeder extends Seeder
                         'parent_code' => substr($code, 0, (int) strrpos($code, '.')),
                         'name' => $name,
                     ];
-                } elseif ($dotCount === 3) {
-                    $kelurahans[] = [
-                        'code' => $code,
-                        'parent_code' => substr($code, 0, (int) strrpos($code, '.')),
-                        'name' => $name,
-                    ];
                 }
             }
         } finally {
@@ -201,8 +181,84 @@ class WilayahSeeder extends Seeder
             'provinsi' => $provinsi,
             'kabupaten_kotas' => $kabupatenKotas,
             'kecamatans' => $kecamatans,
-            'kelurahans' => $kelurahans,
         ];
+    }
+
+    /**
+     * Streams kelurahan rows directly from the gzipped dataset in small insert batches
+     * so all 83k+ records are never buffered simultaneously in PHP memory.
+     *
+     * @param  array<string, int>  $kecamatanIds
+     * @param  array<string, int>  $populationByCode
+     */
+    private function seedKelurahansFromDataset(
+        string $path,
+        array $kecamatanIds,
+        array $populationByCode,
+        string $now
+    ): void {
+        $existingCodes = [];
+        DB::table('kelurahans')
+            ->whereNull('deleted_at')
+            ->select(['id', 'code'])
+            ->orderBy('id')
+            ->chunkById(2000, function ($chunk) use (&$existingCodes): void {
+                foreach ($chunk as $row) {
+                    $existingCodes[$row->code] = true;
+                }
+            });
+
+        $handle = gzopen($path, 'rb');
+        if ($handle === false) {
+            throw new RuntimeException("Unable to open compressed wilayah dataset at {$path}");
+        }
+
+        $batch = [];
+
+        try {
+            while (($line = gzgets($handle)) !== false) {
+                $trimmed = rtrim($line, "\r\n");
+                if ($trimmed === '') {
+                    continue;
+                }
+
+                $parts = explode("\t", $trimmed, 2);
+                if (count($parts) !== 2) {
+                    continue;
+                }
+
+                [$code, $name] = $parts;
+                if (substr_count($code, '.') !== 3 || isset($existingCodes[$code])) {
+                    continue;
+                }
+
+                $parentCode = substr($code, 0, (int) strrpos($code, '.'));
+                $kecamatanId = $kecamatanIds[$parentCode] ?? null;
+                if ($kecamatanId === null) {
+                    throw new RuntimeException("Missing kecamatan for kelurahan {$code} (parent {$parentCode}).");
+                }
+
+                $batch[] = [
+                    'kecamatan_id' => $kecamatanId,
+                    'code' => $code,
+                    'name' => $name,
+                    'sum_population' => $populationByCode[$code] ?? null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+
+                if (count($batch) >= self::CHUNK_SIZE) {
+                    DB::table('kelurahans')->insert($batch);
+                    $batch = [];
+                }
+            }
+
+            if ($batch !== []) {
+                DB::table('kelurahans')->insert($batch);
+            }
+        } finally {
+            gzclose($handle);
+        }
     }
 
     /**
@@ -247,35 +303,55 @@ class WilayahSeeder extends Seeder
      */
     private function seedLevel(string $table, array $rows, callable $mapRow, bool $loadIds): array
     {
-        $existingIds = DB::table($table)
+        $existingIds = [];
+        DB::table($table)
             ->whereNull('deleted_at')
-            ->pluck('id', 'code')
-            ->map(fn ($id): int => (int) $id)
-            ->all();
+            ->select(['id', 'code'])
+            ->orderBy('id')
+            ->chunkById(2000, function ($chunk) use (&$existingIds): void {
+                foreach ($chunk as $row) {
+                    $existingIds[$row->code] = (int) $row->id;
+                }
+            });
 
-        $pending = [];
+        $insertedAny = false;
+        $batch = [];
         foreach ($rows as $row) {
             if (isset($existingIds[$row['code']])) {
                 continue;
             }
-            $pending[] = $mapRow($row);
-        }
-
-        if ($pending !== []) {
-            foreach (array_chunk($pending, self::CHUNK_SIZE) as $chunk) {
-                DB::table($table)->insert($chunk);
-            }
-
-            if ($loadIds) {
-                return DB::table($table)
-                    ->whereNull('deleted_at')
-                    ->pluck('id', 'code')
-                    ->map(fn ($id): int => (int) $id)
-                    ->all();
+            $batch[] = $mapRow($row);
+            if (count($batch) >= self::CHUNK_SIZE) {
+                DB::table($table)->insert($batch);
+                $batch = [];
+                $insertedAny = true;
             }
         }
 
-        return $loadIds ? $existingIds : [];
+        if ($batch !== []) {
+            DB::table($table)->insert($batch);
+            $batch = [];
+            $insertedAny = true;
+        }
+
+        if (! $loadIds) {
+            return [];
+        }
+
+        if ($insertedAny) {
+            $existingIds = [];
+            DB::table($table)
+                ->whereNull('deleted_at')
+                ->select(['id', 'code'])
+                ->orderBy('id')
+                ->chunkById(2000, function ($chunk) use (&$existingIds): void {
+                    foreach ($chunk as $row) {
+                        $existingIds[$row->code] = (int) $row->id;
+                    }
+                });
+        }
+
+        return $existingIds;
     }
 
     /**
@@ -287,22 +363,24 @@ class WilayahSeeder extends Seeder
     {
         $updates = [];
 
-        $existingRows = DB::table($table)
+        DB::table($table)
             ->whereNull('deleted_at')
-            ->get(['id', 'code', 'sum_population']);
+            ->select(['id', 'code', 'sum_population'])
+            ->orderBy('id')
+            ->chunkById(2000, function ($existingRows) use ($populationByCode, &$updates): void {
+                foreach ($existingRows as $row) {
+                    if (! array_key_exists($row->code, $populationByCode)) {
+                        continue;
+                    }
 
-        foreach ($existingRows as $row) {
-            if (! array_key_exists($row->code, $populationByCode)) {
-                continue;
-            }
+                    $expected = $populationByCode[$row->code];
+                    if ($row->sum_population !== null && (int) $row->sum_population === $expected) {
+                        continue;
+                    }
 
-            $expected = $populationByCode[$row->code];
-            if ($row->sum_population !== null && (int) $row->sum_population === $expected) {
-                continue;
-            }
-
-            $updates[(int) $row->id] = $expected;
-        }
+                    $updates[(int) $row->id] = $expected;
+                }
+            });
 
         if ($updates === []) {
             return;

@@ -56,6 +56,7 @@ use App\Models\PayrollRun;
 use App\Models\Kelurahan;
 use App\Models\TaxStatus;
 use App\Models\User;
+use App\Models\WhatsAppMessage;
 use App\Modules\CHO\Services\PayrollItemService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Seeder;
@@ -80,6 +81,7 @@ class DatabaseSeeder extends Seeder
         $expeditions = null;
 
         DB::transaction(function () use (&$primaryCompany, &$items, &$defaultPackages, &$expeditions): void {
+            PermissionSeeder::seedDefaults();
             $users = $this->seedUsers();
             $this->seedLabSamples();
 
@@ -122,6 +124,10 @@ class DatabaseSeeder extends Seeder
                 $contracts = $this->seedCmoPaymentPacketContracts($paymentPackets);
                 $this->seedCmoPaymentPacketContractDocuments($contracts);
             }
+
+            if ($primaryCompany !== null) {
+                $this->seedWhatsAppMessages($primaryCompany);
+            }
         });
 
         Cache::flush();
@@ -143,6 +149,9 @@ class DatabaseSeeder extends Seeder
         }
         $admin->email_verified_at ??= $verifiedAt;
         $admin->save();
+        if (! $admin->hasRole(User::SUPERADMIN_ROLE)) {
+            $admin->assignRole(User::SUPERADMIN_ROLE);
+        }
 
         $users = new EloquentCollection([$admin]);
 
@@ -156,6 +165,9 @@ class DatabaseSeeder extends Seeder
             }
             $user->email_verified_at ??= $verifiedAt;
             $user->save();
+            if ($user->roles()->count() === 0) {
+                $user->assignRole('staff');
+            }
             $users->push($user);
         }
 
@@ -342,7 +354,7 @@ class DatabaseSeeder extends Seeder
             );
 
             $companyEmployees = $employeesByCompany->get($company->id);
-            $employeeId = ($i % 2 === 0 && $companyEmployees !== null && $companyEmployees->isNotEmpty())
+            $employeeId = (($i === 1 || $i % 2 === 0) && $companyEmployees !== null && $companyEmployees->isNotEmpty())
                 ? $companyEmployees->first()->id
                 : null;
 
@@ -790,6 +802,24 @@ class DatabaseSeeder extends Seeder
         /** @var Employee $employee */
         $employee = $existing->get($key) ?? new Employee;
         $employee->fill($payload);
+
+        $email = isset($payload['email']) ? strtolower(trim((string) $payload['email'])) : '';
+        if ($email !== '') {
+            $user = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+            if ($user === null) {
+                $user = User::query()->create([
+                    'name' => (string) $payload['name'],
+                    'email' => $email,
+                    'password' => Hash::make(User::DEFAULT_EMPLOYEE_PASSWORD),
+                    'email_verified_at' => now(),
+                ]);
+                $user->assignRole('staff');
+            } elseif ($user->roles()->count() === 0) {
+                $user->assignRole('staff');
+            }
+            $employee->user_id = $user->id;
+        }
+
         $employee->deleted_at = null;
         $employee->save();
         $employee->syncAttendanceCode();

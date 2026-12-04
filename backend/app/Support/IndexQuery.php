@@ -86,6 +86,9 @@ final class IndexQuery
         'source',
         'date-start',
         'date-end',
+        'has_company',
+        'has_packet_vendor',
+        'owner_type',
     ];
 
     /**

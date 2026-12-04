@@ -14,6 +14,7 @@ class CreateEmployeeAction
     public function __construct(
         protected SyncEmployeeDocumentsAction $syncEmployeeDocuments,
         protected AssertEmployeeContextAction $assertEmployeeContext,
+        protected SyncEmployeeUserAction $syncEmployeeUser,
     ) {}
 
     /**
@@ -25,6 +26,11 @@ class CreateEmployeeAction
 
         return DB::transaction(function () use ($attributes, $documents): Employee {
             $this->assertEmployeeContext->execute($attributes);
+
+            $userId = $this->syncEmployeeUser->createForAttributes($attributes);
+            if ($userId !== null) {
+                $attributes['user_id'] = $userId;
+            }
 
             $employee = Employee::query()->create($attributes);
 

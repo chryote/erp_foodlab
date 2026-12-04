@@ -5,6 +5,7 @@ import type { ModuleAccent } from './ModuleLauncherCard';
 export interface HorizontalMenuItem {
   code: string;
   title: string;
+  permission?: string;
   children?: HorizontalMenuItem[];
 }
 

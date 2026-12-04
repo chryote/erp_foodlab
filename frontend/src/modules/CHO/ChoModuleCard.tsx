@@ -7,18 +7,55 @@ import {
 } from '../../components/ui';
 
 export const CHO_INPUT_SDM_ITEMS: HorizontalMenuItem[] = [
-  { code: 'MASTER_KARYAWAN', title: 'Master Karyawan' },
-  { code: 'INPUT_KARYAWAN', title: 'Input Karyawan' },
-  { code: 'VIEW_KARYAWAN', title: 'View Karyawan' },
+  {
+    code: 'MASTER_KARYAWAN',
+    title: 'Master Karyawan',
+    permission: 'menu.cho.master_karyawan',
+  },
+  {
+    code: 'INPUT_KARYAWAN',
+    title: 'Input Karyawan',
+    permission: 'menu.cho.input_karyawan',
+  },
+  {
+    code: 'VIEW_KARYAWAN',
+    title: 'View Karyawan',
+    permission: 'menu.cho.view_karyawan',
+  },
 ];
 
 export const CHO_INPUT_PRESENSI_ITEMS: HorizontalMenuItem[] = [
-  { code: 'MASTER_PRESENSI', title: 'Master Presensi' },
-  { code: 'INPUT_ABSENSI', title: 'Input Absensi' },
+  {
+    code: 'MASTER_PRESENSI',
+    title: 'Master Presensi',
+    permission: 'menu.cho.master_presensi',
+  },
+  {
+    code: 'INPUT_ABSENSI',
+    title: 'Input Absensi',
+    permission: 'menu.cho.input_absensi',
+  },
 ];
 
 export const CHO_INPUT_PENGGAJIAN_ITEMS: HorizontalMenuItem[] = [
-  { code: 'INPUT_PAYROLL', title: 'Input Payroll' },
+  {
+    code: 'INPUT_PAYROLL',
+    title: 'Input Payroll',
+    permission: 'menu.cho.input_payroll',
+  },
+];
+
+export const CHO_MANAJEMEN_USER_ITEMS: HorizontalMenuItem[] = [
+  {
+    code: 'KELOLA_USER',
+    title: 'Kelola User',
+    permission: 'menu.cho.kelola_user',
+  },
+  {
+    code: 'KELOLA_ROLE',
+    title: 'Role & Permission',
+    permission: 'menu.cho.kelola_role',
+  },
 ];
 
 export const CHO_MENU_ITEMS: HorizontalMenuItem[] = [
@@ -36,6 +73,11 @@ export const CHO_MENU_ITEMS: HorizontalMenuItem[] = [
     code: 'INPUT_PENGGAJIAN',
     title: 'Input Penggajian',
     children: CHO_INPUT_PENGGAJIAN_ITEMS,
+  },
+  {
+    code: 'MANAJEMEN_USER',
+    title: 'Manajemen User',
+    children: CHO_MANAJEMEN_USER_ITEMS,
   },
 ];
 
@@ -83,6 +125,7 @@ export const ChoModuleCard: React.FC<ChoModuleCardProps> = ({
 };
 
 interface ChoHorizontalMenuProps {
+  items?: HorizontalMenuItem[];
   selectedCode?: string | null;
   selectedChildCode?: string | null;
   onSelect?: (item: HorizontalMenuItem) => void;
@@ -90,6 +133,7 @@ interface ChoHorizontalMenuProps {
 }
 
 export const ChoHorizontalMenu: React.FC<ChoHorizontalMenuProps> = ({
+  items = CHO_MENU_ITEMS,
   selectedCode,
   selectedChildCode,
   onSelect,
@@ -97,7 +141,7 @@ export const ChoHorizontalMenu: React.FC<ChoHorizontalMenuProps> = ({
 }) => {
   return (
     <CascadingHorizontalMenu
-      items={CHO_MENU_ITEMS}
+      items={items}
       accent="cho"
       selectedCode={selectedCode}
       selectedChildCode={selectedChildCode}
