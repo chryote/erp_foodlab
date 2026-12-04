@@ -2,6 +2,7 @@
 
 namespace App\Modules\CHO\Controllers;
 
+use App\Enums\MenuPermission;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PayrollItemResource;
@@ -10,10 +11,19 @@ use App\Modules\CHO\Requests\SavePayrollItemRequest;
 use App\Modules\CHO\Services\PayrollItemService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class PayrollItemController extends Controller
+class PayrollItemController extends Controller implements HasMiddleware
 {
     use RespondsWithApiList;
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:'.MenuPermission::CHO_INPUT_PAYROLL->value),
+        ];
+    }
 
     public function __construct(
         protected PayrollItemService $payrollItemService,

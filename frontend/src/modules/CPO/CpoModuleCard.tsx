@@ -7,12 +7,16 @@ import {
 import { ModuleLauncherCard } from '../../components/ui/ModuleLauncherCard';
 
 export const CPO_INPUT_PAKET_ITEMS: HorizontalMenuItem[] = [
-  { code: 'MASTER_PAKET', title: 'Master Paket' },
-  { code: 'VIEW_PAKET_AWAL', title: 'View Paket Awal' },
+  { code: 'MASTER_PAKET', title: 'Master Paket', permission: 'menu.cpo.master_paket' },
+  {
+    code: 'VIEW_PAKET_AWAL',
+    title: 'View Paket Awal',
+    permission: 'menu.cpo.view_paket_awal',
+  },
 ];
 
 export const CPO_INPUT_ITEM_ITEMS: HorizontalMenuItem[] = [
-  { code: 'MASTER_ITEM', title: 'Master Item' },
+  { code: 'MASTER_ITEM', title: 'Master Item', permission: 'menu.cpo.master_item' },
 ];
 
 export const CPO_MENU_ITEMS: HorizontalMenuItem[] = [
@@ -72,6 +76,7 @@ export const CpoModuleCard: React.FC<CpoModuleCardProps> = ({
 };
 
 interface CpoHorizontalMenuProps {
+  items?: HorizontalMenuItem[];
   selectedCode?: string | null;
   selectedChildCode?: string | null;
   onSelect?: (item: HorizontalMenuItem) => void;
@@ -79,6 +84,7 @@ interface CpoHorizontalMenuProps {
 }
 
 export const CpoHorizontalMenu: React.FC<CpoHorizontalMenuProps> = ({
+  items = CPO_MENU_ITEMS,
   selectedCode,
   selectedChildCode,
   onSelect,
@@ -86,7 +92,7 @@ export const CpoHorizontalMenu: React.FC<CpoHorizontalMenuProps> = ({
 }) => {
   return (
     <CascadingHorizontalMenu
-      items={CPO_MENU_ITEMS}
+      items={items}
       accent="cpo"
       selectedCode={selectedCode}
       selectedChildCode={selectedChildCode}

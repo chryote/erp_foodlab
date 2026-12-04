@@ -2,6 +2,7 @@
 
 namespace App\Modules\HR\Controllers;
 
+use App\Enums\MenuPermission;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\EmployeeShiftResource;
@@ -10,10 +11,31 @@ use App\Modules\HR\Requests\SaveEmployeeShiftRequest;
 use App\Modules\HR\Services\EmployeeShiftService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class EmployeeShiftController extends Controller
+class EmployeeShiftController extends Controller implements HasMiddleware
 {
     use RespondsWithApiList;
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware(
+                'permission:'.implode('|', [
+                    MenuPermission::CHO_MASTER_PRESENSI->value,
+                    MenuPermission::CHO_INPUT_ABSENSI->value,
+                    MenuPermission::CHO_VIEW_PRESENSI->value,
+                    MenuPermission::CHO_INPUT_PAYROLL->value,
+                ]),
+                only: ['index', 'show']
+            ),
+            new Middleware(
+                'permission:'.MenuPermission::CHO_MASTER_PRESENSI->value,
+                except: ['index', 'show']
+            ),
+        ];
+    }
 
     public function __construct(
         protected EmployeeShiftService $employeeShiftService,

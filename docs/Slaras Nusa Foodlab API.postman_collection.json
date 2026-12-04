@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "5967f0c9-2409-4d93-9430-00b79a162bda",
     "name": "Slaras Nusa Foodlab API",
-    "description": "# Slaras Nusa Foodlab API\n\nLaravel 11 REST API for the Slaras Nusa Foodlab ERP. All endpoints are served under `/api`.\n\n## Base URL\n`{{baseURL}}` defaults to `http://localhost:8080` — the docker nginx port follows\n`BACKEND_HTTP_PORT`. Every request path already includes `/api`.\n\n## Authentication\nSanctum personal access tokens (`Authorization: Bearer {{bearerToken}}`).\n\n1. Run **Auth > Login** (`admin@foodlab.test` / `password` with the default seeder).\n2. The test script saves `data.token` into `bearerToken`.\n3. Every other request inherits the collection auth.\n\nPublic endpoints: `POST /api/v1/auth/login`, `GET /api/health`, `GET /api/metrics`, `GET/POST /api/v1/public/contracts/*` and `POST /api/v1/webhooks/midtrans`.\n\nEvery `/api` response is forced to JSON (`ForceJsonResponse`), so `Accept` headers are optional;\nthe collection still sends `Accept: application/json` on every request.\n\n## Active company\n`GET/POST /api/v1/active-company` selects the global company. The selection can be overridden\nper request with the `X-Active-Company-Id` header (available as a disabled header on list\nrequests) and is used by `?active_company=1` list scoping.\n\n## List convention\nEvery index endpoint supports:\n\n- `filter[<field>]=value` — flat aliases such as `?search=` / `?company_id=` still work\n- exact filters accept **multiple values** only as repeated arrays\n  (`filter[status][]=draft&filter[status][]=approved`, OR-ed); a comma-separated value such as\n  `filter[status]=draft,approved` is matched literally as one string\n- **full-text search** (`search` / `filter[search]`) accepts **multiple keywords** on the\n  Scout + Meilisearch resources (expense items, employees, items, packets, lab samples);\n  other text filters (`name`, `code`) take a single keyword/phrase matched with `LIKE`\n- blank/whitespace-only search terms are ignored\n- **multi-column sort**: one comma-separated `sort` parameter — `sort=name,-created_at`\n  (applied left to right; `-` = descending). Default sorts apply only when `sort` is absent.\n  Do not repeat the key: `?sort=a&sort=b` keeps only the last value.\n- **multiple includes**: comma-separated relations in one `include` parameter —\n  `include=company,employee` (camelCase; `...Count` / `...Exists` variants are available too)\n- date ranges on expense items: `filter[date_from]`, `filter[date_to]` or\n  `filter[daterange]=2026-11-01..2026-11-30` (applied to `purchased_on`; malformed dates return `422`)\n- HR attendance dates: `filter[attendance_date]` (exact) or the inclusive range\n  `filter[date-start]` / `filter[date-end]` (`YYYY-MM-DD`; malformed dates return `422`)\n- `active_company=1` on company-scoped lists\n- `page` + `per_page` — without them the full filtered list is returned (cached 60 s);\n  `per_page` is capped at **100**\n\n## Search (Laravel Scout + Meilisearch)\n`search` / `filter[search]` runs through Laravel Scout on:\n\n| Resource | Indexed fields |\n| --- | --- |\n| Expense items | `name`, `detail`, expense category name, expense type name |\n| Employees | `name`, `nickname`, `nik_ktp`, attendance code, `email`, `phone` |\n| Items | `code`, `name`, `type` |\n| Packets | `name` |\n| Lab samples | `batch_code`, `product_name`, `category`, `status` |\n\n- Multiple space-separated keywords are supported (`filter[search]=teh botol`); Meilisearch\n  tokenises them, tolerates typos and prefix-matches the last term.\n- Results are automatically scoped to the request's company (`X-Active-Company-Id`,\n  `?active_company=1`, or `filter[company_id]`) where the model is company-scoped.\n- If Scout is disabled (driver `null`) or the term contains `%`/`_`, the API falls back to SQL\n  `LIKE` with the whole value escaped.\n- All other text filters (`name`, `code`, `brand_name`, ...) remain single-keyword `LIKE`\n  searches; \"Full-text search (multiple keywords)\" examples are attached to the five Scout lists.\n\n## CPO tenant scope\nEvery CPO record (items, packets, packet vendors/categories, item packets, default packages,\ningredients) carries a `company_owner_id`:\n\n- It defaults server-side to the active company (`X-Active-Company-Id` header or saved\n  selection), falling back to `company_id` on create. The header must reference a **live**\n  company; if it resolves to none, lists are unscoped unless `active_company=1`.\n- CPO list endpoints are **automatically filtered by the active company** and their cache is\n  owner-scoped (`meta.cache_key` still shows the base key).\n- `?active_company=1` returns no rows instead of an unscoped list when no active company is set.\n- `company_id` / `packet_vendor_id` remain the operational owner on items, item packets and\n  default packages (exactly one, used for uniqueness).\n\n## CMO payment flow\nPayment packets (`/api/v1/modules/cmo/payment-packets`) are the customer orders behind invoices and contracts:\n\n- Tenant scope: payment packets, invoices and contracts carry `company_owner_id` (line items and contract documents are scoped through the packet). It defaults to the active company, then `company_id`. Lists are auto-filtered by the active company; `?active_company=1` returns no rows when none is selected.\n- Items: `payment-packet-items` hold one row per `item_id` + `is_addition` with `total = quantity * price` computed server-side.\n- Invoices: `payment-packet-invoices` snapshot package price, additions and delivery fee into `gross_amount`. `POST /payment-packets/{id}/generate-invoice` creates/refreshes the pending invoice (Midtrans VA when enabled); `POST /payment-packet-invoices/{id}/sync-midtrans` pulls the gateway status.\n- Paid invoice: marking an invoice `paid` (or receiving a `settlement`/`capture` webhook) creates the packet contract and emails the public signing link.\n- Contracts: one active contract per packet; signing requires an active contract document. Contract documents are typed (`akad_kredit`, `surat_perjanjian`, `ktp`, `berita_acara`, `other`) and unique per contract.\n- Public signing: `GET/POST /api/v1/public/contracts/{contract}` with the contract `token` (request-level No Auth); the Midtrans webhook is also public and verifies its SHA-512 signature.\n\nCMO list caches and the CMO overview cache are invalidated after every CMO write.\n\n## Writes\n- `POST` / `PUT` / `PATCH` / `DELETE` run in DB transactions; deletes are soft deletes.\n- `PATCH` is a real partial update (`sometimes` rules): send only the changed fields.\n- Optional `Idempotency-Key` header on POST: the same key + payload within 300 s replays the\n  cached 2xx response (`X-Idempotency-Replayed: true`); a different payload returns `422`.\n- Duplicate active records (DB-level race) surface as `422` with `errors.duplicate`.\n\n## Payroll workspace\nThe payroll input flow lives under `/api/v1/modules/cho/payroll`:\n\n- `GET /workspace` — computed grid for a `company_id` + `period` (`YYYY-MM`). Attendance is\n  counted in the cutoff window **22nd of the previous month → 21st of the period month**\n  (`period_start_day` 22, `cutoff_day` 21). `effective_work_days` counts Monday–Saturday days\n  in the window; `public_holiday_days` counts active non-Sunday holidays. Nothing is persisted;\n  `payroll_item_id` stays `null` for unsaved rows.\n- Rows carry row-level `effective_work_days` (from the employee's active shift `work_days`),\n  `attendance_days`, `public_holiday_days`, `holiday_overtime_days` and `is_full_attendance`.\n  `base_salary` = grade `total_gross` ÷ scheduled days × attendance days; BPJS is calculated\n  from that base (Kesehatan 4% / 1%, Ketenagakerjaan 3.94% / 2%) and applied when the employee\n  has the matching BPJS number.\n- `POST /save-row` — persists one employee row as a `draft` payroll item and creates a draft\n  payroll run for the period when needed (server-calculated salary, BPJS, PPh 21, total net).\n- `POST /finalize-row` — locks the row (`status: finalized`, `finalized_by`, `finalized_at`);\n  finalized rows are no longer recalculated.\n\n## Wilayah master data\n`GET /api/v1/wilayah/provinsi`, `/kabupaten-kotas`, `/kecamatans`, `/kelurahans` provide the region chain used by payment packets.\n\n- Supports `filter[code]`, `filter[search]` (LIKE over name + code), `sort` (`id`, `code`, `name`; default `name,id`) and `page`/`per_page`.\n- `provinsi` is cached for 3600 s when unfiltered; the child endpoints return the full list only when the parent id is supplied and paginate otherwise (default `per_page=10`).\n\n## Public endpoints (no token)\n- `GET /api/v1/public/contracts/{paymentPacketContract}?token=...` — contract view for the signing page; invalid/expired `token` returns `403`.\n- `POST /api/v1/public/contracts/{paymentPacketContract}/sign` — body `{ \"token\": \"...\", \"signature_data_url\": \"data:image/png;base64,...\" }`; stores the signature as a `surat_perjanjian` document and marks the contract signed.\n- `POST /api/v1/webhooks/midtrans` — Midtrans notification; `signature_key` = SHA-512 of `order_id + status_code + gross_amount + serverKey`; invalid signatures return `403`, unknown orders `404`.\n\nThese requests set **No Auth** at request level and must not send the collection bearer token.\n\n## Responses\n- Single resource: `{ \"data\": { ... } }`\n- List: `{ \"data\": [ ... ], \"meta\": { \"count\", \"total\", \"page\", \"per_page\", \"last_page\", ... } }`\n- Delete: `{ \"message\": \"...\" }`\n- Validation failure: `422` with `{ \"message\", \"errors\": { field: [...] } }`\n- Missing/invalid token: `401` with `{ \"message\": \"Unauthenticated.\" }`\n\n## Modules\n| Module | Overview | Resources |\n| --- | --- | --- |\n| CFO (Keuangan) | `GET /api/v1/modules/cfo` (+ `/enums`) | companies, capital-companies, company-assets, expense-categories, expense-types, expense-items |\n| CHO (SDM) | `GET /api/v1/modules/cho` (+ `/enums`) | employee-positions, employment-statuses, payroll-grades, tax-statuses, employees, payroll-runs, payroll-items, payroll (workspace, save-row, finalize-row) |\n| CPO (Persediaan) | `GET /api/v1/modules/cpo` (+ `/enums`) | items, packets, packet-vendors, packet-categories, item-packets, default-packages (+ `/wizard`), ingredients |\n| CDO | `GET /api/v1/modules/cdo` | overview only |\n| CMO (Pemasaran) | `GET /api/v1/modules/cmo` (+ `/enums`) | payment-packets (+ `sync-items`, `generate-invoice`), payment-packet-items, payment-packet-invoices (+ `sync-midtrans`), payment-packet-contracts, payment-packet-contract-documents, expeditions |\n| HR | — (no overview) | employee-shifts, employee-shift-assignments, employee-attendances (+ `/scan`), holidays (+ `/sync`) |\n\n`GET /api/v1/modules` aggregates the five launcher modules (HR is not included).\n\nOther endpoints: `GET/POST /api/v1/samples`, `GET /api/v1/samples/{id}`,\n`POST /api/v1/documents`, `POST /api/v1/modules/cho/employees/upload-document`,\n`GET /api/v1/wilayah/{provinsi,kabupaten-kotas,kecamatans,kelurahans}`,\npublic `GET/POST /api/v1/public/contracts/{id}` (+ `/sign`) and `POST /api/v1/webhooks/midtrans`.\n\n## Notes\n- CHO master dictionaries (positions, employment statuses, payroll grades, tax statuses) are\n  global; employees, payroll, attendance and CFO data are company-scoped by `company_id`.\n- All CPO records — including packets and the packet dictionaries — are tenant-scoped by\n  `company_owner_id` (see \"CPO tenant scope\").\n- CPO inventory uses an **exclusive owner**: items, item packets and default packages belong to\n  either a company (`company_id`) or a packet vendor (`packet_vendor_id`) — exactly one.\n- Companies carry a `type` (`CompanyType`: Utama, Packing, Kelengkapan, Sarpras, Bahan).\n- Holidays feed attendance and payroll: a non-Sunday public holiday or a non-scheduled shift day\n  classifies the scan/attendance as `overtime` and counts toward payroll `holiday_overtime_days`;\n  scheduled non-Sunday holidays add `public_holiday_days` to the attendance credit.\n- All writes invalidate the related list caches (and the active-company cache where relevant).\n- Interactive OpenAPI docs are generated by Scramble at `/docs/api` (`/docs/api.json`).",
+    "description": "# Slaras Nusa Foodlab API\n\nLaravel 11 REST API for the Slaras Nusa Foodlab ERP. All endpoints are served under `/api`.\n\n## Base URL\n`{{baseURL}}` defaults to `http://localhost:8080` — the docker nginx port follows\n`BACKEND_HTTP_PORT`. Every request path already includes `/api`.\n\n## Authentication\nSanctum personal access tokens (`Authorization: Bearer {{bearerToken}}`).\n\n1. Run **Auth > Login** (`admin@foodlab.test` / `password` with the default seeder).\n2. The test script saves `data.token` into `bearerToken`.\n3. Every other request inherits the collection auth.\n\nPublic endpoints: `POST /api/v1/auth/login`, `GET /api/health`, `GET /api/metrics`, `GET/POST /api/v1/public/contracts/*` and `POST /api/v1/webhooks/midtrans`.\n\nEvery `/api` response is forced to JSON (`ForceJsonResponse`), so `Accept` headers are optional;\nthe collection still sends `Accept: application/json` on every request.\n\n## Active company\n`GET/POST /api/v1/active-company` selects the global company. The selection can be overridden\nper request with the `X-Active-Company-Id` header (available as a disabled header on list\nrequests) and is used by `?active_company=1` list scoping.\n\n## Roles & permissions (CHO RBAC)\nSpatie `laravel-permission` (guard `web`) with the fixed `MenuPermission` enum (`menu.<module>.<menu>`).\n\n- `GET /api/v1/modules/cho/permissions` — permission catalogue `{ name, label, module_code, menu_code, route }`.\n- `/api/v1/modules/cho/roles` — role CRUD with `permissions[]` sync. Read requires `menu.cho.kelola_role` or\n  `menu.cho.kelola_user`; writes require `menu.cho.kelola_role`.\n- `/api/v1/modules/cho/users` (+ `PUT /users/{user}/password`) — login users. Requires `menu.cho.kelola_user`;\n  the password endpoint is restricted to the `superadmin` role instead.\n- Seeded roles: `superadmin` (all permissions, protected name/deletion), `cfo`, `cho`, `cpo`, `cdo`, `cmo`, `staff`.\n- Missing permission → `403`; unauthenticated → `401`. Login and `GET /auth/me` return `roles`, `permissions` and\n  `is_superadmin` for the current user.\n\n## List convention\nEvery index endpoint supports:\n\n- `filter[<field>]=value` — flat aliases such as `?search=` / `?company_id=` still work\n- exact filters accept **multiple values** only as repeated arrays\n  (`filter[status][]=draft&filter[status][]=approved`, OR-ed); a comma-separated value such as\n  `filter[status]=draft,approved` is matched literally as one string\n- **full-text search** (`search` / `filter[search]`) accepts **multiple keywords** on the\n  Scout + Meilisearch resources (expense items, employees, items, packets, lab samples);\n  other text filters (`name`, `code`) take a single keyword/phrase matched with `LIKE`\n- blank/whitespace-only search terms are ignored\n- **multi-column sort**: one comma-separated `sort` parameter — `sort=name,-created_at`\n  (applied left to right; `-` = descending). Default sorts apply only when `sort` is absent.\n  Do not repeat the key: `?sort=a&sort=b` keeps only the last value.\n- **multiple includes**: comma-separated relations in one `include` parameter —\n  `include=company,employee` (camelCase; `...Count` / `...Exists` variants are available too)\n- date ranges on expense items: `filter[date_from]`, `filter[date_to]` or\n  `filter[daterange]=2026-11-01..2026-11-30` (applied to `purchased_on`; malformed dates return `422`)\n- HR attendance dates: `filter[attendance_date]` (exact) or the inclusive range\n  `filter[date-start]` / `filter[date-end]` (`YYYY-MM-DD`; malformed dates return `422`)\n- `active_company=1` on company-scoped lists\n- `page` + `per_page` — without them the full filtered list is returned (cached 60 s);\n  `per_page` is capped at **100**\n\n## Search (Laravel Scout + Meilisearch)\n`search` / `filter[search]` runs through Laravel Scout on:\n\n| Resource | Indexed fields |\n| --- | --- |\n| Expense items | `name`, `detail`, expense category name, expense type name |\n| Employees | `name`, `nickname`, `nik_ktp`, attendance code, `email`, `phone` |\n| Items | `code`, `name`, `type` |\n| Packets | `name` |\n| Lab samples | `batch_code`, `product_name`, `category`, `status` |\n\n- Multiple space-separated keywords are supported (`filter[search]=teh botol`); Meilisearch\n  tokenises them, tolerates typos and prefix-matches the last term.\n- Results are automatically scoped to the request's company (`X-Active-Company-Id`,\n  `?active_company=1`, or `filter[company_id]`) where the model is company-scoped.\n- If Scout is disabled (driver `null`) or the term contains `%`/`_`, the API falls back to SQL\n  `LIKE` with the whole value escaped.\n- All other text filters (`name`, `code`, `brand_name`, ...) remain single-keyword `LIKE`\n  searches; \"Full-text search (multiple keywords)\" examples are attached to the five Scout lists.\n\n## CPO tenant scope\nEvery CPO record (items, packets, packet vendors/categories, item packets, default packages,\ningredients) carries a `company_owner_id`:\n\n- It defaults server-side to the active company (`X-Active-Company-Id` header or saved\n  selection), falling back to `company_id` on create. The header must reference a **live**\n  company; if it resolves to none, lists are unscoped unless `active_company=1`.\n- CPO list endpoints are **automatically filtered by the active company** and their cache is\n  owner-scoped (`meta.cache_key` still shows the base key).\n- `?active_company=1` returns no rows instead of an unscoped list when no active company is set.\n- `company_id` / `packet_vendor_id` remain the operational owner on items, item packets and\n  default packages (exactly one, used for uniqueness).\n\n## CMO payment flow\nPayment packets (`/api/v1/modules/cmo/payment-packets`) are the customer orders behind invoices and contracts:\n\n- Tenant scope: payment packets, invoices and contracts carry `company_owner_id` (line items and contract documents are scoped through the packet). It defaults to the active company, then `company_id`. Lists are auto-filtered by the active company; `?active_company=1` returns no rows when none is selected.\n- Items: `payment-packet-items` hold one row per `item_id` + `is_addition` with `total = quantity * price` computed server-side.\n- Invoices: `payment-packet-invoices` snapshot package price, additions and delivery fee into `gross_amount`. `POST /payment-packets/{id}/generate-invoice` creates/refreshes the pending invoice (Midtrans VA when enabled); `POST /payment-packet-invoices/{id}/sync-midtrans` pulls the gateway status.\n- Paid invoice: marking an invoice `paid` (or receiving a `settlement`/`capture` webhook) creates the packet contract and emails the public signing link.\n- Contracts: one active contract per packet; signing requires an active contract document. Contract documents are typed (`akad_kredit`, `surat_perjanjian`, `ktp`, `berita_acara`, `other`) and unique per contract.\n- Public signing: `GET/POST /api/v1/public/contracts/{contract}` with the contract `token` (request-level No Auth); the Midtrans webhook is also public and verifies its SHA-512 signature.\n\nCMO list caches and the CMO overview cache are invalidated after every CMO write.\n\n## Writes\n- `POST` / `PUT` / `PATCH` / `DELETE` run in DB transactions; deletes are soft deletes.\n- `PATCH` is a real partial update (`sometimes` rules): send only the changed fields.\n- Optional `Idempotency-Key` header on POST: the same key + payload within 300 s replays the\n  cached 2xx response (`X-Idempotency-Replayed: true`); a different payload returns `422`.\n- Duplicate active records (DB-level race) surface as `422` with `errors.duplicate`.\n\n## Payroll workspace\nThe payroll input flow lives under `/api/v1/modules/cho/payroll`:\n\n- `GET /workspace` — computed grid for a `company_id` + `period` (`YYYY-MM`). Attendance is\n  counted in the cutoff window **22nd of the previous month → 21st of the period month**\n  (`period_start_day` 22, `cutoff_day` 21). `effective_work_days` counts Monday–Saturday days\n  in the window; `public_holiday_days` counts active non-Sunday holidays. Nothing is persisted;\n  `payroll_item_id` stays `null` for unsaved rows.\n- Rows carry row-level `effective_work_days` (from the employee's active shift `work_days`),\n  `attendance_days`, `public_holiday_days`, `holiday_overtime_days` and `is_full_attendance`.\n  `base_salary` = grade `total_gross` ÷ scheduled days × attendance days; BPJS is calculated\n  from that base (Kesehatan 4% / 1%, Ketenagakerjaan 3.94% / 2%) and applied when the employee\n  has the matching BPJS number.\n- `POST /save-row` — persists one employee row as a `draft` payroll item and creates a draft\n  payroll run for the period when needed (server-calculated salary, BPJS, PPh 21, total net).\n- `POST /finalize-row` — locks the row (`status: finalized`, `finalized_by`, `finalized_at`);\n  finalized rows are no longer recalculated.\n\n## Wilayah master data\n`GET /api/v1/wilayah/provinsi`, `/kabupaten-kotas`, `/kecamatans`, `/kelurahans` provide the region chain used by payment packets.\n\n- Supports `filter[code]`, `filter[search]` (LIKE over name + code), `sort` (`id`, `code`, `name`; default `name,id`) and `page`/`per_page`.\n- `provinsi` is cached for 3600 s when unfiltered; the child endpoints return the full list only when the parent id is supplied and paginate otherwise (default `per_page=10`).\n\n## Public endpoints (no token)\n- `GET /api/v1/public/contracts/{paymentPacketContract}?token=...` — contract view for the signing page; invalid/expired `token` returns `403`.\n- `POST /api/v1/public/contracts/{paymentPacketContract}/sign` — body `{ \"token\": \"...\", \"signature_data_url\": \"data:image/png;base64,...\" }`; stores the signature as a `surat_perjanjian` document and marks the contract signed.\n- `POST /api/v1/webhooks/midtrans` — Midtrans notification; `signature_key` = SHA-512 of `order_id + status_code + gross_amount + serverKey`; invalid signatures return `403`, unknown orders `404`.\n\nThese requests set **No Auth** at request level and must not send the collection bearer token.\n\n## Responses\n- Single resource: `{ \"data\": { ... } }`\n- List: `{ \"data\": [ ... ], \"meta\": { \"count\", \"total\", \"page\", \"per_page\", \"last_page\", ... } }`\n- Delete: `{ \"message\": \"...\" }`\n- Validation failure: `422` with `{ \"message\", \"errors\": { field: [...] } }`\n- Missing/invalid token: `401` with `{ \"message\": \"Unauthenticated.\" }`\n- Missing permission/role: `403` with `{ \"message\": \"...\" }`\n\n## Modules\n| Module | Overview | Resources |\n| --- | --- | --- |\n| CFO (Keuangan) | `GET /api/v1/modules/cfo` (+ `/enums`) | companies, capital-companies, company-assets, expense-categories, expense-types, expense-items |\n| CHO (SDM) | `GET /api/v1/modules/cho` (+ `/enums`, `/permissions`) | employee-positions, employment-statuses, payroll-grades, tax-statuses, employees, payroll-runs, payroll-items, payroll (workspace, save-row, finalize-row), roles, users (+ password) |\n| CPO (Persediaan) | `GET /api/v1/modules/cpo` (+ `/enums`) | items, packets, packet-vendors, packet-categories, item-packets, default-packages (+ `/wizard`), ingredients |\n| CDO | `GET /api/v1/modules/cdo` | overview only |\n| CMO (Pemasaran) | `GET /api/v1/modules/cmo` (+ `/enums`) | payment-packets (+ `sync-items`, `generate-invoice`), payment-packet-items, payment-packet-invoices (+ `sync-midtrans`), payment-packet-contracts, payment-packet-contract-documents, expeditions |\n| HR | — (no overview) | employee-shifts, employee-shift-assignments, employee-attendances (+ `/scan`), holidays (+ `/sync`) |\n\n`GET /api/v1/modules` aggregates the five launcher modules (HR is not included).\n\nOther endpoints: `GET/POST /api/v1/samples`, `GET /api/v1/samples/{id}`,\n`POST /api/v1/documents`, `POST /api/v1/modules/cho/employees/upload-document`,\n`GET /api/v1/wilayah/{provinsi,kabupaten-kotas,kecamatans,kelurahans}`,\npublic `GET/POST /api/v1/public/contracts/{id}` (+ `/sign`) and `POST /api/v1/webhooks/midtrans`.\n\n## Notes\n- CHO master dictionaries (positions, employment statuses, payroll grades, tax statuses) are\n  global; employees, payroll, attendance and CFO data are company-scoped by `company_id`.\n- All CPO records — including packets and the packet dictionaries — are tenant-scoped by\n  `company_owner_id` (see \"CPO tenant scope\").\n- CPO inventory uses an **exclusive owner**: items, item packets and default packages belong to\n  either a company (`company_id`) or a packet vendor (`packet_vendor_id`) — exactly one.\n- Companies carry a `type` (`CompanyType`: Utama, Packing, Kelengkapan, Sarpras, Bahan).\n- Holidays feed attendance and payroll: a non-Sunday public holiday or a non-scheduled shift day\n  classifies the scan/attendance as `overtime` and counts toward payroll `holiday_overtime_days`;\n  scheduled non-Sunday holidays add `public_holiday_days` to the attendance credit.\n- Employees automatically get a linked login user (default password `123456789`); employee name/email updates\n  sync to that user, and soft-deleting the employee revokes its tokens. Role/user writes invalidate the authz cache.\n- All writes invalidate the related list caches (and the active-company cache where relevant).\n- Interactive OpenAPI docs are generated by Scramble at `/docs/api` (`/docs/api.json`).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "25520070"
   },
@@ -64,7 +64,7 @@
                 "login"
               ]
             },
-            "description": "Creates a Sanctum access token. Public (throttle: 5/min). Credentials use the seeded `admin@foodlab.test` / `password`."
+            "description": "Creates a Sanctum access token. Public (throttle: 5/min). Credentials use the seeded `admin@foodlab.test` / `password`.\n\nResponse `data.user` is a `UserResource` with `roles[]`, `permissions[]`, `is_superadmin` and the linked `employee` summary; `data.token` is the Bearer token (saved to `bearerToken` by the test script), `data.token_type` is `Bearer`."
           },
           "response": [
             {
@@ -187,7 +187,7 @@
                 "me"
               ]
             },
-            "description": "Returns the authenticated user (`UserResource`)."
+            "description": "Returns the authenticated user (`UserResource`) with `roles[]`, effective `permissions[]` (a superadmin gets the full `MenuPermission` catalogue), `is_superadmin`, the linked `employee` summary and `email_verified_at`."
           },
           "response": [
             {
@@ -8623,6 +8623,24 @@
                       "disabled": true
                     },
                     {
+                      "key": "filter[has_company]",
+                      "value": "1",
+                      "description": "Boolean ownership filter on `company_id`: `1`/`true` = company-owned, `0`/`false` = vendor-owned.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[has_packet_vendor]",
+                      "value": "1",
+                      "description": "Boolean ownership filter on `packet_vendor_id`: `1`/`true` = vendor-owned, `0`/`false` = company-owned.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[owner_type]",
+                      "value": "company",
+                      "description": "Ownership shorthand: `company` (company_id set) or `packet_vendor` / `vendor` (packet_vendor_id set). Invalid values are ignored.",
+                      "disabled": true
+                    },
+                    {
                       "key": "filter[packet_category_id]",
                       "value": "1",
                       "description": "Exact match. Repeat the key for multiple values: `filter[packet_category_id][]=a&filter[packet_category_id][]=b` (OR-ed); `filter[packet_category_id]=a,b` is matched literally.",
@@ -8666,7 +8684,7 @@
                     }
                   ]
                 },
-                "description": "`GET /api/v1/modules/cpo/default-packages` — Default Packages list.\n\n- Filters: `brand_name`, `search`, `company_owner_id`, `company_id`, `packet_vendor_id`, `packet_category_id`, `packet_id`, `item_packet_id`, `min_price`, `max_price`\n- Sorts: `id`, `company_owner_id`, `brand_name`, `company_id`, `packet_vendor_id`, `packet_id`, `price`, `created_at` (default `brand_name,id`)\n- Includes: `companyOwner`, `company`, `packetVendor`, `packetCategory`, `packet`, `packet.itemPackets`, `itemPacket`, `itemPacket.packet`, `itemPacket.item`, `ingredients`, `ingredients.item` (default loaded: company, packetVendor, packetCategory, packet, itemPacket)\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n- Multiple values: exact filters take repeated arrays (`filter[x][]=a&filter[x][]=b`, OR-ed; `filter[x]=a,b` is literal); text filters (`search`, `name`, `code`) take a single keyword/phrase.\n- Tenant scope: automatically filtered by the active company (`company_owner_id`); the cache key is per owner, so `meta.cache_key` stays the base key.\n\nDefault (recipe/bundle) package owned by exactly one company or packet vendor (`company_id` XOR `packet_vendor_id`). It must reference a `packet_id` and/or an `item_packet_id` (at least one; `packet_id` is derived from `item_packet_id` when omitted); `brand_name` is unique per owner + category + packet/item packet. Tenant-scoped by `company_owner_id`. The wizard endpoints create/reuse the packet and packet category and sync its ingredient rows in one call."
+                "description": "`GET /api/v1/modules/cpo/default-packages` — Default Packages list.\n\n- Filters: `brand_name`, `search`, `company_owner_id`, `company_id`, `packet_vendor_id`, `has_company`, `has_packet_vendor`, `owner_type`, `packet_category_id`, `packet_id`, `item_packet_id`, `min_price`, `max_price`\n- Sorts: `id`, `company_owner_id`, `brand_name`, `company_id`, `packet_vendor_id`, `packet_id`, `price`, `created_at` (default `brand_name,id`)\n- Includes: `companyOwner`, `company`, `packetVendor`, `packetCategory`, `packet`, `packet.itemPackets`, `itemPacket`, `itemPacket.packet`, `itemPacket.item`, `ingredients`, `ingredients.item` (default loaded: company, packetVendor, packetCategory, packet, itemPacket)\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n- Multiple values: exact filters take repeated arrays (`filter[x][]=a&filter[x][]=b`, OR-ed; `filter[x]=a,b` is literal); text filters (`search`, `name`, `code`) take a single keyword/phrase.\n- Tenant scope: automatically filtered by the active company (`company_owner_id`); the cache key is per owner, so `meta.cache_key` stays the base key.\n- Ownership filters: `has_company` / `has_packet_vendor` match `company_id` / `packet_vendor_id` being set; `owner_type` accepts `company` or `packet_vendor` (`vendor`).\n\nDefault (recipe/bundle) package owned by exactly one company or packet vendor (`company_id` XOR `packet_vendor_id`). It must reference a `packet_id` and/or an `item_packet_id` (at least one; `packet_id` is derived from `item_packet_id` when omitted); `brand_name` is unique per owner + category + packet/item packet. Tenant-scoped by `company_owner_id`. The wizard endpoints create/reuse the packet and packet category and sync its ingredient rows in one call."
               },
               "response": [
                 {
@@ -10416,6 +10434,670 @@
     {
       "name": "CHO",
       "item": [
+        {
+          "name": "Roles & Permissions",
+          "description": "Role & permission management for CHO (Spatie `laravel-permission`, guard `web`).\n\n- Read (`GET /permissions`, `/roles`, `/roles/{role}`): requires `menu.cho.kelola_role` **or** `menu.cho.kelola_user`.\n- Write (create/update/delete roles): requires `menu.cho.kelola_role`.\n- Permission names are fixed `MenuPermission` enum values (`menu.<module>.<menu>`); fetch the catalogue from **List permissions**.\n- Seeded roles: `superadmin`, `cfo`, `cho`, `cpo`, `cdo`, `cmo`, `staff`. The `superadmin` role always holds every permission and cannot be renamed or deleted; a role that still has users cannot be deleted.",
+          "item": [
+            {
+              "name": "List permissions",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/permissions",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "permissions"
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/permissions` — permission catalogue (fixed `MenuPermission` enum).\n\nReturns `data` as a list of `{ name, label, module_code, menu_code, route }` covering all menu/route permissions for CFO, CHO, CPO, CDO and CMO. Use the `name` values in a role `permissions[]` array.\n\nNo pagination, filter, sort or include. Requires `menu.cho.kelola_role` or `menu.cho.kelola_user`."
+              }
+            },
+            {
+              "name": "List roles",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/roles",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "roles"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Page number (1-based). Sending `page` or `per_page` enables pagination.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "per_page",
+                      "value": "10",
+                      "description": "Rows per page (default 10). Capped at 100 by the API.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[search]",
+                      "value": "ops",
+                      "description": "LIKE search over `name` (single phrase; `%`/`_` escaped).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "sort",
+                      "value": "name,-id",
+                      "description": "Allowed sorts: id, name, created_at. Default: name,id. Multi-column: pass one comma-separated `sort` value (`sort=name,-id`; applied left to right, `-` = descending).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "include",
+                      "value": "permissions",
+                      "description": "Comma-separated relations (multiple allowed). Allowed: permissions. Loaded by default: permissions.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/roles` — roles list (Spatie, guard `web`).\n\n- Filters: `search` (LIKE over `name`)\n- Sorts: `id`, `name`, `created_at` (default `name,id`)\n- Includes: `permissions` (default loaded)\n- Pagination: send `page`/`per_page`; without them the full list is returned and cached for 60 s.\n\nEach role returns `id`, `name`, `guard_name`, `permissions[]`, `users_count`, timestamps. Seeded roles: `superadmin`, `cfo`, `cho`, `cpo`, `cdo`, `cmo`, `staff`."
+              }
+            },
+            {
+              "name": "Create role",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const response = pm.response.json();",
+                      "",
+                      "if (response.data && response.data.id) {",
+                      "    pm.collectionVariables.set('roleID', String(response.data.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}",
+                    "description": "Optional. Same key + payload within 300s replays the cached 2xx response (header `X-Idempotency-Replayed: true`); reuse with a different payload returns 422.",
+                    "disabled": true
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"name\": \"ops_viewer\",\n    \"permissions\": [\n        \"menu.cfo.view_operasional\",\n        \"menu.cho.kelola_user\"\n    ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/roles",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "roles"
+                  ]
+                },
+                "description": "`POST /api/v1/modules/cho/roles` — creates a role and syncs its permissions.\n\nRequired: `name` (lowercase, `^[a-z0-9._-]+$`, max 100, unique case-insensitively among `web` roles) and `permissions` (array of `MenuPermission` values; may be empty; unknown values return `422`).\n\nThe name is lowercased/normalised. Returns `201` with the role (`permissions[]`, `users_count`). Requires `menu.cho.kelola_role`; store the id in `roleID` for the update/delete requests."
+              }
+            },
+            {
+              "name": "Show role",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/roles/:role",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "roles",
+                    ":role"
+                  ],
+                  "variable": [
+                    {
+                      "key": "role",
+                      "value": "{{roleID}}",
+                      "description": "Role primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/roles/{role}` — returns one role with its `permissions[]` and `users_count` loaded."
+              }
+            },
+            {
+              "name": "Update role (PUT)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"name\": \"ops_viewer\",\n    \"permissions\": [\n        \"menu.cfo.view_operasional\",\n        \"menu.cho.kelola_user\",\n        \"menu.cho.kelola_role\"\n    ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/roles/:role",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "roles",
+                    ":role"
+                  ],
+                  "variable": [
+                    {
+                      "key": "role",
+                      "value": "{{roleID}}",
+                      "description": "Role primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PUT /api/v1/modules/cho/roles/{role}` — full update (name + permissions).\n\nPermissions are replaced with the submitted list. The `superadmin` role cannot be renamed and always keeps every permission. Duplicate names return `422`. Requires `menu.cho.kelola_role`; authz caches are invalidated immediately."
+              }
+            },
+            {
+              "name": "Patch role",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"permissions\": [\n        \"menu.cfo.view_operasional\"\n    ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/roles/:role",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "roles",
+                    ":role"
+                  ],
+                  "variable": [
+                    {
+                      "key": "role",
+                      "value": "{{roleID}}",
+                      "description": "Role primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PATCH /api/v1/modules/cho/roles/{role}` — partial update (`sometimes` rules). This example keeps the name and replaces only `permissions`.\n\nThe `superadmin` role always keeps every permission and its name cannot be changed."
+              }
+            },
+            {
+              "name": "Delete role",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/roles/:role",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "roles",
+                    ":role"
+                  ],
+                  "variable": [
+                    {
+                      "key": "role",
+                      "value": "{{roleID}}",
+                      "description": "Role primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`DELETE /api/v1/modules/cho/roles/{role}` — deletes a role.\n\nReturns `422` when the role is the system `superadmin` role or is still assigned to one or more users. On success the role permissions are cleared and the role/user/authz caches are invalidated."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Users",
+          "description": "Login users linked to employees, with Spatie roles/permissions.\n\n- All endpoints require `menu.cho.kelola_user`, except `PUT /users/{user}/password`, which is restricted to the `superadmin` role (`403` otherwise).\n- A non-superadmin cannot set/change a `password`, assign the `superadmin` role, or modify a superadmin account.\n- New users get the default password `123456789` when `password` is omitted, and are created email-verified.\n- A user linked to an employee cannot be deleted until the employee link is removed; deleting a user revokes its tokens.",
+          "item": [
+            {
+              "name": "List users",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/users",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "users"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Page number (1-based). Sending `page` or `per_page` enables pagination.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "per_page",
+                      "value": "10",
+                      "description": "Rows per page (default 10). Capped at 100 by the API.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[id]",
+                      "value": "1",
+                      "description": "Exact match. Repeat the key for multiple values: `filter[id][]=a&filter[id][]=b` (OR-ed); `filter[id]=a,b` is matched literally.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[role]",
+                      "value": "staff",
+                      "description": "Role name filter (joins `roles`); a single role per request.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[company_id]",
+                      "value": "1",
+                      "description": "Filter users whose linked employee belongs to this company.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[search]",
+                      "value": "rina",
+                      "description": "LIKE search over `name` and `email` (single phrase; `%`/`_` escaped). Not a Scout resource.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "sort",
+                      "value": "name,-id",
+                      "description": "Allowed sorts: id, name, email, created_at. Default: name,-id. Multi-column: pass one comma-separated `sort` value (`sort=name,-id`; applied left to right, `-` = descending).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "include",
+                      "value": "roles.permissions,permissions,employee.company,employee.employeePosition",
+                      "description": "Comma-separated relations (multiple allowed). Allowed: roles.permissions, permissions, employee.company, employee.employeePosition. Loaded by default: all four.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/users` — login users list.\n\n- Filters: `id` (exact), `role` (role name), `company_id` (through the linked employee), `search` (LIKE over `name` + `email`)\n- Sorts: `id`, `name`, `email`, `created_at` (default `name,-id`)\n- Includes: `roles.permissions`, `permissions`, `employee.company`, `employee.employeePosition` (all loaded by default)\n- Pagination: send `page`/`per_page`; without them the full list is returned and cached for 60 s.\n\nEach user returns `id`, `name`, `email`, `roles[]`, `permissions[]`, `is_superadmin`, a linked `employee` summary, `email_verified_at` and timestamps. For a superadmin, `permissions[]` contains every `MenuPermission` value."
+              }
+            },
+            {
+              "name": "Create user",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const response = pm.response.json();",
+                      "",
+                      "if (response.data && response.data.id) {",
+                      "    pm.collectionVariables.set('userID', String(response.data.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}",
+                    "description": "Optional. Same key + payload within 300s replays the cached 2xx response (header `X-Idempotency-Replayed: true`); reuse with a different payload returns 422.",
+                    "disabled": true
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"name\": \"Rina Kartika\",\n    \"email\": \"rina.kartika@foodlab.test\",\n    \"roles\": [\n        \"staff\"\n    ],\n    \"password\": \"rahasia123\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/users",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "users"
+                  ]
+                },
+                "description": "`POST /api/v1/modules/cho/users` — creates a login user.\n\nRequired: `name` (max 255), `email` (lowercased, unique). Optional: `roles` (array of existing `web` role names) and `password` (min 6).\n\nOmitting `password` uses the default employee password `123456789`. Only a superadmin may send `password` or assign the `superadmin` role (`403` otherwise). The user is created email-verified; returns `201` and stores the id in `userID`."
+              }
+            },
+            {
+              "name": "Show user",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/users/:user",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "users",
+                    ":user"
+                  ],
+                  "variable": [
+                    {
+                      "key": "user",
+                      "value": "{{userID}}",
+                      "description": "User primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/users/{user}` — returns one user with `roles.permissions`, direct `permissions`, and the linked `employee` (company + position) loaded.\n\n`permissions[]` merges direct and role permissions; a superadmin gets the full `MenuPermission` catalogue and `is_superadmin: true`."
+              }
+            },
+            {
+              "name": "Update user (PUT)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"name\": \"Rina Kartika\",\n    \"email\": \"rina.kartika@foodlab.test\",\n    \"roles\": [\n        \"cfo\"\n    ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/users/:user",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "users",
+                    ":user"
+                  ],
+                  "variable": [
+                    {
+                      "key": "user",
+                      "value": "{{userID}}",
+                      "description": "User primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PUT /api/v1/modules/cho/users/{user}` — full update of name/email/roles.\n\nRequired: `name`, `email`. Optional: `roles` (replaces the user roles) and `password` (superadmin only). Renaming/updating the email also syncs the linked employee record.\n\nGuards: a non-superadmin cannot modify a superadmin, assign the `superadmin` role, or remove the last remaining superadmin (`403`/`422`)."
+              }
+            },
+            {
+              "name": "Patch user",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"roles\": [\n        \"staff\"\n    ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/users/:user",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "users",
+                    ":user"
+                  ],
+                  "variable": [
+                    {
+                      "key": "user",
+                      "value": "{{userID}}",
+                      "description": "User primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PATCH /api/v1/modules/cho/users/{user}` — partial update (`sometimes` rules); this example replaces only `roles`.\n\nSuperadmin/superadmin-role guards still apply."
+              }
+            },
+            {
+              "name": "Update user password",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"password\": \"rahasia123\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/users/:user/password",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "users",
+                    ":user",
+                    "password"
+                  ],
+                  "variable": [
+                    {
+                      "key": "user",
+                      "value": "{{userID}}",
+                      "description": "User primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PUT /api/v1/modules/cho/users/{user}/password` — sets a new password (min 6, max 255).\n\nRestricted to the `superadmin` role (`403` for everyone else, including users with `menu.cho.kelola_user`). The user authz cache is invalidated; existing tokens are not revoked."
+              }
+            },
+            {
+              "name": "Delete user",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/users/:user",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "users",
+                    ":user"
+                  ],
+                  "variable": [
+                    {
+                      "key": "user",
+                      "value": "{{userID}}",
+                      "description": "User primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`DELETE /api/v1/modules/cho/users/{user}` — deletes a login user.\n\nRejected with `422` when deleting yourself, deleting the last superadmin, or when the user is still linked to an employee. On success its Sanctum tokens, roles and direct permissions are removed."
+              }
+            }
+          ]
+        },
         {
           "name": "Employee Positions",
           "item": [
@@ -15216,7 +15898,7 @@
                     }
                   ]
                 },
-                "description": "`GET /payroll/workspace` — computed payroll grid for a company/period. Nothing is persisted; `payroll_item_id` stays `null` for unsaved rows.\n\nWindow: `period` (`YYYY-MM`, or `YYYY-MM-DD`), `period_date`, `cutoff_start_date`, `cutoff_end_date`, `cutoff_day` = 21, `period_start_day` = 22 — attendance is counted **22nd of the previous month → 21st of the period month**. `effective_work_days` = Monday–Saturday days in the window (public holidays remain effective work days); `public_holiday_days` = active non-Sunday holidays inside the window.\n\nEach row carries the employee, `payroll_item_id`, `attendance_days`, row-level `effective_work_days`, `public_holiday_days`, `holiday_overtime_days`, `is_full_attendance`, `base_salary`, `bpjs_kesehatan`, `bpjs_ketenagakerjaan`, `bonus`, `overtime`, `deduction`, `thr`, `pph21`, `total_net` and `status`.\n\nRow-level `effective_work_days` is the number of scheduled days in the window from the employee's active shift assignment (`work_days`; default Mon–Sat). `attendance_days` credits `present`/`late`/`overtime` records on scheduled days plus scheduled non-Sunday holidays, capped at the scheduled count; `is_full_attendance` employees get the full scheduled count. Records on non-scheduled days or non-Sunday holidays count as `holiday_overtime_days`.\n\n`base_salary` = payroll-grade `total_gross` ÷ row effective work days × attendance days; PPh 21 and `total_net` are recalculated from that base. Row `bpjs_kesehatan` / `bpjs_ketenagakerjaan` are the employee deductions from the grade (4% / 1% and 3.94% / 2% of base salary) and are only applied when the employee has the corresponding BPJS number. `company_id` falls back to the active company; `period` defaults to the current month."
+                "description": "`GET /payroll/workspace` — computed payroll grid for a company/period. Nothing is persisted; `payroll_item_id` stays `null` for unsaved rows.\n\nWindow: `period` (`YYYY-MM`, or `YYYY-MM-DD`), `period_date`, `cutoff_start_date`, `cutoff_end_date`, `cutoff_day` = 21, `period_start_day` = 22 — attendance is counted **22nd of the previous month → 21st of the period month**. `effective_work_days` = Monday–Saturday days in the window (public holidays remain effective work days); `public_holiday_days` = active non-Sunday holidays inside the window.\n\nEach row carries the employee, `payroll_item_id`, `attendance_days`, row-level `effective_work_days`, `public_holiday_days`, `holiday_overtime_days`, `is_full_attendance`, `base_salary`, `bpjs_kesehatan`, `bpjs_ketenagakerjaan`, `bonus`, `overtime`, `deduction`, `thr`, `pph21`, `total_net` and `status`.\n\nRow-level `effective_work_days` is the number of scheduled days in the window from the employee's active shift assignment (`work_days`; default Mon–Sat). `attendance_days` credits `present`/`late`/`overtime`/`paid_leave` records on scheduled days plus scheduled non-Sunday holidays, capped at the scheduled count (unpaid `leave`, `sick`, `absent`, and `holiday` records do not count toward working days); `is_full_attendance` employees get the full scheduled count. Records (`present`/`late`/`overtime`) on non-scheduled days or non-Sunday holidays count as `holiday_overtime_days`.\n\n`base_salary` = payroll-grade `total_gross` ÷ row effective work days × attendance days; PPh 21 and `total_net` are recalculated from that base. Row `bpjs_kesehatan` / `bpjs_ketenagakerjaan` are the employee deductions from the grade (4% / 1% and 3.94% / 2% of base salary) and are only applied when the employee has the corresponding BPJS number. `company_id` falls back to the active company; `period` defaults to the current month."
               },
               "response": [
                 {
@@ -15557,7 +16239,7 @@
                 "enums"
               ]
             },
-            "description": "Reference values for CHO/HR forms returned as `{ value, nama }` option objects:\n\n- `agama`, `golongan_darah`, `jenis_kelamin`, `jenis_dokumen` (with allowed formats)\n- `payroll_run_status`, `payroll_group`, `payroll_item_status`\n- `attendance_status`: `present`, `late`, `absent`, `leave`, `sick`, `holiday`, `overtime`"
+            "description": "Reference values for CHO/HR forms returned as `{ value, nama }` option objects:\n\n- `agama`, `golongan_darah`, `jenis_kelamin`, `jenis_dokumen` (with allowed formats)\n- `payroll_run_status`, `payroll_group`, `payroll_item_status`\n- `attendance_status`: `present`, `late`, `absent`, `paid_leave`, `leave`, `sick`, `holiday`, `overtime`"
           },
           "response": [
             {
@@ -15599,7 +16281,7 @@
           ]
         }
       ],
-      "description": "CHO (SDM): employee masters, global dictionaries (positions, employment statuses, payroll grades, tax statuses), employees, payroll runs/items and the payroll workspace.\n\nMaster dictionaries are **company-agnostic**. Employees, payroll runs/items and employees are company-scoped and support `active_company=1` list scoping. Server-managed rollups (`total_*`, `total_net`, BPJS splits, PPh 21) are never accepted from clients."
+      "description": "CHO (SDM): employee masters, global dictionaries (positions, employment statuses, payroll grades, tax statuses), employees, payroll runs/items, the payroll workspace, and user/role management (Spatie permissions).\n\nMaster dictionaries are **company-agnostic**. Employees, payroll runs/items and employees are company-scoped and support `active_company=1` list scoping. Server-managed rollups (`total_*`, `total_net`, BPJS splits, PPh 21) are never accepted from clients.\n\nRoles/users/permissions follow the `MenuPermission` catalogue and are guarded by Spatie middleware (`403` when the actor lacks the permission)."
     },
     {
       "name": "CMO",
@@ -16412,7 +17094,7 @@
                     }
                   ]
                 },
-                "description": "`POST /api/v1/modules/cmo/payment-packets/{paymentPacket}/generate-invoice` — creates or refreshes the pending invoice for a packet.\n\nOptional: `bank` (max 50), `va_number` (max 100), `use_midtrans` (boolean, default `true`). With Midtrans enabled and no explicit `va_number`, the API charges a bank-transfer VA; otherwise the supplied bank/VA is stored.\n\nThe pending invoice is reused when the amount, bank and expiry are unchanged; a new `order_id` is generated when the amount/bank changes or the VA expired. Returns `200` with the invoice and invalidates the invoice + packet list caches."
+                "description": "`POST /api/v1/modules/cmo/payment-packets/{paymentPacket}/generate-invoice` — creates or refreshes the pending invoice for a packet.\n\nOptional: `bank` (max 50), `va_number` (max 100), `use_midtrans` (boolean, default `true`). With Midtrans enabled and no explicit `va_number`, the API charges a bank-transfer VA; otherwise the supplied bank/VA is stored.\n\nIf the packet already has a paid invoice, that invoice is returned unchanged (no new charge or email). Otherwise the pending invoice is reused when the amount, bank and expiry are unchanged; a new `order_id` is generated when the amount/bank changes or the VA expired. Returns `200` with the invoice and invalidates the invoice + packet list caches only when it actually created/updated one."
               }
             }
           ]
@@ -19486,7 +20168,7 @@
                     {
                       "key": "filter[status]",
                       "value": "present",
-                      "description": "Exact match. Repeat the key for multiple values: `filter[status][]=a&filter[status][]=b` (OR-ed); `filter[status]=a,b` is matched literally. Values: present, late, absent, leave, sick, holiday, overtime.",
+                      "description": "Exact match. Repeat the key for multiple values: `filter[status][]=a&filter[status][]=b` (OR-ed); `filter[status]=a,b` is matched literally. Values: present, late, absent, paid_leave, leave, sick, holiday, overtime.",
                       "disabled": true
                     },
                     {
@@ -19574,7 +20256,7 @@
                         {
                           "key": "filter[status]",
                           "value": "present",
-                          "description": "Exact match. Multiple values accepted: comma-separated list (`filter[status]=a,b`, OR-ed) or repeated `filter[status][]=`. Values: present, late, absent, leave, sick, holiday.",
+                          "description": "Exact match. Multiple values accepted: comma-separated list (`filter[status]=a,b`, OR-ed) or repeated `filter[status][]=`. Values: present, late, absent, paid_leave, leave, sick, holiday, overtime.",
                           "disabled": true
                         },
                         {
@@ -21512,6 +22194,18 @@
       "value": "1",
       "type": "string",
       "description": "Holiday id used by paths; refreshed by **Create holiday**."
+    },
+    {
+      "key": "roleID",
+      "value": "1",
+      "type": "string",
+      "description": "Role id used by paths; refreshed by **Create role**."
+    },
+    {
+      "key": "userID",
+      "value": "1",
+      "type": "string",
+      "description": "User id used by paths; refreshed by **Create user**."
     }
   ]
 }

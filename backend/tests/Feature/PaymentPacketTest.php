@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\PaymentInvoiceStatus;
 use App\Enums\PaymentType;
 use App\Http\Resources\PaymentPacketResource;
 use App\Models\Company;
@@ -9,6 +10,8 @@ use App\Models\KabupatenKota;
 use App\Models\Kecamatan;
 use App\Models\Kelurahan;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketContract;
+use App\Models\PaymentPacketInvoice;
 use App\Models\Provinsi;
 use App\Modules\CMO\Services\CmoService;
 use App\Modules\CMO\Services\PaymentPacketService;
@@ -658,5 +661,73 @@ describe('PaymentPacket CMO module', function () {
 
         expect((float) $reInvoiceRes->json('data.additional_items_total'))->toBe(30000.0);
         expect((float) $reInvoiceRes->json('data.gross_amount'))->toBe(5055000.0);
+    });
+
+    it('reuses existing paid PaymentPacketInvoice on generate-invoice without generating a new invoice', function () {
+        $company = Company::factory()->create();
+        $package = DefaultPackage::factory()->create([
+            'company_owner_id' => $company->id,
+            'price' => 500000.00,
+        ]);
+        $expedition = Expedition::factory()->create([
+            'company_owner_id' => $company->id,
+            'delivery_fee' => 25000.00,
+        ]);
+        $packet = PaymentPacket::factory()->create([
+            'company_owner_id' => $company->id,
+            'default_package_id' => $package->id,
+            'expedition_id' => $expedition->id,
+        ]);
+
+        $paidAt = now()->subHour()->startOfSecond();
+        $paidInvoice = PaymentPacketInvoice::factory()->create([
+            'order_id' => 'INV-PAID-EXISTING-001',
+            'company_owner_id' => $company->id,
+            'payment_packet_id' => $packet->id,
+            'default_package_id' => $package->id,
+            'default_package_price' => 500000.00,
+            'additional_items_total' => 0.00,
+            'expedition_delivery_fee' => 25000.00,
+            'gross_amount' => 525000.00,
+            'payment_status' => PaymentInvoiceStatus::Paid,
+            'bank' => 'BCA',
+            'va_number' => '29150000999888777',
+            'paid_at' => $paidAt,
+        ]);
+
+        $contract = PaymentPacketContract::factory()->create([
+            'payment_packet_id' => $packet->id,
+        ]);
+
+        $res = $this->postJson("/api/v1/modules/cmo/payment-packets/{$packet->id}/generate-invoice", [
+            'bank' => 'mandiri',
+            'va_number' => '70012 - 111222333444',
+        ])->assertOk()
+            ->assertJsonPath('data.id', $paidInvoice->id)
+            ->assertJsonPath('data.order_id', 'INV-PAID-EXISTING-001')
+            ->assertJsonPath('data.payment_status', PaymentInvoiceStatus::Paid->value)
+            ->assertJsonPath('data.bank', 'BCA')
+            ->assertJsonPath('data.va_number', '29150000999888777')
+            ->assertJsonPath('data.contract.id', $contract->id);
+
+        expect((float) $res->json('data.gross_amount'))->toBe(525000.0);
+        expect(
+            PaymentPacketInvoice::query()
+                ->where('payment_packet_id', $packet->id)
+                ->whereNull('deleted_at')
+                ->count()
+        )->toBe(1);
+
+        // Once the paid invoice is soft-deleted, generating a new invoice is allowed again
+        $paidInvoice->delete();
+
+        $newRes = $this->postJson("/api/v1/modules/cmo/payment-packets/{$packet->id}/generate-invoice", [
+            'bank' => 'mandiri',
+            'va_number' => '70012 - 111222333444',
+        ])->assertCreated()
+            ->assertJsonPath('data.payment_status', PaymentInvoiceStatus::Pending->value)
+            ->assertJsonPath('data.bank', 'mandiri');
+
+        expect($newRes->json('data.id'))->not->toBe($paidInvoice->id);
     });
 });

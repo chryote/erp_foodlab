@@ -546,4 +546,86 @@ describe('PayrollService & Input Payroll CHO workflow', function () {
         expect($rows[$halfSatEmp->id]['attendance_days'])->toBe(3);
         expect($rows[$halfSatEmp->id]['holiday_overtime_days'])->toBe(0);
     });
+
+    it('counts paid_leave toward working days and base_salary while excluding unpaid leave, sick, and absent', function () {
+        $company = Company::factory()->create(['name' => 'PT. Leave Payroll']);
+        $position = EmployeePosition::factory()->create(['name' => 'Staff']);
+        $grade = PayrollGrade::factory()->create([
+            'grade' => 1,
+            'sub_grade' => 'D',
+            'base_salary' => 2700000, // 100,000/day across 27 Mon-Sat days in 2026-01 cutoff
+            'position_allowance' => 0,
+        ]);
+        $tk0 = TaxStatus::factory()->create(['code' => 'TK/0', 'name' => 'TK/0']);
+
+        $employee = Employee::factory()->create([
+            'company_id' => $company->id,
+            'employee_position_id' => $position->id,
+            'payroll_grade_id' => $grade->id,
+            'tax_status_id' => $tk0->id,
+            'name' => 'Dewi Cuti',
+            'is_full_attendance' => false,
+        ]);
+
+        // 2026-01 cutoff (2025-12-22..2026-01-21):
+        // - 2026-01-05 (Mon), 2026-01-06 (Tue): PRESENT -> 2 working days
+        // - 2026-01-07 (Wed), 2026-01-08 (Thu): PAID_LEAVE -> 2 working days
+        // - 2026-01-09 (Fri): LEAVE (unpaid izin) -> 0 working days
+        // - 2026-01-10 (Sat): SICK -> 0 working days
+        // - 2026-01-12 (Mon): ABSENT -> 0 working days
+        // - 2026-01-18 (Sun, off-day): PAID_LEAVE -> 0 working days, 0 holiday overtime
+        foreach (['2026-01-05', '2026-01-06'] as $presentDate) {
+            EmployeeAttendance::factory()->create([
+                'company_id' => $company->id,
+                'employee_id' => $employee->id,
+                'attendance_date' => $presentDate,
+                'status' => AttendanceStatusEnum::PRESENT,
+            ]);
+        }
+        foreach (['2026-01-07', '2026-01-08', '2026-01-18'] as $paidLeaveDate) {
+            EmployeeAttendance::factory()->create([
+                'company_id' => $company->id,
+                'employee_id' => $employee->id,
+                'attendance_date' => $paidLeaveDate,
+                'status' => AttendanceStatusEnum::PAID_LEAVE,
+            ]);
+        }
+        EmployeeAttendance::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-01-09',
+            'status' => AttendanceStatusEnum::LEAVE,
+        ]);
+        EmployeeAttendance::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-01-10',
+            'status' => AttendanceStatusEnum::SICK,
+        ]);
+        EmployeeAttendance::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-01-12',
+            'status' => AttendanceStatusEnum::ABSENT,
+        ]);
+
+        // Expected: 2 PRESENT + 2 scheduled PAID_LEAVE = 4 attendance_days -> 400,000 base_salary
+        $workspaceRes = $this->getJson("/api/v1/modules/cho/payroll/workspace?company_id={$company->id}&period=2026-01")
+            ->assertOk()
+            ->assertJsonPath('data.effective_work_days', 27);
+
+        $row = $workspaceRes->json('data.rows.0');
+        expect($row['attendance_days'])->toBe(4);
+        expect($row['holiday_overtime_days'])->toBe(0);
+        expect((float) $row['base_salary'])->toBe(400000.0);
+
+        $saveRes = $this->postJson('/api/v1/modules/cho/payroll/save-row', [
+            'company_id' => $company->id,
+            'employee_id' => $employee->id,
+            'period' => '2026-01',
+        ])->assertSuccessful();
+
+        expect($saveRes->json('data.attendance_days'))->toBe(4);
+        expect((float) $saveRes->json('data.base_salary'))->toBe(400000.0);
+    });
 });

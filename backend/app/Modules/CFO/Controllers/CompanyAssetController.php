@@ -2,6 +2,7 @@
 
 namespace App\Modules\CFO\Controllers;
 
+use App\Enums\MenuPermission;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CompanyAssetResource;
@@ -10,10 +11,26 @@ use App\Modules\CFO\Requests\SaveCompanyAssetRequest;
 use App\Modules\CFO\Services\CompanyAssetService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class CompanyAssetController extends Controller
+class CompanyAssetController extends Controller implements HasMiddleware
 {
     use RespondsWithApiList;
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware(
+                'permission:'.MenuPermission::CFO_MASTER_ASET->value.'|'.MenuPermission::CFO_VIEW_ASET->value,
+                only: ['index', 'show']
+            ),
+            new Middleware(
+                'permission:'.MenuPermission::CFO_MASTER_ASET->value,
+                only: ['store', 'update', 'destroy']
+            ),
+        ];
+    }
 
     public function __construct(
         protected CompanyAssetService $companyAssetService,

@@ -8,7 +8,6 @@ use App\Models\Item;
 use App\Models\ItemPacket;
 use App\Models\Packet;
 use App\Models\PacketCategory;
-use App\Modules\CPO\Services\DefaultPackageService;
 use App\Support\CompanyOwnerScope;
 use App\Support\ExclusiveOwner;
 use App\Support\InputNormalizer;
@@ -24,10 +23,6 @@ use Illuminate\Validation\ValidationException;
  */
 class SaveDefaultPackageWizardAction
 {
-    public function __construct(
-        protected DefaultPackageService $defaultPackageService,
-    ) {}
-
     /**
      * @param  array<string, mixed>  $attributes
      */
@@ -195,8 +190,6 @@ class SaveDefaultPackageWizardAction
 
             return $defaultPackage;
         });
-
-        $this->defaultPackageService->forgetDependentCaches($companyOwnerId);
 
         return $defaultPackage->refresh()->load([
             'company',

@@ -5,7 +5,7 @@ namespace App\Modules\CMO\Controllers;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PaymentPacketInvoiceResource;
 use App\Models\PaymentPacketInvoice;
-use App\Modules\CMO\Services\MidtransClient;
+use App\Modules\CMO\Services\MidtransService;
 use App\Modules\CMO\Services\PaymentPacketInvoiceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,7 +13,7 @@ use Illuminate\Http\Request;
 class MidtransWebhookController extends Controller
 {
     public function __construct(
-        protected MidtransClient $midtransClient,
+        protected MidtransService $midtransClient,
         protected PaymentPacketInvoiceService $paymentPacketInvoiceService,
     ) {}
 

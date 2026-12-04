@@ -2,6 +2,7 @@
 
 namespace App\Modules\CFO\Controllers;
 
+use App\Enums\MenuPermission;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CompanyResource;
@@ -10,10 +11,22 @@ use App\Modules\CFO\Requests\SaveCompanyRequest;
 use App\Modules\CFO\Services\CompanyService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class CompanyController extends Controller
+class CompanyController extends Controller implements HasMiddleware
 {
     use RespondsWithApiList;
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware(
+                'permission:'.MenuPermission::CFO_PERUSAHAAN->value,
+                except: ['index']
+            ),
+        ];
+    }
 
     public function __construct(
         protected CompanyService $companyService

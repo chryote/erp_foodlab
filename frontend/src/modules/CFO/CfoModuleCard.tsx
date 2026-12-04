@@ -7,19 +7,35 @@ import {
 import { ModuleLauncherCard } from '../../components/ui/ModuleLauncherCard';
 
 export const CFO_INPUT_MODAL_ITEMS: HorizontalMenuItem[] = [
-  { code: 'PERUSAHAAN', title: 'Master Modal' },
-  { code: 'DAFTAR_KAPITAL_PERUSAHAAN', title: 'View Modal' },
+  { code: 'PERUSAHAAN', title: 'Master Modal', permission: 'menu.cfo.perusahaan' },
+  {
+    code: 'DAFTAR_KAPITAL_PERUSAHAAN',
+    title: 'View Modal',
+    permission: 'menu.cfo.daftar_kapital_perusahaan',
+  },
 ];
 
 export const CFO_INPUT_OPERASIONAL_ITEMS: HorizontalMenuItem[] = [
-  { code: 'MASTER_OPERASIONAL', title: 'Master Operasional' },
-  { code: 'ITEM_OPERASIONAL', title: 'Item Operasional' },
-  { code: 'VIEW_OPERASIONAL', title: 'View Operasional' },
+  {
+    code: 'MASTER_OPERASIONAL',
+    title: 'Master Operasional',
+    permission: 'menu.cfo.master_operasional',
+  },
+  {
+    code: 'ITEM_OPERASIONAL',
+    title: 'Item Operasional',
+    permission: 'menu.cfo.item_operasional',
+  },
+  {
+    code: 'VIEW_OPERASIONAL',
+    title: 'View Operasional',
+    permission: 'menu.cfo.view_operasional',
+  },
 ];
 
 export const CFO_INPUT_ASET_ITEMS: HorizontalMenuItem[] = [
-  { code: 'MASTER_ASET', title: 'Master Aset' },
-  { code: 'VIEW_ASET', title: 'View Aset' },
+  { code: 'MASTER_ASET', title: 'Master Aset', permission: 'menu.cfo.master_aset' },
+  { code: 'VIEW_ASET', title: 'View Aset', permission: 'menu.cfo.view_aset' },
 ];
 
 export const CFO_MENU_ITEMS: HorizontalMenuItem[] = [
@@ -38,9 +54,9 @@ export const CFO_MENU_ITEMS: HorizontalMenuItem[] = [
     title: 'Input Aset',
     children: CFO_INPUT_ASET_ITEMS,
   },
-  { code: 'ARUS_KAS', title: 'Arus Kas' },
-  { code: 'LABA_RUGI', title: 'Laba Rugi' },
-  { code: 'NERACA', title: 'Neraca' },
+  { code: 'ARUS_KAS', title: 'Arus Kas', permission: 'menu.cfo.arus_kas' },
+  { code: 'LABA_RUGI', title: 'Laba Rugi', permission: 'menu.cfo.laba_rugi' },
+  { code: 'NERACA', title: 'Neraca', permission: 'menu.cfo.neraca' },
 ];
 
 export const DEFAULT_CFO_MODULE: ErpModuleOverview = {
@@ -87,6 +103,7 @@ export const CfoModuleCard: React.FC<CfoModuleCardProps> = ({
 };
 
 interface CfoHorizontalMenuProps {
+  items?: HorizontalMenuItem[];
   selectedCode?: string | null;
   selectedChildCode?: string | null;
   onSelect?: (item: HorizontalMenuItem) => void;
@@ -94,6 +111,7 @@ interface CfoHorizontalMenuProps {
 }
 
 export const CfoHorizontalMenu: React.FC<CfoHorizontalMenuProps> = ({
+  items = CFO_MENU_ITEMS,
   selectedCode,
   selectedChildCode,
   onSelect,
@@ -101,7 +119,7 @@ export const CfoHorizontalMenu: React.FC<CfoHorizontalMenuProps> = ({
 }) => {
   return (
     <CascadingHorizontalMenu
-      items={CFO_MENU_ITEMS}
+      items={items}
       accent="cfo"
       selectedCode={selectedCode}
       selectedChildCode={selectedChildCode}

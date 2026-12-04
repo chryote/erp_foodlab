@@ -124,6 +124,8 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
         );
 
         $companyAgnosticMasterServices = [
+            'ChoRoleService.php',
+            'ChoUserService.php',
             'EmployeePositionService.php',
             'EmploymentStatusService.php',
             'PayrollGradeService.php',

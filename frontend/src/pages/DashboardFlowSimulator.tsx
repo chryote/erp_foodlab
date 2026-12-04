@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   type Company,
   type ErpModuleOverview,
@@ -6,6 +6,7 @@ import {
 } from '@/api/client';
 import {
   type HorizontalMenuItem,
+  Badge,
   Button,
   CascadingHorizontalMenu,
   ConfirmDialog,
@@ -16,9 +17,20 @@ import {
   useCompanyCrudResource,
   useErpModulesQuery,
 } from '@/lib/cfoResources';
-import { CdoModuleCard } from '@/modules/CDO/CdoModuleCard';
+import { useCurrentUserQuery } from '@/lib/choUserResources';
+import {
+  canAccessMenuItem,
+  canAccessModule,
+  filterMenuItemsByPermission,
+  isRbacEnforced,
+} from '@/lib/permissions';
+import {
+  CDO_MENU_ITEMS,
+  CdoModuleCard,
+} from '@/modules/CDO/CdoModuleCard';
 import { CapitalCompanyCrudModal } from '@/modules/CFO/CapitalCompanyCrudModal';
 import {
+  CFO_MENU_ITEMS,
   CfoHorizontalMenu,
   CfoModuleCard,
 } from '@/modules/CFO/CfoModuleCard';
@@ -29,12 +41,15 @@ import { MasterOperasionalCrudModal } from '@/modules/CFO/MasterOperasionalCrudM
 import { ViewCompanyAssetModal } from '@/modules/CFO/ViewCompanyAssetModal';
 import { ViewOperasionalModal } from '@/modules/CFO/ViewOperasionalModal';
 import {
+  CHO_MENU_ITEMS,
   ChoHorizontalMenu,
   ChoModuleCard,
 } from '@/modules/CHO/ChoModuleCard';
 import { InputAbsensiCrudModal } from '@/modules/CHO/InputAbsensiCrudModal';
 import { InputKaryawanCrudModal } from '@/modules/CHO/InputKaryawanCrudModal';
 import { InputPayrollModal } from '@/modules/CHO/InputPayrollModal';
+import { ManajemenRoleCrudModal } from '@/modules/CHO/ManajemenRoleCrudModal';
+import { ManajemenUserCrudModal } from '@/modules/CHO/ManajemenUserCrudModal';
 import { MasterKaryawanCrudModal } from '@/modules/CHO/MasterKaryawanCrudModal';
 import { MasterPresensiCrudModal } from '@/modules/CHO/MasterPresensiCrudModal';
 import { ViewKaryawanModal } from '@/modules/CHO/ViewKaryawanModal';
@@ -47,6 +62,7 @@ import { InputEkspedisiCrudModal } from '@/modules/CMO/InputEkspedisiCrudModal';
 import { CmoPaketUsahaWorkspace } from '@/pages/menu/CMO/PAKET_USAHA/direct';
 import { PaketUsahaSelectionMenu } from '@/pages/menu/CMO/PAKET_USAHA/PaketUsahaSelectionMenu';
 import {
+  CPO_MENU_ITEMS,
   CpoHorizontalMenu,
   CpoModuleCard,
 } from '@/modules/CPO/CpoModuleCard';
@@ -58,8 +74,13 @@ export interface DashboardProps {
   onLogout?: () => void | Promise<void>;
 }
 
-export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) => {
+export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
+  onLogout,
+}) => {
   const { modulesMap } = useErpModulesQuery();
+  const currentUserQuery = useCurrentUserQuery(true);
+  const currentUser = currentUserQuery.data ?? null;
+
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
   const [logoutLoading, setLogoutLoading] = useState(false);
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
@@ -73,6 +94,112 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
     useState<PaketUsahaSelection | null>(null);
   const [paketUsahaMenuOpen, setPaketUsahaMenuOpen] = useState(false);
   const companyResource = useCompanyCrudResource(true);
+
+  const allowedCfoItems = useMemo(
+    () => filterMenuItemsByPermission(CFO_MENU_ITEMS, currentUser),
+    [currentUser]
+  );
+  const allowedChoItems = useMemo(
+    () => filterMenuItemsByPermission(CHO_MENU_ITEMS, currentUser),
+    [currentUser]
+  );
+  const allowedCpoItems = useMemo(
+    () => filterMenuItemsByPermission(CPO_MENU_ITEMS, currentUser),
+    [currentUser]
+  );
+  const allowedCmoItems = useMemo(
+    () => filterMenuItemsByPermission(CMO_MENU_ITEMS, currentUser),
+    [currentUser]
+  );
+
+  const canCfo = useMemo(
+    () => canAccessModule(CFO_MENU_ITEMS, currentUser),
+    [currentUser]
+  );
+  const canCho = useMemo(
+    () => canAccessModule(CHO_MENU_ITEMS, currentUser),
+    [currentUser]
+  );
+  const canCpo = useMemo(
+    () => canAccessModule(CPO_MENU_ITEMS, currentUser),
+    [currentUser]
+  );
+  const canCdo = useMemo(
+    () => canAccessModule(CDO_MENU_ITEMS, currentUser),
+    [currentUser]
+  );
+  const canCmo = useMemo(
+    () => canAccessModule(CMO_MENU_ITEMS, currentUser),
+    [currentUser]
+  );
+
+  const hasAnyPermittedModule = canCfo || canCho || canCpo || canCdo || canCmo;
+
+  useEffect(() => {
+    if (!isRbacEnforced(currentUser)) {
+      return;
+    }
+
+    if (selectedModule) {
+      const moduleAllowed =
+        (selectedModule.code === 'CFO' && canCfo) ||
+        (selectedModule.code === 'CHO' && canCho) ||
+        (selectedModule.code === 'CPO' && canCpo) ||
+        (selectedModule.code === 'CDO' && canCdo) ||
+        (selectedModule.code === 'CMO' && canCmo);
+
+      if (!moduleAllowed) {
+        setSelectedModule(null);
+        setSelectedSubMenu(null);
+        setSelectedChildSubMenu(null);
+        setSelectedPaketUsaha(null);
+        setPaketUsahaMenuOpen(false);
+        return;
+      }
+
+      const selectedModuleMenuItems =
+        selectedModule.code === 'CFO'
+          ? CFO_MENU_ITEMS
+          : selectedModule.code === 'CHO'
+            ? CHO_MENU_ITEMS
+            : selectedModule.code === 'CPO'
+              ? CPO_MENU_ITEMS
+              : selectedModule.code === 'CDO'
+                ? CDO_MENU_ITEMS
+                : CMO_MENU_ITEMS;
+
+      if (
+        selectedChildSubMenu &&
+        !canAccessMenuItem(
+          selectedModuleMenuItems,
+          selectedChildSubMenu.code,
+          currentUser
+        )
+      ) {
+        setSelectedChildSubMenu(null);
+      }
+
+      if (
+        selectedSubMenu?.code === 'PAKET_USAHA' &&
+        selectedModule.code === 'CMO' &&
+        !canAccessMenuItem(CMO_MENU_ITEMS, 'PAKET_USAHA', currentUser)
+      ) {
+        setSelectedSubMenu(null);
+        setSelectedPaketUsaha(null);
+        setPaketUsahaMenuOpen(false);
+      }
+    }
+  }, [
+    canCdo,
+    canCfo,
+    canCho,
+    canCmo,
+    canCpo,
+    currentUser,
+    selectedChildSubMenu,
+    selectedModule,
+    selectedSubMenu,
+  ]);
 
   useEffect(() => {
     if (!selectedCompany || companyResource.companies.length === 0) {
@@ -170,265 +297,392 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({ onLogout }) =
     [handleSelectSubMenu, selectedSubMenu?.code]
   );
 
+  const activeChildCode = selectedChildSubMenu?.code ?? null;
+
   return (
     <>
-    <div className="mx-auto max-w-[1360px] px-6 py-8">
-      <PageHeader
-        eyebrow="ENTERPRISE RESOURCE PLANNING"
-        title="PT. Slaras Nusa Foodlab"
-        companies={companyResource.companies}
-        selectedCompanyId={selectedCompany?.id ?? null}
-        onSelectSeries={handleSelectSeries}
-        onSelectCompany={handleSelectCompany}
-        actions={
-          onLogout ? (
-            <Button
-              variant="secondary"
-              aria-label="Keluar"
-              onClick={() => setLogoutConfirmationOpen(true)}
-            >
-              Keluar
-            </Button>
-          ) : undefined
-        }
-      />
-
-      <main className="grid grid-cols-1 gap-6">
-        {selectedCompany && (
-          <>
-            <section aria-label="ERP Executive Modules">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-5">
-                <CfoModuleCard
-                  data={modulesMap.CFO}
-                  isSelected={selectedModule?.code === 'CFO'}
-                  onSelect={handleSelectModule}
-                />
-                <ChoModuleCard
-                  data={modulesMap.CHO}
-                  isSelected={selectedModule?.code === 'CHO'}
-                  onSelect={handleSelectModule}
-                />
-                <CpoModuleCard
-                  data={modulesMap.CPO}
-                  isSelected={selectedModule?.code === 'CPO'}
-                  onSelect={handleSelectModule}
-                />
-                <CdoModuleCard
-                  data={modulesMap.CDO}
-                  isSelected={selectedModule?.code === 'CDO'}
-                  onSelect={handleSelectModule}
-                />
-                <CmoModuleCard
-                  data={modulesMap.CMO}
-                  isSelected={selectedModule?.code === 'CMO'}
-                  onSelect={handleSelectModule}
-                />
-              </div>
-            </section>
-
-            {selectedModule?.code === 'CFO' && (
-              <section aria-label="CFO Module Navigation">
-                <CfoHorizontalMenu
-                  selectedCode={selectedSubMenu?.code ?? null}
-                  selectedChildCode={selectedChildSubMenu?.code ?? null}
-                  onSelect={handleSelectSubMenu}
-                  onSelectChild={setSelectedChildSubMenu}
-                />
-              </section>
-            )}
-
-            {selectedModule?.code === 'CHO' && (
-              <section aria-label="CHO Module Navigation">
-                <ChoHorizontalMenu
-                  selectedCode={selectedSubMenu?.code ?? null}
-                  selectedChildCode={selectedChildSubMenu?.code ?? null}
-                  onSelect={handleSelectSubMenu}
-                  onSelectChild={setSelectedChildSubMenu}
-                />
-              </section>
-            )}
-
-            {selectedModule?.code === 'CPO' && (
-              <section aria-label="CPO Module Navigation">
-                <CpoHorizontalMenu
-                  selectedCode={selectedSubMenu?.code ?? null}
-                  selectedChildCode={selectedChildSubMenu?.code ?? null}
-                  onSelect={handleSelectSubMenu}
-                  onSelectChild={setSelectedChildSubMenu}
-                />
-              </section>
-            )}
-
-            {selectedModule?.code === 'CMO' && (
-              <section aria-label="CMO Module Navigation" className="space-y-4">
-                <CascadingHorizontalMenu
-                  items={CMO_MENU_ITEMS}
-                  accent="cmo"
-                  selectedCode={selectedSubMenu?.code ?? null}
-                  selectedChildCode={selectedChildSubMenu?.code ?? null}
-                  ariaLabel="CMO Submenu"
-                  testId="cmo-horizontal-menu"
-                  onSelect={handleSelectCmoSubMenu}
-                  onSelectChild={setSelectedChildSubMenu}
-                  renderItemOverlay={(item) =>
-                    item.code === 'PAKET_USAHA' && paketUsahaMenuOpen ? (
-                      <PaketUsahaSelectionMenu
-                        companyOwnerId={selectedCompany.id}
-                        onSelect={(selection) => {
-                          setSelectedPaketUsaha(selection);
-                          setPaketUsahaMenuOpen(false);
-                        }}
-                        onSelectChild={setSelectedChildSubMenu}
-                      />
-                    ) : null
-                  }
-                />
-
-                {selectedSubMenu?.code === 'PAKET_USAHA' &&
-                  selectedPaketUsaha && (
-                    <CmoPaketUsahaWorkspace
-                      company={selectedCompany}
-                      brandName={selectedPaketUsaha.brandName}
-                      paymentType={selectedPaketUsaha.paymentType.value}
-                    />
-                  )}
-              </section>
-            )}
-
-            <CompanyCrudModal
-              isOpen={selectedChildSubMenu?.code === 'PERUSAHAAN'}
-              companyResource={companyResource}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <CapitalCompanyCrudModal
-              isOpen={
-                selectedChildSubMenu?.code === 'DAFTAR_KAPITAL_PERUSAHAAN'
-              }
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <MasterOperasionalCrudModal
-              isOpen={selectedChildSubMenu?.code === 'MASTER_OPERASIONAL'}
-              company={selectedCompany}
-              companies={companyResource.companies}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <ViewOperasionalModal
-              isOpen={selectedChildSubMenu?.code === 'VIEW_OPERASIONAL'}
-              company={selectedCompany}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <ExpenseItemCrudModal
-              isOpen={selectedChildSubMenu?.code === 'ITEM_OPERASIONAL'}
-              company={selectedCompany}
-              companies={companyResource.companies}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <CompanyAssetCrudModal
-              isOpen={selectedChildSubMenu?.code === 'MASTER_ASET'}
-              company={selectedCompany}
-              companies={companyResource.companies}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <ViewCompanyAssetModal
-              isOpen={selectedChildSubMenu?.code === 'VIEW_ASET'}
-              company={selectedCompany}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <MasterKaryawanCrudModal
-              isOpen={selectedChildSubMenu?.code === 'MASTER_KARYAWAN'}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <InputKaryawanCrudModal
-              isOpen={selectedChildSubMenu?.code === 'INPUT_KARYAWAN'}
-              company={selectedCompany}
-              companies={companyResource.companies}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <ViewKaryawanModal
-              isOpen={selectedChildSubMenu?.code === 'VIEW_KARYAWAN'}
-              company={selectedCompany}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <MasterPresensiCrudModal
-              isOpen={selectedChildSubMenu?.code === 'MASTER_PRESENSI'}
-              company={selectedCompany}
-              companies={companyResource.companies}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <InputAbsensiCrudModal
-              isOpen={selectedChildSubMenu?.code === 'INPUT_ABSENSI'}
-              company={selectedCompany}
-              companies={companyResource.companies}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <InputPayrollModal
-              isOpen={selectedChildSubMenu?.code === 'INPUT_PAYROLL'}
-              company={selectedCompany}
-              companies={companyResource.companies}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <MasterPaketCrudModal
-              isOpen={selectedChildSubMenu?.code === 'MASTER_PAKET'}
-              company={selectedCompany}
-              companies={companyResource.companies}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <ViewPaketAwalModal
-              isOpen={selectedChildSubMenu?.code === 'VIEW_PAKET_AWAL'}
-              companies={companyResource.companies}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <MasterItemCrudModal
-              isOpen={selectedChildSubMenu?.code === 'MASTER_ITEM'}
-              company={selectedCompany}
-              companies={companyResource.companies}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-
-            <InputEkspedisiCrudModal
-              isOpen={selectedChildSubMenu?.code === 'INPUT_EKSPEDISI'}
-              company={selectedCompany}
-              companies={companyResource.companies}
-              onClose={() => setSelectedChildSubMenu(null)}
-            />
-          </>
-        )}
-      </main>
-      <ConfirmDialog
-        isOpen={logoutConfirmationOpen}
-        title="Konfirmasi keluar"
-        message="Anda yakin ingin keluar dari aplikasi? Perubahan yang belum disimpan dapat hilang."
-        confirmLabel={logoutLoading ? 'Keluar...' : 'Ya, keluar'}
-        cancelLabel="Batal"
-        loading={logoutLoading}
-        testId="logout-confirm-dialog"
-        onConfirm={async () => {
-          setLogoutLoading(true);
-          try {
-            await onLogout?.();
-          } finally {
-            setLogoutLoading(false);
-            setLogoutConfirmationOpen(false);
+      <div className="mx-auto max-w-[1360px] px-6 py-8">
+        <PageHeader
+          eyebrow="ENTERPRISE RESOURCE PLANNING"
+          title="PT. Slaras Nusa Foodlab"
+          companies={companyResource.companies}
+          selectedCompanyId={selectedCompany?.id ?? null}
+          onSelectSeries={handleSelectSeries}
+          onSelectCompany={handleSelectCompany}
+          actions={
+            <div className="flex items-center gap-2.5">
+              {currentUser && (
+                <div
+                  data-testid="simulator-user-badge"
+                  className="hidden items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1 sm:flex"
+                >
+                  <div className="text-right">
+                    <span className="block text-xs font-semibold text-foreground">
+                      {currentUser.name}
+                    </span>
+                    <span className="block text-[10px] text-muted-foreground">
+                      {currentUser.email}
+                    </span>
+                  </div>
+                  {(currentUser.roles ?? []).map((roleName) => (
+                    <Badge
+                      key={roleName}
+                      variant={roleName === 'superadmin' ? 'ok' : 'neutral'}
+                    >
+                      {roleName}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+              {onLogout && (
+                <Button
+                  variant="secondary"
+                  aria-label="Keluar"
+                  onClick={() => setLogoutConfirmationOpen(true)}
+                >
+                  Keluar
+                </Button>
+              )}
+            </div>
           }
-        }}
-        onCancel={() => setLogoutConfirmationOpen(false)}
-      />
-    </div>
+        />
+
+        <main className="grid grid-cols-1 gap-6">
+          {selectedCompany && (
+            <>
+              <section aria-label="ERP Executive Modules">
+                {!hasAnyPermittedModule ? (
+                  <div
+                    data-testid="no-permitted-modules-notice"
+                    className="rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground"
+                  >
+                    Tidak ada modul atau menu yang dapat diakses oleh role Anda.
+                    Hubungi superadmin atau CHO Manajemen User untuk mengatur hak
+                    akses.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-5">
+                    {canCfo && (
+                      <CfoModuleCard
+                        data={modulesMap.CFO}
+                        isSelected={selectedModule?.code === 'CFO'}
+                        onSelect={handleSelectModule}
+                      />
+                    )}
+                    {canCho && (
+                      <ChoModuleCard
+                        data={modulesMap.CHO}
+                        isSelected={selectedModule?.code === 'CHO'}
+                        onSelect={handleSelectModule}
+                      />
+                    )}
+                    {canCpo && (
+                      <CpoModuleCard
+                        data={modulesMap.CPO}
+                        isSelected={selectedModule?.code === 'CPO'}
+                        onSelect={handleSelectModule}
+                      />
+                    )}
+                    {canCdo && (
+                      <CdoModuleCard
+                        data={modulesMap.CDO}
+                        isSelected={selectedModule?.code === 'CDO'}
+                        onSelect={handleSelectModule}
+                      />
+                    )}
+                    {canCmo && (
+                      <CmoModuleCard
+                        data={modulesMap.CMO}
+                        isSelected={selectedModule?.code === 'CMO'}
+                        onSelect={handleSelectModule}
+                      />
+                    )}
+                  </div>
+                )}
+              </section>
+
+              {selectedModule?.code === 'CFO' && canCfo && (
+                <section aria-label="CFO Module Navigation">
+                  <CfoHorizontalMenu
+                    items={allowedCfoItems}
+                    selectedCode={selectedSubMenu?.code ?? null}
+                    selectedChildCode={activeChildCode}
+                    onSelect={handleSelectSubMenu}
+                    onSelectChild={setSelectedChildSubMenu}
+                  />
+                </section>
+              )}
+
+              {selectedModule?.code === 'CHO' && canCho && (
+                <section aria-label="CHO Module Navigation">
+                  <ChoHorizontalMenu
+                    items={allowedChoItems}
+                    selectedCode={selectedSubMenu?.code ?? null}
+                    selectedChildCode={activeChildCode}
+                    onSelect={handleSelectSubMenu}
+                    onSelectChild={setSelectedChildSubMenu}
+                  />
+                </section>
+              )}
+
+              {selectedModule?.code === 'CPO' && canCpo && (
+                <section aria-label="CPO Module Navigation">
+                  <CpoHorizontalMenu
+                    items={allowedCpoItems}
+                    selectedCode={selectedSubMenu?.code ?? null}
+                    selectedChildCode={activeChildCode}
+                    onSelect={handleSelectSubMenu}
+                    onSelectChild={setSelectedChildSubMenu}
+                  />
+                </section>
+              )}
+
+              {selectedModule?.code === 'CMO' && canCmo && (
+                <section
+                  aria-label="CMO Module Navigation"
+                  className="space-y-4"
+                >
+                  <CascadingHorizontalMenu
+                    items={allowedCmoItems}
+                    accent="cmo"
+                    selectedCode={selectedSubMenu?.code ?? null}
+                    selectedChildCode={activeChildCode}
+                    ariaLabel="CMO Submenu"
+                    testId="cmo-horizontal-menu"
+                    onSelect={handleSelectCmoSubMenu}
+                    onSelectChild={setSelectedChildSubMenu}
+                    renderItemOverlay={(item) =>
+                      item.code === 'PAKET_USAHA' &&
+                      paketUsahaMenuOpen &&
+                      canAccessMenuItem(CMO_MENU_ITEMS, 'PAKET_USAHA', currentUser) ? (
+                        <PaketUsahaSelectionMenu
+                          companyOwnerId={selectedCompany.id}
+                          onSelect={(selection) => {
+                            setSelectedPaketUsaha(selection);
+                            setPaketUsahaMenuOpen(false);
+                          }}
+                          onSelectChild={setSelectedChildSubMenu}
+                        />
+                      ) : null
+                    }
+                  />
+
+                  {selectedSubMenu?.code === 'PAKET_USAHA' &&
+                    selectedPaketUsaha &&
+                    canAccessMenuItem(CMO_MENU_ITEMS, 'PAKET_USAHA', currentUser) && (
+                      <CmoPaketUsahaWorkspace
+                        company={selectedCompany}
+                        brandName={selectedPaketUsaha.brandName}
+                        paymentType={selectedPaketUsaha.paymentType.value}
+                      />
+                    )}
+                </section>
+              )}
+
+              <CompanyCrudModal
+                isOpen={
+                  activeChildCode === 'PERUSAHAAN' &&
+                  canAccessMenuItem(CFO_MENU_ITEMS, 'PERUSAHAAN', currentUser)
+                }
+                companyResource={companyResource}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <CapitalCompanyCrudModal
+                isOpen={
+                  activeChildCode === 'DAFTAR_KAPITAL_PERUSAHAAN' &&
+                  canAccessMenuItem(
+                    CFO_MENU_ITEMS,
+                    'DAFTAR_KAPITAL_PERUSAHAAN',
+                    currentUser
+                  )
+                }
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <MasterOperasionalCrudModal
+                isOpen={
+                  activeChildCode === 'MASTER_OPERASIONAL' &&
+                  canAccessMenuItem(CFO_MENU_ITEMS, 'MASTER_OPERASIONAL', currentUser)
+                }
+                company={selectedCompany}
+                companies={companyResource.companies}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <ViewOperasionalModal
+                isOpen={
+                  activeChildCode === 'VIEW_OPERASIONAL' &&
+                  canAccessMenuItem(CFO_MENU_ITEMS, 'VIEW_OPERASIONAL', currentUser)
+                }
+                company={selectedCompany}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <ExpenseItemCrudModal
+                isOpen={
+                  activeChildCode === 'ITEM_OPERASIONAL' &&
+                  canAccessMenuItem(CFO_MENU_ITEMS, 'ITEM_OPERASIONAL', currentUser)
+                }
+                company={selectedCompany}
+                companies={companyResource.companies}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <CompanyAssetCrudModal
+                isOpen={
+                  activeChildCode === 'MASTER_ASET' &&
+                  canAccessMenuItem(CFO_MENU_ITEMS, 'MASTER_ASET', currentUser)
+                }
+                company={selectedCompany}
+                companies={companyResource.companies}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <ViewCompanyAssetModal
+                isOpen={
+                  activeChildCode === 'VIEW_ASET' &&
+                  canAccessMenuItem(CFO_MENU_ITEMS, 'VIEW_ASET', currentUser)
+                }
+                company={selectedCompany}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <MasterKaryawanCrudModal
+                isOpen={
+                  activeChildCode === 'MASTER_KARYAWAN' &&
+                  canAccessMenuItem(CHO_MENU_ITEMS, 'MASTER_KARYAWAN', currentUser)
+                }
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <InputKaryawanCrudModal
+                isOpen={
+                  activeChildCode === 'INPUT_KARYAWAN' &&
+                  canAccessMenuItem(CHO_MENU_ITEMS, 'INPUT_KARYAWAN', currentUser)
+                }
+                company={selectedCompany}
+                companies={companyResource.companies}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <ViewKaryawanModal
+                isOpen={
+                  activeChildCode === 'VIEW_KARYAWAN' &&
+                  canAccessMenuItem(CHO_MENU_ITEMS, 'VIEW_KARYAWAN', currentUser)
+                }
+                company={selectedCompany}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <MasterPresensiCrudModal
+                isOpen={
+                  activeChildCode === 'MASTER_PRESENSI' &&
+                  canAccessMenuItem(CHO_MENU_ITEMS, 'MASTER_PRESENSI', currentUser)
+                }
+                company={selectedCompany}
+                companies={companyResource.companies}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <InputAbsensiCrudModal
+                isOpen={
+                  activeChildCode === 'INPUT_ABSENSI' &&
+                  canAccessMenuItem(CHO_MENU_ITEMS, 'INPUT_ABSENSI', currentUser)
+                }
+                company={selectedCompany}
+                companies={companyResource.companies}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <InputPayrollModal
+                isOpen={
+                  activeChildCode === 'INPUT_PAYROLL' &&
+                  canAccessMenuItem(CHO_MENU_ITEMS, 'INPUT_PAYROLL', currentUser)
+                }
+                company={selectedCompany}
+                companies={companyResource.companies}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <ManajemenUserCrudModal
+                isOpen={
+                  activeChildCode === 'KELOLA_USER' &&
+                  canAccessMenuItem(CHO_MENU_ITEMS, 'KELOLA_USER', currentUser)
+                }
+                currentUser={currentUser}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <ManajemenRoleCrudModal
+                isOpen={
+                  activeChildCode === 'KELOLA_ROLE' &&
+                  canAccessMenuItem(CHO_MENU_ITEMS, 'KELOLA_ROLE', currentUser)
+                }
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <MasterPaketCrudModal
+                isOpen={
+                  activeChildCode === 'MASTER_PAKET' &&
+                  canAccessMenuItem(CPO_MENU_ITEMS, 'MASTER_PAKET', currentUser)
+                }
+                company={selectedCompany}
+                companies={companyResource.companies}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <ViewPaketAwalModal
+                isOpen={
+                  activeChildCode === 'VIEW_PAKET_AWAL' &&
+                  canAccessMenuItem(CPO_MENU_ITEMS, 'VIEW_PAKET_AWAL', currentUser)
+                }
+                companies={companyResource.companies}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <MasterItemCrudModal
+                isOpen={
+                  activeChildCode === 'MASTER_ITEM' &&
+                  canAccessMenuItem(CPO_MENU_ITEMS, 'MASTER_ITEM', currentUser)
+                }
+                company={selectedCompany}
+                companies={companyResource.companies}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <InputEkspedisiCrudModal
+                isOpen={
+                  activeChildCode === 'INPUT_EKSPEDISI' &&
+                  canAccessMenuItem(CMO_MENU_ITEMS, 'INPUT_EKSPEDISI', currentUser)
+                }
+                company={selectedCompany}
+                companies={companyResource.companies}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+            </>
+          )}
+        </main>
+        <ConfirmDialog
+          isOpen={logoutConfirmationOpen}
+          title="Konfirmasi keluar"
+          message="Anda yakin ingin keluar dari aplikasi? Perubahan yang belum disimpan dapat hilang."
+          confirmLabel={logoutLoading ? 'Keluar...' : 'Ya, keluar'}
+          cancelLabel="Batal"
+          loading={logoutLoading}
+          testId="logout-confirm-dialog"
+          onConfirm={async () => {
+            setLogoutLoading(true);
+            try {
+              await onLogout?.();
+            } finally {
+              setLogoutLoading(false);
+              setLogoutConfirmationOpen(false);
+            }
+          }}
+          onCancel={() => setLogoutConfirmationOpen(false)}
+        />
+      </div>
     </>
   );
 };

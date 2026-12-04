@@ -14,6 +14,7 @@ class UpdateEmployeeAction
     public function __construct(
         protected SyncEmployeeDocumentsAction $syncEmployeeDocuments,
         protected AssertEmployeeContextAction $assertEmployeeContext,
+        protected SyncEmployeeUserAction $syncEmployeeUser,
     ) {}
 
     /**
@@ -31,6 +32,10 @@ class UpdateEmployeeAction
 
             if ($attributes !== []) {
                 $locked->update($attributes);
+            }
+
+            if (array_key_exists('name', $attributes) || array_key_exists('email', $attributes) || $locked->user_id === null) {
+                $this->syncEmployeeUser->syncForUpdatedEmployee($locked);
             }
 
             if ($hasDocuments && is_array($documents)) {

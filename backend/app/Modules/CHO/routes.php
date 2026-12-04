@@ -1,11 +1,13 @@
 <?php
 
 use App\Modules\CHO\Controllers\ChoController;
+use App\Modules\CHO\Controllers\ChoRoleController;
+use App\Modules\CHO\Controllers\ChoUserController;
 use App\Modules\CHO\Controllers\EmployeeController;
 use App\Modules\CHO\Controllers\EmployeePositionController;
 use App\Modules\CHO\Controllers\EmploymentStatusController;
-use App\Modules\CHO\Controllers\PayrollGradeController;
 use App\Modules\CHO\Controllers\PayrollController;
+use App\Modules\CHO\Controllers\PayrollGradeController;
 use App\Modules\CHO\Controllers\PayrollItemController;
 use App\Modules\CHO\Controllers\PayrollRunController;
 use App\Modules\CHO\Controllers\TaxStatusController;
@@ -14,6 +16,23 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('cho')->group(function () {
     Route::get('/', [ChoController::class, 'index'])->name('api.modules.cho.index');
     Route::get('/enums', [ChoController::class, 'enums'])->name('api.modules.cho.enums');
+
+    Route::get('/permissions', [ChoRoleController::class, 'permissions'])->name('api.modules.cho.permissions.index');
+
+    Route::get('/roles', [ChoRoleController::class, 'index'])->name('api.modules.cho.roles.index');
+    Route::post('/roles', [ChoRoleController::class, 'store'])->name('api.modules.cho.roles.store');
+    Route::get('/roles/{role}', [ChoRoleController::class, 'show'])->name('api.modules.cho.roles.show');
+    Route::put('/roles/{role}', [ChoRoleController::class, 'update'])->name('api.modules.cho.roles.update');
+    Route::patch('/roles/{role}', [ChoRoleController::class, 'update'])->name('api.modules.cho.roles.patch');
+    Route::delete('/roles/{role}', [ChoRoleController::class, 'destroy'])->name('api.modules.cho.roles.destroy');
+
+    Route::get('/users', [ChoUserController::class, 'index'])->name('api.modules.cho.users.index');
+    Route::post('/users', [ChoUserController::class, 'store'])->name('api.modules.cho.users.store');
+    Route::get('/users/{user}', [ChoUserController::class, 'show'])->name('api.modules.cho.users.show');
+    Route::put('/users/{user}', [ChoUserController::class, 'update'])->name('api.modules.cho.users.update');
+    Route::patch('/users/{user}', [ChoUserController::class, 'update'])->name('api.modules.cho.users.patch');
+    Route::put('/users/{user}/password', [ChoUserController::class, 'updatePassword'])->name('api.modules.cho.users.password');
+    Route::delete('/users/{user}', [ChoUserController::class, 'destroy'])->name('api.modules.cho.users.destroy');
 
     Route::get('/employee-positions', [EmployeePositionController::class, 'index'])->name('api.modules.cho.employee-positions.index');
     Route::post('/employee-positions', [EmployeePositionController::class, 'store'])->name('api.modules.cho.employee-positions.store');

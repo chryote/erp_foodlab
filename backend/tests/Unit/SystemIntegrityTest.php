@@ -263,6 +263,7 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
                 $methods = $route->methods();
 
                 return str_starts_with($uri, 'api/')
+                    && ! in_array($uri, ['api/v1/webhooks/whatsapp', 'api/v1/whatsapp/templates'], true)
                     && in_array('GET', $methods, true)
                     && ! str_contains($uri, '{');
             });

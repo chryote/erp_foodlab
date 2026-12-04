@@ -2,6 +2,7 @@
 
 namespace App\Modules\CHO\Controllers;
 
+use App\Enums\MenuPermission;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PayrollGradeResource;
@@ -10,10 +11,31 @@ use App\Modules\CHO\Requests\SavePayrollGradeRequest;
 use App\Modules\CHO\Services\PayrollGradeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class PayrollGradeController extends Controller
+class PayrollGradeController extends Controller implements HasMiddleware
 {
     use RespondsWithApiList;
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware(
+                'permission:'.implode('|', [
+                    MenuPermission::CHO_MASTER_KARYAWAN->value,
+                    MenuPermission::CHO_INPUT_KARYAWAN->value,
+                    MenuPermission::CHO_VIEW_KARYAWAN->value,
+                    MenuPermission::CHO_INPUT_PAYROLL->value,
+                ]),
+                only: ['index', 'show']
+            ),
+            new Middleware(
+                'permission:'.MenuPermission::CHO_MASTER_KARYAWAN->value,
+                only: ['store', 'update', 'destroy']
+            ),
+        ];
+    }
 
     public function __construct(
         protected PayrollGradeService $payrollGradeService,

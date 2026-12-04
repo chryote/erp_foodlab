@@ -211,11 +211,7 @@ class PayrollService
             ->whereNull('deleted_at')
             ->whereDate('attendance_date', '>=', $startDate)
             ->whereDate('attendance_date', '<=', $endDate)
-            ->whereIn('status', [
-                AttendanceStatusEnum::PRESENT->value,
-                AttendanceStatusEnum::LATE->value,
-                AttendanceStatusEnum::OVERTIME->value,
-            ])
+            ->whereIn('status', AttendanceStatusEnum::workingDayValues())
             ->get(['attendance_date', 'status']);
 
         $summary = $this->summarizeAttendanceRecords(
@@ -470,11 +466,7 @@ class PayrollService
             ->whereNull('deleted_at')
             ->whereDate('attendance_date', '>=', $window['cutoff_start_date'])
             ->whereDate('attendance_date', '<=', $window['cutoff_end_date'])
-            ->whereIn('status', [
-                AttendanceStatusEnum::PRESENT->value,
-                AttendanceStatusEnum::LATE->value,
-                AttendanceStatusEnum::OVERTIME->value,
-            ])
+            ->whereIn('status', AttendanceStatusEnum::workingDayValues())
             ->get(['employee_id', 'attendance_date', 'status'])
             ->groupBy('employee_id');
 
@@ -984,11 +976,7 @@ class PayrollService
                 $holidayOvertimeDates[$dateKey] = true;
             }
 
-            if (in_array($statusValue, [
-                AttendanceStatusEnum::PRESENT->value,
-                AttendanceStatusEnum::LATE->value,
-                AttendanceStatusEnum::OVERTIME->value,
-            ], true)) {
+            if (in_array($statusValue, AttendanceStatusEnum::workingDayValues(), true)) {
                 $workedRegularDates[$dateKey] = true;
             }
         }

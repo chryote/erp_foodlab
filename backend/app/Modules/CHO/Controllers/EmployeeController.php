@@ -3,6 +3,7 @@
 namespace App\Modules\CHO\Controllers;
 
 use App\Enums\JenisDokumen;
+use App\Enums\MenuPermission;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\EmployeeResource;
@@ -12,11 +13,35 @@ use App\Modules\CHO\Services\EmployeeService;
 use App\Services\DocumentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Validation\Rule;
 
-class EmployeeController extends Controller
+class EmployeeController extends Controller implements HasMiddleware
 {
     use RespondsWithApiList;
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware(
+                'permission:'.implode('|', [
+                    MenuPermission::CHO_INPUT_KARYAWAN->value,
+                    MenuPermission::CHO_VIEW_KARYAWAN->value,
+                    MenuPermission::CHO_INPUT_ABSENSI->value,
+                    MenuPermission::CHO_VIEW_PRESENSI->value,
+                    MenuPermission::CHO_INPUT_PAYROLL->value,
+                    MenuPermission::CHO_KELOLA_USER->value,
+                    MenuPermission::CFO_ITEM_OPERASIONAL->value,
+                ]),
+                only: ['index', 'show']
+            ),
+            new Middleware(
+                'permission:'.MenuPermission::CHO_INPUT_KARYAWAN->value,
+                except: ['index', 'show']
+            ),
+        ];
+    }
 
     public function __construct(
         protected EmployeeService $employeeService,
@@ -49,6 +74,7 @@ class EmployeeController extends Controller
                 'employmentStatus',
                 'payrollGrade',
                 'taxStatus',
+                'user.roles',
                 'documents',
             ])
         ))->response();

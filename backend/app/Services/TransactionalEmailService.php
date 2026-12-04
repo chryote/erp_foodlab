@@ -12,7 +12,7 @@ use Illuminate\Validation\ValidationException;
 class TransactionalEmailService
 {
     public function __construct(
-        protected ?HostingerMailClient $hostingerMailClient = null,
+        protected ?HostingerMailService $hostingerMailClient = null,
     ) {}
 
     public function mailer(): string
@@ -197,9 +197,9 @@ class TransactionalEmailService
         return $pending;
     }
 
-    private function hostinger(): HostingerMailClient
+    private function hostinger(): HostingerMailService
     {
-        return $this->hostingerMailClient ?? app(HostingerMailClient::class);
+        return $this->hostingerMailClient ?? app(HostingerMailService::class);
     }
 
     private function extractSubject(Mailable $mailable): string

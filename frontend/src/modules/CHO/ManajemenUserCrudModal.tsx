@@ -1,0 +1,651 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import type { AuthUser } from '@/api/client';
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  DataTable,
+  DataTableSearch,
+  type DataTableColumn,
+  Modal,
+  Pagination,
+  TextInput,
+} from '@/components/ui';
+import { useChoUserManagementResource } from '@/lib/choUserResources';
+import {
+  DEFAULT_EMPLOYEE_PASSWORD,
+  SUPERADMIN_ROLE,
+  isSuperAdminUser,
+} from '@/lib/permissions';
+
+export interface ManajemenUserCrudModalProps {
+  isOpen: boolean;
+  currentUser?: AuthUser | null;
+  onClose: () => void;
+}
+
+type PendingAction =
+  | {
+      type: 'create';
+      payload: { name: string; email: string; roles: string[]; password?: string };
+    }
+  | {
+      type: 'update';
+      id: number;
+      payload: { name: string; email: string; roles: string[] };
+    }
+  | { type: 'password'; id: number; userName: string; password: string }
+  | { type: 'delete'; id: number; userName: string };
+
+export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
+  isOpen,
+  currentUser,
+  onClose,
+}) => {
+  const {
+    users,
+    roles,
+    loading,
+    error,
+    clearError,
+    createUser,
+    updateUser,
+    updatePassword,
+    removeUser,
+  } = useChoUserManagementResource(isOpen);
+
+  const actorIsSuperAdmin = isSuperAdminUser(currentUser);
+
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [editingUser, setEditingUser] = useState<AuthUser | null>(null);
+  const [passwordTargetUser, setPasswordTargetUser] = useState<AuthUser | null>(
+    null
+  );
+  const [newPassword, setNewPassword] = useState('');
+  const [search, setSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(
+    null
+  );
+
+  const pageSize = 10;
+
+  const resetForm = () => {
+    setName('');
+    setEmail('');
+    setSelectedRoles([]);
+    setPasswordInput('');
+    setEditingUser(null);
+    setFormError(null);
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      resetForm();
+      setPasswordTargetUser(null);
+      setNewPassword('');
+      setSearch('');
+      setCurrentPage(1);
+      setPendingAction(null);
+      clearError();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  const filteredUsers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) {
+      return users;
+    }
+    return users.filter((user) => {
+      const roleMatch = (user.roles ?? []).some((r) =>
+        r.toLowerCase().includes(q)
+      );
+      const empMatch = user.employee?.name?.toLowerCase().includes(q);
+      return (
+        user.name.toLowerCase().includes(q) ||
+        user.email.toLowerCase().includes(q) ||
+        roleMatch ||
+        Boolean(empMatch)
+      );
+    });
+  }, [users, search]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedUsers = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredUsers.slice(start, start + pageSize);
+  }, [filteredUsers, safePage]);
+
+  const handleToggleRole = (roleName: string) => {
+    setSelectedRoles((prev) =>
+      prev.includes(roleName)
+        ? prev.filter((r) => r !== roleName)
+        : [...prev, roleName]
+    );
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+
+    if (!trimmedName || !trimmedEmail) {
+      setFormError('Nama pengguna dan email wajib diisi.');
+      return;
+    }
+
+    if (editingUser) {
+      setPendingAction({
+        type: 'update',
+        id: editingUser.id,
+        payload: {
+          name: trimmedName,
+          email: trimmedEmail,
+          roles: selectedRoles,
+        },
+      });
+      return;
+    }
+
+    const trimmedPassword = passwordInput.trim();
+    if (trimmedPassword && trimmedPassword.length < 6) {
+      setFormError('Kata sandi minimal 6 karakter.');
+      return;
+    }
+
+    setPendingAction({
+      type: 'create',
+      payload: {
+        name: trimmedName,
+        email: trimmedEmail,
+        roles: selectedRoles,
+        ...(actorIsSuperAdmin && trimmedPassword
+          ? { password: trimmedPassword }
+          : {}),
+      },
+    });
+  };
+
+  const handleSubmitPasswordChange = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passwordTargetUser || !actorIsSuperAdmin) {
+      return;
+    }
+    const trimmed = newPassword.trim();
+    if (trimmed.length < 6) {
+      setFormError('Kata sandi baru minimal 6 karakter.');
+      return;
+    }
+    setPendingAction({
+      type: 'password',
+      id: passwordTargetUser.id,
+      userName: passwordTargetUser.name,
+      password: trimmed,
+    });
+  };
+
+  const handleConfirm = async () => {
+    if (!pendingAction) {
+      return;
+    }
+    const action = pendingAction;
+    setPendingAction(null);
+
+    if (action.type === 'create') {
+      const created = await createUser(action.payload);
+      if (created) {
+        resetForm();
+        setCurrentPage(1);
+      }
+    } else if (action.type === 'update') {
+      const updated = await updateUser(action.id, action.payload);
+      if (updated) {
+        resetForm();
+      }
+    } else if (action.type === 'password') {
+      const updated = await updatePassword(action.id, action.password);
+      if (updated) {
+        setPasswordTargetUser(null);
+        setNewPassword('');
+      }
+    } else if (action.type === 'delete') {
+      const removed = await removeUser(action.id);
+      if (removed && editingUser?.id === action.id) {
+        resetForm();
+      }
+    }
+  };
+
+  const handleStartEdit = (user: AuthUser) => {
+    clearError();
+    setFormError(null);
+    setEditingUser(user);
+    setName(user.name);
+    setEmail(user.email);
+    setSelectedRoles(user.roles ?? []);
+    setPasswordInput('');
+  };
+
+  const columns: DataTableColumn<AuthUser>[] = [
+    {
+      key: 'no',
+      header: 'No',
+      render: (_row, index) => (
+        <code>{(safePage - 1) * pageSize + index + 1}</code>
+      ),
+    },
+    {
+      key: 'name',
+      header: 'Pengguna',
+      render: (row) => (
+        <div>
+          <span className="block font-medium text-foreground">{row.name}</span>
+          <span className="block text-xs text-muted-foreground">{row.email}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'employee',
+      header: 'Data Karyawan',
+      render: (row) =>
+        row.employee ? (
+          <div className="text-xs">
+            <Badge variant="ok">Karyawan</Badge>
+            <span className="mt-1 block font-medium text-foreground">
+              {row.employee.name}
+            </span>
+            {row.employee.employee_position?.name && (
+              <span className="block text-muted-foreground">
+                {row.employee.employee_position.name}
+              </span>
+            )}
+          </div>
+        ) : (
+          <Badge variant="neutral">Akun Sistem</Badge>
+        ),
+    },
+    {
+      key: 'roles',
+      header: 'Role',
+      render: (row) => (
+        <div className="flex flex-wrap gap-1">
+          {(row.roles ?? []).length === 0 ? (
+            <Badge variant="neutral">Belum ada role</Badge>
+          ) : (
+            (row.roles ?? []).map((roleName) => (
+              <Badge
+                key={roleName}
+                variant={roleName === SUPERADMIN_ROLE ? 'ok' : 'neutral'}
+              >
+                {roleName}
+              </Badge>
+            ))
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Aksi',
+      render: (row) => {
+        const targetIsSuperAdmin = (row.roles ?? []).includes(SUPERADMIN_ROLE);
+        const canEditTarget = !targetIsSuperAdmin || actorIsSuperAdmin;
+        return (
+          <div
+            className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap"
+            data-testid={`user-actions-row-${row.id}`}
+          >
+            {canEditTarget && (
+              <Button
+                variant="secondary"
+                className="h-7 px-2.5 py-1 text-xs"
+                data-testid={`edit-user-row-${row.id}`}
+                onClick={() => handleStartEdit(row)}
+              >
+                Edit
+              </Button>
+            )}
+            {actorIsSuperAdmin && (
+              <Button
+                variant="secondary"
+                className="h-7 px-2.5 py-1 text-xs"
+                data-testid={`password-user-row-${row.id}`}
+                onClick={() => {
+                  clearError();
+                  setFormError(null);
+                  setPasswordTargetUser(row);
+                  setNewPassword('');
+                }}
+              >
+                Ubah Password
+              </Button>
+            )}
+            {canEditTarget && currentUser?.id !== row.id && !row.employee && (
+              <Button
+                variant="ghost"
+                className="h-7 px-2.5 py-1 text-xs"
+                data-testid={`delete-user-row-${row.id}`}
+                onClick={() =>
+                  setPendingAction({
+                    type: 'delete',
+                    id: row.id,
+                    userName: row.name,
+                  })
+                }
+              >
+                Hapus
+              </Button>
+            )}
+          </div>
+        );
+      },
+    },
+  ];
+
+  const confirmConfig = useMemo(() => {
+    if (!pendingAction) {
+      return { title: '', message: '' };
+    }
+    if (pendingAction.type === 'create') {
+      return {
+        title: 'Konfirmasi Tambah Pengguna',
+        message: `Apakah Anda yakin ingin menambahkan pengguna "${pendingAction.payload.name}"?`,
+      };
+    }
+    if (pendingAction.type === 'update') {
+      return {
+        title: 'Konfirmasi Perbarui Pengguna',
+        message: `Apakah Anda yakin ingin memperbarui data & role untuk "${pendingAction.payload.name}"?`,
+      };
+    }
+    if (pendingAction.type === 'password') {
+      return {
+        title: 'Konfirmasi Ubah Kata Sandi',
+        message: `Apakah Anda yakin ingin mengubah kata sandi untuk "${pendingAction.userName}"?`,
+      };
+    }
+    return {
+      title: 'Konfirmasi Hapus Pengguna',
+      message: `Apakah Anda yakin ingin menghapus pengguna "${pendingAction.userName}"?`,
+    };
+  }, [pendingAction]);
+
+  return (
+    <>
+      <Modal
+        isOpen={isOpen}
+        title="Manajemen User (CHO)"
+        subtitle="Kelola akun pengguna, penugasan role Spatie, dan kata sandi karyawan (default: 123456789)"
+        testId="manajemen-user-crud-modal"
+        maxWidthClass="max-w-[95vw]"
+        dialogClassName="h-[92vh] max-h-[92vh]"
+        bodyClassName="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden"
+        onClose={onClose}
+      >
+        {(error || formError) && (
+          <div
+            role="alert"
+            className="shrink-0 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
+          >
+            {formError ?? error}
+          </div>
+        )}
+
+        <div
+          data-testid="manajemen-user-split-layout"
+          className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[440px_minmax(0,1fr)]"
+        >
+          <div className="flex min-h-0 flex-col rounded-xl border border-border bg-muted/25 p-4 lg:overflow-y-auto">
+            <form
+              onSubmit={handleSubmit}
+              data-testid="manajemen-user-form"
+              className="flex flex-col gap-4"
+            >
+              <div className="border-b border-border pb-2.5">
+                <h3 className="text-sm font-semibold text-foreground">
+                  {editingUser ? 'Edit Pengguna & Role' : 'Tambah Pengguna Baru'}
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  {editingUser
+                    ? 'Perbarui identitas dan daftar role Spatie pengguna yang dipilih.'
+                    : `Kata sandi default akun baru adalah ${DEFAULT_EMPLOYEE_PASSWORD}.`}
+                </p>
+              </div>
+
+              <TextInput
+                id="cho-user-name-input"
+                label="Nama Pengguna"
+                labelPlacement="left"
+                placeholder="Contoh: Nadia Putri"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+
+              <TextInput
+                id="cho-user-email-input"
+                label="Email"
+                labelPlacement="left"
+                type="email"
+                placeholder="Contoh: nadia@foodlab.test"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+
+              {!editingUser && (
+                <div className="rounded-lg border border-border bg-card p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-foreground">
+                      Kata Sandi Awal
+                    </span>
+                    <Badge variant="neutral">
+                      Default: {DEFAULT_EMPLOYEE_PASSWORD}
+                    </Badge>
+                  </div>
+                  {actorIsSuperAdmin ? (
+                    <div className="mt-2">
+                      <TextInput
+                        id="cho-user-password-input"
+                        label="Kata Sandi (Opsional)"
+                        type="password"
+                        placeholder={`Kosongkan untuk default (${DEFAULT_EMPLOYEE_PASSWORD})`}
+                        value={passwordInput}
+                        onChange={(e) => setPasswordInput(e.target.value)}
+                      />
+                    </div>
+                  ) : (
+                    <p className="mt-1.5 text-muted-foreground">
+                      Kata sandi otomatis disetel ke{' '}
+                      <code>{DEFAULT_EMPLOYEE_PASSWORD}</code>. Hanya role{' '}
+                      <code>superadmin</code> yang dapat mengubah kata sandi.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="rounded-xl border border-border bg-card p-3">
+                <span className="mb-2 block text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Role Pengguna
+                </span>
+                {roles.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    Belum ada role tersedia.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {roles.map((role) => {
+                      const disabled =
+                        role.name === SUPERADMIN_ROLE && !actorIsSuperAdmin;
+                      const checked = selectedRoles.includes(role.name);
+                      return (
+                        <label
+                          key={role.id}
+                          className={`flex items-center gap-2 rounded-lg border border-border px-2.5 py-2 text-xs ${
+                            disabled
+                              ? 'cursor-not-allowed opacity-60'
+                              : 'cursor-pointer hover:bg-muted/50'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            data-testid={`user-role-checkbox-${role.name}`}
+                            checked={checked}
+                            disabled={disabled}
+                            onChange={() => handleToggleRole(role.name)}
+                          />
+                          <span className="font-medium text-foreground">
+                            {role.name}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                <Button type="submit" variant="primary" disabled={loading}>
+                  {editingUser ? 'Perbarui' : 'Tambah'}
+                </Button>
+                {editingUser && (
+                  <Button type="button" variant="ghost" onClick={resetForm}>
+                    Batal
+                  </Button>
+                )}
+              </div>
+            </form>
+          </div>
+
+          <div className="flex min-h-0 min-w-0 flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Daftar Pengguna
+                  </h3>
+                  <Badge variant="neutral">
+                    {filteredUsers.length} pengguna
+                  </Badge>
+                </div>
+                <DataTableSearch
+                  searchValue={search}
+                  searchPlaceholder="Cari nama, email, atau role..."
+                  onSearchChange={(value) => {
+                    setSearch(value);
+                    setCurrentPage(1);
+                  }}
+                />
+              </div>
+
+              {!actorIsSuperAdmin && (
+                <div
+                  data-testid="non-superadmin-password-notice"
+                  className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+                >
+                  Pengubahan kata sandi hanya tersedia untuk akun dengan role{' '}
+                  <strong className="text-foreground">superadmin</strong>.
+                </div>
+              )}
+
+              <DataTable
+                columns={columns}
+                data={paginatedUsers}
+                rowKey={(row) => row.id}
+                emptyMessage="Belum ada data pengguna."
+              />
+            </div>
+
+            <div className="shrink-0 border-t border-border pt-3">
+              <Pagination
+                currentPage={safePage}
+                totalPages={totalPages}
+                totalItems={filteredUsers.length}
+                testId="manajemen-user-pagination"
+                onPageChange={setCurrentPage}
+              />
+            </div>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={isOpen && passwordTargetUser !== null}
+        title={`Ubah Kata Sandi: ${passwordTargetUser?.name ?? ''}`}
+        subtitle="Fitur khusus role superadmin"
+        testId="ubah-password-user-modal"
+        maxWidthClass="max-w-md"
+        onClose={() => {
+          setPasswordTargetUser(null);
+          setNewPassword('');
+        }}
+      >
+        {passwordTargetUser && (
+          <form
+            onSubmit={handleSubmitPasswordChange}
+            className="flex flex-col gap-4"
+            data-testid="ubah-password-user-form"
+          >
+            <TextInput
+              id="cho-user-new-password-input"
+              label="Kata Sandi Baru"
+              type="password"
+              placeholder="Minimal 6 karakter"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              required
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                data-testid="reset-default-password-btn"
+                onClick={() =>
+                  setPendingAction({
+                    type: 'password',
+                    id: passwordTargetUser.id,
+                    userName: passwordTargetUser.name,
+                    password: DEFAULT_EMPLOYEE_PASSWORD,
+                  })
+                }
+              >
+                Reset ke Default ({DEFAULT_EMPLOYEE_PASSWORD})
+              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setPasswordTargetUser(null);
+                    setNewPassword('');
+                  }}
+                >
+                  Batal
+                </Button>
+                <Button type="submit" variant="primary" disabled={loading}>
+                  Simpan Password
+                </Button>
+              </div>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={isOpen && pendingAction !== null}
+        title={confirmConfig.title}
+        message={confirmConfig.message}
+        loading={loading}
+        onConfirm={handleConfirm}
+        onCancel={() => setPendingAction(null)}
+      />
+    </>
+  );
+};
