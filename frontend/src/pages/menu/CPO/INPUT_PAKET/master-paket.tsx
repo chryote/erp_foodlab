@@ -510,6 +510,7 @@ export function MasterPaketPageContent({
                           />
                         </div>
                         <Button type="button" variant="secondary" onClick={() => {
+                          if (!itemId.trim()) return;
                           const id = Number(itemId);
                           if (Number.isSafeInteger(id) && !items.some((entry) => entry.item_id === id)) {
                             setItems((previous) => [...previous, { item_id: id, quantity: '1', price: '0' }]);
