@@ -399,19 +399,62 @@ describe('CPO page lazy loading', () => {
     });
     fireEvent.click(screen.getByTestId('paket-awal-wizard-next-1'));
 
+    expect(screen.getByTestId('cpo-package-item-field')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Pilih Item'), {
       target: { value: String(packageItem.id) },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Tambah Item' }));
+    const itemSelect = screen.getByLabelText('Pilih Item');
+    expect(itemSelect).toHaveClass('h-9');
+    const addItemButton = screen.getByRole('button', { name: 'Tambah Item' });
+    expect(addItemButton).toHaveClass('h-9', 'w-9', 'p-0');
+    expect(addItemButton.parentElement).toHaveClass('items-center');
+    expect(addItemButton.querySelector('svg')).toBeInTheDocument();
+    fireEvent.click(addItemButton);
 
     expect(screen.getByText('Nama Bahan')).toBeInTheDocument();
     expect(screen.getByText('Kode')).toBeInTheDocument();
     expect(screen.getByText('Qty')).toBeInTheDocument();
     expect(screen.getByText('BHN-070')).toBeInTheDocument();
-    expect(screen.getByLabelText('Qty Bahan Uji')).toBeInTheDocument();
+    const itemName = screen.getByTestId('paket-awal-item-name-70');
+    expect(itemName).toHaveClass('line-clamp-2', 'min-w-0');
+    expect(itemName).not.toHaveClass('block');
+    Object.defineProperties(itemName, {
+      clientHeight: { configurable: true, value: 16 },
+      scrollHeight: { configurable: true, value: 32 },
+    });
+    fireEvent.resize(window);
+    expect(itemName).toHaveAttribute('role', 'button');
+    fireEvent.click(itemName);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Bahan Uji');
+
+    const itemCode = screen.getByTestId('paket-awal-item-code-70');
+    Object.defineProperties(itemCode, {
+      clientWidth: { configurable: true, value: 20 },
+      scrollWidth: { configurable: true, value: 80 },
+    });
+    fireEvent.resize(window);
+    fireEvent.pointerDown(itemCode);
+    fireEvent.click(itemCode);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('BHN-070');
+
+    expect(screen.getByLabelText('Qty Bahan Uji')).toHaveClass(
+      'h-7',
+      'px-1',
+      'text-xs'
+    );
+    expect(screen.getByLabelText('Harga Bahan Uji')).toHaveClass(
+      'h-7',
+      'px-1',
+      'text-xs'
+    );
+    fireEvent.click(screen.getByTestId('paket-awal-wizard-next-2'));
+    expect(
+      screen.getByTestId('cpo-package-total-price-field')
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Kembali' }));
 
     const removeButton = screen.getByTestId('paket-awal-remove-item-70');
-    expect(removeButton).toHaveClass('h-9', 'w-9', 'p-0');
+    expect(removeButton).toHaveClass('h-7', 'w-7', 'p-0');
     expect(removeButton.querySelector('svg')).toBeInTheDocument();
     expect(removeButton).toHaveAttribute('aria-label', 'Hapus Bahan Uji');
     fireEvent.click(removeButton);
@@ -467,7 +510,8 @@ describe('CPO page lazy loading', () => {
     vi.mocked(apiClient.fetchDefaultPackages).mockImplementation(
       async (params) => {
         const page = params?.page ?? 1;
-        const data = page === 1 ? [packages[0]] : [packages[1]];
+        const data =
+          page === 1 ? [packages[0]] : [packages[0], packages[1]];
         return {
           data,
           meta: { count: data.length, total: packages.length, last_page: 2 },
@@ -492,7 +536,7 @@ describe('CPO page lazy loading', () => {
     expect(apiClient.fetchDefaultPackages).toHaveBeenCalledWith({
       page: 1,
       per_page: 10,
-      sort: 'brand_name,id',
+      owner_type: 'vendor',
     });
     expect(
       screen.getByTestId('master-paket-crud-modal-form-panel')
@@ -508,11 +552,13 @@ describe('CPO page lazy loading', () => {
     expect(
       await screen.findByText('Brand halaman berikutnya')
     ).toBeInTheDocument();
+    expect(screen.getAllByText('Brand halaman pertama')).toHaveLength(1);
     expect(apiClient.fetchDefaultPackages).toHaveBeenCalledWith({
       page: 2,
       per_page: 10,
-      sort: 'brand_name,id',
+      owner_type: 'vendor',
     });
+
   });
 
   it('keeps Vendor and Paket Awal on separate pages without page-level navigation', async () => {
@@ -538,6 +584,11 @@ describe('CPO page lazy loading', () => {
     );
 
     expect(await screen.findByText('Brand halaman pertama')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Aksi' })).toHaveClass(
+      'sticky',
+      'right-0',
+      'z-20'
+    );
     expect(screen.getByTestId('edit-row-1')).toHaveClass('h-9', 'w-9', 'p-0');
     expect(screen.getByTestId('delete-row-1')).toHaveClass('h-9', 'w-9', 'p-0');
     expect(screen.getByTestId('edit-row-1').querySelector('svg')).toBeInTheDocument();
@@ -556,28 +607,141 @@ describe('CPO page lazy loading', () => {
     expect(
       screen.getByTestId('master-paket-tab-default-package')
     ).toHaveAttribute('aria-selected', 'true');
-    const packageValueBanner = screen.getByTestId(
-      'master-paket-default-packages-total-banner'
-    );
-    expect(packageValueBanner).toHaveTextContent(
-      'Nilai Paket Awal Dimuat (1 Paket)'
-    );
     expect(
-      screen.getByTestId('master-paket-default-packages-total-banner-value')
-    ).toHaveTextContent('1.000');
+      screen.queryByTestId('master-paket-default-packages-total-banner')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId('master-paket-crud-modal-split-layout')
+    ).toHaveClass(
+      'md:grid-cols-[30%_minmax(0,1fr)]',
+      'xl:grid-cols-[40%_minmax(0,1fr)]'
+    );
     expect(
       screen.getByLabelText('Nama Paket')
     ).toHaveClass('h-9');
+    expect(
+      screen.getByTestId('cpo-package-brand-name-field')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId('cpo-package-owner-field')
+    ).toBeInTheDocument();
     expect(
       screen.getByTestId('master-paket-crud-modal-form-panel')
     ).not.toHaveClass('rounded-xl', 'border', 'bg-card/70', 'p-4');
     expect(
       screen.getByTestId('master-paket-default-packages-scroll')
-    ).toHaveClass('overflow-auto');
+    ).toHaveClass(
+      'overflow-auto',
+      'landscape:max-[900px]:!max-h-[calc(100dvh-8rem)]',
+      'landscape:max-[900px]:min-h-32'
+    );
     expect(apiClient.fetchDefaultPackages).toHaveBeenCalledWith({
       page: 1,
       per_page: 10,
-      sort: 'brand_name,id',
+      owner_type: 'vendor',
+    });
+    fireEvent.click(screen.getByTestId('edit-row-1'));
+    expect(
+      screen.getByTestId('paket-awal-wizard-cancel-edit')
+    ).toHaveClass('bg-secondary');
+  });
+
+  it('sorts matching package fields on demand without a default sort', async () => {
+    vi.mocked(apiClient.fetchDefaultPackages).mockResolvedValue({
+      data: [packages[0]],
+      meta: { count: 1, total: 1, last_page: 1 },
+    });
+
+    renderMasterPackagePages(
+      '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
+    );
+
+    expect(await screen.findByText('Brand halaman pertama')).toBeInTheDocument();
+    expect(apiClient.fetchDefaultPackages).toHaveBeenCalledWith({
+      page: 1,
+      per_page: 10,
+      owner_type: 'vendor',
+    });
+
+    const brandSortButton = screen.getByRole('button', {
+      name: 'Urutkan Nama Brand',
+    });
+    expect(brandSortButton).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Urutkan Nama Paket' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Urutkan Vendor Paket' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Urutkan Harga (Rp)' })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Urutkan Kategori Paket' })
+    ).not.toBeInTheDocument();
+    expect(brandSortButton.parentElement).toHaveAttribute('aria-sort', 'none');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Urutkan Nama Brand' })
+    );
+    await waitFor(() => {
+      expect(apiClient.fetchDefaultPackages).toHaveBeenLastCalledWith({
+        page: 1,
+        per_page: 10,
+        owner_type: 'vendor',
+        sort: 'brand_name',
+      });
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Urutkan Nama Brand' }).parentElement
+      ).toHaveAttribute('aria-sort', 'ascending');
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Urutkan Nama Brand' })
+    );
+    await waitFor(() => {
+      expect(apiClient.fetchDefaultPackages).toHaveBeenLastCalledWith({
+        page: 1,
+        per_page: 10,
+        owner_type: 'vendor',
+        sort: '-brand_name',
+      });
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Urutkan Nama Brand' }).parentElement
+      ).toHaveAttribute('aria-sort', 'descending');
+    });
+
+  });
+
+  it.each([
+    ['Nama Paket', 'packet_id'],
+    ['Vendor Paket', 'packet_vendor_id'],
+    ['Harga (Rp)', 'price'],
+  ])('uses the matching API field for %s sorting', async (header, sort) => {
+    vi.mocked(apiClient.fetchDefaultPackages).mockResolvedValue({
+      data: [packages[0]],
+      meta: { count: 1, total: 1, last_page: 1 },
+    });
+
+    renderMasterPackagePages(
+      '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
+    );
+
+    expect(await screen.findByText('Brand halaman pertama')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: `Urutkan ${header}` })
+    );
+    await waitFor(() => {
+      expect(apiClient.fetchDefaultPackages).toHaveBeenLastCalledWith({
+        page: 1,
+        per_page: 10,
+        owner_type: 'vendor',
+        sort,
+      });
     });
   });
 

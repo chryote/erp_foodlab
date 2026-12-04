@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import type {
   DefaultPackage,
   DefaultPackageWizardPayload,
@@ -17,7 +17,6 @@ import {
   DecimalInput,
   SelectInput,
   type DataTableColumn,
-  SummaryBanner,
   TextInput,
 } from '@/components/ui';
 import { DEFAULT_CPO_ENUMS, useMasterPaketCrudResource } from '@/lib/cpoResources';
@@ -30,13 +29,142 @@ import './master-paket-pages.css';
 
 type MasterTab = 'vendor' | 'default-package';
 type PackageItemDraft = { item_id: number; quantity: string; price: string };
+type DefaultPackageSortField =
+  | 'brand_name'
+  | 'packet_id'
+  | 'packet_vendor_id'
+  | 'price';
+type DefaultPackageSort = {
+  field: DefaultPackageSortField;
+  direction: 'asc' | 'desc';
+};
+type TruncatedItemTextProps = {
+  text: string;
+  lineClamp: 1 | 2;
+  testId: string;
+  className?: string;
+};
 
-const formatIdr = (value: number) =>
-  new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(value);
+function isDefaultPackageSortField(
+  key: string
+): key is DefaultPackageSortField {
+  return (
+    key === 'brand_name' ||
+    key === 'packet_id' ||
+    key === 'packet_vendor_id' ||
+    key === 'price'
+  );
+}
+
+function TruncatedItemText({
+  text,
+  lineClamp,
+  testId,
+  className,
+}: TruncatedItemTextProps) {
+  const textRef = useRef<HTMLSpanElement>(null);
+  const containerRef = useRef<HTMLSpanElement>(null);
+  const tooltipId = useId();
+  const [isOverflowing, setIsOverflowing] = useState(false);
+  const [isTooltipOpen, setIsTooltipOpen] = useState(false);
+
+  useEffect(() => {
+    const element = textRef.current;
+    if (!element) return;
+
+    const measureOverflow = () => {
+      const overflowing =
+        lineClamp === 1
+          ? element.scrollWidth > element.clientWidth
+          : element.scrollHeight > element.clientHeight;
+      setIsOverflowing(overflowing);
+      if (!overflowing) setIsTooltipOpen(false);
+    };
+
+    measureOverflow();
+    const resizeObserver =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(measureOverflow);
+    resizeObserver?.observe(element);
+    window.addEventListener('resize', measureOverflow);
+
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', measureOverflow);
+    };
+  }, [lineClamp, text]);
+
+  useEffect(() => {
+    if (!isTooltipOpen) return;
+
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !containerRef.current?.contains(event.target)
+      ) {
+        setIsTooltipOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    return () =>
+      document.removeEventListener('pointerdown', closeOnOutsidePointer);
+  }, [isTooltipOpen]);
+
+  return (
+    <span
+      ref={containerRef}
+      className="relative block min-w-0"
+      onMouseEnter={() => {
+        if (isOverflowing) setIsTooltipOpen(true);
+      }}
+      onMouseLeave={() => setIsTooltipOpen(false)}
+    >
+      <span
+        ref={textRef}
+        role={isOverflowing ? 'button' : undefined}
+        tabIndex={isOverflowing ? 0 : undefined}
+        aria-describedby={
+          isOverflowing && isTooltipOpen ? tooltipId : undefined
+        }
+        data-testid={testId}
+        className={cn(
+          lineClamp === 1
+            ? 'block min-w-0 truncate'
+            : 'line-clamp-2 min-w-0 break-words',
+          className
+        )}
+        onClick={() => {
+          if (isOverflowing) setIsTooltipOpen(true);
+        }}
+        onFocus={() => {
+          if (isOverflowing) setIsTooltipOpen(true);
+        }}
+        onBlur={() => setIsTooltipOpen(false)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            setIsTooltipOpen(false);
+          } else if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            if (isOverflowing) setIsTooltipOpen(true);
+          }
+        }}
+      >
+        {text}
+      </span>
+      {isOverflowing && isTooltipOpen && (
+        <span
+          id={tooltipId}
+          role="tooltip"
+          className="absolute left-0 top-full z-50 mt-1 block w-max max-w-[min(20rem,80vw)] whitespace-normal break-words rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-lg"
+        >
+          {text}
+        </span>
+      )}
+    </span>
+  );
+}
 
 export function MasterPaketPageContent({
   initialTab = 'vendor',
@@ -46,6 +174,8 @@ export function MasterPaketPageContent({
   const { company, loading: companyLoading, error: companyError } =
     useMenuCompany();
   const [activeTab, setActiveTab] = useState<MasterTab>(initialTab);
+  const [packageSort, setPackageSort] =
+    useState<DefaultPackageSort | null>(null);
   const [packetName, setPacketName] = useState('');
   const [categoryName, setCategoryName] = useState('');
   const [brandName, setBrandName] = useState('');
@@ -60,6 +190,9 @@ export function MasterPaketPageContent({
   const [pendingDelete, setPendingDelete] = useState<DefaultPackage | null>(null);
   const [confirmSave, setConfirmSave] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const packageSortParam = packageSort
+    ? `${packageSort.direction === 'desc' ? '-' : ''}${packageSort.field}`
+    : undefined;
   const {
     enums,
     allPackets,
@@ -79,7 +212,24 @@ export function MasterPaketPageContent({
     createDefaultPackageWizard,
     updateDefaultPackageWizard,
     removeDefaultPackage,
-  } = useMasterPaketCrudResource(true, true, activeTab, false);
+  } = useMasterPaketCrudResource(
+    true,
+    true,
+    activeTab,
+    false,
+    packageSortParam
+  );
+
+  const handlePackageSort = (key: string) => {
+    if (!isDefaultPackageSortField(key)) return;
+    setPackageSort((current) => ({
+      field: key,
+      direction:
+        current?.field === key && current.direction === 'asc'
+          ? 'desc'
+          : 'asc',
+    }));
+  };
 
   const vendorTypes =
     enums.packet_vendor_type?.length
@@ -111,14 +261,6 @@ export function MasterPaketPageContent({
       ? { packet_vendor_id: vendorId }
       : undefined;
   }, [ownerKey]);
-  const totalDefaultPackageValue = useMemo(
-    () =>
-      allDefaultPackages.reduce(
-        (total, row) => total + (Number(row.price) || 0),
-        0
-      ),
-    [allDefaultPackages]
-  );
   const eligibleItems = useMemo(
     () =>
       allItems.filter((item) => {
@@ -133,18 +275,25 @@ export function MasterPaketPageContent({
   const packageColumns = useMemo<DataTableColumn<DefaultPackage>[]>(
     () => [
       { key: 'no', header: 'No', render: (_row, index) => <code>{index + 1}</code> },
-      { key: 'brand', header: 'Nama Brand', render: (row) => row.brand_name },
       {
-        key: 'packet',
+        key: 'brand_name',
+        header: 'Nama Brand',
+        sortable: true,
+        render: (row) => row.brand_name,
+      },
+      {
+        key: 'packet_id',
         header: 'Nama Paket',
+        sortable: true,
         render: (row) =>
           allPackets.find((packet) => packet.id === Number(row.packet_id))?.name ??
           row.packet?.name ??
           String(row.packet_id),
       },
       {
-        key: 'owner',
+        key: 'packet_vendor_id',
         header: 'Vendor Paket',
+        sortable: true,
         render: (row) =>
           row.company?.name ??
           row.packet_vendor?.name ??
@@ -166,6 +315,7 @@ export function MasterPaketPageContent({
       {
         key: 'price',
         header: 'Harga (Rp)',
+        sortable: true,
         render: (row) =>
           new Intl.NumberFormat('id-ID', {
             style: 'currency',
@@ -176,6 +326,7 @@ export function MasterPaketPageContent({
       {
         key: 'actions',
         header: 'Aksi',
+        sticky: true,
         render: (row) => (
           <div className="flex items-center gap-1">
             <Button
@@ -423,7 +574,7 @@ export function MasterPaketPageContent({
             {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</div>}
             <div
               data-testid="master-paket-crud-modal-split-layout"
-              className="grid min-h-0 min-w-0 grid-cols-1 gap-6 lg:grid-cols-[440px_minmax(0,1fr)] xl:grid-cols-[480px_minmax(0,1fr)]"
+              className="grid min-h-0 min-w-0 grid-cols-1 gap-6 md:grid-cols-[30%_minmax(0,1fr)] xl:grid-cols-[40%_minmax(0,1fr)]"
             >
               <section
                 data-testid="master-paket-crud-modal-form-panel"
@@ -491,7 +642,7 @@ export function MasterPaketPageContent({
                   )}
                   {wizardStep === 2 && (
                     <>
-                      <div className="flex min-w-0 max-w-full gap-2">
+                      <div className="flex min-w-0 max-w-full items-center gap-1">
                         <div className="min-w-0 max-w-full flex-1">
                           <SelectInput
                             id="cpo-package-item"
@@ -509,17 +660,27 @@ export function MasterPaketPageContent({
                             onChange={(event) => setItemId(event.target.value)}
                           />
                         </div>
-                        <Button type="button" variant="secondary" onClick={() => {
-                          const id = Number(itemId);
-                          if (Number.isSafeInteger(id) && !items.some((entry) => entry.item_id === id)) {
-                            setItems((previous) => [...previous, { item_id: id, quantity: '1', price: '0' }]);
-                            setItemId('');
-                          }
-                        }}>Tambah Item</Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="h-9 w-9 shrink-0 p-0"
+                          aria-label="Tambah Item"
+                          title="Tambah Item"
+                          onClick={() => {
+                            if (!itemId.trim()) return;
+                            const id = Number(itemId);
+                            if (Number.isSafeInteger(id) && !items.some((entry) => entry.item_id === id)) {
+                              setItems((previous) => [...previous, { item_id: id, quantity: '1', price: '0' }]);
+                              setItemId('');
+                            }
+                          }}
+                        >
+                          <Plus className="h-4 w-4" aria-hidden="true" />
+                        </Button>
                       </div>
                       {items.length > 0 && (
                         <div
-                          className="grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)_70px_60px_90px_36px] items-center gap-2 px-1 text-xs font-medium text-muted-foreground"
+                          className="grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)_36px_40px_54px_28px] items-center gap-1 px-1 text-xs font-medium text-muted-foreground"
                           aria-hidden="true"
                         >
                           <span>Nama Bahan</span>
@@ -535,35 +696,42 @@ export function MasterPaketPageContent({
                         return (
                           <div
                             key={item.item_id}
-                            className="grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)_70px_60px_90px_36px] items-center gap-2 text-sm"
+                            className="grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)_36px_40px_54px_28px] items-center gap-1 px-1 text-sm"
                           >
-                            <span className="truncate">{itemName}</span>
-                            <span className="truncate text-xs text-muted-foreground">
-                              {detail?.code || '-'}
-                            </span>
+                            <TruncatedItemText
+                              text={itemName}
+                              lineClamp={2}
+                              testId={`paket-awal-item-name-${item.item_id}`}
+                            />
+                            <TruncatedItemText
+                              text={detail?.code || '-'}
+                              lineClamp={1}
+                              testId={`paket-awal-item-code-${item.item_id}`}
+                              className="text-xs text-muted-foreground"
+                            />
                             <TextInput
                               aria-label={`Qty ${itemName}`}
                               type="number"
                               min="1"
                               value={item.quantity}
-                              className="min-w-0 max-w-full"
+                              className="h-7 min-w-0 max-w-full px-1 text-xs"
                               onChange={(event) => setItems((previous) => previous.map((entry) => entry.item_id === item.item_id ? { ...entry, quantity: event.target.value } : entry))}
                             />
                             <DecimalInput
                               aria-label={`Harga ${itemName}`}
                               value={item.price}
-                              className="min-w-0 max-w-full"
+                              className="h-7 min-w-0 max-w-full px-1 text-xs"
                               onChange={(value) => setItems((previous) => previous.map((entry) => entry.item_id === item.item_id ? { ...entry, price: value } : entry))}
                             />
                             <Button
                               type="button"
                               variant="secondary"
-                              className="h-9 w-9 p-0"
+                              className="h-7 w-7 p-0"
                               aria-label={`Hapus ${itemName}`}
                               data-testid={`paket-awal-remove-item-${item.item_id}`}
                               onClick={() => setItems((previous) => previous.filter((entry) => entry.item_id !== item.item_id))}
                             >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </Button>
                           </div>
                         );
@@ -586,25 +754,24 @@ export function MasterPaketPageContent({
                   {wizardStep > 1 && <Button type="button" variant="secondary" onClick={() => setWizardStep((step) => (step - 1) as 1 | 2 | 3)}>Kembali</Button>}
                   {wizardStep < 3
                     ? <Button type="button" data-testid={`paket-awal-wizard-next-${wizardStep}`} onClick={advanceWizard}>Next</Button>
-                    : <Button type="button" onClick={requestSavePackage} disabled={loading}>{editing ? 'Perbarui' : 'Simpan'}</Button>}
-                  {editing && <Button type="button" variant="ghost" onClick={resetForm}>Batal Edit</Button>}
+                    : <Button type="button" variant="primary" onClick={requestSavePackage} disabled={loading}>{editing ? 'Perbarui' : 'Simpan'}</Button>}
+                  {editing && <Button type="button" variant="secondary" data-testid="paket-awal-wizard-cancel-edit" onClick={resetForm}>Batal Edit</Button>}
                 </div>
               </section>
               <section
                 data-testid="master-paket-crud-modal-table-panel"
                 className="flex min-h-0 min-w-0 flex-col gap-4"
               >
-                <SummaryBanner
-                  label={`Nilai Paket Awal Dimuat (${allDefaultPackages.length} Paket)`}
-                  value={formatIdr(totalDefaultPackageValue)}
-                  testId="master-paket-default-packages-total-banner"
-                />
                 <DataTable
                   columns={packageColumns}
                   data={allDefaultPackages}
                   emptyMessage="Belum ada data paket awal."
                   rowKey={(row) => row.id}
+                  sortKey={packageSort?.field ?? null}
+                  sortDirection={packageSort?.direction}
+                  onSort={handlePackageSort}
                   stickyHeader
+                  scrollContainerClassName="landscape:max-[900px]:!max-h-[calc(100dvh-8rem)] landscape:max-[900px]:min-h-32"
                   scrollTestId="master-paket-default-packages-scroll"
                   hasMore={Boolean(pageQuery.hasNextPage)}
                   onLoadMore={() => {

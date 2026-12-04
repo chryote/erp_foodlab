@@ -15,7 +15,10 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/shadcn/popover';
-import { useInfinitePacketVendorsQuery } from '@/lib/cpoResources';
+import {
+  uniqueCpoRecordsById,
+  useInfinitePacketVendorsQuery,
+} from '@/lib/cpoResources';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { cn } from '@/lib/utils';
 
@@ -54,7 +57,10 @@ export function PacketVendorCombobox({
     companyOwnerId ?? undefined
   );
   const vendors = useMemo(
-    () => vendorsQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    () =>
+      uniqueCpoRecordsById(
+        vendorsQuery.data?.pages.flatMap((page) => page.data) ?? []
+      ),
     [vendorsQuery.data]
   );
 
@@ -191,7 +197,10 @@ export function PacketVendorCombobox({
   if (!label) return control;
 
   return labelPlacement === 'left' ? (
-    <div className="grid min-w-0 grid-cols-1 items-center gap-1.5 sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-3">
+    <div
+      data-testid={`${id}-field`}
+      className="grid min-w-0 grid-cols-1 items-center gap-1.5 sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-3"
+    >
       <ShadcnLabel htmlFor={id} className="leading-snug text-foreground">
         {label}
       </ShadcnLabel>

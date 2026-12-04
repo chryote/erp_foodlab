@@ -1,3 +1,22 @@
 .cpo-master-paket-page [data-testid='master-paket-tabs'] {
   display: none;
 }
+
+.cpo-master-paket-page [data-testid$='-field'] {
+  grid-template-columns: minmax(0, 6rem) minmax(0, 1fr);
+  column-gap: 0;
+}
+
+@media (max-width: 1023px) {
+  .cpo-master-paket-page :is(h1, h2, h3) {
+    font-size: 1.125rem;
+  }
+
+  .cpo-master-paket-page .text-xs {
+    font-size: 0.6875rem;
+  }
+
+  .cpo-master-paket-page .text-sm {
+    font-size: 0.8125rem;
+  }
+}

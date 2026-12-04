@@ -54,13 +54,11 @@ import { MasterKaryawanCrudModal } from '@/modules/CHO/MasterKaryawanCrudModal';
 import { MasterPresensiCrudModal } from '@/modules/CHO/MasterPresensiCrudModal';
 import { ViewKaryawanModal } from '@/modules/CHO/ViewKaryawanModal';
 import {
-  CMO_MENU_ITEMS,
   CmoModuleCard,
 } from '@/modules/CMO/CmoModuleCard';
-import type { PaketUsahaSelection } from '@/modules/CMO/PaketUsahaMenu';
+import { CMO_PAGE_MENU_ITEMS } from '@/pages/menu/CMO/cmoMenuItems';
 import { InputEkspedisiCrudModal } from '@/modules/CMO/InputEkspedisiCrudModal';
 import { CmoPaketUsahaWorkspace } from '@/pages/menu/CMO/PAKET_USAHA/direct';
-import { PaketUsahaSelectionMenu } from '@/pages/menu/CMO/PAKET_USAHA/PaketUsahaSelectionMenu';
 import {
   CPO_MENU_ITEMS,
   CpoHorizontalMenu,
@@ -90,9 +88,6 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
     useState<HorizontalMenuItem | null>(null);
   const [selectedChildSubMenu, setSelectedChildSubMenu] =
     useState<HorizontalMenuItem | null>(null);
-  const [selectedPaketUsaha, setSelectedPaketUsaha] =
-    useState<PaketUsahaSelection | null>(null);
-  const [paketUsahaMenuOpen, setPaketUsahaMenuOpen] = useState(false);
   const companyResource = useCompanyCrudResource(true);
 
   const allowedCfoItems = useMemo(
@@ -108,7 +103,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
     [currentUser]
   );
   const allowedCmoItems = useMemo(
-    () => filterMenuItemsByPermission(CMO_MENU_ITEMS, currentUser),
+    () => filterMenuItemsByPermission(CMO_PAGE_MENU_ITEMS, currentUser),
     [currentUser]
   );
 
@@ -129,7 +124,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
     [currentUser]
   );
   const canCmo = useMemo(
-    () => canAccessModule(CMO_MENU_ITEMS, currentUser),
+    () => canAccessModule(CMO_PAGE_MENU_ITEMS, currentUser),
     [currentUser]
   );
 
@@ -152,8 +147,6 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
         setSelectedModule(null);
         setSelectedSubMenu(null);
         setSelectedChildSubMenu(null);
-        setSelectedPaketUsaha(null);
-        setPaketUsahaMenuOpen(false);
         return;
       }
 
@@ -166,7 +159,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
               ? CPO_MENU_ITEMS
               : selectedModule.code === 'CDO'
                 ? CDO_MENU_ITEMS
-                : CMO_MENU_ITEMS;
+                : CMO_PAGE_MENU_ITEMS;
 
       if (
         selectedChildSubMenu &&
@@ -182,11 +175,9 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
       if (
         selectedSubMenu?.code === 'PAKET_USAHA' &&
         selectedModule.code === 'CMO' &&
-        !canAccessMenuItem(CMO_MENU_ITEMS, 'PAKET_USAHA', currentUser)
+        !canAccessMenuItem(CMO_PAGE_MENU_ITEMS, 'PAKET_USAHA', currentUser)
       ) {
         setSelectedSubMenu(null);
-        setSelectedPaketUsaha(null);
-        setPaketUsahaMenuOpen(false);
       }
     }
   }, [
@@ -225,7 +216,6 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
     setSelectedModule(null);
     setSelectedSubMenu(null);
     setSelectedChildSubMenu(null);
-    setSelectedPaketUsaha(null);
   }, [companyResource.companies, selectedCompany]);
 
   useEffect(() => {
@@ -237,65 +227,41 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
     setSelectedModule(null);
     setSelectedSubMenu(null);
     setSelectedChildSubMenu(null);
-    setSelectedPaketUsaha(null);
-    setPaketUsahaMenuOpen(false);
     setActiveCompanyId(null);
     void Promise.resolve(syncActiveCompany(null)).catch(() => undefined);
   }, []);
 
   const handleSelectCompany = useCallback((company: Company) => {
     setActiveCompanyId(company.id);
-    setPaketUsahaMenuOpen(false);
     void Promise.resolve(syncActiveCompany(company.id)).catch(() => undefined);
     setSelectedCompany((prev) => {
       if (prev?.id !== company.id) {
         setSelectedModule(null);
         setSelectedSubMenu(null);
         setSelectedChildSubMenu(null);
-        setSelectedPaketUsaha(null);
       }
       return company;
     });
   }, []);
 
   const handleSelectModule = useCallback((mod: ErpModuleOverview) => {
-    setPaketUsahaMenuOpen(false);
     setSelectedModule((prev) => {
       if (prev?.code !== mod.code) {
         setSelectedSubMenu(null);
         setSelectedChildSubMenu(null);
-        setSelectedPaketUsaha(null);
       }
       return mod;
     });
   }, []);
 
   const handleSelectSubMenu = useCallback((item: HorizontalMenuItem) => {
-    if (item.code !== 'PAKET_USAHA') {
-      setPaketUsahaMenuOpen(false);
-    }
     setSelectedSubMenu((prev) => {
       if (prev?.code !== item.code) {
         setSelectedChildSubMenu(null);
-        setSelectedPaketUsaha(null);
       }
       return item;
     });
   }, []);
-
-  const handleSelectCmoSubMenu = useCallback(
-    (item: HorizontalMenuItem) => {
-      handleSelectSubMenu(item);
-      setPaketUsahaMenuOpen((isOpen) =>
-        item.code === 'PAKET_USAHA'
-          ? selectedSubMenu?.code === 'PAKET_USAHA'
-            ? !isOpen
-            : true
-          : false
-      );
-    },
-    [handleSelectSubMenu, selectedSubMenu?.code]
-  );
 
   const activeChildCode = selectedChildSubMenu?.code ?? null;
 
@@ -449,31 +415,16 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                     selectedChildCode={activeChildCode}
                     ariaLabel="CMO Submenu"
                     testId="cmo-horizontal-menu"
-                    onSelect={handleSelectCmoSubMenu}
+                    onSelect={handleSelectSubMenu}
                     onSelectChild={setSelectedChildSubMenu}
-                    renderItemOverlay={(item) =>
-                      item.code === 'PAKET_USAHA' &&
-                      paketUsahaMenuOpen &&
-                      canAccessMenuItem(CMO_MENU_ITEMS, 'PAKET_USAHA', currentUser) ? (
-                        <PaketUsahaSelectionMenu
-                          companyOwnerId={selectedCompany.id}
-                          onSelect={(selection) => {
-                            setSelectedPaketUsaha(selection);
-                            setPaketUsahaMenuOpen(false);
-                          }}
-                          onSelectChild={setSelectedChildSubMenu}
-                        />
-                      ) : null
-                    }
                   />
 
                   {selectedSubMenu?.code === 'PAKET_USAHA' &&
-                    selectedPaketUsaha &&
-                    canAccessMenuItem(CMO_MENU_ITEMS, 'PAKET_USAHA', currentUser) && (
+                    canAccessMenuItem(CMO_PAGE_MENU_ITEMS, 'PAKET_USAHA', currentUser) && (
                       <CmoPaketUsahaWorkspace
                         company={selectedCompany}
-                        brandName={selectedPaketUsaha.brandName}
-                        paymentType={selectedPaketUsaha.paymentType.value}
+                        initialBrandName={null}
+                        initialPaymentType="DP"
                       />
                     )}
                 </section>
@@ -653,8 +604,8 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
 
               <InputEkspedisiCrudModal
                 isOpen={
-                  activeChildCode === 'INPUT_EKSPEDISI' &&
-                  canAccessMenuItem(CMO_MENU_ITEMS, 'INPUT_EKSPEDISI', currentUser)
+                  selectedSubMenu?.code === 'INPUT_EKSPEDISI' &&
+                  canAccessMenuItem(CMO_PAGE_MENU_ITEMS, 'INPUT_EKSPEDISI', currentUser)
                 }
                 company={selectedCompany}
                 companies={companyResource.companies}
