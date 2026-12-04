@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services\WhatsApp;
+namespace App\Exceptions;
 
 use RuntimeException;
 

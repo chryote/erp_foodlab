@@ -2,6 +2,7 @@
 
 namespace App\Modules\HR\Controllers;
 
+use App\Enums\MenuPermission;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\EmployeeAttendanceResource;
@@ -11,10 +12,30 @@ use App\Modules\HR\Requests\ScanEmployeeAttendanceRequest;
 use App\Modules\HR\Services\EmployeeAttendanceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class EmployeeAttendanceController extends Controller
+class EmployeeAttendanceController extends Controller implements HasMiddleware
 {
     use RespondsWithApiList;
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware(
+                'permission:'.implode('|', [
+                    MenuPermission::CHO_INPUT_ABSENSI->value,
+                    MenuPermission::CHO_VIEW_PRESENSI->value,
+                    MenuPermission::CHO_INPUT_PAYROLL->value,
+                ]),
+                only: ['index', 'show']
+            ),
+            new Middleware(
+                'permission:'.MenuPermission::CHO_INPUT_ABSENSI->value,
+                except: ['index', 'show']
+            ),
+        ];
+    }
 
     public function __construct(
         protected EmployeeAttendanceService $employeeAttendanceService,

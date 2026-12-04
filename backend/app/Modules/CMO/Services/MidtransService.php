@@ -8,7 +8,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 
-class MidtransClient
+class MidtransService
 {
     public const SUPPORTED_BANKS = ['bca', 'bni', 'bri', 'cimb', 'permata', 'mandiri'];
 

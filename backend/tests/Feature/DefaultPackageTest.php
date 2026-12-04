@@ -780,4 +780,87 @@ describe('DefaultPackage CPO module', function () {
         $this->assertSoftDeleted('default_packages', ['id' => $vendorDpId]);
         expect(Ingredient::query()->where('default_package_id', $vendorDpId)->count())->toBe(0);
     });
+
+    it('filters default packages by non-null company_id or non-null packet_vendor_id', function () {
+        $company = Company::factory()->create(['name' => 'PT. Filter Owner']);
+        $vendor = PacketVendor::factory()->create(['name' => 'Vendor Filter Owner']);
+        $category = PacketCategory::factory()->create(['name' => 'Kategori Filter Owner']);
+        $packet = Packet::factory()->create(['name' => 'Paket Filter Owner']);
+
+        $companyPackage = DefaultPackage::factory()->create([
+            'brand_name' => 'Brand Milik Perusahaan',
+            'company_owner_id' => $company->id,
+            'company_id' => $company->id,
+            'packet_vendor_id' => null,
+            'packet_category_id' => $category->id,
+            'packet_id' => $packet->id,
+        ]);
+
+        $vendorPackage = DefaultPackage::factory()->create([
+            'brand_name' => 'Brand Milik Vendor',
+            'company_owner_id' => $company->id,
+            'company_id' => null,
+            'packet_vendor_id' => $vendor->id,
+            'packet_category_id' => $category->id,
+            'packet_id' => $packet->id,
+        ]);
+
+        // Warm unfiltered list cache first to verify flat alias filters bypass stale cache
+        $this->getJson('/api/v1/modules/cpo/default-packages')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        // has_company filter (nested & flat alias, true/false)
+        $this->getJson('/api/v1/modules/cpo/default-packages?filter[has_company]=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $companyPackage->id);
+
+        $this->getJson('/api/v1/modules/cpo/default-packages?has_company=true')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $companyPackage->id);
+
+        $this->getJson('/api/v1/modules/cpo/default-packages?filter[has_company]=0')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $vendorPackage->id);
+
+        // has_packet_vendor filter (nested & flat alias, true/false)
+        $this->getJson('/api/v1/modules/cpo/default-packages?filter[has_packet_vendor]=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $vendorPackage->id);
+
+        $this->getJson('/api/v1/modules/cpo/default-packages?has_packet_vendor=true')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $vendorPackage->id);
+
+        $this->getJson('/api/v1/modules/cpo/default-packages?filter[has_packet_vendor]=0')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $companyPackage->id);
+
+        // owner_type filter (company / packet_vendor / vendor, nested & flat alias)
+        $this->getJson('/api/v1/modules/cpo/default-packages?filter[owner_type]=company')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $companyPackage->id);
+
+        $this->getJson('/api/v1/modules/cpo/default-packages?owner_type=packet_vendor')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $vendorPackage->id);
+
+        $this->getJson('/api/v1/modules/cpo/default-packages?filter[owner_type]=vendor')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $vendorPackage->id);
+
+        // Invalid/blank filter values are ignored safely
+        $this->getJson('/api/v1/modules/cpo/default-packages?filter[has_company]=invalid&filter[owner_type]=unknown')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+    });
 });

@@ -8,7 +8,10 @@ use App\Models\KabupatenKota;
 use App\Models\Kecamatan;
 use App\Models\Kelurahan;
 use App\Models\PaymentPacket;
+use App\Models\PaymentPacketInvoice;
 use App\Models\Provinsi;
+use App\Modules\CMO\Actions\GeneratePaymentPacketInvoiceAction;
+use App\Modules\CMO\Actions\SyncPaymentPacketItemsAction;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
@@ -47,6 +50,11 @@ class PaymentPacketService
         'kecamatan',
         'kelurahan',
     ];
+
+    public function __construct(
+        protected SyncPaymentPacketItemsAction $syncPaymentPacketItemsAction,
+        protected GeneratePaymentPacketInvoiceAction $generatePaymentPacketInvoiceAction,
+    ) {}
 
     /**
      * @return LengthAwarePaginator|Collection<int, PaymentPacket>
@@ -188,6 +196,22 @@ class PaymentPacketService
         });
 
         $this->forgetDependentCaches($ownerId);
+    }
+
+    /**
+     * @param  list<array{item_id: int, is_addition: bool, quantity: int, price: float}>  $rows
+     */
+    public function syncItems(PaymentPacket $paymentPacket, array $rows): PaymentPacket
+    {
+        return $this->syncPaymentPacketItemsAction->execute($paymentPacket, $rows);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    public function generateInvoice(PaymentPacket $paymentPacket, array $attributes = []): PaymentPacketInvoice
+    {
+        return $this->generatePaymentPacketInvoiceAction->execute($paymentPacket, $attributes);
     }
 
     private function query(Request $request): QueryBuilder

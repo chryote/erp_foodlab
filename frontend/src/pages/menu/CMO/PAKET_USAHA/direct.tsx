@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Pencil, Trash2 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import type { Company, PaymentPacket } from '@/api/client';
 import {
@@ -21,14 +22,12 @@ import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import { PaymentPacketDetailModal } from '@/modules/CMO/PaymentPacketDetailModal';
 import { PaymentPacketInvoiceModal } from '@/modules/CMO/PaymentPacketInvoiceModal';
 import { PaymentPacketWizardPanel } from './PaymentPacketWizardPagePanel';
-import { PaketUsahaSelectionMenu } from './PaketUsahaSelectionMenu';
 import './payment-packet-workspace.css';
-import type { PaketUsahaSelection } from '@/modules/CMO/PaketUsahaMenu';
 
 interface CmoPaketUsahaWorkspaceProps {
   company: Company | null;
-  brandName: string | null;
-  paymentType: string | null;
+  initialBrandName: string | null;
+  initialPaymentType: string;
 }
 
 function getPaymentTitle(paymentType: string | null): string | null {
@@ -40,18 +39,18 @@ function getPaymentTitle(paymentType: string | null): string | null {
 
 export function CmoPaketUsahaWorkspace({
   company,
-  brandName,
-  paymentType,
+  initialBrandName,
+  initialPaymentType,
 }: CmoPaketUsahaWorkspaceProps) {
+  const [paymentType, setPaymentType] = useState(initialPaymentType);
+  const [brandName, setBrandName] = useState(initialBrandName ?? '');
   const [search, setSearch] = useState('');
   const [debouncedSearch, submitSearch] = useDebouncedSearch(search);
   const [sort, setSort] = useState<{
     key: 'name' | 'payment_type' | 'created_at';
     direction: 'asc' | 'desc';
   } | null>(null);
-  const [filterByContext, setFilterByContext] = useState(
-    Boolean(brandName || paymentType)
-  );
+  const [filterByContext, setFilterByContext] = useState(true);
   const [editingPacket, setEditingPacket] = useState<PaymentPacket | null>(
     null
   );
@@ -92,20 +91,20 @@ export function CmoPaketUsahaWorkspace({
   } = usePaymentPacketWizardResource(
     true,
     company?.id ?? null,
-    filterByContext ? brandName : null,
+    null,
     filterByContext ? paymentType : null,
     debouncedSearch,
     sortParam
   );
 
   useEffect(() => {
-    setFilterByContext(Boolean(brandName || paymentType));
+    setFilterByContext(true);
     setEditingPacket(null);
     setDetailPacket(null);
     setInvoicePacket(null);
     setPendingDelete(null);
     setPendingCreateContract(null);
-  }, [brandName, company?.id, paymentType]);
+  }, [company?.id, paymentType]);
 
   const handleSort = (key: string) => {
     if (key !== 'name' && key !== 'payment_type' && key !== 'created_at') {
@@ -248,23 +247,27 @@ export function CmoPaketUsahaWorkspace({
               <Button
                 type="button"
                 variant="secondary"
-                className="h-7 px-2 py-1 text-xs"
+                className="h-8 w-8 p-0"
+                aria-label={`Ubah ${row.name}`}
+                title={`Ubah ${row.name}`}
                 data-testid={`edit-row-${row.id}`}
                 onClick={() => {
                   clearError();
                   setEditingPacket(row);
                 }}
               >
-                Edit
+                <Pencil className="h-4 w-4" aria-hidden="true" />
               </Button>
               <Button
                 type="button"
-                variant="ghost"
-                className="h-7 px-2 py-1 text-xs"
+                variant="secondary"
+                className="h-8 w-8 p-0"
+                aria-label={`Hapus ${row.name}`}
+                title={`Hapus ${row.name}`}
                 data-testid={`delete-row-${row.id}`}
                 onClick={() => setPendingDelete(row)}
               >
-                Hapus
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
               </Button>
             </div>
           );
@@ -297,11 +300,34 @@ export function CmoPaketUsahaWorkspace({
     <>
       <div data-testid="payment-packet-crud-workspace">
         <nav aria-label="Breadcrumb" className="mb-3">
-          <CardHeader
-            eyebrow={`CMO / Paket Usaha${brandName ? ` / ${brandName}` : ''}`}
-          />
+          <CardHeader eyebrow="CMO / Paket Pembayaran" />
         </nav>
         <div
+          role="tablist"
+          aria-label="Jenis pembayaran"
+          className="mb-4 flex flex-wrap gap-1 border-b border-border"
+        >
+          {DEFAULT_CMO_ENUMS.payment_type.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="tab"
+              aria-selected={paymentType === option.value}
+              data-testid={`payment-type-tab-${option.value}`}
+              className={`rounded-t-lg border px-4 py-2 text-sm ${
+                paymentType === option.value
+                  ? 'border-border border-b-background bg-background font-semibold text-primary'
+                  : 'border-transparent bg-muted/50 text-muted-foreground hover:text-foreground'
+              }`}
+              onClick={() => setPaymentType(option.value)}
+            >
+              Input {option.nama}
+            </button>
+          ))}
+        </div>
+        <div
+          role="tabpanel"
+          aria-label={`Input ${paymentTitle ?? ''}`}
           data-testid="payment-packet-split-layout"
           className="grid min-h-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,500px)_minmax(0,1fr)]"
         >
@@ -309,16 +335,6 @@ export function CmoPaketUsahaWorkspace({
           data-testid="payment-packet-form-panel"
           className="min-w-0 lg:max-h-[calc(100dvh-14rem)] lg:overflow-y-auto lg:pr-1"
         >
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div data-testid="cmo-paket-usaha-selection-card">
-              <h1 className="text-lg font-semibold text-foreground">
-                {brandName ? `Paket Usaha - ${brandName}` : 'Paket Usaha'}
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                {[company?.name, paymentTitle].filter(Boolean).join(' • ')}
-              </p>
-            </div>
-          </div>
           {error && (
             <p
               role="alert"
@@ -329,9 +345,10 @@ export function CmoPaketUsahaWorkspace({
             </p>
           )}
           <PaymentPacketWizardPanel
-            key={`${company?.id ?? 0}:${brandName ?? ''}:${paymentType ?? ''}`}
+            key={`${company?.id ?? 0}:${paymentType}`}
             activeCompany={company}
             brandName={brandName}
+            onBrandChange={setBrandName}
             initialPaymentType={paymentType}
             defaultPackages={defaultPackages}
             expeditions={expeditions}
@@ -355,11 +372,11 @@ export function CmoPaketUsahaWorkspace({
           data-testid="payment-packet-table-panel"
           className="flex min-h-0 min-w-0 flex-col gap-3"
         >
-          {(brandName || paymentType) && (
+          {DEFAULT_CMO_ENUMS.payment_type.length > 0 && (
             <div className="flex shrink-0 items-center justify-between gap-2">
               <span className="text-xs text-muted-foreground">
                 {filterByContext
-                  ? `Menampilkan transaksi ${brandName ?? ''} (${paymentType ?? ''})`
+                  ? `Menampilkan transaksi ${paymentTitle ?? ''}`
                   : 'Menampilkan semua transaksi paket usaha'}
               </span>
               <Button
@@ -485,10 +502,12 @@ export function CmoPaketUsahaWorkspace({
 export default function CmoPaketUsahaPage() {
   const { company, loading, error } = useMenuCompany();
   const [searchParams] = useSearchParams();
-  const [selection, setSelection] = useState<PaketUsahaSelection | null>(null);
-  const brandName = selection?.brandName ?? searchParams.get('brand');
-  const paymentType =
-    selection?.paymentType.value ?? searchParams.get('payment_type');
+  const initialBrandName = searchParams.get('brand');
+  const paymentTypeParam = searchParams.get('payment_type');
+  const initialPaymentType =
+    DEFAULT_CMO_ENUMS.payment_type.find(
+      (option) => option.value === paymentTypeParam
+    )?.value ?? DEFAULT_CMO_ENUMS.payment_type[0]?.value ?? 'DP';
 
   if (loading) {
     return (
@@ -507,32 +526,16 @@ export default function CmoPaketUsahaPage() {
 
   return (
     <div className="mx-auto max-w-[1360px] px-4 py-4 sm:px-6">
-      {brandName && paymentType ? (
+      {company ? (
         <CmoPaketUsahaWorkspace
           company={company}
-          brandName={brandName}
-          paymentType={paymentType}
+          initialBrandName={initialBrandName}
+          initialPaymentType={initialPaymentType}
         />
       ) : (
-        <>
-          <nav aria-label="Breadcrumb" className="mb-3">
-            <CardHeader eyebrow="CMO / Paket Usaha" />
-          </nav>
-          {company ? (
-            <div className="relative min-h-72">
-              <PaketUsahaSelectionMenu
-                companyOwnerId={company.id}
-                onSelect={setSelection}
-                onSelectChild={() => undefined}
-                inline
-              />
-            </div>
-          ) : (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              Pilih perusahaan terlebih dahulu.
-            </p>
-          )}
-        </>
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          Pilih perusahaan terlebih dahulu.
+        </p>
       )}
     </div>
   );

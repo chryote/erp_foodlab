@@ -100,6 +100,7 @@ class Employee extends Model
 
     protected $fillable = [
         'company_id',
+        'user_id',
         'employee_position_id',
         'employment_status_id',
         'payroll_grade_id',
@@ -136,6 +137,7 @@ class Employee extends Model
     {
         return [
             'company_id' => 'integer',
+            'user_id' => 'integer',
             'employee_position_id' => 'integer',
             'employment_status_id' => 'integer',
             'payroll_grade_id' => 'integer',
@@ -151,6 +153,11 @@ class Employee extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function employeePosition(): BelongsTo

@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\WhatsApp\MetaWhatsAppClient;
+use App\Services\WhatsApp\MetaWhatsAppService;
 use App\Services\WhatsApp\WhatsAppService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -11,7 +11,7 @@ use Illuminate\Http\Response;
 class WhatsAppWebhookController extends Controller
 {
     public function __construct(
-        protected MetaWhatsAppClient $client,
+        protected MetaWhatsAppService $client,
         protected WhatsAppService $whatsAppService,
     ) {}
 

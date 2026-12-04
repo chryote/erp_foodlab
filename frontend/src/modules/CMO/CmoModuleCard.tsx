@@ -11,7 +11,11 @@ import {
 } from './PaketUsahaMenu';
 
 export const CMO_MASTER_EKSPEDISI_ITEMS: HorizontalMenuItem[] = [
-  { code: 'INPUT_EKSPEDISI', title: 'Input Ekspedisi' },
+  {
+    code: 'INPUT_EKSPEDISI',
+    title: 'Input Ekspedisi',
+    permission: 'menu.cmo.input_ekspedisi',
+  },
 ];
 
 export const CMO_MENU_ITEMS: HorizontalMenuItem[] = [
@@ -23,6 +27,7 @@ export const CMO_MENU_ITEMS: HorizontalMenuItem[] = [
   {
     code: 'PAKET_USAHA',
     title: 'Paket Usaha',
+    permission: 'menu.cmo.paket_usaha',
   },
 ];
 

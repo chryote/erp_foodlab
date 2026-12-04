@@ -11,14 +11,82 @@ export interface HealthResponse {
   timestamp: string;
 }
 
+export interface AuthEmployeeSummary {
+  id: number;
+  company_id: number;
+  name: string;
+  nik_ktp?: string | null;
+  employee_attendance_code?: string | null;
+  company?: { id: number; name: string } | null;
+  employee_position?: { id: number; name: string } | null;
+}
+
 export interface AuthUser {
   id: number;
   name: string;
   email: string;
   role?: string;
+  roles?: string[];
+  permissions?: string[];
+  is_superadmin?: boolean;
+  employee?: AuthEmployeeSummary | null;
   email_verified_at?: string | null;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface PermissionOption {
+  name: string;
+  label: string;
+  module_code: ErpModuleCode;
+  menu_code: string;
+  route: string;
+}
+
+export interface RoleRecord {
+  id: number;
+  name: string;
+  guard_name: string;
+  permissions?: string[];
+  users_count?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface RolePayload {
+  name: string;
+  permissions: string[];
+}
+
+export interface RolesListResponse {
+  data: RoleRecord[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
+export interface ChoUserPayload {
+  name: string;
+  email: string;
+  roles: string[];
+  password?: string;
+}
+
+export interface ChoUsersListResponse {
+  data: AuthUser[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
 }
 
 export interface LoginResponse {
@@ -396,6 +464,7 @@ export interface EmployeeDocumentInput {
 export interface Employee {
   id: number;
   company_id: number;
+  user_id?: number | null;
   employee_position_id?: number | null;
   employment_status_id?: number | null;
   payroll_grade_id?: number | null;
@@ -428,6 +497,7 @@ export interface Employee {
   employment_status?: EmploymentStatus | null;
   payroll_grade?: PayrollGrade | null;
   tax_status?: TaxStatus | null;
+  user?: AuthUser | null;
   documents?: EmployeeDocument[];
   created_at?: string;
   updated_at?: string;
@@ -1465,6 +1535,7 @@ interface ListRequestParams {
   company_id?: number;
   employee_id?: number;
   company_owner_id?: number;
+  owner_type?: 'company' | 'vendor';
   series?: number;
   expense_category_id?: number;
   expense_type_id?: number;
@@ -1510,6 +1581,9 @@ function buildListQuery(params?: ListRequestParams): string {
   }
   if (params.company_owner_id !== undefined) {
     query.set('filter[company_owner_id]', String(params.company_owner_id));
+  }
+  if (params.owner_type !== undefined) {
+    query.set('filter[owner_type]', params.owner_type);
   }
   if (params.expense_category_id !== undefined) {
     query.set(
@@ -3158,5 +3232,124 @@ export async function signPublicContract(
       }),
     },
     'Failed to sign public contract'
+  );
+}
+
+export async function fetchChoPermissions(): Promise<{
+  data: PermissionOption[];
+}> {
+  return requestJson<{ data: PermissionOption[] }>(
+    '/v1/modules/cho/permissions',
+    {},
+    'Failed to fetch CHO permissions'
+  );
+}
+
+export async function fetchChoRoles(
+  params?: ListRequestParams
+): Promise<RolesListResponse> {
+  return requestJson<RolesListResponse>(
+    `/v1/modules/cho/roles${buildListQuery(params)}`,
+    {},
+    'Failed to fetch roles'
+  );
+}
+
+export async function createChoRole(
+  payload: RolePayload
+): Promise<{ data: RoleRecord }> {
+  return requestJson<{ data: RoleRecord }>(
+    '/v1/modules/cho/roles',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create role'
+  );
+}
+
+export async function updateChoRole(
+  id: number,
+  payload: RolePayload
+): Promise<{ data: RoleRecord }> {
+  return requestJson<{ data: RoleRecord }>(
+    `/v1/modules/cho/roles/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update role'
+  );
+}
+
+export async function deleteChoRole(id: number): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cho/roles/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete role'
+  );
+}
+
+export async function fetchChoUsers(
+  params?: ListRequestParams
+): Promise<ChoUsersListResponse> {
+  return requestJson<ChoUsersListResponse>(
+    `/v1/modules/cho/users${buildListQuery(params)}`,
+    {},
+    'Failed to fetch users'
+  );
+}
+
+export async function createChoUser(
+  payload: ChoUserPayload
+): Promise<{ data: AuthUser }> {
+  return requestJson<{ data: AuthUser }>(
+    '/v1/modules/cho/users',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create user'
+  );
+}
+
+export async function updateChoUser(
+  id: number,
+  payload: Partial<ChoUserPayload>
+): Promise<{ data: AuthUser }> {
+  return requestJson<{ data: AuthUser }>(
+    `/v1/modules/cho/users/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update user'
+  );
+}
+
+export async function updateChoUserPassword(
+  id: number,
+  password: string
+): Promise<{ data: AuthUser }> {
+  return requestJson<{ data: AuthUser }>(
+    `/v1/modules/cho/users/${id}/password`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    },
+    'Failed to update user password'
+  );
+}
+
+export async function deleteChoUser(id: number): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cho/users/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete user'
   );
 }

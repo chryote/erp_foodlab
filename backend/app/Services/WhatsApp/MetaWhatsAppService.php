@@ -2,13 +2,14 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Exceptions\WhatsAppApiException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Low-level HTTP client for Meta Facebook WhatsApp Cloud API (Graph API).
+ * Low-level HTTP client service for Meta Facebook WhatsApp Cloud API (Graph API).
  */
-class MetaWhatsAppClient
+class MetaWhatsAppService
 {
     public function hasCredentials(): bool
     {

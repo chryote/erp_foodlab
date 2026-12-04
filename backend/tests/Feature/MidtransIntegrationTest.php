@@ -37,7 +37,7 @@ describe('Midtrans CMO PaymentPacketInvoice integration', function () {
                     'va_numbers' => [
                         ['bank' => 'bca', 'va_number' => '29150000111222333'],
                     ],
-                    'expiry_time' => '2026-12-02 14:00:00',
+                    'expiry_time' => now('Asia/Jakarta')->addMinutes(10)->format('Y-m-d H:i:s'),
                 ], 200)
                 ->push([
                     'status_code' => '201',
@@ -45,14 +45,14 @@ describe('Midtrans CMO PaymentPacketInvoice integration', function () {
                     'transaction_status' => 'pending',
                     'biller_code' => '70012',
                     'bill_key' => '998877665544',
-                    'expiry_time' => '2026-12-02 14:05:00',
+                    'expiry_time' => now('Asia/Jakarta')->addMinutes(15)->format('Y-m-d H:i:s'),
                 ], 200)
                 ->push([
                     'status_code' => '201',
                     'status_message' => 'Success, Permata VA transaction is created',
                     'transaction_status' => 'pending',
                     'permata_va_number' => '8855001122334455',
-                    'expiry_time' => '2026-12-02 14:10:00',
+                    'expiry_time' => now('Asia/Jakarta')->addMinutes(20)->format('Y-m-d H:i:s'),
                 ], 200),
         ]);
 
@@ -113,6 +113,51 @@ describe('Midtrans CMO PaymentPacketInvoice integration', function () {
             ->assertJsonPath('data.va_number', '8855001122334455');
 
         Http::assertSentCount(3);
+    });
+
+    it('skips Midtrans charge and invoice email when generate-invoice is called on a PaymentPacket that already has a paid invoice', function () {
+        config()->set('midtrans.server_key', 'SB-Mid-server-PAIDSKIP');
+        config()->set('midtrans.base_url', 'https://api.sandbox.midtrans.com');
+        config()->set('midtrans.charge_in_tests', true);
+        config()->set('mail.hostinger.token', 'test-hostinger-paid-skip');
+        config()->set('mail.hostinger.mailbox_id', 'ACtestmailbox01');
+        config()->set('mail.hostinger.send_in_tests', true);
+
+        Http::fake();
+
+        $company = Company::factory()->create();
+        $package = DefaultPackage::factory()->create([
+            'company_owner_id' => $company->id,
+            'price' => 500000.00,
+        ]);
+        $packet = PaymentPacket::factory()->create([
+            'company_owner_id' => $company->id,
+            'default_package_id' => $package->id,
+            'email' => 'paid-mitra@example.com',
+        ]);
+
+        $paidInvoice = PaymentPacketInvoice::factory()->create([
+            'order_id' => 'INV-CMO-PAID-001',
+            'company_owner_id' => $company->id,
+            'payment_packet_id' => $packet->id,
+            'default_package_id' => $package->id,
+            'gross_amount' => 500000.00,
+            'payment_status' => PaymentInvoiceStatus::Paid,
+            'bank' => 'MANDIRI',
+            'va_number' => '70012 - 999888777666',
+            'paid_at' => now()->subMinutes(5),
+        ]);
+
+        $this->postJson("/api/v1/modules/cmo/payment-packets/{$packet->id}/generate-invoice", [
+            'bank' => 'bca',
+        ])->assertOk()
+            ->assertJsonPath('data.id', $paidInvoice->id)
+            ->assertJsonPath('data.order_id', 'INV-CMO-PAID-001')
+            ->assertJsonPath('data.payment_status', PaymentInvoiceStatus::Paid->value)
+            ->assertJsonPath('data.bank', 'MANDIRI');
+
+        Http::assertNothingSent();
+        expect(PaymentPacketInvoice::query()->where('payment_packet_id', $packet->id)->count())->toBe(1);
     });
 
     it('verifies Midtrans webhook SHA-512 signature, updates invoice status across lifecycle, and invalidates caches', function () {
@@ -335,7 +380,7 @@ describe('Midtrans CMO PaymentPacketInvoice integration', function () {
                 'transaction_status' => 'pending',
                 'biller_code' => '70012',
                 'bill_key' => '112233445566',
-                'expiry_time' => '2026-12-01 14:15:00',
+                'expiry_time' => now('Asia/Jakarta')->addMinutes(10)->format('Y-m-d H:i:s'),
             ], 200),
         ]);
 

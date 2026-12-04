@@ -2,6 +2,7 @@
 
 namespace App\Modules\CPO\Controllers;
 
+use App\Enums\MenuPermission;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ItemPacketResource;
@@ -10,10 +11,30 @@ use App\Modules\CPO\Requests\SaveItemPacketRequest;
 use App\Modules\CPO\Services\ItemPacketService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class ItemPacketController extends Controller
+class ItemPacketController extends Controller implements HasMiddleware
 {
     use RespondsWithApiList;
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware(
+                'permission:'.implode('|', [
+                    MenuPermission::CPO_MASTER_PAKET->value,
+                    MenuPermission::CPO_VIEW_PAKET_AWAL->value,
+                    MenuPermission::CMO_PAKET_USAHA->value,
+                ]),
+                only: ['index', 'show']
+            ),
+            new Middleware(
+                'permission:'.MenuPermission::CPO_MASTER_PAKET->value,
+                except: ['index', 'show']
+            ),
+        ];
+    }
 
     public function __construct(
         protected ItemPacketService $itemPacketService,

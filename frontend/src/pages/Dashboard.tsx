@@ -26,6 +26,12 @@ import {
   getDashboardMenuPage,
   getDashboardMenuRoute,
 } from '@/pages/menuPages';
+import {
+  canAccessDashboardMenuRoute,
+  hasPermission,
+  isRbacEnforced,
+  isSuperAdminUser,
+} from '@/lib/permissions';
 import { useTheme } from '@/lib/theme';
 
 export interface DashboardProps {
@@ -171,15 +177,22 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   const dashboardUser = currentUserQuery.data
     ? { ...currentUserQuery.data, role: userRole }
     : undefined;
-  const isAdmin = userRole === 'admin';
+  const isAdmin = isRbacEnforced(currentUserQuery.data)
+    ? isSuperAdminUser(currentUserQuery.data) ||
+      hasPermission(currentUserQuery.data, 'menu.cfo.perusahaan')
+    : userRole === 'admin';
+  const isRouteUnauthorized =
+    isMenuRoute &&
+    !canAccessDashboardMenuRoute(location.pathname, currentUserQuery.data);
   const routeCompanyDoesNotExist =
     routeCompanyId !== null &&
     !capitalLoading &&
     !companies.some((company) => company.id === routeCompanyId);
 
   if (
-    (isAdminMasterModalRoute || isLegacyMasterModalRoute) &&
-    currentUserQuery.isLoading
+    (isAdminMasterModalRoute || isLegacyMasterModalRoute || isMenuRoute) &&
+    currentUserQuery.isLoading &&
+    !currentUserQuery.data
   ) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
@@ -201,7 +214,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     return <Navigate to="/dashboard/admin/master-modal" replace />;
   }
 
-  if (isMenuRoute && (!MenuPage || routeCompanyDoesNotExist)) {
+  if (isMenuRoute && (!MenuPage || routeCompanyDoesNotExist || isRouteUnauthorized)) {
     return <Navigate to="/404" replace />;
   }
 
@@ -234,12 +247,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
               menuItem,
               childItem
             )
-          );
-        }}
-        onSelectPaketUsahaItem={(company, menuItem, brandName, paymentType) => {
-          const baseRoute = getDashboardMenuRoute(company.id, 'CMO', menuItem);
-          navigate(
-            `${baseRoute}?brand=${encodeURIComponent(brandName)}&payment_type=${encodeURIComponent(paymentType.value)}`
           );
         }}
         onLogout={onLogout}

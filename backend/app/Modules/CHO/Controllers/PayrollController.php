@@ -2,6 +2,7 @@
 
 namespace App\Modules\CHO\Controllers;
 
+use App\Enums\MenuPermission;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CompanyResource;
 use App\Http\Resources\EmployeeResource;
@@ -11,9 +12,17 @@ use App\Modules\CHO\Requests\PayrollWorkspaceRequest;
 use App\Modules\CHO\Requests\SaveEmployeePayrollRequest;
 use App\Modules\CHO\Services\PayrollService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class PayrollController extends Controller
+class PayrollController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:'.MenuPermission::CHO_INPUT_PAYROLL->value),
+        ];
+    }
     public function __construct(
         protected PayrollService $payrollService,
     ) {}

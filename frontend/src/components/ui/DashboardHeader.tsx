@@ -1,22 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { LogOut } from 'lucide-react';
 import {
-  fetchCmoEnums,
-  fetchDefaultPackages,
   type AuthUser,
   type Company,
-  type DefaultPackage,
-  type EnumOption,
   type ErpModuleCode,
   type ErpModuleOverview,
 } from '@/api/client';
-import {
-  CMO_LIST_PAGE_SIZE,
-  DEFAULT_CMO_ENUMS,
-  getPaymentTypeMenuTitle,
-  groupDefaultPackagesByBrand,
-} from '@/lib/cmoResources';
-import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import { Button } from './Button';
 import { ConfirmDialog } from './Modal';
 import { ThemeToggle } from './ThemeToggle';
@@ -46,15 +35,22 @@ import {
   DEFAULT_CDO_MODULE,
 } from '@/modules/CDO/CdoModuleCard';
 import {
-  CMO_MENU_ITEMS,
   DEFAULT_CMO_MODULE,
 } from '@/modules/CMO/CmoModuleCard';
+import { CMO_PAGE_MENU_ITEMS } from '@/pages/menu/CMO/cmoMenuItems';
+import {
+  canAccessModule,
+  filterMenuItemsByPermission,
+  hasPermission,
+  isRbacEnforced,
+  isSuperAdminUser,
+} from '@/lib/permissions';
 import { useTheme } from '@/lib/theme';
 
 const CPO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
-  { code: 'KELOLA_VENDOR', title: 'Kelola Vendor' },
-  { code: 'INPUT_ITEM', title: 'Kelola Item' },
-  { code: 'INPUT_PAKET', title: 'Kelola Paket Awal' },
+  { code: 'KELOLA_VENDOR', title: 'Kelola Vendor', permission: 'menu.cpo.kelola_vendor' },
+  { code: 'INPUT_ITEM', title: 'Kelola Item', permission: 'menu.cpo.master_item' },
+  { code: 'INPUT_PAKET', title: 'Kelola Paket Awal', permission: 'menu.cpo.master_paket' },
 ];
 
 const CFO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
@@ -62,26 +58,46 @@ const CFO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
     code: 'INPUT_MODAL',
     title: 'Kelola pemegang saham',
     children: [
-      { code: 'PERUSAHAAN', title: 'Kelola pemegang saham' },
-      { code: 'DAFTAR_KAPITAL_PERUSAHAAN', title: 'Daftar pemegang saham' },
+      { code: 'PERUSAHAAN', title: 'Kelola pemegang saham', permission: 'menu.cfo.perusahaan' },
+      {
+        code: 'DAFTAR_KAPITAL_PERUSAHAAN',
+        title: 'Daftar pemegang saham',
+        permission: 'menu.cfo.daftar_kapital_perusahaan',
+      },
     ],
   },
   {
     code: 'INPUT_OPERASIONAL',
     title: 'Kelola data operasional',
     children: [
-      { code: 'MASTER_OPERASIONAL', title: 'Kelola kategori dan tipe' },
-      { code: 'ITEM_OPERASIONAL', title: 'Kelola item operasional' },
-      { code: 'VIEW_OPERASIONAL', title: 'Ringkasan pengeluaran' },
+      {
+        code: 'MASTER_OPERASIONAL',
+        title: 'Kelola kategori dan tipe',
+        permission: 'menu.cfo.master_operasional',
+      },
+      {
+        code: 'ITEM_OPERASIONAL',
+        title: 'Kelola item operasional',
+        permission: 'menu.cfo.item_operasional',
+      },
+      {
+        code: 'VIEW_OPERASIONAL',
+        title: 'Ringkasan pengeluaran',
+        permission: 'menu.cfo.view_operasional',
+      },
     ],
   },
-  { code: 'INPUT_ASET', title: 'Kelola asset', children: [
-    { code: 'MASTER_ASET', title: 'Master data asset' },
-    { code: 'VIEW_ASET', title: 'Ringkasan asset' },
-  ] },
-  { code: 'ARUS_KAS', title: 'Arus kas' },
-  { code: 'LABA_RUGI', title: 'Laba dan rugi' },
-  { code: 'NERACA', title: 'Neraca' },
+  {
+    code: 'INPUT_ASET',
+    title: 'Kelola asset',
+    children: [
+      { code: 'MASTER_ASET', title: 'Master data asset', permission: 'menu.cfo.master_aset' },
+      { code: 'VIEW_ASET', title: 'Ringkasan asset', permission: 'menu.cfo.view_aset' },
+    ],
+  },
+  { code: 'ARUS_KAS', title: 'Arus kas', permission: 'menu.cfo.arus_kas' },
+  { code: 'LABA_RUGI', title: 'Laba dan rugi', permission: 'menu.cfo.laba_rugi' },
+  { code: 'NERACA', title: 'Neraca', permission: 'menu.cfo.neraca' },
 ];
 
 const CHO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
@@ -89,24 +105,48 @@ const CHO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
     code: 'INPUT_SDM',
     title: 'Kelola karyawan (SDM)',
     children: [
-      { code: 'MASTER_KARYAWAN', title: 'Master data karyawan' },
-      { code: 'INPUT_KARYAWAN', title: 'Input karyawan' },
+      {
+        code: 'MASTER_KARYAWAN',
+        title: 'Master data karyawan',
+        permission: 'menu.cho.master_karyawan',
+      },
+      {
+        code: 'INPUT_KARYAWAN',
+        title: 'Input karyawan',
+        permission: 'menu.cho.input_karyawan',
+      },
     ],
   },
   {
     code: 'INPUT_PRESENSI',
     title: 'Kelola presensi',
     children: [
-      { code: 'MASTER_PRESENSI', title: 'Master data presensi' },
-      { code: 'INPUT_ABSENSI', title: 'Input presensi' },
-      { code: 'VIEW_PRESENSI', title: 'Lihat presensi' },
+      {
+        code: 'MASTER_PRESENSI',
+        title: 'Master data presensi',
+        permission: 'menu.cho.master_presensi',
+      },
+      {
+        code: 'INPUT_ABSENSI',
+        title: 'Input presensi',
+        permission: 'menu.cho.input_absensi',
+      },
+      {
+        code: 'VIEW_PRESENSI',
+        title: 'Lihat presensi',
+        permission: 'menu.cho.view_presensi',
+      },
     ],
   },
   {
     code: 'INPUT_PENGGAJIAN',
     title: 'Kelola penggajian',
     children: [
-      { code: 'INPUT_PAYROLL', title: 'Input payroll' },
+      {
+        code: 'INPUT_PAYROLL',
+        title: 'Input payroll',
+        permission: 'menu.cho.input_payroll',
+      },
     ],
   },
 ];
@@ -120,7 +160,7 @@ export const COMPANY_MENU_MODULES: Array<{
   { code: 'CHO', fallback: DEFAULT_CHO_MODULE, items: CHO_DASHBOARD_MENU_ITEMS },
   { code: 'CPO', fallback: DEFAULT_CPO_MODULE, items: CPO_DASHBOARD_MENU_ITEMS },
   { code: 'CDO', fallback: DEFAULT_CDO_MODULE, items: CDO_MENU_ITEMS },
-  { code: 'CMO', fallback: DEFAULT_CMO_MODULE, items: CMO_MENU_ITEMS },
+  { code: 'CMO', fallback: DEFAULT_CMO_MODULE, items: CMO_PAGE_MENU_ITEMS },
 ];
 
 export interface DashboardHeaderProps {
@@ -144,284 +184,10 @@ export interface DashboardHeaderProps {
     menuItem: HorizontalMenuItem,
     childItem?: HorizontalMenuItem
   ) => void;
-  onSelectPaketUsahaItem?: (
-    company: Company,
-    menuItem: HorizontalMenuItem,
-    brandName: string,
-    paymentType: EnumOption
-  ) => void;
   onNavigateAdminMasterModal?: () => void;
   isAdminMasterModalActive?: boolean;
   onLogout?: () => void | Promise<void>;
 }
-
-interface PaketUsahaHeaderSubMenuProps {
-  company: Company;
-  module: ErpModuleOverview;
-  menuItem: HorizontalMenuItem;
-  theme: string;
-  selectedSubMenuCode: string | null;
-  onSelectCompany?: (company: Company) => void;
-  onSelectModule?: (module: ErpModuleOverview) => void;
-  onSelectSubMenu?: (item: HorizontalMenuItem) => void;
-  onSelectChildSubMenu?: (item: HorizontalMenuItem) => void;
-  onSelectItem?: (
-    company: Company,
-    moduleCode: ErpModuleCode,
-    menuItem: HorizontalMenuItem,
-    childItem?: HorizontalMenuItem
-  ) => void;
-  onSelectPaketUsahaItem?: (
-    company: Company,
-    menuItem: HorizontalMenuItem,
-    brandName: string,
-    paymentType: EnumOption
-  ) => void;
-}
-
-const PaketUsahaHeaderSubMenu: React.FC<PaketUsahaHeaderSubMenuProps> = ({
-  company,
-  module,
-  menuItem,
-  theme,
-  selectedSubMenuCode,
-  onSelectCompany,
-  onSelectModule,
-  onSelectSubMenu,
-  onSelectChildSubMenu,
-  onSelectItem,
-  onSelectPaketUsahaItem,
-}) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, submitSearch] = useDebouncedSearch(search);
-  const [packages, setPackages] = useState<DefaultPackage[]>([]);
-  const [paymentTypes, setPaymentTypes] = useState(
-    DEFAULT_CMO_ENUMS.payment_type
-  );
-  const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
-  const requestId = useRef(0);
-
-  const loadPage = useCallback(
-    async (pageToLoad: number, searchTerm: string, append: boolean) => {
-      const request = ++requestId.current;
-      if (append) {
-        setLoadingMore(true);
-        setLoadMoreError(null);
-      } else {
-        setLoading(true);
-        setError(null);
-        setLoadMoreError(null);
-      }
-
-      try {
-        const [response, enumsResponse] = await Promise.all([
-          fetchDefaultPackages({
-            page: pageToLoad,
-            per_page: CMO_LIST_PAGE_SIZE,
-            company_owner_id: company.id,
-            search: searchTerm.trim() || undefined,
-            sort: 'brand_name,id',
-          }),
-          append ? Promise.resolve(null) : fetchCmoEnums(),
-        ]);
-        if (request !== requestId.current) return;
-
-        setPackages((current) =>
-          append ? [...current, ...response.data] : response.data
-        );
-        setPage(pageToLoad);
-        setHasMore(
-          response.meta.last_page !== undefined
-            ? pageToLoad < response.meta.last_page
-            : response.data.length === CMO_LIST_PAGE_SIZE
-        );
-        if (enumsResponse?.data?.payment_type?.length) {
-          setPaymentTypes(enumsResponse.data.payment_type);
-        }
-      } catch (requestError) {
-        if (request !== requestId.current) return;
-        const message =
-          requestError instanceof Error
-            ? requestError.message
-            : 'Gagal memuat daftar Paket Usaha.';
-        if (append) {
-          setLoadMoreError(message);
-        } else {
-          setError(message);
-        }
-      } finally {
-        if (request === requestId.current) {
-          setLoading(false);
-          setLoadingMore(false);
-        }
-      }
-    },
-    [company.id]
-  );
-
-  useEffect(() => {
-    if (!isOpen) return;
-    setPackages([]);
-    setPage(0);
-    setHasMore(false);
-    void loadPage(1, debouncedSearch, false);
-    return () => {
-      requestId.current += 1;
-    };
-  }, [debouncedSearch, isOpen, loadPage]);
-
-  const { brandNames } = useMemo(() => {
-    const grouped = groupDefaultPackagesByBrand(packages, company.id);
-    return {
-      ...grouped,
-      brandNames: grouped.brandNames.sort((first, second) =>
-        first.localeCompare(second, 'id', { sensitivity: 'base' })
-      ),
-    };
-  }, [company.id, packages]);
-
-  const contentBorderClass =
-    theme === 'dark' ? 'border-gray-800' : 'border-gray-200';
-
-  return (
-    <MenubarSub onOpenChange={setIsOpen}>
-      <MenubarSubTrigger
-        className="border-b last:border-none border-border"
-        aria-current={
-          selectedSubMenuCode === menuItem.code ? 'page' : undefined
-        }
-      >
-        {menuItem.title}
-      </MenubarSubTrigger>
-      <MenubarSubContent
-        className={`w-[250px] max-w-[250px] ${contentBorderClass}`}
-      >
-        <div className="w-full max-w-[250px] p-2">
-          <label
-            htmlFor={`dashboard-paket-usaha-search-${company.id}`}
-            className="mb-1 block text-xs font-medium text-muted-foreground"
-          >
-            Cari Paket Usaha
-          </label>
-          <input
-            id={`dashboard-paket-usaha-search-${company.id}`}
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                submitSearch();
-              }
-            }}
-            placeholder="Cari nama brand..."
-            data-testid="dashboard-paket-usaha-search"
-            className="mb-2 h-8 w-full max-w-[250px] rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        </div>
-        {loading ? (
-          <MenubarItem disabled>Memuat paket usaha...</MenubarItem>
-        ) : error ? (
-          <div
-            role="alert"
-            className="max-w-64 whitespace-normal px-3 py-2 text-sm text-destructive"
-          >
-            <p>{error}</p>
-            <button
-              type="button"
-              onClick={() =>
-                void loadPage(1, debouncedSearch, false)
-              }
-              className="mt-1 underline"
-            >
-              Coba lagi
-            </button>
-          </div>
-        ) : brandNames.length === 0 ? (
-          <MenubarItem disabled>Belum ada paket usaha</MenubarItem>
-        ) : (
-          <div
-            className="max-h-48 overflow-y-auto overscroll-contain"
-            data-testid="dashboard-paket-usaha-brand-scroll"
-            onScroll={(event) => {
-              const element = event.currentTarget;
-              if (
-                element.scrollHeight - element.scrollTop - element.clientHeight <
-                32 &&
-                hasMore &&
-                !loadingMore
-              ) {
-                void loadPage(page + 1, debouncedSearch, true);
-              }
-            }}
-          >
-            {brandNames.map((brandName) => (
-              <MenubarSub key={brandName}>
-                <MenubarSubTrigger className="min-h-10 border-b last:border-none border-border">
-                  {brandName}
-                </MenubarSubTrigger>
-                <MenubarSubContent className={`w-max ${contentBorderClass}`}>
-                  {paymentTypes.map((option) => {
-                    const title = getPaymentTypeMenuTitle(option);
-                    const childItem: HorizontalMenuItem = {
-                      code: `PAKET_USAHA_${option.value.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`,
-                      title: `${brandName} - ${title}`,
-                    };
-                    return (
-                      <MenubarItem
-                        key={option.value}
-                        className="border-b last:border-none border-border"
-                        onSelect={() => {
-                          onSelectCompany?.(company);
-                          onSelectModule?.(module);
-                          onSelectSubMenu?.(menuItem);
-                          onSelectChildSubMenu?.(childItem);
-                          if (onSelectPaketUsahaItem) {
-                            onSelectPaketUsahaItem(
-                              company,
-                              menuItem,
-                              brandName,
-                              option
-                            );
-                          } else {
-                            onSelectItem?.(company, 'CMO', menuItem);
-                          }
-                        }}
-                      >
-                        {title}
-                      </MenubarItem>
-                    );
-                  })}
-                </MenubarSubContent>
-              </MenubarSub>
-            ))}
-            {loadingMore && (
-              <p role="status" className="py-2 text-center text-xs text-muted-foreground">
-                Memuat lebih banyak...
-              </p>
-            )}
-            {loadMoreError && (
-              <button
-                type="button"
-                onClick={() => void loadPage(page + 1, debouncedSearch, true)}
-                className="w-full py-2 text-xs text-destructive underline"
-              >
-                {loadMoreError} Coba lagi.
-              </button>
-            )}
-          </div>
-        )}
-      </MenubarSubContent>
-    </MenubarSub>
-  );
-};
 
 export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   companies,
@@ -439,7 +205,6 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   onSelectSubMenu,
   onSelectChildSubMenu,
   onSelectItem,
-  onSelectPaketUsahaItem,
   onNavigateAdminMasterModal,
   isAdminMasterModalActive = false,
   onLogout,
@@ -549,7 +314,9 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 </button>
               );
             })}
-            {user?.role === 'admin' && (
+            {(isRbacEnforced(user)
+              ? isSuperAdminUser(user) || hasPermission(user, 'menu.cfo.perusahaan')
+              : user?.role === 'admin') && (
               <button
                 type="button"
                 aria-current={isAdminMasterModalActive ? 'page' : undefined}
@@ -646,7 +413,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                     {COMPANY_MENU_MODULES.map((moduleConfig) => {
                       const module =
                         modulesMap[moduleConfig.code] ?? moduleConfig.fallback;
-                      const menuItems =
+                      const baseMenuItems =
                         moduleConfig.code === 'CFO'
                           ? moduleConfig.items.map((menuItem) =>
                               menuItem.code === 'INPUT_MODAL'
@@ -660,6 +427,18 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                                 : menuItem
                             )
                           : moduleConfig.items;
+
+                      const menuItems = filterMenuItemsByPermission(
+                        baseMenuItems,
+                        user
+                      );
+
+                      if (
+                        isRbacEnforced(user) &&
+                        !canAccessModule(baseMenuItems, user)
+                      ) {
+                        return null;
+                      }
 
                       return (
                         <MenubarSub key={moduleConfig.code}>
@@ -675,23 +454,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                           </MenubarSubTrigger>
                           <MenubarSubContent className={`w-max ${theme === "dark" ? 'border-gray-800' : 'border-gray-200'}`}>
                             {menuItems.map((menuItem) =>
-                              moduleConfig.code === 'CMO' &&
-                              menuItem.code === 'PAKET_USAHA' ? (
-                                <PaketUsahaHeaderSubMenu
-                                  key={menuItem.code}
-                                  company={company}
-                                  module={module}
-                                  menuItem={menuItem}
-                                  theme={theme}
-                                  selectedSubMenuCode={selectedSubMenuCode}
-                                  onSelectCompany={onSelectCompany}
-                                  onSelectModule={onSelectModule}
-                                  onSelectSubMenu={onSelectSubMenu}
-                                  onSelectChildSubMenu={onSelectChildSubMenu}
-                                  onSelectItem={onSelectItem}
-                                  onSelectPaketUsahaItem={onSelectPaketUsahaItem}
-                                />
-                              ) : menuItem.children?.length ? (
+                              menuItem.children?.length ? (
                                 <MenubarSub key={menuItem.code}>
                                   <MenubarSubTrigger
                                     className="border-b last:border-none border-border"

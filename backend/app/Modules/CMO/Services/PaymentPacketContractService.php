@@ -5,6 +5,7 @@ namespace App\Modules\CMO\Services;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketContractDocument;
+use App\Modules\CMO\Actions\SignPaymentPacketContractAction;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\WriteGuard;
@@ -28,6 +29,10 @@ class PaymentPacketContractService
      * @var array<int, string>
      */
     private const RELATIONS = ['paymentPacket', 'primaryDocument'];
+
+    public function __construct(
+        protected SignPaymentPacketContractAction $signPaymentPacketContractAction,
+    ) {}
 
     /**
      * @return LengthAwarePaginator|Collection<int, PaymentPacketContract>
@@ -266,6 +271,11 @@ class PaymentPacketContractService
             $ignoreKey,
             true
         );
+    }
+
+    public function signContract(PaymentPacketContract $contract, string $signatureDataUrl): PaymentPacketContract
+    {
+        return $this->signPaymentPacketContractAction->execute($contract, $signatureDataUrl);
     }
 
     private function forgetDependentCaches(?int $ownerId = null): void

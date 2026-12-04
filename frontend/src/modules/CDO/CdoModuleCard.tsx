@@ -4,7 +4,7 @@ import { ModuleLauncherCard } from '../../components/ui/ModuleLauncherCard';
 import type { HorizontalMenuItem } from '../../components/ui/HorizontalMenuCard';
 
 export const CDO_MENU_ITEMS: HorizontalMenuItem[] = [
-  { code: 'OVERVIEW', title: 'Overview' },
+  { code: 'OVERVIEW', title: 'Overview', permission: 'menu.cdo.overview' },
 ];
 
 export const DEFAULT_CDO_MODULE: ErpModuleOverview = {

@@ -84,6 +84,20 @@ export const cpoQueryKeys = {
 
 export const CPO_LIST_PAGE_SIZE = 10;
 
+export function uniqueCpoRecordsById<T extends { id: number }>(
+  records: T[]
+): T[] {
+  const uniqueRecords = new Map<number, T>();
+  records.forEach((record) => uniqueRecords.set(record.id, record));
+  return Array.from(uniqueRecords.values());
+}
+
+function getUniqueCpoPageItems<T extends { id: number }>(
+  pages: { data: T[] }[] | undefined
+): T[] {
+  return uniqueCpoRecordsById(pages?.flatMap((page) => page.data) ?? []);
+}
+
 function getNextCpoListPage<T>(
   response: { data: T[]; meta: { last_page?: number } },
   page: number
@@ -149,8 +163,9 @@ export function useInfinitePacketVendorsQuery(
 }
 
 export function useInfiniteDefaultPackagesQuery(
-  sort: string,
-  enabled = true
+  sort: string | undefined,
+  enabled = true,
+  ownerType?: 'company' | 'vendor'
 ) {
   const activeCompanyId = getActiveCompanyId();
   return useInfiniteQuery({
@@ -159,12 +174,14 @@ export function useInfiniteDefaultPackagesQuery(
       'infinite',
       activeCompanyId,
       sort,
+      ownerType,
     ],
     queryFn: ({ pageParam }) =>
       fetchDefaultPackages({
         page: pageParam,
         per_page: CPO_LIST_PAGE_SIZE,
-        sort,
+        ...(ownerType ? { owner_type: ownerType } : {}),
+        ...(sort ? { sort } : {}),
       }),
     initialPageParam: 1,
     getNextPageParam: (lastPage, _allPages, lastPageParam) =>
@@ -257,8 +274,7 @@ function useItemsCore(
     'name,id',
     enabled && pageMode
   );
-  const pageItems =
-    itemsPageQuery.data?.pages.flatMap((page) => page.data) ?? [];
+  const pageItems = getUniqueCpoPageItems(itemsPageQuery.data?.pages);
 
   const createItemMutation = useMutation({
     mutationFn: async (payload: ItemPayload) => {
@@ -789,7 +805,8 @@ export function useMasterPaketCrudResource(
   enabled: boolean,
   pageMode = false,
   activeTab: 'vendor' | 'default-package' = 'vendor',
-  loadPacketVendorList = true
+  loadPacketVendorList = true,
+  defaultPackageSort?: string
 ) {
   const queryClient = useQueryClient();
   const [mutationError, setMutationError] = useState<string | null>(null);
@@ -899,13 +916,16 @@ export function useMasterPaketCrudResource(
     enabled && pageMode && activeTab === 'vendor'
   );
   const defaultPackagesPageQuery = useInfiniteDefaultPackagesQuery(
-    'brand_name,id',
-    enabled && pageMode && activeTab === 'default-package'
+    defaultPackageSort,
+    enabled && pageMode && activeTab === 'default-package',
+    'vendor'
   );
-  const packetVendorPageItems =
-    packetVendorsPageQuery.data?.pages.flatMap((page) => page.data) ?? [];
-  const defaultPackagePageItems =
-    defaultPackagesPageQuery.data?.pages.flatMap((page) => page.data) ?? [];
+  const packetVendorPageItems = getUniqueCpoPageItems(
+    packetVendorsPageQuery.data?.pages
+  );
+  const defaultPackagePageItems = getUniqueCpoPageItems(
+    defaultPackagesPageQuery.data?.pages
+  );
 
   const ingredientsQuery = useQuery<Ingredient[]>({
     queryKey: [...cpoQueryKeys.ingredients, activeCompanyId],
@@ -1288,7 +1308,7 @@ export function useIngredientCrudResource(
   return {
     allIngredients: ingredientsQuery.data ?? [],
     allDefaultPackages: pageMode
-      ? (defaultPackagesPageQuery.data?.pages.flatMap((page) => page.data) ?? [])
+      ? getUniqueCpoPageItems(defaultPackagesPageQuery.data?.pages)
       : (defaultPackagesQuery.data ?? []),
     pageQuery: defaultPackagesPageQuery,
     allItemPackets: itemPacketsQuery.data ?? [],
