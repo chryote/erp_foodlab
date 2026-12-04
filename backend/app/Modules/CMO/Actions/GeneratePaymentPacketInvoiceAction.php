@@ -7,7 +7,7 @@ use App\Models\PaymentPacket;
 use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
 use App\Modules\CMO\Services\CmoService;
-use App\Modules\CMO\Services\MidtransClient;
+use App\Modules\CMO\Services\MidtransService;
 use App\Modules\CMO\Services\PaymentPacketInvoiceService;
 use App\Modules\CMO\Services\PaymentPacketService;
 use App\Modules\CMO\Support\PaymentPacketEmailNotifier;
@@ -21,7 +21,7 @@ use Illuminate\Validation\ValidationException;
 class GeneratePaymentPacketInvoiceAction
 {
     public function __construct(
-        protected MidtransClient $midtransClient,
+        protected MidtransService $midtransClient,
     ) {}
 
     /**

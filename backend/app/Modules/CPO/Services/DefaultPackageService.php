@@ -8,6 +8,7 @@ use App\Models\Packet;
 use App\Models\PacketCategory;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketInvoice;
+use App\Modules\CPO\Actions\SaveDefaultPackageWizardAction;
 use App\Support\CompanyOwnerScope;
 use App\Support\ExclusiveOwner;
 use App\Support\IndexQuery;
@@ -40,6 +41,10 @@ class DefaultPackageService
         'packet',
         'itemPacket',
     ];
+
+    public function __construct(
+        protected SaveDefaultPackageWizardAction $saveDefaultPackageWizardAction,
+    ) {}
 
     /**
      * @return LengthAwarePaginator|Collection<int, DefaultPackage>
@@ -513,5 +518,18 @@ class DefaultPackageService
         CompanyOwnerScope::forgetListCache(self::CACHE_KEY_INGREDIENTS_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache('erp_foodlab:cmo:payment_packets:list', $ownerId);
         CompanyOwnerScope::forgetListCache('erp_foodlab:cmo:payment_packet_invoices:list', $ownerId);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    public function saveWizard(array $attributes, ?DefaultPackage $existing = null): DefaultPackage
+    {
+        $defaultPackage = $this->saveDefaultPackageWizardAction->execute($attributes, $existing);
+        $this->forgetDependentCaches(
+            $defaultPackage->company_owner_id !== null ? (int) $defaultPackage->company_owner_id : null
+        );
+
+        return $defaultPackage;
     }
 }

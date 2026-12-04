@@ -37,7 +37,7 @@ describe('Midtrans CMO PaymentPacketInvoice integration', function () {
                     'va_numbers' => [
                         ['bank' => 'bca', 'va_number' => '29150000111222333'],
                     ],
-                    'expiry_time' => '2026-12-02 14:00:00',
+                    'expiry_time' => now('Asia/Jakarta')->addMinutes(10)->format('Y-m-d H:i:s'),
                 ], 200)
                 ->push([
                     'status_code' => '201',
@@ -45,14 +45,14 @@ describe('Midtrans CMO PaymentPacketInvoice integration', function () {
                     'transaction_status' => 'pending',
                     'biller_code' => '70012',
                     'bill_key' => '998877665544',
-                    'expiry_time' => '2026-12-02 14:05:00',
+                    'expiry_time' => now('Asia/Jakarta')->addMinutes(15)->format('Y-m-d H:i:s'),
                 ], 200)
                 ->push([
                     'status_code' => '201',
                     'status_message' => 'Success, Permata VA transaction is created',
                     'transaction_status' => 'pending',
                     'permata_va_number' => '8855001122334455',
-                    'expiry_time' => '2026-12-02 14:10:00',
+                    'expiry_time' => now('Asia/Jakarta')->addMinutes(20)->format('Y-m-d H:i:s'),
                 ], 200),
         ]);
 
@@ -335,7 +335,7 @@ describe('Midtrans CMO PaymentPacketInvoice integration', function () {
                 'transaction_status' => 'pending',
                 'biller_code' => '70012',
                 'bill_key' => '112233445566',
-                'expiry_time' => '2026-12-01 14:15:00',
+                'expiry_time' => now('Asia/Jakarta')->addMinutes(10)->format('Y-m-d H:i:s'),
             ], 200),
         ]);
 

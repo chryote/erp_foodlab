@@ -238,7 +238,7 @@ class PaymentPacketInvoiceService
      */
     public function applyMidtransPayload(PaymentPacketInvoice $invoice, array $midtransPayload): PaymentPacketInvoice
     {
-        $midtransClient = app(MidtransClient::class);
+        $midtransClient = app(MidtransService::class);
         $mappedStatus = $midtransClient->mapTransactionStatus(
             (string) ($midtransPayload['transaction_status'] ?? 'pending'),
             isset($midtransPayload['fraud_status']) ? (string) $midtransPayload['fraud_status'] : null

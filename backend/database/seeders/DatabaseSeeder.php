@@ -56,6 +56,7 @@ use App\Models\PayrollRun;
 use App\Models\Kelurahan;
 use App\Models\TaxStatus;
 use App\Models\User;
+use App\Models\WhatsAppMessage;
 use App\Modules\CHO\Services\PayrollItemService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Seeder;
@@ -122,6 +123,10 @@ class DatabaseSeeder extends Seeder
                 $this->seedCmoPaymentPacketInvoices($primaryCompany, $paymentPackets);
                 $contracts = $this->seedCmoPaymentPacketContracts($paymentPackets);
                 $this->seedCmoPaymentPacketContractDocuments($contracts);
+            }
+
+            if ($primaryCompany !== null) {
+                $this->seedWhatsAppMessages($primaryCompany);
             }
         });
 
@@ -349,7 +354,7 @@ class DatabaseSeeder extends Seeder
             );
 
             $companyEmployees = $employeesByCompany->get($company->id);
-            $employeeId = ($i % 2 === 0 && $companyEmployees !== null && $companyEmployees->isNotEmpty())
+            $employeeId = (($i === 1 || $i % 2 === 0) && $companyEmployees !== null && $companyEmployees->isNotEmpty())
                 ? $companyEmployees->first()->id
                 : null;
 

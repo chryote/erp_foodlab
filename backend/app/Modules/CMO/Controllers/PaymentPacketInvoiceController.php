@@ -8,7 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\PaymentPacketInvoiceResource;
 use App\Models\PaymentPacketInvoice;
 use App\Modules\CMO\Requests\SavePaymentPacketInvoiceRequest;
-use App\Modules\CMO\Services\MidtransClient;
+use App\Modules\CMO\Services\MidtransService;
 use App\Modules\CMO\Services\PaymentPacketInvoiceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,7 +28,7 @@ class PaymentPacketInvoiceController extends Controller implements HasMiddleware
 
     public function __construct(
         protected PaymentPacketInvoiceService $paymentPacketInvoiceService,
-        protected MidtransClient $midtransClient,
+        protected MidtransService $midtransClient,
     ) {}
 
     public function index(Request $request): JsonResponse

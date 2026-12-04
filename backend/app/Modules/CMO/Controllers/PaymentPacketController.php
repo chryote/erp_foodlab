@@ -8,8 +8,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\PaymentPacketInvoiceResource;
 use App\Http\Resources\PaymentPacketResource;
 use App\Models\PaymentPacket;
-use App\Modules\CMO\Actions\GeneratePaymentPacketInvoiceAction;
-use App\Modules\CMO\Actions\SyncPaymentPacketItemsAction;
 use App\Modules\CMO\Requests\SavePaymentPacketRequest;
 use App\Modules\CMO\Requests\SyncPaymentPacketItemsRequest;
 use App\Modules\CMO\Services\PaymentPacketService;
@@ -31,8 +29,6 @@ class PaymentPacketController extends Controller implements HasMiddleware
 
     public function __construct(
         protected PaymentPacketService $paymentPacketService,
-        protected SyncPaymentPacketItemsAction $syncPaymentPacketItemsAction,
-        protected GeneratePaymentPacketInvoiceAction $generatePaymentPacketInvoiceAction,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -76,7 +72,7 @@ class PaymentPacketController extends Controller implements HasMiddleware
 
     public function syncItems(SyncPaymentPacketItemsRequest $request, PaymentPacket $paymentPacket): JsonResponse
     {
-        $updated = $this->syncPaymentPacketItemsAction->execute($paymentPacket, $request->itemsPayload());
+        $updated = $this->paymentPacketService->syncItems($paymentPacket, $request->payload());
 
         return (new PaymentPacketResource($updated))->response();
     }
@@ -89,7 +85,7 @@ class PaymentPacketController extends Controller implements HasMiddleware
             'use_midtrans' => ['sometimes', 'boolean'],
         ]);
 
-        $invoice = $this->generatePaymentPacketInvoiceAction->execute($paymentPacket, $validated);
+        $invoice = $this->paymentPacketService->generateInvoice($paymentPacket, $validated);
 
         return (new PaymentPacketInvoiceResource($invoice))->response();
     }

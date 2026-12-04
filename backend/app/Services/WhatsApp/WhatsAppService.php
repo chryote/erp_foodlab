@@ -5,6 +5,7 @@ namespace App\Services\WhatsApp;
 use App\Enums\WhatsAppMessageDirection;
 use App\Enums\WhatsAppMessageStatus;
 use App\Enums\WhatsAppMessageType;
+use App\Exceptions\WhatsAppApiException;
 use App\Jobs\SendWhatsAppMessageJob;
 use App\Models\Company;
 use App\Models\WhatsAppMessage;
@@ -41,7 +42,7 @@ class WhatsAppService
     ];
 
     public function __construct(
-        protected MetaWhatsAppClient $client,
+        protected MetaWhatsAppService $client,
     ) {}
 
     /**

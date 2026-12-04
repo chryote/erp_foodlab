@@ -6,7 +6,7 @@ use App\Enums\WhatsAppMessageType;
 use App\Jobs\SendWhatsAppMessageJob;
 use App\Models\Company;
 use App\Models\WhatsAppMessage;
-use App\Services\WhatsApp\MetaWhatsAppClient;
+use App\Services\WhatsApp\MetaWhatsAppService;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\ActiveCompany;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -63,7 +63,7 @@ describe('Meta Facebook WhatsApp Cloud API groundwork', function () {
 
     it('normalizes Indonesian and international phone numbers to E.164 digits', function () {
         config()->set('whatsapp.default_country_code', '62');
-        $client = app(MetaWhatsAppClient::class);
+        $client = app(MetaWhatsAppService::class);
 
         expect($client->normalizePhoneNumber('0812-3456-7890'))->toBe('6281234567890');
         expect($client->normalizePhoneNumber('+62 812 3456 7890'))->toBe('6281234567890');

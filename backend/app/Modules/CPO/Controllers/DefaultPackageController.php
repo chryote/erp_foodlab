@@ -7,7 +7,6 @@ use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\DefaultPackageResource;
 use App\Models\DefaultPackage;
-use App\Modules\CPO\Actions\SaveDefaultPackageWizardAction;
 use App\Modules\CPO\Requests\SaveDefaultPackageRequest;
 use App\Modules\CPO\Requests\SaveDefaultPackageWizardRequest;
 use App\Modules\CPO\Services\DefaultPackageService;
@@ -40,7 +39,6 @@ class DefaultPackageController extends Controller implements HasMiddleware
 
     public function __construct(
         protected DefaultPackageService $defaultPackageService,
-        protected SaveDefaultPackageWizardAction $saveDefaultPackageWizardAction,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -63,7 +61,7 @@ class DefaultPackageController extends Controller implements HasMiddleware
 
     public function storeWizard(SaveDefaultPackageWizardRequest $request): JsonResponse
     {
-        $defaultPackage = $this->saveDefaultPackageWizardAction->execute($request->payload());
+        $defaultPackage = $this->defaultPackageService->saveWizard($request->payload());
 
         return (new DefaultPackageResource($defaultPackage))
             ->response()
@@ -72,7 +70,7 @@ class DefaultPackageController extends Controller implements HasMiddleware
 
     public function updateWizard(SaveDefaultPackageWizardRequest $request, DefaultPackage $defaultPackage): JsonResponse
     {
-        $updated = $this->saveDefaultPackageWizardAction->execute($request->payload(), $defaultPackage);
+        $updated = $this->defaultPackageService->saveWizard($request->payload(), $defaultPackage);
 
         return (new DefaultPackageResource($updated))->response();
     }
