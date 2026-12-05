@@ -612,6 +612,8 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     expect(screen.getByTestId('wizard-invoice-packet-name')).toHaveTextContent('Paket Hemat A');
     expect(screen.getByTestId('wizard-invoice-bank')).toHaveTextContent('MANDIRI Virtual Account');
     expect(screen.getByTestId('wizard-invoice-va-number')).toHaveTextContent('70012 - 998877665544');
+    expect(screen.getByTestId('wizard-invoice-bank-copy-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('wizard-invoice-va-copy-btn')).toBeInTheDocument();
     expect(screen.getByTestId('wizard-invoice-status-badge')).toHaveTextContent('Pending');
     expect(screen.getByTestId('wizard-invoice-gross-total')).toHaveTextContent('5.125.000');
 

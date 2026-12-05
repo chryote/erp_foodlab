@@ -127,12 +127,13 @@ export const CMO_LIST_PAGE_SIZE = 10;
 
 function getNextCmoListPage<T>(
   response: { data: T[]; meta: { last_page?: number } },
-  page: number
+  page: number,
+  pageSize = CMO_LIST_PAGE_SIZE
 ): number | undefined {
   if (response.meta.last_page !== undefined) {
     return page < response.meta.last_page ? page + 1 : undefined;
   }
-  return response.data.length === CMO_LIST_PAGE_SIZE ? page + 1 : undefined;
+  return response.data.length === pageSize ? page + 1 : undefined;
 }
 
 function getErrorMessage(err: unknown, fallback: string): string | null {
@@ -468,6 +469,49 @@ export function useWilayahCascadingResource(
 
 export const PAYMENT_PACKET_INCLUDES =
   'companyOwner,defaultPackage,defaultPackage.company,defaultPackage.packetVendor,defaultPackage.packetCategory,defaultPackage.packet,defaultPackage.ingredients.item,expedition,provinsi,kabupatenKota,kecamatan,kelurahan,items.item,invoices,contract,contract.primaryDocument';
+
+export const CMO_DISTRIBUTION_PAGE_SIZE = 100;
+
+export function usePaymentPacketDetailQuery(paymentPacketId: number | null) {
+  return useQuery({
+    queryKey: [...cmoQueryKeys.paymentPacketDetail, paymentPacketId],
+    queryFn: async () => {
+      if (paymentPacketId === null) {
+        throw new Error('Payment packet ID is required.');
+      }
+      const response = await fetchPaymentPacket(paymentPacketId);
+      return response.data;
+    },
+    enabled: paymentPacketId !== null,
+  });
+}
+
+export function usePaymentPacketDistributionQuery(
+  companyOwnerId: number | null
+) {
+  return useInfiniteQuery({
+    queryKey: [
+      ...cmoQueryKeys.paymentPackets,
+      'distribution-map',
+      companyOwnerId,
+    ],
+    queryFn: ({ pageParam }) =>
+      fetchPaymentPackets({
+        page: pageParam,
+        per_page: CMO_DISTRIBUTION_PAGE_SIZE,
+        company_owner_id: companyOwnerId ?? undefined,
+        include: 'defaultPackage',
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextCmoListPage(
+        lastPage,
+        lastPageParam,
+        CMO_DISTRIBUTION_PAGE_SIZE
+      ),
+    enabled: companyOwnerId !== null,
+  });
+}
 
 export function useInfinitePaymentPacketsQuery(
   companyOwnerId: number | null,

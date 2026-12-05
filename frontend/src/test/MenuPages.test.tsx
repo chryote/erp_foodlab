@@ -128,4 +128,29 @@ describe('Dashboard menu pages', () => {
     expect(route).toBe('/dashboard/company/1/menu/CMO/PAKET_USAHA/direct');
     expect(getDashboardMenuPage(route)).not.toBeNull();
   });
+
+  it('places Lihat peta persebaran in CMO and resolves its page route', () => {
+    const cmoMenu = COMPANY_MENU_MODULES.find(
+      (module) => module.code === 'CMO'
+    );
+    const distributionMapMenu = cmoMenu?.items.find(
+      (menuItem) => menuItem.code === 'LIHAT_PETA_PERSEBARAN'
+    );
+
+    expect(distributionMapMenu).toEqual(
+      expect.objectContaining({
+        code: 'LIHAT_PETA_PERSEBARAN',
+        title: 'Lihat peta persebaran',
+        permission: 'menu.cmo.paket_usaha',
+      })
+    );
+
+    const route = distributionMapMenu
+      ? getDashboardMenuRoute(1, 'CMO', distributionMapMenu)
+      : '';
+    expect(route).toBe(
+      '/dashboard/company/1/menu/CMO/LIHAT_PETA_PERSEBARAN/direct'
+    );
+    expect(getDashboardMenuPage(route)).not.toBeNull();
+  });
 });
