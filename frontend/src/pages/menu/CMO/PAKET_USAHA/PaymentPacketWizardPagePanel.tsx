@@ -44,6 +44,7 @@ import {
   getInvoiceStatusBadgeProps,
   parseMandiriVaDisplay,
 } from '@/modules/CMO/PaymentPacketInvoiceModal';
+import { MapPinIcon } from 'lucide-react';
 
 interface WizardPacketItemDraft {
   rowId: number;
@@ -1398,6 +1399,13 @@ export const PaymentPacketWizardPanel: React.FC<
             }}
             defaultSearchQuery={sendAddress}
             focusCenter={mapFocusCenter}
+            centerPinMode
+            centerPinContent={
+              <MapPinIcon
+                size={100}
+                className="-translate-x-1/2 -translate-y-full text-primary"
+              />
+            }
           />
 
           <div className="flex justify-end pt-2">

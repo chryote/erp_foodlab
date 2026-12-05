@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MapPin, Search } from 'lucide-react';
 import type { Provinsi } from '@/api/client';
 import { Button, TextInput } from '@/components/ui';
@@ -11,6 +12,7 @@ interface GoogleMapsLatLng {
 interface GoogleMapsMap {
   setCenter: (pos: { lat: number; lng: number }) => void;
   setZoom: (zoom: number) => void;
+  getCenter: () => GoogleMapsLatLng | null;
   addListener: (
     event: string,
     handler: (e: { latLng?: GoogleMapsLatLng }) => void
@@ -19,6 +21,8 @@ interface GoogleMapsMap {
 
 interface GoogleMapsMarker {
   setPosition: (pos: { lat: number; lng: number }) => void;
+  setMap: (map: GoogleMapsMap | null) => void;
+  setDraggable: (draggable: boolean) => void;
   addListener: (event: string, handler: () => void) => void;
   getPosition: () => GoogleMapsLatLng | null;
 }
@@ -42,7 +46,7 @@ interface GoogleMapsNamespace {
   ) => GoogleMapsMap;
   Marker: new (opts: {
     position: { lat: number; lng: number };
-    map: GoogleMapsMap;
+    map?: GoogleMapsMap | null;
     draggable?: boolean;
   }) => GoogleMapsMarker;
   Geocoder: new () => {
@@ -312,6 +316,12 @@ export interface OutletMapPickerProps {
   onChange: (nextLatLng: string) => void;
   defaultSearchQuery?: string;
   focusCenter?: { lat: number; lng: number; zoom?: number; seq: number } | null;
+  centerPinMode?: boolean;
+  centerPinContent?: React.ReactNode;
+  centerPinSize?: number | string;
+  centerPinClassName?: string;
+  centerPinScale?: number;
+  centerPinCompactScale?: number;
 }
 
 export const OutletMapPicker: React.FC<OutletMapPickerProps> = ({
@@ -319,6 +329,12 @@ export const OutletMapPicker: React.FC<OutletMapPickerProps> = ({
   onChange,
   defaultSearchQuery = '',
   focusCenter = null,
+  centerPinMode = false,
+  centerPinContent,
+  centerPinSize = 36,
+  centerPinClassName = '',
+  centerPinScale = 1,
+  centerPinCompactScale = 0.65,
 }) => {
   const apiKey = (
     import.meta.env.VITE_GOOGLE_MAP_API_KEY ||
@@ -330,17 +346,57 @@ export const OutletMapPicker: React.FC<OutletMapPickerProps> = ({
   const [searching, setSearching] = useState(false);
   const [suggestions, setSuggestions] = useState<SearchPlaceSuggestion[]>([]);
   const [mapStatus, setMapStatus] = useState<string | null>(null);
+  const [centerPinElement, setCenterPinElement] =
+    useState<HTMLElement | null>(null);
+  const [isMapDragging, setIsMapDragging] = useState(false);
+  const [isCompactMap, setIsCompactMap] = useState(true);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<GoogleMapsMap | null>(null);
   const markerInstanceRef = useRef<GoogleMapsMarker | null>(null);
+  const centerPinElementRef = useRef<HTMLElement | null>(null);
   const mapsApiRef = useRef<GoogleMapsNamespace | null>(null);
+  const centerPinModeRef = useRef(centerPinMode);
+  const onChangeRef = useRef(onChange);
+  const lastReportedCenterRef = useRef<string | null>(null);
+
+  centerPinModeRef.current = centerPinMode;
+  onChangeRef.current = onChange;
+
+  const attachCenterPin = useCallback((pinElement: HTMLElement) => {
+    const mapContainer = mapContainerRef.current;
+    if (!mapContainer) {
+      return;
+    }
+
+    const fullscreenElement = document.fullscreenElement;
+    const isMapFullscreen =
+      fullscreenElement instanceof HTMLElement &&
+      (fullscreenElement === mapContainer ||
+        mapContainer.contains(fullscreenElement));
+    const target =
+      isMapFullscreen && fullscreenElement instanceof HTMLElement
+        ? fullscreenElement
+        : mapContainer;
+    const isNestedFullscreen = target !== mapContainer;
+
+    if (pinElement.parentElement !== target) {
+      target.appendChild(pinElement);
+    }
+    pinElement.style.position = isNestedFullscreen ? 'fixed' : 'absolute';
+    pinElement.style.left = isNestedFullscreen ? '50vw' : '50%';
+    pinElement.style.top = isNestedFullscreen ? '50vh' : '50%';
+    setCenterPinElement((current) =>
+      current === pinElement ? current : pinElement
+    );
+  }, []);
 
   const moveMapAndMarker = useCallback(
     (lat: number, lng: number, zoom?: number) => {
-      if (markerInstanceRef.current && mapInstanceRef.current) {
-        const pos = { lat, lng };
-        markerInstanceRef.current.setPosition(pos);
+      const pos = { lat, lng };
+      lastReportedCenterRef.current = formatLatLngString(lat, lng);
+      if (mapInstanceRef.current) {
+        markerInstanceRef.current?.setPosition(pos);
         mapInstanceRef.current.setCenter(pos);
         if (zoom !== undefined) {
           mapInstanceRef.current.setZoom(zoom);
@@ -353,10 +409,10 @@ export const OutletMapPicker: React.FC<OutletMapPickerProps> = ({
   const updateCoordinates = useCallback(
     (lat: number, lng: number, zoom?: number) => {
       const formatted = formatLatLngString(lat, lng);
-      onChange(formatted);
+      onChangeRef.current(formatted);
       moveMapAndMarker(lat, lng, zoom);
     },
-    [moveMapAndMarker, onChange]
+    [moveMapAndMarker]
   );
 
   useEffect(() => {
@@ -365,6 +421,7 @@ export const OutletMapPicker: React.FC<OutletMapPickerProps> = ({
     }
 
     let cancelled = false;
+    let fullscreenChangeHandler: (() => void) | null = null;
     void loadGoogleMapsScript(apiKey).then((maps) => {
       if (cancelled || !maps || !mapContainerRef.current) {
         if (!cancelled && !maps) {
@@ -387,14 +444,43 @@ export const OutletMapPicker: React.FC<OutletMapPickerProps> = ({
 
       const marker = new maps.Marker({
         position: initialPos,
-        map,
-        draggable: true,
+        map: centerPinModeRef.current ? null : map,
+        draggable: !centerPinModeRef.current,
       });
 
+      const pinElement = document.createElement('div');
+      pinElement.style.position = 'absolute';
+      pinElement.style.left = '0';
+      pinElement.style.top = '0';
+      pinElement.style.width = '0';
+      pinElement.style.height = '0';
+      pinElement.style.pointerEvents = 'none';
+      pinElement.style.overflow = 'visible';
+      centerPinElementRef.current = pinElement;
+      if (centerPinModeRef.current) {
+        attachCenterPin(pinElement);
+      }
+      fullscreenChangeHandler = () => {
+        if (centerPinModeRef.current) {
+          attachCenterPin(pinElement);
+        } else {
+          pinElement.remove();
+        }
+      };
+      document.addEventListener('fullscreenchange', fullscreenChangeHandler);
+
       map.addListener('click', (event) => {
-        if (event.latLng) {
+        if (!centerPinModeRef.current && event.latLng) {
           updateCoordinates(event.latLng.lat(), event.latLng.lng());
         }
+      });
+      map.addListener('dragstart', () => {
+        if (centerPinModeRef.current) {
+          setIsMapDragging(true);
+        }
+      });
+      map.addListener('dragend', () => {
+        setIsMapDragging(false);
       });
 
       marker.addListener('dragend', () => {
@@ -404,23 +490,113 @@ export const OutletMapPicker: React.FC<OutletMapPickerProps> = ({
         }
       });
 
+      lastReportedCenterRef.current = formatLatLngString(
+        initialPos.lat,
+        initialPos.lng
+      );
+      map.addListener('idle', () => {
+        if (!centerPinModeRef.current) {
+          return;
+        }
+        const center = map.getCenter();
+        if (!center) {
+          return;
+        }
+        const lat = center.lat();
+        const lng = center.lng();
+        const formatted = formatLatLngString(lat, lng);
+        if (formatted !== lastReportedCenterRef.current) {
+          lastReportedCenterRef.current = formatted;
+          onChangeRef.current(formatted);
+        }
+      });
+
       mapInstanceRef.current = map;
       markerInstanceRef.current = marker;
     });
 
     return () => {
       cancelled = true;
+      if (fullscreenChangeHandler) {
+        document.removeEventListener(
+          'fullscreenchange',
+          fullscreenChangeHandler
+        );
+      }
+      centerPinElementRef.current?.remove();
+      centerPinElementRef.current = null;
     };
     // Initialize map once when API key is available
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiKey]);
 
   useEffect(() => {
+    const map = mapInstanceRef.current;
+    const marker = markerInstanceRef.current;
+    if (!map || !marker) {
+      return;
+    }
+    if (!centerPinMode) {
+      setIsMapDragging(false);
+    }
+    marker.setMap(centerPinMode ? null : map);
+    marker.setDraggable(!centerPinMode);
+    const pinElement = centerPinElementRef.current;
+    if (pinElement && centerPinMode) {
+      attachCenterPin(pinElement);
+    } else if (pinElement) {
+      pinElement.remove();
+      setCenterPinElement(null);
+    }
+  }, [attachCenterPin, centerPinMode]);
+
+  useEffect(() => {
+    const mapContainer = mapContainerRef.current;
+    if (!centerPinMode || !mapContainer) {
+      return;
+    }
+
+    const updateCompactSize = () => {
+      const fullscreenElement = document.fullscreenElement;
+      const mapIsFullscreen =
+        fullscreenElement === mapContainer ||
+        (fullscreenElement !== null &&
+          mapContainer.contains(fullscreenElement));
+      setIsCompactMap(
+        !mapIsFullscreen &&
+          mapContainer.getBoundingClientRect().height < 400
+      );
+    };
+
+    const resizeObserver =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(updateCompactSize);
+    resizeObserver?.observe(mapContainer);
+    window.addEventListener('resize', updateCompactSize);
+    document.addEventListener('fullscreenchange', updateCompactSize);
+    updateCompactSize();
+
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', updateCompactSize);
+      document.removeEventListener('fullscreenchange', updateCompactSize);
+    };
+  }, [centerPinMode]);
+
+  useEffect(() => {
     const parsed = parseLatLngString(value);
-    if (parsed) {
+    if (
+      parsed &&
+      !(
+        centerPinMode &&
+        formatLatLngString(parsed.lat, parsed.lng) ===
+          lastReportedCenterRef.current
+      )
+    ) {
       moveMapAndMarker(parsed.lat, parsed.lng);
     }
-  }, [moveMapAndMarker, value]);
+  }, [centerPinMode, moveMapAndMarker, value]);
 
   useEffect(() => {
     if (!focusCenter) {
@@ -529,6 +705,9 @@ export const OutletMapPicker: React.FC<OutletMapPickerProps> = ({
     }
   };
 
+  const resolvedCenterPinScale =
+    centerPinScale * (isCompactMap ? centerPinCompactScale : 1);
+
   return (
     <div
       data-testid="outlet-map-picker"
@@ -618,9 +797,38 @@ export const OutletMapPicker: React.FC<OutletMapPickerProps> = ({
         <div
           ref={mapContainerRef}
           data-testid="outlet-map-canvas"
-          className="h-44 w-full overflow-hidden rounded-lg border border-border bg-muted/40"
+          className="relative h-44 w-full overflow-hidden rounded-lg border border-border bg-muted/40"
         />
       )}
+      {centerPinMode &&
+        centerPinElement &&
+        createPortal(
+          <>
+            <span
+              aria-hidden="true"
+              data-testid="outlet-map-center-pin-shadow"
+              className="pointer-events-none absolute left-0 top-0 h-2 w-7 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/20 blur-[2px]"
+            />
+            <div
+              aria-hidden="true"
+              data-testid="outlet-map-center-pin"
+              className="pointer-events-none absolute left-0 top-0 z-10 transition-transform duration-150 ease-out motion-reduce:transition-none"
+              style={{
+                transform: `translateY(${isMapDragging ? -8 : 0}px) scale(${resolvedCenterPinScale})`,
+                transformOrigin: 'top left',
+              }}
+            >
+              {centerPinContent ?? (
+                <MapPin
+                  size={centerPinSize}
+                  className={`-translate-x-1/2 -translate-y-full fill-primary text-primary drop-shadow-2xl ${centerPinClassName}`}
+                  strokeWidth={1.5}
+                />
+              )}
+            </div>
+          </>,
+          centerPinElement
+        )}
 
       {mapStatus && (
         <p className="text-[11px] text-muted-foreground">{mapStatus}</p>
