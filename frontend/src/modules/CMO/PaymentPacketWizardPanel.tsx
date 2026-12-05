@@ -129,6 +129,9 @@ export const PaymentPacketWizardPanel: React.FC<
     null
   );
   const [countdownLabel, setCountdownLabel] = useState<string | null>(null);
+  const [copiedInvoiceField, setCopiedInvoiceField] = useState<
+    'bank' | 'va' | null
+  >(null);
 
   // Screen 1 fields
   const [defaultPackageId, setDefaultPackageId] = useState('');
@@ -756,6 +759,21 @@ export const PaymentPacketWizardPanel: React.FC<
       onCancelEdit();
     }
     resetWizard();
+  };
+
+  const handleCopyInvoiceField = async (
+    field: 'bank' | 'va',
+    text: string
+  ) => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        setCopiedInvoiceField(field);
+        window.setTimeout(() => setCopiedInvoiceField(null), 2000);
+      }
+    } catch {
+      // Ignore clipboard failures in restricted contexts
+    }
   };
 
   const isEditing = editingPacket !== null;
@@ -1524,6 +1542,37 @@ export const PaymentPacketWizardPanel: React.FC<
                     Bayar: <strong>{billKey}</strong>
                   </div>
                 )}
+                <div
+                  className="flex items-center justify-end gap-2 pt-1"
+                  data-testid="wizard-invoice-copy-actions"
+                >
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-7 px-2.5 text-[11px]"
+                    data-testid="wizard-invoice-bank-copy-btn"
+                    onClick={() => {
+                      const bank = generatedInvoice.bank || 'Mandiri';
+                      void handleCopyInvoiceField('bank', bank);
+                    }}
+                  >
+                    {copiedInvoiceField === 'bank' ? 'Bank Tersalin' : 'Salin Bank'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-7 px-2.5 text-[11px]"
+                    data-testid="wizard-invoice-va-copy-btn"
+                    disabled={!generatedInvoice.va_number}
+                    onClick={() => {
+                      const vaNumber = generatedInvoice.va_number;
+                      if (!vaNumber) return;
+                      void handleCopyInvoiceField('va', vaNumber);
+                    }}
+                  >
+                    {copiedInvoiceField === 'va' ? 'VA Tersalin' : 'Salin VA'}
+                  </Button>
+                </div>
               </div>
               <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
                 <span className="text-muted-foreground">
