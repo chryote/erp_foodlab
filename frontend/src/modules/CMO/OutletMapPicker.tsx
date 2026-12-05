@@ -9,17 +9,31 @@ interface GoogleMapsLatLng {
   lng: () => number;
 }
 
-interface GoogleMapsMap {
+export interface GoogleMapsMap {
   setCenter: (pos: { lat: number; lng: number }) => void;
   setZoom: (zoom: number) => void;
   getCenter: () => GoogleMapsLatLng | null;
+  fitBounds: (bounds: GoogleMapsLatLngBounds) => void;
+  setOptions: (options: {
+    styles?: GoogleMapsMapStyle[];
+  }) => void;
   addListener: (
     event: string,
     handler: (e: { latLng?: GoogleMapsLatLng }) => void
   ) => { remove?: () => void };
 }
 
-interface GoogleMapsMarker {
+interface GoogleMapsLatLngBounds {
+  extend: (position: { lat: number; lng: number }) => void;
+}
+
+interface GoogleMapsMapStyle {
+  featureType?: string;
+  elementType?: string;
+  stylers?: Array<{ visibility: string }>;
+}
+
+export interface GoogleMapsMarker {
   setPosition: (pos: { lat: number; lng: number }) => void;
   setMap: (map: GoogleMapsMap | null) => void;
   setDraggable: (draggable: boolean) => void;
@@ -34,7 +48,7 @@ interface GoogleGeocoderResult {
   formatted_address?: string;
 }
 
-interface GoogleMapsNamespace {
+export interface GoogleMapsNamespace {
   Map: new (
     el: HTMLElement,
     opts: {
@@ -48,7 +62,9 @@ interface GoogleMapsNamespace {
     position: { lat: number; lng: number };
     map?: GoogleMapsMap | null;
     draggable?: boolean;
+    title?: string;
   }) => GoogleMapsMarker;
+  LatLngBounds: new () => GoogleMapsLatLngBounds;
   Geocoder: new () => {
     geocode: (
       req: {
@@ -137,7 +153,7 @@ export function getProvinsiCenter(
 
 let googleMapsPromise: Promise<GoogleMapsNamespace | null> | null = null;
 
-function loadGoogleMapsScript(
+export function loadGoogleMapsScript(
   apiKey: string
 ): Promise<GoogleMapsNamespace | null> {
   if (typeof window === 'undefined' || !apiKey) {
@@ -819,11 +835,19 @@ export const OutletMapPicker: React.FC<OutletMapPickerProps> = ({
               }}
             >
               {centerPinContent ?? (
-                <MapPin
-                  size={centerPinSize}
-                  className={`-translate-x-1/2 -translate-y-full fill-primary text-primary drop-shadow-2xl ${centerPinClassName}`}
-                  strokeWidth={1.5}
-                />
+                <svg
+                  aria-hidden="true"
+                  data-testid="outlet-map-google-default-pin"
+                  viewBox="0 0 26 37"
+                  className={`-translate-x-1/2 -translate-y-full drop-shadow-2xl ${centerPinClassName}`}
+                  style={{ width: centerPinSize, height: 'auto' }}
+                >
+                  <path
+                    fill="#EA4335"
+                    d="M13 0C5.82 0 0 5.82 0 13c0 9.75 13 24 13 24s13-14.25 13-24C26 5.82 20.18 0 13 0Z"
+                  />
+                  <circle cx="13" cy="13" r="5" fill="#fff" />
+                </svg>
               )}
             </div>
           </>,
