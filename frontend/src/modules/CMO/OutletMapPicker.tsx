@@ -335,6 +335,7 @@ export interface OutletMapPickerProps {
   centerPinMode?: boolean;
   centerPinContent?: React.ReactNode;
   centerPinSize?: number | string;
+  centerPinColor?: string;
   centerPinClassName?: string;
   centerPinScale?: number;
   centerPinCompactScale?: number;
@@ -348,6 +349,7 @@ export const OutletMapPicker: React.FC<OutletMapPickerProps> = ({
   centerPinMode = false,
   centerPinContent,
   centerPinSize = 36,
+  centerPinColor = '#EA4335',
   centerPinClassName = '',
   centerPinScale = 1,
   centerPinCompactScale = 0.65,
@@ -843,7 +845,7 @@ export const OutletMapPicker: React.FC<OutletMapPickerProps> = ({
                   style={{ width: centerPinSize, height: 'auto' }}
                 >
                   <path
-                    fill="#EA4335"
+                    fill={centerPinColor}
                     d="M13 0C5.82 0 0 5.82 0 13c0 9.75 13 24 13 24s13-14.25 13-24C26 5.82 20.18 0 13 0Z"
                   />
                   <circle cx="13" cy="13" r="5" fill="#fff" />

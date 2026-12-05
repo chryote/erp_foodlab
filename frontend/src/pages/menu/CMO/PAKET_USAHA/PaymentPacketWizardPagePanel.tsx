@@ -44,7 +44,6 @@ import {
   getInvoiceStatusBadgeProps,
   parseMandiriVaDisplay,
 } from '@/modules/CMO/PaymentPacketInvoiceModal';
-import { MapPinIcon } from 'lucide-react';
 
 interface WizardPacketItemDraft {
   rowId: number;
@@ -339,6 +338,9 @@ export const PaymentPacketWizardPanel: React.FC<
     null
   );
   const [countdownLabel, setCountdownLabel] = useState<string | null>(null);
+  const [copiedInvoiceField, setCopiedInvoiceField] = useState<
+    'bank' | 'va' | null
+  >(null);
 
   // Screen 1 fields
   const [defaultPackageId, setDefaultPackageId] = useState('');
@@ -1070,6 +1072,23 @@ export const PaymentPacketWizardPanel: React.FC<
     resetWizard();
   };
 
+  const handleCopyInvoiceField = async (
+    field: 'bank' | 'va',
+    text: string
+  ) => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        setCopiedInvoiceField(field);
+        window.setTimeout(() => setCopiedInvoiceField(null), 2000);
+      }
+    } catch {
+      // Ignore clipboard failures in restricted contexts
+      // wip, don't forget to delete on production
+      console.warn('Failed to copy to clipboard');
+    }
+  };
+
   const isEditing = editingPacket !== null;
   const activeStepTitle =
     step === 1
@@ -1400,12 +1419,7 @@ export const PaymentPacketWizardPanel: React.FC<
             defaultSearchQuery={sendAddress}
             focusCenter={mapFocusCenter}
             centerPinMode
-            centerPinContent={
-              <MapPinIcon
-                size={100}
-                className="-translate-x-1/2 -translate-y-full text-primary"
-              />
-            }
+            centerPinColor="#4285F4"
           />
 
           <div className="flex justify-end pt-2">
@@ -1857,6 +1871,36 @@ export const PaymentPacketWizardPanel: React.FC<
                     Bayar: <strong>{billKey}</strong>
                   </div>
                 )}
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-7 px-2.5 text-[11px]"
+                    data-testid="wizard-invoice-bank-copy-btn"
+                    onClick={() => {
+                      const bank = generatedInvoice.bank || 'Mandiri';
+                      void handleCopyInvoiceField('bank', bank);
+                    }}
+                  >
+                    {copiedInvoiceField === 'bank'
+                      ? 'Bank Tersalin'
+                      : 'Salin Bank'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-7 px-2.5 text-[11px]"
+                    data-testid="wizard-invoice-va-copy-btn"
+                    disabled={!generatedInvoice.va_number}
+                    onClick={() => {
+                      const vaNumber = generatedInvoice.va_number;
+                      if (!vaNumber) return;
+                      void handleCopyInvoiceField('va', vaNumber);
+                    }}
+                  >
+                    {copiedInvoiceField === 'va' ? 'VA Tersalin' : 'Salin VA'}
+                  </Button>
+                </div>
               </div>
               <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
                 <span className="text-muted-foreground">
