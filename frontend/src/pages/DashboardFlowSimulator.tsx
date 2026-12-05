@@ -59,6 +59,7 @@ import {
 import { CMO_PAGE_MENU_ITEMS } from '@/pages/menu/CMO/cmoMenuItems';
 import { InputEkspedisiCrudModal } from '@/modules/CMO/InputEkspedisiCrudModal';
 import { CmoPaketUsahaWorkspace } from '@/pages/menu/CMO/PAKET_USAHA/direct';
+import { CmoLihatPetaPersebaranPage } from '@/pages/menu/CMO/LIHAT_PETA_PERSEBARAN/direct';
 import {
   CPO_MENU_ITEMS,
   CpoHorizontalMenu,
@@ -425,6 +426,17 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                         company={selectedCompany}
                         initialBrandName={null}
                         initialPaymentType="DP"
+                      />
+                    )}
+
+                  {selectedSubMenu?.code === 'LIHAT_PETA_PERSEBARAN' &&
+                    canAccessMenuItem(
+                      CMO_PAGE_MENU_ITEMS,
+                      'LIHAT_PETA_PERSEBARAN',
+                      currentUser
+                    ) && (
+                      <CmoLihatPetaPersebaranPage
+                        companyOwnerId={selectedCompany?.id ?? null}
                       />
                     )}
                 </section>

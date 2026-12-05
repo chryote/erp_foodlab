@@ -11,4 +11,9 @@ export const CMO_PAGE_MENU_ITEMS: HorizontalMenuItem[] = [
     title: 'Input paket pembayaran',
     permission: 'menu.cmo.paket_usaha',
   },
+  {
+    code: 'LIHAT_PETA_PERSEBARAN',
+    title: 'Lihat peta persebaran',
+    permission: 'menu.cmo.paket_usaha',
+  },
 ];
