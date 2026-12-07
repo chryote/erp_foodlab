@@ -616,6 +616,7 @@ describe('CMO PaymentPacketWizard CRUD', () => {
       expect(apiClient.fetchExpeditionDeliveryQuotes).toHaveBeenCalledWith({
         provinsi_id: 32,
         kabupaten_kota_id: 3273,
+        default_package_id: null,
         weight: 25,
         company_owner_id: 21,
       });

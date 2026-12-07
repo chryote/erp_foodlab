@@ -52,6 +52,7 @@ import {
   fetchIngredients,
   fetchItemPackets,
   fetchItems,
+  fetchKabupatenKotas,
   fetchLabSamples,
   fetchPacketCategories,
   fetchPackets,
@@ -629,7 +630,8 @@ describe('General API Client Contract & Error Handling', () => {
     await fetchExpeditionDeliveryQuotes({
       provinsi_id: 33,
       kabupaten_kota_id: 3322,
-      weight: 25,
+      default_package_id: 7,
+      weight: 1.5,
       company_owner_id: 21,
     });
     await createExpeditionDeliveryFee({
@@ -649,8 +651,36 @@ describe('General API Client Contract & Error Handling', () => {
     expect(String(calls[1][0])).toContain('/v1/modules/cmo/expedition-delivery-fees/quote');
     expect(String(calls[1][0])).toContain('provinsi_id=33');
     expect(String(calls[1][0])).toContain('kabupaten_kota_id=3322');
-    expect(String(calls[1][0])).toContain('weight=25');
+    expect(String(calls[1][0])).toContain('default_package_id=7');
+    expect(String(calls[1][0])).toContain('weight=1.5');
     expect((calls[2][1] as RequestInit).method).toBe('POST');
     expect((calls[3][1] as RequestInit).method).toBe('DELETE');
+  });
+
+  it('requests paginated and searchable kabupaten/kota options', async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: [], meta: { count: 0 } }),
+    } as Response);
+
+    await fetchKabupatenKotas({
+      provinsi_id: 33,
+      page: 2,
+      per_page: 20,
+      search: 'Semarang',
+      sort: 'name,id',
+    });
+
+    const requestUrl = new URL(
+      String(vi.mocked(globalThis.fetch).mock.calls[0][0]),
+      'http://localhost'
+    );
+    expect(requestUrl.pathname).toContain('/v1/wilayah/kabupaten-kotas');
+    expect(requestUrl.searchParams.get('filter[provinsi_id]')).toBe('33');
+    expect(requestUrl.searchParams.get('filter[search]')).toBe('Semarang');
+    expect(requestUrl.searchParams.get('page')).toBe('2');
+    expect(requestUrl.searchParams.get('per_page')).toBe('20');
+    expect(requestUrl.searchParams.get('sort')).toBe('name,id');
   });
 });
