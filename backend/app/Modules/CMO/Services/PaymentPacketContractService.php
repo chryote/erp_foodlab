@@ -6,8 +6,10 @@ use App\Models\PaymentPacket;
 use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketContractDocument;
 use App\Modules\CMO\Actions\SignPaymentPacketContractAction;
+use App\Modules\CMO\Support\PacketDocumentCodeGenerator;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
+use App\Support\InputNormalizer;
 use App\Support\WriteGuard;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -91,6 +93,14 @@ class PaymentPacketContractService
 
             $attributes['payment_packet_id'] = $paymentPacketId;
             $attributes['is_signed'] = false;
+
+            if (array_key_exists('contract_code', $attributes) && $attributes['contract_code'] !== null && trim((string) $attributes['contract_code']) !== '') {
+                $contractCode = strtoupper(InputNormalizer::text((string) $attributes['contract_code']) ?? '');
+                $this->assertContractCodeUnique($contractCode);
+                $attributes['contract_code'] = $contractCode;
+            } else {
+                $attributes['contract_code'] = app(PacketDocumentCodeGenerator::class)->generateContractCode($paymentPacket);
+            }
 
             $created = PaymentPacketContract::query()->create($attributes);
 
@@ -180,6 +190,12 @@ class PaymentPacketContractService
                 $attributes['signed_at'] = null;
             }
 
+            if (array_key_exists('contract_code', $attributes) && $attributes['contract_code'] !== null) {
+                $contractCode = strtoupper(InputNormalizer::text((string) $attributes['contract_code']) ?? '');
+                $this->assertContractCodeUnique($contractCode, $locked->getKey());
+                $attributes['contract_code'] = $contractCode;
+            }
+
             $locked->update($attributes);
 
             return [
@@ -225,6 +241,18 @@ class PaymentPacketContractService
             ->allowedFilters([
                 AllowedFilter::exact('payment_packet_id'),
                 AllowedFilter::exact('payment_packet_contract_document_id'),
+                AllowedFilter::callback('contract_code', function (Builder $query, mixed $value): void {
+                    if (is_array($value)) {
+                        return;
+                    }
+
+                    $escaped = IndexQuery::escapeLike($value);
+                    if ($escaped === null) {
+                        return;
+                    }
+
+                    IndexQuery::whereLike($query, 'contract_code', $escaped);
+                }),
                 AllowedFilter::callback('is_signed', function (Builder $query, mixed $value): void {
                     if (is_array($value)) {
                         return;
@@ -238,7 +266,7 @@ class PaymentPacketContractService
                     $query->where('is_signed', $parsed);
                 }),
             ])
-            ->allowedSorts(['id', 'is_signed', 'signed_at', 'created_at', 'updated_at'])
+            ->allowedSorts(['id', 'contract_code', 'is_signed', 'signed_at', 'created_at', 'updated_at'])
             ->allowedIncludes(['paymentPacket', 'primaryDocument', 'documents'])
             ->defaultSort('id');
     }
@@ -246,6 +274,7 @@ class PaymentPacketContractService
     private function assertActivePaymentPacket(int $paymentPacketId): PaymentPacket
     {
         $paymentPacket = PaymentPacket::query()
+            ->with(['provinsi', 'kabupatenKota'])
             ->whereNull('deleted_at')
             ->sharedLock()
             ->find($paymentPacketId);
@@ -268,6 +297,20 @@ class PaymentPacketContractService
             [],
             'payment_packet_id',
             'Paket pembayaran ini sudah memiliki kontrak aktif.',
+            $ignoreKey,
+            true
+        );
+    }
+
+    private function assertContractCodeUnique(string $contractCode, mixed $ignoreKey = null): void
+    {
+        WriteGuard::assertUniqueActive(
+            PaymentPacketContract::query(),
+            'contract_code',
+            $contractCode,
+            [],
+            'contract_code',
+            'Kode kontrak sudah digunakan oleh kontrak aktif lain.',
             $ignoreKey,
             true
         );

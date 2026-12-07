@@ -764,6 +764,7 @@ DROP TABLE IF EXISTS `payment_packet_contracts`;
 CREATE TABLE `payment_packet_contracts` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `payment_packet_id` bigint unsigned NOT NULL,
+  `contract_code` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   `payment_packet_contract_document_id` bigint unsigned DEFAULT NULL,
   `is_signed` tinyint(1) NOT NULL DEFAULT '0',
   `signed_at` timestamp NULL DEFAULT NULL,
@@ -773,9 +774,11 @@ CREATE TABLE `payment_packet_contracts` (
   `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `ppc_packet_active_unique` (`payment_packet_id`,`active_flag`),
+  UNIQUE KEY `ppc_contract_code_active_unique` (`contract_code`,`active_flag`),
   KEY `ppc_packet_del_id_idx` (`payment_packet_id`,`deleted_at`,`id`),
   KEY `ppc_del_id_idx` (`deleted_at`,`id`),
   KEY `ppc_primary_document_id_foreign` (`payment_packet_contract_document_id`),
+  KEY `ppc_del_code_id_idx` (`deleted_at`,`contract_code`,`id`),
   CONSTRAINT `ppc_payment_packet_id_foreign` FOREIGN KEY (`payment_packet_id`) REFERENCES `payment_packets` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `ppc_primary_document_id_foreign` FOREIGN KEY (`payment_packet_contract_document_id`) REFERENCES `payment_packet_contract_documents` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -1236,5 +1239,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (81,'2026_12_04_023
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (83,'2026_12_04_030000_add_user_id_to_employees_table',61);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (84,'2026_12_07_100000_add_weight_to_default_packages_table',62);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (85,'2026_12_07_110000_create_expedition_delivery_fees_table',62);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (86,'2026_12_07_120000_add_contract_code_to_payment_packet_contracts_table',63);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

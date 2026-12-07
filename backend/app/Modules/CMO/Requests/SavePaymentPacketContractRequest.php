@@ -21,8 +21,10 @@ class SavePaymentPacketContractRequest extends FormRequest
     {
         $normalized = [];
 
-        if ($this->has('payment_packet_id') && is_string($this->input('payment_packet_id'))) {
-            $normalized['payment_packet_id'] = InputNormalizer::text($this->input('payment_packet_id'));
+        foreach (['payment_packet_id', 'contract_code'] as $textField) {
+            if ($this->has($textField) && is_string($this->input($textField))) {
+                $normalized[$textField] = InputNormalizer::text($this->input($textField));
+            }
         }
 
         foreach (['payment_packet_contract_document_id', 'signed_at'] as $nullableField) {
@@ -59,6 +61,7 @@ class SavePaymentPacketContractRequest extends FormRequest
                 'integer',
                 Rule::exists('payment_packets', 'id')->whereNull('deleted_at'),
             ],
+            'contract_code' => ['sometimes', 'required', 'string', 'max:50'],
             'payment_packet_contract_document_id' => [
                 'sometimes',
                 'nullable',
@@ -113,6 +116,28 @@ class SavePaymentPacketContractRequest extends FormRequest
                     $validator->errors()->add(
                         'payment_packet_id',
                         'Paket pembayaran ini sudah memiliki kontrak aktif.'
+                    );
+                }
+
+                $effectiveContractCode = $this->filled('contract_code')
+                    ? (string) $this->input('contract_code')
+                    : $routeContract?->contract_code;
+
+                if (
+                    $effectiveContractCode !== null
+                    && $effectiveContractCode !== ''
+                    && ! $validator->errors()->has('contract_code')
+                    && WriteGuard::existsCaseInsensitive(
+                        PaymentPacketContract::query(),
+                        'contract_code',
+                        $effectiveContractCode,
+                        [],
+                        $routeContract?->getKey()
+                    )
+                ) {
+                    $validator->errors()->add(
+                        'contract_code',
+                        'Kode kontrak sudah digunakan oleh kontrak aktif lain.'
                     );
                 }
 
@@ -191,6 +216,10 @@ class SavePaymentPacketContractRequest extends FormRequest
 
         if (array_key_exists('payment_packet_id', $validated)) {
             $validated['payment_packet_id'] = (int) $validated['payment_packet_id'];
+        }
+
+        if (array_key_exists('contract_code', $validated)) {
+            $validated['contract_code'] = strtoupper(InputNormalizer::text((string) $validated['contract_code']) ?? '');
         }
 
         if (array_key_exists('payment_packet_contract_document_id', $validated)) {

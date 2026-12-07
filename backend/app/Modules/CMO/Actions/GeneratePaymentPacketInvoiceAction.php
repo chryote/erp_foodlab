@@ -11,12 +11,12 @@ use App\Modules\CMO\Services\ExpeditionDeliveryFeeService;
 use App\Modules\CMO\Services\MidtransService;
 use App\Modules\CMO\Services\PaymentPacketInvoiceService;
 use App\Modules\CMO\Services\PaymentPacketService;
+use App\Modules\CMO\Support\PacketDocumentCodeGenerator;
 use App\Modules\CMO\Support\PaymentPacketEmailNotifier;
 use App\Support\CompanyOwnerScope;
 use App\Support\InputNormalizer;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class GeneratePaymentPacketInvoiceAction
@@ -24,6 +24,7 @@ class GeneratePaymentPacketInvoiceAction
     public function __construct(
         protected MidtransService $midtransClient,
         protected ExpeditionDeliveryFeeService $deliveryFeeService,
+        protected PacketDocumentCodeGenerator $codeGenerator,
     ) {}
 
     /**
@@ -37,6 +38,8 @@ class GeneratePaymentPacketInvoiceAction
                 'defaultPackage.company',
                 'defaultPackage.packetVendor',
                 'expedition',
+                'provinsi',
+                'kabupatenKota',
             ])
             ->whereNull('deleted_at')
             ->findOrFail($paymentPacket->getKey());
@@ -98,7 +101,7 @@ class GeneratePaymentPacketInvoiceAction
         }
 
         $targetOrderId = $needsNewOrderId
-            ? $this->buildOrderId((int) $snapshotPacket->getKey())
+            ? $this->buildOrderId($snapshotPacket)
             : $existingPending->order_id;
 
         $chargeResult = null;
@@ -331,12 +334,8 @@ class GeneratePaymentPacketInvoiceAction
         return $resolved['delivery_fee'];
     }
 
-    private function buildOrderId(int $paymentPacketId): string
+    private function buildOrderId(PaymentPacket $packet): string
     {
-        return sprintf(
-            'INV-CMO-%d-%s',
-            $paymentPacketId,
-            strtoupper(Str::random(6))
-        );
+        return $this->codeGenerator->generateInvoiceOrderId($packet);
     }
 }

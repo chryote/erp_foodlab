@@ -389,6 +389,7 @@ describe('CMO PaymentPacketWizard CRUD', () => {
       const generatedContract: apiClient.PaymentPacketContract = {
         id: 900 + invoiceId,
         payment_packet_id: target.payment_packet_id,
+        contract_code: `KTR-JB-BD-${String(900000 + invoiceId)}`,
         payment_packet_contract_document_id: null,
         is_signed: false,
         signed_at: null,
@@ -422,6 +423,7 @@ describe('CMO PaymentPacketWizard CRUD', () => {
       const createdContract: apiClient.PaymentPacketContract = {
         id: 880 + packetId,
         payment_packet_id: packetId,
+        contract_code: `KTR-JB-BD-${String(880000 + packetId)}`,
         payment_packet_contract_document_id: null,
         is_signed: false,
         signed_at: null,

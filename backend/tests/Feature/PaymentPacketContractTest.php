@@ -3,9 +3,11 @@
 use App\Enums\ContractDocumentType;
 use App\Http\Resources\PaymentPacketContractResource;
 use App\Models\Company;
+use App\Models\KabupatenKota;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketContractDocument;
+use App\Models\Provinsi;
 use App\Modules\CMO\Services\CmoService;
 use App\Modules\CMO\Services\PaymentPacketContractDocumentService;
 use App\Modules\CMO\Services\PaymentPacketContractService;
@@ -44,6 +46,7 @@ describe('PaymentPacketContract CMO module', function () {
                 'data' => [
                     'id',
                     'payment_packet_id',
+                    'contract_code',
                     'payment_packet_contract_document_id',
                     'is_signed',
                     'signed_at',
@@ -59,6 +62,8 @@ describe('PaymentPacketContract CMO module', function () {
             ->assertJsonPath('data.payment_packet_contract_document_id', null)
             ->assertJsonPath('data.is_signed', false)
             ->assertJsonPath('data.signed_at', null);
+
+        expect($createRes->json('data.contract_code'))->toMatch('/^KTR-[A-Z]{2}-[A-Z]{2}-\d{6}$/');
 
         expect(Cache::has(CmoService::CACHE_KEY))->toBeFalse();
         expect(Cache::has(PaymentPacketService::CACHE_KEY_LIST))->toBeFalse();
@@ -187,6 +192,7 @@ describe('PaymentPacketContract CMO module', function () {
         expect($resolved)->toHaveKeys([
             'id',
             'payment_packet_id',
+            'contract_code',
             'payment_packet_contract_document_id',
             'is_signed',
             'signed_at',
@@ -194,6 +200,84 @@ describe('PaymentPacketContract CMO module', function () {
             'primary_document',
             'documents',
         ])->not->toHaveKey('active_flag');
+    });
+
+    it('formats contract_code using province and kabupaten 2-letter codes and enforces contract_code uniqueness', function () {
+        $company = Company::factory()->create();
+        $yogyaProv = Provinsi::factory()->create([
+            'code' => '34',
+            'name' => 'Daerah Istimewa Yogyakarta',
+        ]);
+        $slemanKab = KabupatenKota::factory()->create([
+            'provinsi_id' => $yogyaProv->id,
+            'code' => '34.04',
+            'name' => 'Kabupaten Sleman',
+        ]);
+        $kotaYogyaKab = KabupatenKota::factory()->create([
+            'provinsi_id' => $yogyaProv->id,
+            'code' => '34.71',
+            'name' => 'Kota Yogyakarta',
+        ]);
+        $kulonProgoKab = KabupatenKota::factory()->create([
+            'provinsi_id' => $yogyaProv->id,
+            'code' => '34.01',
+            'name' => 'Kabupaten Kulon Progo',
+        ]);
+
+        $packetSleman = PaymentPacket::factory()->create([
+            'company_owner_id' => $company->id,
+            'provinsi_id' => $yogyaProv->id,
+            'kabupaten_kota_id' => $slemanKab->id,
+        ]);
+        $packetKotaYogya = PaymentPacket::factory()->create([
+            'company_owner_id' => $company->id,
+            'provinsi_id' => $yogyaProv->id,
+            'kabupaten_kota_id' => $kotaYogyaKab->id,
+        ]);
+        $packetKulonProgo = PaymentPacket::factory()->create([
+            'company_owner_id' => $company->id,
+            'provinsi_id' => $yogyaProv->id,
+            'kabupaten_kota_id' => $kulonProgoKab->id,
+        ]);
+
+        $resSleman = $this->postJson('/api/v1/modules/cmo/payment-packet-contracts', [
+            'payment_packet_id' => $packetSleman->id,
+        ])->assertCreated();
+        expect($resSleman->json('data.contract_code'))->toMatch('/^KTR-YK-SL-\d{6}$/');
+
+        $resKotaYogya = $this->postJson('/api/v1/modules/cmo/payment-packet-contracts', [
+            'payment_packet_id' => $packetKotaYogya->id,
+        ])->assertCreated();
+        expect($resKotaYogya->json('data.contract_code'))->toMatch('/^KTR-YK-YK-\d{6}$/');
+
+        $resKulonProgo = $this->postJson('/api/v1/modules/cmo/payment-packet-contracts', [
+            'payment_packet_id' => $packetKulonProgo->id,
+        ])->assertCreated();
+        expect($resKulonProgo->json('data.contract_code'))->toMatch('/^KTR-YK-KP-\d{6}$/');
+
+        $slemanCode = $resSleman->json('data.contract_code');
+        $this->getJson('/api/v1/modules/cmo/payment-packet-contracts?filter[contract_code]='.urlencode($slemanCode))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.contract_code', $slemanCode);
+
+        // Duplicate contract_code (case/whitespace variant) -> 422
+        $packetExtra = PaymentPacket::factory()->create([
+            'company_owner_id' => $company->id,
+            'provinsi_id' => $yogyaProv->id,
+            'kabupaten_kota_id' => $slemanKab->id,
+        ]);
+        $this->postJson('/api/v1/modules/cmo/payment-packet-contracts', [
+            'payment_packet_id' => $packetExtra->id,
+            'contract_code' => '  '.strtolower($slemanCode).'  ',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['contract_code']);
+
+        // Soft-delete allows re-using the same contract_code
+        $this->deleteJson('/api/v1/modules/cmo/payment-packet-contracts/'.$resSleman->json('data.id'))->assertOk();
+        $this->postJson('/api/v1/modules/cmo/payment-packet-contracts', [
+            'payment_packet_id' => $packetExtra->id,
+            'contract_code' => '  '.strtolower($slemanCode).'  ',
+        ])->assertCreated()->assertJsonPath('data.contract_code', $slemanCode);
     });
 
     it('enforces validation rules, cross-contract document checks, and soft-delete cascading + re-create', function () {

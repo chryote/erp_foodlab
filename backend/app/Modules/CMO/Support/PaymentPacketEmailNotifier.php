@@ -100,7 +100,7 @@ class PaymentPacketEmailNotifier
 
         $packageName = $invoice->default_package_name
             ?: ($invoice->defaultPackage?->packet?->name ?? $invoice->defaultPackage?->brand_name ?? 'Paket Usaha');
-        $contractNumber = sprintf('KTR-CMO-%05d', (int) $resolvedContract->getKey());
+        $contractNumber = $resolvedContract->contract_code ?: sprintf('KTR-CMO-%05d', (int) $resolvedContract->getKey());
         $signingUrl = $this->emailService->buildFrontendUrl($resolvedContract->signingPath());
 
         $details = [

@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\DefaultPackage;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketInvoice;
+use App\Modules\CMO\Support\PacketDocumentCodeGenerator;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -16,16 +17,13 @@ class PaymentPacketInvoiceFactory extends Factory
 {
     protected $model = PaymentPacketInvoice::class;
 
-    private static int $sequence = 1;
-
     public function definition(): array
     {
-        $seq = self::$sequence++;
         $packagePrice = round($this->faker->randomFloat(2, 100000, 1000000), 2);
         $deliveryFee = round($this->faker->randomFloat(2, 10000, 50000), 2);
 
         return [
-            'order_id' => sprintf('ORD-CMO-%06d', $seq),
+            'order_id' => null,
             'company_owner_id' => null,
             'payment_packet_id' => null,
             'default_package_id' => null,
@@ -64,10 +62,17 @@ class PaymentPacketInvoiceFactory extends Factory
             }
 
             if ($invoice->payment_packet_id === null) {
-                $invoice->payment_packet_id = PaymentPacket::factory()->create([
+                $packet = PaymentPacket::factory()->create([
                     'company_owner_id' => $invoice->company_owner_id,
                     'default_package_id' => $invoice->default_package_id,
-                ])->id;
+                ]);
+                $invoice->payment_packet_id = $packet->id;
+            }
+
+            if ($invoice->order_id === null || trim((string) $invoice->order_id) === '') {
+                $invoice->order_id = $packet !== null
+                    ? app(PacketDocumentCodeGenerator::class)->generateInvoiceOrderId($packet)
+                    : app(PacketDocumentCodeGenerator::class)->formatCode(PacketDocumentCodeGenerator::PREFIX_INVOICE, null, null);
             }
         });
     }
