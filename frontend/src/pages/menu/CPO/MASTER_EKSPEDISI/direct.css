@@ -1,10 +1,10 @@
-.cmo-ekspedisi-page [data-testid='input-ekspedisi-crud-modal-table-scroll'] {
+.cpo-ekspedisi-page [data-testid='expedition-list-scroll'] {
   max-height: calc(100dvh - 19rem);
   overflow: auto;
 }
 
 @media (orientation: landscape) and (max-width: 900px) {
-  .cmo-ekspedisi-page [data-testid='input-ekspedisi-crud-modal-table-scroll'] {
+  .cpo-ekspedisi-page [data-testid='expedition-list-scroll'] {
     max-height: calc(100dvh - 9rem);
     min-height: 10rem;
   }

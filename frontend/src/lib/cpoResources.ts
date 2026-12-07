@@ -165,14 +165,14 @@ export function useInfinitePacketVendorsQuery(
 export function useInfiniteDefaultPackagesQuery(
   sort: string | undefined,
   enabled = true,
-  ownerType?: 'company' | 'vendor'
+  ownerType?: 'company' | 'vendor',
+  companyOwnerId = getActiveCompanyId()
 ) {
-  const activeCompanyId = getActiveCompanyId();
   return useInfiniteQuery({
     queryKey: [
       ...cpoQueryKeys.defaultPackages,
       'infinite',
-      activeCompanyId,
+      companyOwnerId,
       sort,
       ownerType,
     ],
@@ -180,6 +180,9 @@ export function useInfiniteDefaultPackagesQuery(
       fetchDefaultPackages({
         page: pageParam,
         per_page: CPO_LIST_PAGE_SIZE,
+        ...(companyOwnerId != null
+          ? { company_owner_id: companyOwnerId }
+          : {}),
         ...(ownerType ? { owner_type: ownerType } : {}),
         ...(sort ? { sort } : {}),
       }),
