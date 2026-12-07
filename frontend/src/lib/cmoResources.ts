@@ -22,6 +22,7 @@ import {
   type Kecamatan,
   type Kelurahan,
   type PaymentPacket,
+  type PaymentPacketInvoice,
   type PaymentPacketPayload,
   type Provinsi,
   type SyncPaymentPacketItemInput,
@@ -670,14 +671,61 @@ export function usePaymentPacketWizardResource(
   );
 
   const invalidatePaymentPackets = useCallback(() => {
-    void queryClient.invalidateQueries({
-      queryKey: cmoQueryKeys.paymentPackets,
-    });
-    void queryClient.invalidateQueries({
-      queryKey: cmoQueryKeys.paymentPacketDetail,
-    });
-    void queryClient.invalidateQueries({ queryKey: cfoQueryKeys.modules });
+    return Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.paymentPackets,
+      }),
+      queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.paymentPacketDetail,
+      }),
+      queryClient.invalidateQueries({ queryKey: cfoQueryKeys.modules }),
+    ]);
   }, [queryClient]);
+
+  const upsertInvoiceInPacketCache = useCallback(
+    (invoice: PaymentPacketInvoice) => {
+      const mergePacket = (packet: PaymentPacket): PaymentPacket => {
+        if (packet.id !== invoice.payment_packet_id) {
+          return packet;
+        }
+        const existing = packet.invoices ?? [];
+        const hasMatch = existing.some((item) => item.id === invoice.id);
+        const nextInvoices = hasMatch
+          ? existing.map((item) => (item.id === invoice.id ? invoice : item))
+          : [invoice, ...existing];
+        return {
+          ...packet,
+          invoices: nextInvoices,
+          contract: invoice.contract ?? packet.contract,
+        };
+      };
+
+      queryClient.setQueriesData<{
+        pages?: Array<{ data: PaymentPacket[] }>;
+        pageParams?: unknown[];
+      }>(
+        { queryKey: [...cmoQueryKeys.paymentPackets, 'infinite'] },
+        (oldData) => {
+          if (!oldData?.pages) {
+            return oldData;
+          }
+          return {
+            ...oldData,
+            pages: oldData.pages.map((page) => ({
+              ...page,
+              data: page.data.map(mergePacket),
+            })),
+          };
+        }
+      );
+
+      queryClient.setQueryData<PaymentPacket | undefined>(
+        [...cmoQueryKeys.paymentPacketDetail, invoice.payment_packet_id],
+        (oldPacket) => (oldPacket ? mergePacket(oldPacket) : oldPacket)
+      );
+    },
+    [queryClient]
+  );
 
   const createMutation = useMutation({
     mutationFn: async (payload: PaymentPacketPayload) => {
@@ -739,7 +787,10 @@ export function usePaymentPacketWizardResource(
       );
       return res.data;
     },
-    onSuccess: invalidatePaymentPackets,
+    onSuccess: (invoice) => {
+      upsertInvoiceInPacketCache(invoice);
+      return invalidatePaymentPackets();
+    },
   });
 
   const updateInvoiceMutation = useMutation({
@@ -753,7 +804,10 @@ export function usePaymentPacketWizardResource(
       );
       return res.data;
     },
-    onSuccess: invalidatePaymentPackets,
+    onSuccess: (invoice) => {
+      upsertInvoiceInPacketCache(invoice);
+      return invalidatePaymentPackets();
+    },
   });
 
   const syncInvoiceMutation = useMutation({
@@ -761,7 +815,10 @@ export function usePaymentPacketWizardResource(
       const res = await syncPaymentPacketInvoiceMidtrans(invoiceId);
       return res.data;
     },
-    onSuccess: invalidatePaymentPackets,
+    onSuccess: (invoice) => {
+      upsertInvoiceInPacketCache(invoice);
+      return invalidatePaymentPackets();
+    },
   });
 
   const createContractMutation = useMutation({

@@ -100,6 +100,7 @@ class PaymentPacketController extends Controller implements HasMiddleware
             'bank' => ['sometimes', 'nullable', 'string', 'max:50'],
             'va_number' => ['sometimes', 'nullable', 'string', 'max:100'],
             'use_midtrans' => ['sometimes', 'boolean'],
+            'force_regenerate' => ['sometimes', 'boolean'],
         ]);
 
         $invoice = $this->paymentPacketService->generateInvoice($paymentPacket, $validated);

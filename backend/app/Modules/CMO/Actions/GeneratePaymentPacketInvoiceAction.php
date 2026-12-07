@@ -83,9 +83,11 @@ class GeneratePaymentPacketInvoiceAction
 
         $useMidtrans = ! array_key_exists('use_midtrans', $attributes)
             || filter_var($attributes['use_midtrans'], FILTER_VALIDATE_BOOLEAN);
+        $forceRegenerate = array_key_exists('force_regenerate', $attributes)
+            && filter_var($attributes['force_regenerate'], FILTER_VALIDATE_BOOLEAN);
 
-        $needsNewOrderId = $existingPending === null;
-        if ($existingPending !== null && $existingPending->va_number !== null) {
+        $needsNewOrderId = $existingPending === null || $forceRegenerate;
+        if ($existingPending !== null && ! $needsNewOrderId && $existingPending->va_number !== null) {
             $amountChanged = abs((float) $existingPending->gross_amount - $grossAmount) > 0.009;
             $bankChanged = $requestedBank !== null
                 && strtoupper($requestedBank) !== strtoupper((string) ($existingPending->bank ?? ''));

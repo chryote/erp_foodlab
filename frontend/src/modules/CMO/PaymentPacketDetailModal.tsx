@@ -1,5 +1,5 @@
 import React from 'react';
-import type { PaymentPacket } from '@/api/client';
+import type { PaymentPacket, PaymentPacketInvoice } from '@/api/client';
 import { Badge, Button, Modal } from '@/components/ui';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import { ContractSigningLinkCard } from './PaymentPacketInvoiceModal';
@@ -26,6 +26,24 @@ export function resolvePackageOwnerName(packet: PaymentPacket): string {
   return '-';
 }
 
+export function resolveLatestPacketInvoice(
+  packet: Pick<PaymentPacket, 'invoices'> | null | undefined
+): PaymentPacketInvoice | null {
+  const list = packet?.invoices ?? [];
+  if (list.length === 0) {
+    return null;
+  }
+  return list.reduce((latest, current) => {
+    if (current.payment_status === 'paid' && latest.payment_status !== 'paid') {
+      return current;
+    }
+    if (latest.payment_status === 'paid' && current.payment_status !== 'paid') {
+      return latest;
+    }
+    return current.id > latest.id ? current : latest;
+  });
+}
+
 export const PaymentPacketDetailModal: React.FC<
   PaymentPacketDetailModalProps
 > = ({
@@ -43,7 +61,7 @@ export const PaymentPacketDetailModal: React.FC<
   const additionalItems = (packet.items ?? []).filter(
     (line) => line.is_addition
   );
-  const latestInvoice = packet.invoices?.[0] ?? null;
+  const latestInvoice = resolveLatestPacketInvoice(packet);
 
   return (
     <Modal

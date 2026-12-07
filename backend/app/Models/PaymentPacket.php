@@ -95,7 +95,8 @@ class PaymentPacket extends Model
 
     public function invoices(): HasMany
     {
-        return $this->hasMany(PaymentPacketInvoice::class, 'payment_packet_id');
+        return $this->hasMany(PaymentPacketInvoice::class, 'payment_packet_id')
+            ->orderByDesc('id');
     }
 
     public function contract(): HasOne

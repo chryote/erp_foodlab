@@ -1446,6 +1446,7 @@ export interface GeneratePaymentPacketInvoicePayload {
   bank?: string | null;
   va_number?: string | null;
   use_midtrans?: boolean;
+  force_regenerate?: boolean;
 }
 
 export interface UpdatePaymentPacketInvoicePayload {

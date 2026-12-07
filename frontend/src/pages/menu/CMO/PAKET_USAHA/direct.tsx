@@ -19,7 +19,10 @@ import {
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import { useMenuCompany } from '@/lib/useMenuCompany';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
-import { PaymentPacketDetailModal } from '@/modules/CMO/PaymentPacketDetailModal';
+import {
+  PaymentPacketDetailModal,
+  resolveLatestPacketInvoice,
+} from '@/modules/CMO/PaymentPacketDetailModal';
 import { PaymentPacketInvoiceModal } from '@/modules/CMO/PaymentPacketInvoiceModal';
 import { PaymentPacketWizardPanel } from './PaymentPacketWizardPagePanel';
 import './payment-packet-workspace.css';
@@ -166,14 +169,15 @@ export function CmoPaketUsahaWorkspace({
       {
         key: 'expedition',
         header: 'Ekspedisi',
-        render: (row) =>
-          row.expedition ? (
+        render: (row) => {
+          const latestInvoice = resolveLatestPacketInvoice(row);
+          return row.expedition ? (
             <div className="text-xs">
               <div className="font-medium">{row.expedition.name}</div>
               <div className="text-[11px] text-muted-foreground">
                 {formatCapitalIdr(
                   Number(
-                    row.invoices?.[0]?.expedition_delivery_fee ??
+                    latestInvoice?.expedition_delivery_fee ??
                       row.resolved_delivery_fee ??
                       row.expedition.delivery_fee ??
                       0
@@ -183,13 +187,14 @@ export function CmoPaketUsahaWorkspace({
             </div>
           ) : (
             <span className="text-xs text-muted-foreground">Belum dipilih</span>
-          ),
+          );
+        },
       },
       {
         key: 'invoice',
         header: 'Invoice',
         render: (row) => {
-          const invoice = row.invoices?.[0];
+          const invoice = resolveLatestPacketInvoice(row);
           return invoice ? (
             <div className="text-xs">
               <div className="font-medium">
@@ -219,7 +224,8 @@ export function CmoPaketUsahaWorkspace({
         header: 'Aksi',
         render: (row) => {
           const canCreateContract =
-            row.invoices?.[0]?.payment_status === 'paid' && !row.contract;
+            resolveLatestPacketInvoice(row)?.payment_status === 'paid' &&
+            !row.contract;
           return (
             <div className="flex flex-wrap items-center gap-1">
               <Button

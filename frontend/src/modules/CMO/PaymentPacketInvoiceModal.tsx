@@ -15,7 +15,10 @@ import {
   SummaryBanner,
 } from '@/components/ui';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
-import { resolvePackageOwnerName } from './PaymentPacketDetailModal';
+import {
+  resolveLatestPacketInvoice,
+  resolvePackageOwnerName,
+} from './PaymentPacketDetailModal';
 
 export function getInvoiceStatusBadgeProps(status: string): {
   variant: BadgeVariant;
@@ -187,7 +190,6 @@ export const PaymentPacketInvoiceModal: React.FC<
   loading = false,
   onClose,
   onGenerateInvoice,
-  onUpdateInvoice,
   onSyncInvoice,
   onRequestCreateContract,
 }) => {
@@ -196,8 +198,18 @@ export const PaymentPacketInvoiceModal: React.FC<
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
 
   useEffect(() => {
-    const latest = packet?.invoices?.[0] ?? null;
-    setActiveInvoice(latest);
+    const latest = resolveLatestPacketInvoice(packet);
+    setActiveInvoice((prev) => {
+      if (
+        prev &&
+        packet &&
+        prev.payment_packet_id === packet.id &&
+        (!latest || prev.id > latest.id)
+      ) {
+        return prev;
+      }
+      return latest;
+    });
     setConfirmSaveOpen(false);
   }, [packet]);
 
@@ -213,17 +225,17 @@ export const PaymentPacketInvoiceModal: React.FC<
     '-';
 
   const handleConfirmUpdate = async () => {
-    if (!activeInvoice || !onUpdateInvoice) {
+    if (!activeInvoice) {
       return;
     }
     setConfirmSaveOpen(false);
-    const updated = await onUpdateInvoice(activeInvoice.id, {
-      bank: activeInvoice.bank?.trim() || null,
-      va_number: activeInvoice.va_number?.trim() || null,
-      payment_status: activeInvoice.payment_status,
+    const regenerated = await onGenerateInvoice(packet.id, {
+      bank: 'mandiri',
+      use_midtrans: true,
+      force_regenerate: true,
     });
-    if (updated) {
-      setActiveInvoice(updated);
+    if (regenerated) {
+      setActiveInvoice(regenerated);
     }
   };
 
@@ -273,16 +285,19 @@ export const PaymentPacketInvoiceModal: React.FC<
                     {loading ? 'Memeriksa...' : 'Cek Status Pembayaran'}
                   </Button>
                 )}
-                {onUpdateInvoice && (
-                  <Button
-                    type="button"
-                    disabled={loading}
-                    data-testid="invoice-modal-save-btn"
-                    onClick={() => setConfirmSaveOpen(true)}
-                  >
-                    {loading ? 'Menyimpan...' : 'Perbarui Invoice'}
-                  </Button>
-                )}
+                <Button
+                  type="button"
+                  disabled={loading || activeInvoice.payment_status === 'paid'}
+                  title={
+                    activeInvoice.payment_status === 'paid'
+                      ? 'Invoice sudah lunas'
+                      : undefined
+                  }
+                  data-testid="invoice-modal-save-btn"
+                  onClick={() => setConfirmSaveOpen(true)}
+                >
+                  {loading ? 'Memperbarui...' : 'Perbarui Invoice'}
+                </Button>
               </>
             ) : (
               <Button
@@ -464,7 +479,7 @@ export const PaymentPacketInvoiceModal: React.FC<
         isOpen={confirmSaveOpen}
         nested
         title="Konfirmasi Perbarui Invoice"
-        message={`Perbarui invoice "${activeInvoice?.order_id ?? ''}" dengan status "${activeInvoice?.payment_status ?? ''}"?`}
+        message={`Perbarui invoice "${activeInvoice?.order_id ?? ''}" dan buat ulang Virtual Account Mandiri baru melalui Midtrans?`}
         confirmLabel="Ya, Perbarui"
         cancelLabel="Batal"
         loading={loading}
