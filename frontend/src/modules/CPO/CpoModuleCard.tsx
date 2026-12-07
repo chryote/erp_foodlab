@@ -21,6 +21,11 @@ export const CPO_INPUT_ITEM_ITEMS: HorizontalMenuItem[] = [
 
 export const CPO_MENU_ITEMS: HorizontalMenuItem[] = [
   {
+    code: 'MASTER_EKSPEDISI',
+    title: 'Kelola Ekspedisi',
+    permission: 'menu.cmo.input_ekspedisi',
+  },
+  {
     code: 'INPUT_ITEM',
     title: 'Input Item',
     children: CPO_INPUT_ITEM_ITEMS,

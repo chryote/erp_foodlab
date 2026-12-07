@@ -23,6 +23,7 @@ class DefaultPackage extends Model
         'packet_id',
         'item_packet_id',
         'price',
+        'weight',
     ];
 
     protected $hidden = [
@@ -39,6 +40,7 @@ class DefaultPackage extends Model
             'packet_id' => 'integer',
             'item_packet_id' => 'integer',
             'price' => 'float',
+            'weight' => 'float',
         ];
     }
 

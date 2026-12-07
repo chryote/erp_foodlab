@@ -616,8 +616,9 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
 
               <InputEkspedisiCrudModal
                 isOpen={
-                  selectedSubMenu?.code === 'INPUT_EKSPEDISI' &&
-                  canAccessMenuItem(CMO_PAGE_MENU_ITEMS, 'INPUT_EKSPEDISI', currentUser)
+                  selectedModule?.code === 'CPO' &&
+                  selectedSubMenu?.code === 'MASTER_EKSPEDISI' &&
+                  canAccessMenuItem(CPO_MENU_ITEMS, 'MASTER_EKSPEDISI', currentUser)
                 }
                 company={selectedCompany}
                 companies={companyResource.companies}

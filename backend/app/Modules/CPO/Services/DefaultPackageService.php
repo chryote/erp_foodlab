@@ -80,6 +80,7 @@ class DefaultPackageService
         $attributes['packet_id'] = isset($attributes['packet_id']) ? (int) $attributes['packet_id'] : null;
         $attributes['item_packet_id'] = isset($attributes['item_packet_id']) ? (int) $attributes['item_packet_id'] : null;
         $attributes['price'] = round((float) ($attributes['price'] ?? 0), 2);
+        $attributes['weight'] = round((float) ($attributes['weight'] ?? 0), 2);
 
         $resolved = ExclusiveOwner::resolveForService($attributes);
         $companyId = $resolved['company_id'];
@@ -145,6 +146,10 @@ class DefaultPackageService
 
         if (array_key_exists('price', $attributes)) {
             $attributes['price'] = round((float) $attributes['price'], 2);
+        }
+
+        if (array_key_exists('weight', $attributes)) {
+            $attributes['weight'] = round((float) $attributes['weight'], 2);
         }
 
         $oldOwnerId = $defaultPackage->company_owner_id !== null ? (int) $defaultPackage->company_owner_id : null;
@@ -406,7 +411,7 @@ class DefaultPackageService
                     $query->where('price', '<=', round((float) $trimmed, 2));
                 }),
             ])
-            ->allowedSorts(['id', 'company_owner_id', 'brand_name', 'company_id', 'packet_vendor_id', 'packet_id', 'price', 'created_at'])
+            ->allowedSorts(['id', 'company_owner_id', 'brand_name', 'company_id', 'packet_vendor_id', 'packet_id', 'price', 'weight', 'created_at'])
             ->defaultSort('brand_name', 'id');
 
         $availableIncludes = array_values(array_filter([

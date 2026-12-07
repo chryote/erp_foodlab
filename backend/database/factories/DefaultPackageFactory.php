@@ -34,6 +34,7 @@ class DefaultPackageFactory extends Factory
             'packet_id' => Packet::factory(),
             'item_packet_id' => ItemPacket::factory(),
             'price' => round($this->faker->randomFloat(2, 1000, 100000), 2),
+            'weight' => round($this->faker->randomFloat(2, 1, 50), 2),
         ];
     }
 

@@ -25,7 +25,7 @@ class SaveDefaultPackageWizardRequest extends FormRequest
     {
         $normalized = [];
 
-        foreach (['packet_name', 'packet_category', 'brand_name', 'company_id', 'packet_vendor_id'] as $field) {
+        foreach (['packet_name', 'packet_category', 'brand_name', 'company_id', 'packet_vendor_id', 'weight'] as $field) {
             if ($this->has($field) && is_string($this->input($field))) {
                 $normalized[$field] = InputNormalizer::text($this->input($field));
             }
@@ -68,6 +68,14 @@ class SaveDefaultPackageWizardRequest extends FormRequest
                 'numeric',
                 'min:0',
                 'max:9999999999999999.99',
+                'decimal:0,2',
+            ],
+            'weight' => [
+                'sometimes',
+                'required',
+                'numeric',
+                'min:0',
+                'max:99999999.99',
                 'decimal:0,2',
             ],
             'items' => ['required', 'array', 'min:1', 'max:100'],
@@ -229,6 +237,9 @@ class SaveDefaultPackageWizardRequest extends FormRequest
         }
 
         $validated['price'] = round((float) $validated['price'], 2);
+        $validated['weight'] = array_key_exists('weight', $validated)
+            ? round((float) $validated['weight'], 2)
+            : 0.0;
 
         $validated['items'] = array_map(
             static fn (array $row): array => [

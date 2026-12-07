@@ -88,7 +88,8 @@ describe('Hostinger Email API integration for CMO invoices & contracts', functio
                 && ($body['to'] ?? null) === ['sari.mitra@example.com']
                 && ($body['displayName'] ?? null) === 'FoodLab ERP'
                 && str_contains((string) ($body['subject'] ?? ''), $orderId)
-                && str_contains((string) ($body['html'] ?? ''), '70012 - 556677889900')
+                && str_contains((string) ($body['html'] ?? ''), '70012556677889900')
+                && ! str_contains((string) ($body['html'] ?? ''), '70012 - 556677889900')
                 && str_contains((string) ($body['html'] ?? ''), 'Rp 1.525.000')
                 && trim((string) ($body['text'] ?? '')) !== '';
         });

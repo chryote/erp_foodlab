@@ -237,6 +237,14 @@ export const MasterPaketCrudModal: React.FC<MasterPaketCrudModalProps> = ({
         render: (row) => formatCapitalIdr(Number(row.price ?? 0)),
       },
       {
+        key: 'weight',
+        header: 'Berat (kg)',
+        render: (row) =>
+          `${Number(row.weight ?? 0).toLocaleString('id-ID', {
+            maximumFractionDigits: 2,
+          })} kg`,
+      },
+      {
         key: 'actions',
         header: 'Aksi',
         render: (row) => (

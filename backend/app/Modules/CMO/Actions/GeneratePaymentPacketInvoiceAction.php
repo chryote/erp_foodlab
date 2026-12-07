@@ -7,21 +7,24 @@ use App\Models\PaymentPacket;
 use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
 use App\Modules\CMO\Services\CmoService;
+use App\Modules\CMO\Services\ExpeditionDeliveryFeeService;
 use App\Modules\CMO\Services\MidtransService;
 use App\Modules\CMO\Services\PaymentPacketInvoiceService;
 use App\Modules\CMO\Services\PaymentPacketService;
+use App\Modules\CMO\Support\PacketDocumentCodeGenerator;
 use App\Modules\CMO\Support\PaymentPacketEmailNotifier;
 use App\Support\CompanyOwnerScope;
 use App\Support\InputNormalizer;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class GeneratePaymentPacketInvoiceAction
 {
     public function __construct(
         protected MidtransService $midtransClient,
+        protected ExpeditionDeliveryFeeService $deliveryFeeService,
+        protected PacketDocumentCodeGenerator $codeGenerator,
     ) {}
 
     /**
@@ -35,6 +38,8 @@ class GeneratePaymentPacketInvoiceAction
                 'defaultPackage.company',
                 'defaultPackage.packetVendor',
                 'expedition',
+                'provinsi',
+                'kabupatenKota',
             ])
             ->whereNull('deleted_at')
             ->findOrFail($paymentPacket->getKey());
@@ -57,7 +62,7 @@ class GeneratePaymentPacketInvoiceAction
             ->where('is_addition', true)
             ->whereNull('deleted_at')
             ->sum('total'), 2);
-        $deliveryFee = round((float) ($snapshotPacket->expedition?->delivery_fee ?? 0), 2);
+        $deliveryFee = $this->resolvePacketDeliveryFee($snapshotPacket);
         $grossAmount = $this->computeGrossAmount($packagePrice, $additionalItemsTotal, $deliveryFee);
 
         $existingPending = PaymentPacketInvoice::query()
@@ -81,9 +86,11 @@ class GeneratePaymentPacketInvoiceAction
 
         $useMidtrans = ! array_key_exists('use_midtrans', $attributes)
             || filter_var($attributes['use_midtrans'], FILTER_VALIDATE_BOOLEAN);
+        $forceRegenerate = array_key_exists('force_regenerate', $attributes)
+            && filter_var($attributes['force_regenerate'], FILTER_VALIDATE_BOOLEAN);
 
-        $needsNewOrderId = $existingPending === null;
-        if ($existingPending !== null && $existingPending->va_number !== null) {
+        $needsNewOrderId = $existingPending === null || $forceRegenerate;
+        if ($existingPending !== null && ! $needsNewOrderId && $existingPending->va_number !== null) {
             $amountChanged = abs((float) $existingPending->gross_amount - $grossAmount) > 0.009;
             $bankChanged = $requestedBank !== null
                 && strtoupper($requestedBank) !== strtoupper((string) ($existingPending->bank ?? ''));
@@ -94,7 +101,7 @@ class GeneratePaymentPacketInvoiceAction
         }
 
         $targetOrderId = $needsNewOrderId
-            ? $this->buildOrderId((int) $snapshotPacket->getKey())
+            ? $this->buildOrderId($snapshotPacket)
             : $existingPending->order_id;
 
         $chargeResult = null;
@@ -164,7 +171,7 @@ class GeneratePaymentPacketInvoiceAction
                 ->where('is_addition', true)
                 ->whereNull('deleted_at')
                 ->sum('total'), 2);
-            $deliveryFee = round((float) ($lockedPacket->expedition?->delivery_fee ?? 0), 2);
+            $deliveryFee = $this->resolvePacketDeliveryFee($lockedPacket);
             $grossAmount = $this->computeGrossAmount($packagePrice, $additionalItemsTotal, $deliveryFee);
 
             $packageName = InputNormalizer::text(
@@ -309,12 +316,26 @@ class GeneratePaymentPacketInvoiceAction
         return round($packagePrice + $additionalItemsTotal + $deliveryFee, 2);
     }
 
-    private function buildOrderId(int $paymentPacketId): string
+    private function resolvePacketDeliveryFee(PaymentPacket $packet): float
     {
-        return sprintf(
-            'INV-CMO-%d-%s',
-            $paymentPacketId,
-            strtoupper(Str::random(6))
+        if ($packet->expedition_id === null) {
+            return 0.0;
+        }
+
+        $weight = (float) ($packet->defaultPackage?->weight ?? 0);
+        $resolved = $this->deliveryFeeService->resolveDeliveryFee(
+            (int) $packet->expedition_id,
+            (int) $packet->provinsi_id,
+            $packet->kabupaten_kota_id !== null ? (int) $packet->kabupaten_kota_id : null,
+            $weight,
+            $packet->expedition
         );
+
+        return $resolved['delivery_fee'];
+    }
+
+    private function buildOrderId(PaymentPacket $packet): string
+    {
+        return $this->codeGenerator->generateInvoiceOrderId($packet);
     }
 }

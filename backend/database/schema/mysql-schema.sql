@@ -100,6 +100,7 @@ CREATE TABLE `default_packages` (
   `packet_id` bigint unsigned NOT NULL,
   `item_packet_id` bigint unsigned DEFAULT NULL,
   `price` decimal(18,2) NOT NULL DEFAULT '0.00',
+  `weight` decimal(10,2) NOT NULL DEFAULT '0.00',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -324,6 +325,34 @@ CREATE TABLE `employment_statuses` (
   KEY `employment_statuses_del_name_id_idx` (`deleted_at`,`name`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `expedition_delivery_fees`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `expedition_delivery_fees` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `expedition_id` bigint unsigned NOT NULL,
+  `provinsi_id` bigint unsigned NOT NULL,
+  `kabupaten_kota_id` bigint unsigned DEFAULT NULL,
+  `min_weight` decimal(10,2) NOT NULL DEFAULT '0.00',
+  `max_weight` decimal(10,2) DEFAULT NULL,
+  `delivery_fee` decimal(18,2) NOT NULL DEFAULT '0.00',
+  `estimasi` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `edf_exp_prov_kab_min_max_active_unique` (`expedition_id`,`provinsi_id`,`kabupaten_kota_id`,`min_weight`,`max_weight`,`active_flag`),
+  KEY `edf_provinsi_id_foreign` (`provinsi_id`),
+  KEY `edf_kabupaten_kota_id_foreign` (`kabupaten_kota_id`),
+  KEY `edf_exp_del_prov_kab_idx` (`expedition_id`,`deleted_at`,`provinsi_id`,`kabupaten_kota_id`),
+  KEY `edf_del_prov_kab_id_idx` (`deleted_at`,`provinsi_id`,`kabupaten_kota_id`,`id`),
+  KEY `edf_exp_del_minw_id_idx` (`expedition_id`,`deleted_at`,`min_weight`,`id`),
+  CONSTRAINT `edf_expedition_id_foreign` FOREIGN KEY (`expedition_id`) REFERENCES `expeditions` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `edf_kabupaten_kota_id_foreign` FOREIGN KEY (`kabupaten_kota_id`) REFERENCES `kabupaten_kotas` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `edf_provinsi_id_foreign` FOREIGN KEY (`provinsi_id`) REFERENCES `provinsi` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `expeditions`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -425,12 +454,12 @@ DROP TABLE IF EXISTS `holidays`;
 CREATE TABLE `holidays` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `holiday_date` date NOT NULL,
-  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `year` smallint unsigned NOT NULL,
   `month` tinyint unsigned NOT NULL,
-  `source` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'manual',
-  `external_uid` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `notes` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `source` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'manual',
+  `external_uid` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `notes` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -633,7 +662,7 @@ DROP TABLE IF EXISTS `model_has_permissions`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `model_has_permissions` (
   `permission_id` bigint unsigned NOT NULL,
-  `model_type` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `model_type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `model_id` bigint unsigned NOT NULL,
   PRIMARY KEY (`permission_id`,`model_id`,`model_type`),
   KEY `model_has_permissions_model_id_model_type_index` (`model_id`,`model_type`),
@@ -645,7 +674,7 @@ DROP TABLE IF EXISTS `model_has_roles`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `model_has_roles` (
   `role_id` bigint unsigned NOT NULL,
-  `model_type` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `model_type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `model_id` bigint unsigned NOT NULL,
   PRIMARY KEY (`role_id`,`model_id`,`model_type`),
   KEY `model_has_roles_model_id_model_type_index` (`model_id`,`model_type`),
@@ -716,8 +745,8 @@ DROP TABLE IF EXISTS `payment_packet_contract_documents`;
 CREATE TABLE `payment_packet_contract_documents` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `payment_packet_contract_id` bigint unsigned NOT NULL,
-  `document_type` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `file_url` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `document_type` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `file_url` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -735,6 +764,7 @@ DROP TABLE IF EXISTS `payment_packet_contracts`;
 CREATE TABLE `payment_packet_contracts` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `payment_packet_id` bigint unsigned NOT NULL,
+  `contract_code` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   `payment_packet_contract_document_id` bigint unsigned DEFAULT NULL,
   `is_signed` tinyint(1) NOT NULL DEFAULT '0',
   `signed_at` timestamp NULL DEFAULT NULL,
@@ -744,9 +774,11 @@ CREATE TABLE `payment_packet_contracts` (
   `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `ppc_packet_active_unique` (`payment_packet_id`,`active_flag`),
+  UNIQUE KEY `ppc_contract_code_active_unique` (`contract_code`,`active_flag`),
   KEY `ppc_packet_del_id_idx` (`payment_packet_id`,`deleted_at`,`id`),
   KEY `ppc_del_id_idx` (`deleted_at`,`id`),
   KEY `ppc_primary_document_id_foreign` (`payment_packet_contract_document_id`),
+  KEY `ppc_del_code_id_idx` (`deleted_at`,`contract_code`,`id`),
   CONSTRAINT `ppc_payment_packet_id_foreign` FOREIGN KEY (`payment_packet_id`) REFERENCES `payment_packets` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `ppc_primary_document_id_foreign` FOREIGN KEY (`payment_packet_contract_document_id`) REFERENCES `payment_packet_contract_documents` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -822,7 +854,7 @@ CREATE TABLE `payment_packets` (
   `nik` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `jenis_kelamin` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `email` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `email` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `phone_number` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `wa_number` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `send_address` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -971,8 +1003,8 @@ DROP TABLE IF EXISTS `permissions`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `permissions` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `guard_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `guard_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -1034,8 +1066,8 @@ DROP TABLE IF EXISTS `roles`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `roles` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `guard_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `guard_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -1083,25 +1115,25 @@ DROP TABLE IF EXISTS `whatsapp_messages`;
 CREATE TABLE `whatsapp_messages` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `company_id` bigint unsigned DEFAULT NULL,
-  `wamid` varchar(191) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `direction` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `message_type` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `status` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'queued',
-  `phone_number_id` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `recipient_phone` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `sender_phone` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `contact_name` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `template_name` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `template_language` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `body_text` text COLLATE utf8mb4_unicode_ci,
-  `media_url` varchar(2048) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `media_id` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `context_type` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `wamid` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `direction` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `message_type` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'queued',
+  `phone_number_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `recipient_phone` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `sender_phone` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `contact_name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `template_name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `template_language` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `body_text` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `media_url` varchar(2048) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `media_id` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `context_type` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `context_id` bigint unsigned DEFAULT NULL,
   `payload` json DEFAULT NULL,
   `response_payload` json DEFAULT NULL,
-  `error_code` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `error_message` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `error_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `error_message` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `sent_at` timestamp NULL DEFAULT NULL,
   `delivered_at` timestamp NULL DEFAULT NULL,
   `read_at` timestamp NULL DEFAULT NULL,
@@ -1205,5 +1237,8 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (79,'2026_12_03_120
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (80,'2026_12_03_130000_add_schedule_columns_to_employee_shifts_table',59);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (81,'2026_12_04_023245_create_permission_tables',60);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (83,'2026_12_04_030000_add_user_id_to_employees_table',61);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (84,'2026_12_07_100000_add_weight_to_default_packages_table',62);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (85,'2026_12_07_110000_create_expedition_delivery_fees_table',62);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (86,'2026_12_07_120000_add_contract_code_to_payment_packet_contracts_table',63);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

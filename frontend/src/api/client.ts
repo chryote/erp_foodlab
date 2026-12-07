@@ -1032,6 +1032,7 @@ export interface DefaultPackage {
   packet_id: number;
   item_packet_id?: number | null;
   price: number;
+  weight?: number;
   company_owner?: Company | null;
   company?: Company | null;
   packet_vendor?: PacketVendor | null;
@@ -1053,6 +1054,7 @@ export interface DefaultPackagePayload {
   packet_id?: number | null;
   item_packet_id?: number | null;
   price?: number;
+  weight?: number;
 }
 
 export interface DefaultPackageWizardItemPayload {
@@ -1069,6 +1071,7 @@ export interface DefaultPackageWizardPayload {
   company_id?: number | null;
   packet_vendor_id?: number | null;
   price: number;
+  weight?: number;
   items: DefaultPackageWizardItemPayload[];
 }
 
@@ -1131,8 +1134,10 @@ export interface Expedition {
   id: number;
   company_owner_id?: number | null;
   name: string;
+  /** @deprecated Use ExpeditionDeliveryFee / quote endpoint instead. */
   delivery_fee: number;
   company_owner?: Company | null;
+  delivery_fees?: ExpeditionDeliveryFee[];
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;
@@ -1141,7 +1146,67 @@ export interface Expedition {
 export interface ExpeditionPayload {
   company_owner_id?: number | null;
   name: string;
+  /** @deprecated Use ExpeditionDeliveryFee instead. */
   delivery_fee?: number;
+}
+
+export interface ExpeditionDeliveryFee {
+  id: number;
+  expedition_id: number;
+  provinsi_id: number;
+  kabupaten_kota_id?: number | null;
+  min_weight: number;
+  max_weight?: number | null;
+  delivery_fee: number;
+  estimasi?: string | null;
+  expedition?: Expedition | null;
+  provinsi?: Provinsi | null;
+  kabupaten_kota?: KabupatenKota | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface ExpeditionDeliveryFeePayload {
+  expedition_id: number;
+  provinsi_id: number;
+  kabupaten_kota_id?: number | null;
+  min_weight: number;
+  max_weight?: number | null;
+  delivery_fee: number;
+  estimasi?: string | null;
+}
+
+export interface ExpeditionDeliveryFeesListResponse {
+  data: ExpeditionDeliveryFee[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
+export interface ExpeditionDeliveryQuote {
+  expedition_id: number;
+  expedition_name: string;
+  delivery_fee: number;
+  estimasi?: string | null;
+  expedition_delivery_fee_id?: number | null;
+  matched_scope: 'kabupaten_kota' | 'provinsi' | 'expedition_fallback' | (string & {});
+  weight: number;
+  provinsi_id: number;
+  kabupaten_kota_id?: number | null;
+}
+
+export interface ExpeditionDeliveryQuoteParams {
+  provinsi_id: number;
+  kabupaten_kota_id?: number | null;
+  default_package_id?: number | null;
+  weight?: number | null;
+  company_owner_id?: number | null;
 }
 
 export interface ExpeditionsListResponse {
@@ -1227,6 +1292,7 @@ export interface PaymentPacketContractDocument {
 export interface PaymentPacketContract {
   id: number;
   payment_packet_id: number;
+  contract_code: string;
   payment_packet_contract_document_id?: number | null;
   is_signed: boolean;
   signed_at?: string | null;
@@ -1240,6 +1306,7 @@ export interface PaymentPacketContract {
 
 export interface PublicContractDetail {
   id: number;
+  contract_code?: string;
   contract_number: string;
   payment_packet_id: number;
   is_signed: boolean;
@@ -1316,6 +1383,8 @@ export interface PaymentPacket {
   kecamatan_id: number;
   kelurahan_id: number;
   latitude_longitude?: string | null;
+  resolved_delivery_fee?: number | null;
+  resolved_delivery_estimasi?: string | null;
   company_owner?: Company | null;
   default_package?: DefaultPackage | null;
   expedition?: Expedition | null;
@@ -1379,6 +1448,7 @@ export interface GeneratePaymentPacketInvoicePayload {
   bank?: string | null;
   va_number?: string | null;
   use_midtrans?: boolean;
+  force_regenerate?: boolean;
 }
 
 export interface UpdatePaymentPacketInvoicePayload {
@@ -2950,6 +3020,101 @@ export async function deleteExpedition(
   );
 }
 
+export async function fetchExpeditionDeliveryFees(
+  params?: ListRequestParams & {
+    expedition_id?: number;
+    provinsi_id?: number;
+    kabupaten_kota_id?: number;
+    weight?: number;
+  }
+): Promise<ExpeditionDeliveryFeesListResponse> {
+  const baseQuery = buildListQuery(params);
+  const query = new URLSearchParams(
+    baseQuery.startsWith('?') ? baseQuery.slice(1) : baseQuery
+  );
+  if (params?.expedition_id !== undefined) {
+    query.set('filter[expedition_id]', String(params.expedition_id));
+  }
+  if (params?.provinsi_id !== undefined) {
+    query.set('filter[provinsi_id]', String(params.provinsi_id));
+  }
+  if (params?.kabupaten_kota_id !== undefined) {
+    query.set('filter[kabupaten_kota_id]', String(params.kabupaten_kota_id));
+  }
+  if (params?.weight !== undefined) {
+    query.set('filter[weight]', String(params.weight));
+  }
+  const qs = query.toString() ? `?${query.toString()}` : '';
+  return requestJson<ExpeditionDeliveryFeesListResponse>(
+    `/v1/modules/cmo/expedition-delivery-fees${qs}`,
+    {},
+    'Failed to fetch expedition delivery fees'
+  );
+}
+
+export async function fetchExpeditionDeliveryQuotes(
+  params: ExpeditionDeliveryQuoteParams
+): Promise<{ data: ExpeditionDeliveryQuote[] }> {
+  const searchParams = new URLSearchParams();
+  searchParams.set('provinsi_id', String(params.provinsi_id));
+  if (params.kabupaten_kota_id != null) {
+    searchParams.set('kabupaten_kota_id', String(params.kabupaten_kota_id));
+  }
+  if (params.default_package_id != null) {
+    searchParams.set('default_package_id', String(params.default_package_id));
+  }
+  if (params.weight != null) {
+    searchParams.set('weight', String(params.weight));
+  }
+  if (params.company_owner_id != null) {
+    searchParams.set('company_owner_id', String(params.company_owner_id));
+  }
+  return requestJson<{ data: ExpeditionDeliveryQuote[] }>(
+    `/v1/modules/cmo/expedition-delivery-fees/quote?${searchParams.toString()}`,
+    {},
+    'Failed to fetch expedition delivery quotes'
+  );
+}
+
+export async function createExpeditionDeliveryFee(
+  payload: ExpeditionDeliveryFeePayload
+): Promise<{ data: ExpeditionDeliveryFee }> {
+  return requestJson<{ data: ExpeditionDeliveryFee }>(
+    '/v1/modules/cmo/expedition-delivery-fees',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create expedition delivery fee'
+  );
+}
+
+export async function updateExpeditionDeliveryFee(
+  id: number,
+  payload: Partial<ExpeditionDeliveryFeePayload>
+): Promise<{ data: ExpeditionDeliveryFee }> {
+  return requestJson<{ data: ExpeditionDeliveryFee }>(
+    `/v1/modules/cmo/expedition-delivery-fees/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update expedition delivery fee'
+  );
+}
+
+export async function deleteExpeditionDeliveryFee(
+  id: number
+): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cmo/expedition-delivery-fees/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete expedition delivery fee'
+  );
+}
+
 export async function fetchCmoEnums(): Promise<{ data: CmoEnums }> {
   return requestJson<{ data: CmoEnums }>(
     '/v1/modules/cmo/enums',
@@ -2971,13 +3136,25 @@ export async function fetchProvinsi(
 export async function fetchKabupatenKotas(params: {
   provinsi_id?: number;
   search?: string;
+  page?: number;
+  per_page?: number;
+  sort?: string;
 }): Promise<WilayahListResponse<KabupatenKota>> {
   const query = new URLSearchParams();
+  if (params.page !== undefined) {
+    query.set('page', String(params.page));
+  }
+  if (params.per_page !== undefined) {
+    query.set('per_page', String(params.per_page));
+  }
   if (params.provinsi_id !== undefined) {
     query.set('filter[provinsi_id]', String(params.provinsi_id));
   }
   if (params.search?.trim()) {
     query.set('filter[search]', params.search.trim());
+  }
+  if (params.sort) {
+    query.set('sort', params.sort);
   }
   const qs = query.toString();
   return requestJson<WilayahListResponse<KabupatenKota>>(

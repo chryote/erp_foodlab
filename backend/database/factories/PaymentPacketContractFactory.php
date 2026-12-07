@@ -17,6 +17,7 @@ class PaymentPacketContractFactory extends Factory
     {
         return [
             'payment_packet_id' => PaymentPacket::factory(),
+            'contract_code' => null,
             'payment_packet_contract_document_id' => null,
             'is_signed' => false,
             'signed_at' => null,

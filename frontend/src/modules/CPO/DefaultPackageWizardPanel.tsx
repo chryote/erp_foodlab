@@ -93,6 +93,7 @@ export const DefaultPackageWizardPanel: React.FC<
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [rows, setRows] = useState<WizardItemDraft[]>([]);
   const [totalPrice, setTotalPrice] = useState('0');
+  const [packageWeight, setPackageWeight] = useState('0');
   const [nextRowId, setNextRowId] = useState(1);
   const [localError, setLocalError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -123,6 +124,7 @@ export const DefaultPackageWizardPanel: React.FC<
     setDropdownOpen(false);
     setRows([]);
     setTotalPrice('0');
+    setPackageWeight('0');
     setLocalError(null);
     setConfirmOpen(false);
   }, []);
@@ -222,6 +224,7 @@ export const DefaultPackageWizardPanel: React.FC<
     setDropdownOpen(false);
     setRows(hydratedRows);
     setTotalPrice(String(editingPackage.price ?? 0));
+    setPackageWeight(String(editingPackage.weight ?? 0));
     setNextRowId(hydratedRows.length + 1);
     setLocalError(null);
     setConfirmOpen(false);
@@ -416,6 +419,11 @@ export const DefaultPackageWizardPanel: React.FC<
       return null;
     }
 
+    const parsedWeight = packageWeight ? parseFloat(packageWeight) : 0;
+    if (!Number.isFinite(parsedWeight) || parsedWeight < 0) {
+      return null;
+    }
+
     const items: DefaultPackageWizardPayload['items'] = [];
     for (const row of rows) {
       const quantity = parseInt(row.quantity, 10);
@@ -441,6 +449,7 @@ export const DefaultPackageWizardPanel: React.FC<
         ? { company_id: selectedOwner.company_id }
         : { packet_vendor_id: selectedOwner.packet_vendor_id }),
       price: Math.round(parsedTotalPrice * 100) / 100,
+      weight: Math.round(parsedWeight * 100) / 100,
       items,
     };
   };
@@ -837,7 +846,7 @@ export const DefaultPackageWizardPanel: React.FC<
               );
             })}
 
-            <div className="border-t border-border pt-3">
+            <div className="space-y-3 border-t border-border pt-3">
               <DecimalInput
                 id="paket-awal-wizard-total-price-input"
                 data-testid="paket-awal-wizard-total-price-input"
@@ -847,6 +856,17 @@ export const DefaultPackageWizardPanel: React.FC<
                 onChange={(rawValue) => {
                   setLocalError(null);
                   setTotalPrice(rawValue);
+                }}
+              />
+              <DecimalInput
+                id="paket-awal-wizard-weight-input"
+                data-testid="paket-awal-wizard-weight-input"
+                label="Berat Paket (kg)"
+                labelPlacement="left"
+                value={packageWeight}
+                onChange={(rawValue) => {
+                  setLocalError(null);
+                  setPackageWeight(rawValue);
                 }}
               />
             </div>

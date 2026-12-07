@@ -451,6 +451,9 @@ describe('CPO page lazy loading', () => {
     expect(
       screen.getByTestId('cpo-package-total-price-field')
     ).toBeInTheDocument();
+    expect(
+      screen.getByTestId('cpo-package-weight-field')
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Kembali' }));
 
     const removeButton = screen.getByTestId('paket-awal-remove-item-70');

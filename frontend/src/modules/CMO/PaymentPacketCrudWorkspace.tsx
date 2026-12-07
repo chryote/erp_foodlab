@@ -16,7 +16,10 @@ import {
 } from '@/lib/cmoResources';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
-import { PaymentPacketDetailModal } from './PaymentPacketDetailModal';
+import {
+  PaymentPacketDetailModal,
+  resolveLatestPacketInvoice,
+} from './PaymentPacketDetailModal';
 import { PaymentPacketInvoiceModal } from './PaymentPacketInvoiceModal';
 import { PaymentPacketWizardPanel } from './PaymentPacketWizardPanel';
 
@@ -189,23 +192,32 @@ export const PaymentPacketCrudWorkspace: React.FC<
       {
         key: 'expedition',
         header: 'Ekspedisi',
-        render: (row) =>
-          row.expedition ? (
+        render: (row) => {
+          const latestInv = resolveLatestPacketInvoice(row);
+          return row.expedition ? (
             <div className="text-xs">
               <div className="font-medium">{row.expedition.name}</div>
               <div className="text-[11px] text-muted-foreground">
-                {formatCapitalIdr(Number(row.expedition.delivery_fee ?? 0))}
+                {formatCapitalIdr(
+                  Number(
+                    latestInv?.expedition_delivery_fee ??
+                      row.resolved_delivery_fee ??
+                      row.expedition.delivery_fee ??
+                      0
+                  )
+                )}
               </div>
             </div>
           ) : (
             <span className="text-xs text-muted-foreground">Belum dipilih</span>
-          ),
+          );
+        },
       },
       {
         key: 'invoice',
         header: 'Invoice',
         render: (row) => {
-          const inv = row.invoices?.[0];
+          const inv = resolveLatestPacketInvoice(row);
           if (!inv) {
             return (
               <span className="text-xs text-muted-foreground">
@@ -241,7 +253,8 @@ export const PaymentPacketCrudWorkspace: React.FC<
         key: 'actions',
         header: 'Aksi',
         render: (row) => {
-          const isPaid = row.invoices?.[0]?.payment_status === 'paid';
+          const isPaid =
+            resolveLatestPacketInvoice(row)?.payment_status === 'paid';
           const canCreateContract = isPaid && !row.contract;
 
           return (

@@ -10,20 +10,7 @@ import {
   type PaketUsahaSelection,
 } from './PaketUsahaMenu';
 
-export const CMO_MASTER_EKSPEDISI_ITEMS: HorizontalMenuItem[] = [
-  {
-    code: 'INPUT_EKSPEDISI',
-    title: 'Input Ekspedisi',
-    permission: 'menu.cmo.input_ekspedisi',
-  },
-];
-
 export const CMO_MENU_ITEMS: HorizontalMenuItem[] = [
-  {
-    code: 'MASTER_EKSPEDISI',
-    title: 'Master Ekspedisi',
-    children: CMO_MASTER_EKSPEDISI_ITEMS,
-  },
   {
     code: 'PAKET_USAHA',
     title: 'Paket Usaha',

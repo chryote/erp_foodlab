@@ -32,6 +32,7 @@ type ComboboxProps = {
   emptyMessage?: string
   className?: string
   disabled?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 function Combobox({
@@ -43,12 +44,18 @@ function Combobox({
   emptyMessage = "No option found.",
   className,
   disabled = false,
+  onOpenChange,
 }: ComboboxProps) {
   const [open, setOpen] = React.useState(false)
   const selectedOption = options.find((option) => option.value === value)
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen)
+    onOpenChange?.(nextOpen)
+  }
+
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <ShadcnButton
           type="button"
@@ -75,10 +82,13 @@ function Combobox({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="w-[var(--radix-popover-trigger-width)] p-0"
+        className="w-[var(--radix-popover-trigger-width)] rounded-lg border border-input bg-background p-0 text-foreground shadow-xs"
       >
-        <Command>
-          <CommandInput placeholder={searchPlaceholder} />
+        <Command className="rounded-lg bg-background text-foreground [&_[data-slot=command-input-wrapper]]:border-b [&_[data-slot=command-input-wrapper]]:border-input">
+          <CommandInput
+            className="h-9 rounded-none py-1"
+            placeholder={searchPlaceholder}
+          />
           <CommandList className="max-h-60">
             <CommandEmpty>{emptyMessage}</CommandEmpty>
             <CommandGroup>

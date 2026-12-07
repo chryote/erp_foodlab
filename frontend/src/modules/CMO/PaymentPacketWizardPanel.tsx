@@ -3,6 +3,7 @@ import type {
   Company,
   DefaultPackage,
   Expedition,
+  ExpeditionDeliveryQuote,
   GeneratePaymentPacketInvoicePayload,
   Ingredient,
   Item,
@@ -25,6 +26,7 @@ import {
 } from '@/components/ui';
 import {
   DEFAULT_CMO_ENUMS,
+  useExpeditionDeliveryQuotesQuery,
   useWilayahCascadingResource,
 } from '@/lib/cmoResources';
 import { cn } from '@/lib/utils';
@@ -39,6 +41,7 @@ import { resolvePackageOwnerName } from './PaymentPacketDetailModal';
 import {
   ContractSigningLinkCard,
   formatInvoiceTimestamp,
+  formatVaNumberDisplay,
   getInvoiceStatusBadgeProps,
   parseMandiriVaDisplay,
 } from './PaymentPacketInvoiceModal';
@@ -225,9 +228,43 @@ export const PaymentPacketWizardPanel: React.FC<
       brandPackages.length > 0 ? brandPackages : defaultPackages;
     return source.map((pkg) => ({
       value: String(pkg.id),
-      label: `${pkg.packet?.name ?? pkg.brand_name} — ${pkg.packet_category?.name ?? '-'} (${getDefaultPackageOwnerLabel(pkg)}) • ${formatCapitalIdr(Number(pkg.price ?? 0))}`,
+      label: `${pkg.packet?.name ?? pkg.brand_name} — ${pkg.packet_category?.name ?? '-'} (${getDefaultPackageOwnerLabel(pkg)}) • ${Number(pkg.weight ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })} kg • ${formatCapitalIdr(Number(pkg.price ?? 0))}`,
     }));
   }, [brandPackages, defaultPackages]);
+
+  const selectedPackageObj = useMemo(() => {
+    const pkgId = Number(defaultPackageId);
+    if (pkgId) {
+      return (
+        defaultPackages.find((p) => Number(p.id) === pkgId) ??
+        draftPacket?.default_package ??
+        null
+      );
+    }
+    return draftPacket?.default_package ?? null;
+  }, [defaultPackageId, defaultPackages, draftPacket?.default_package]);
+
+  const selectedPackageWeight = Number(selectedPackageObj?.weight ?? 0);
+  const effectiveQuoteProvinsiId =
+    parsedProvinsiId ?? draftPacket?.provinsi_id ?? null;
+  const effectiveQuoteKabupatenId =
+    parsedKabupatenId ?? draftPacket?.kabupaten_kota_id ?? null;
+
+  const deliveryQuotesQuery = useExpeditionDeliveryQuotesQuery(
+    effectiveQuoteProvinsiId,
+    effectiveQuoteKabupatenId,
+    selectedPackageWeight,
+    activeCompany?.id ?? null,
+    step === 2 && effectiveQuoteProvinsiId !== null
+  );
+
+  const quotesByExpeditionId = useMemo(() => {
+    const map = new Map<number, ExpeditionDeliveryQuote>();
+    for (const quote of deliveryQuotesQuery.data ?? []) {
+      map.set(Number(quote.expedition_id), quote);
+    }
+    return map;
+  }, [deliveryQuotesQuery.data]);
 
   const resetWizard = useCallback(() => {
     setStep(1);
@@ -1111,6 +1148,31 @@ export const PaymentPacketWizardPanel: React.FC<
           data-testid="payment-packet-wizard-step-2"
           className="flex flex-col gap-3"
         >
+          <div
+            data-testid="expedition-quote-context-banner"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 px-3.5 py-2 text-xs"
+          >
+            <span className="text-muted-foreground">
+              Tujuan:{' '}
+              <strong className="text-foreground">
+                {kabupatenList.find((k) => Number(k.id) === effectiveQuoteKabupatenId)?.name ??
+                  draftPacket?.kabupaten_kota?.name ??
+                  '-'}
+                ,{' '}
+                {provinsiList.find((p) => Number(p.id) === effectiveQuoteProvinsiId)?.name ??
+                  draftPacket?.provinsi?.name ??
+                  '-'}
+              </strong>
+            </span>
+            <Badge variant="neutral" data-testid="expedition-quote-weight-badge">
+              Berat Paket:{' '}
+              {selectedPackageWeight.toLocaleString('id-ID', {
+                maximumFractionDigits: 2,
+              })}{' '}
+              kg
+            </Badge>
+          </div>
+
           <div className="overflow-hidden rounded-xl border border-border">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-border bg-muted/40">
@@ -1139,6 +1201,10 @@ export const PaymentPacketWizardPanel: React.FC<
                   expeditions.map((exp) => {
                     const isSelected =
                       Number(selectedExpeditionId) === Number(exp.id);
+                    const quote = quotesByExpeditionId.get(Number(exp.id));
+                    const resolvedFee = quote
+                      ? Number(quote.delivery_fee)
+                      : Number(exp.delivery_fee ?? 0);
                     return (
                       <tr
                         key={exp.id}
@@ -1149,10 +1215,17 @@ export const PaymentPacketWizardPanel: React.FC<
                         )}
                       >
                         <td className="px-3 py-2.5 font-medium text-foreground">
-                          {exp.name}
+                          <div>{exp.name}</div>
+                          {quote?.estimasi && (
+                            <div className="text-[11px] font-normal text-muted-foreground">
+                              Estimasi: {quote.estimasi} hari
+                            </div>
+                          )}
                         </td>
                         <td className="px-3 py-2.5">
-                          {formatCapitalIdr(Number(exp.delivery_fee ?? 0))}
+                          {deliveryQuotesQuery.isLoading
+                            ? 'Menghitung tarif...'
+                            : formatCapitalIdr(resolvedFee)}
                         </td>
                         <td className="px-3 py-2.5 text-right">
                           <Button
@@ -1438,6 +1511,9 @@ export const PaymentPacketWizardPanel: React.FC<
         const { billerCode, billKey } = parseMandiriVaDisplay(
           generatedInvoice.va_number
         );
+        const displayVaNumber = formatVaNumberDisplay(
+          generatedInvoice.va_number
+        );
         const formattedExpiry = formatInvoiceTimestamp(
           generatedInvoice.expires_at
         );
@@ -1533,7 +1609,7 @@ export const PaymentPacketWizardPanel: React.FC<
                     data-testid="wizard-invoice-va-number"
                     className="font-semibold text-foreground"
                   >
-                    {generatedInvoice.va_number || 'Menunggu VA Midtrans'}
+                    {displayVaNumber || 'Menunggu VA Midtrans'}
                   </code>
                 </div>
                 {billerCode && billKey && (
@@ -1563,11 +1639,10 @@ export const PaymentPacketWizardPanel: React.FC<
                     variant="secondary"
                     className="h-7 px-2.5 text-[11px]"
                     data-testid="wizard-invoice-va-copy-btn"
-                    disabled={!generatedInvoice.va_number}
+                    disabled={!displayVaNumber}
                     onClick={() => {
-                      const vaNumber = generatedInvoice.va_number;
-                      if (!vaNumber) return;
-                      void handleCopyInvoiceField('va', vaNumber);
+                      if (!displayVaNumber) return;
+                      void handleCopyInvoiceField('va', displayVaNumber);
                     }}
                   >
                     {copiedInvoiceField === 'va' ? 'VA Tersalin' : 'Salin VA'}

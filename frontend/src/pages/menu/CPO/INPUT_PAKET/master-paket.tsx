@@ -33,7 +33,8 @@ type DefaultPackageSortField =
   | 'brand_name'
   | 'packet_id'
   | 'packet_vendor_id'
-  | 'price';
+  | 'price'
+  | 'weight';
 type DefaultPackageSort = {
   field: DefaultPackageSortField;
   direction: 'asc' | 'desc';
@@ -52,7 +53,8 @@ function isDefaultPackageSortField(
     key === 'brand_name' ||
     key === 'packet_id' ||
     key === 'packet_vendor_id' ||
-    key === 'price'
+    key === 'price' ||
+    key === 'weight'
   );
 }
 
@@ -183,6 +185,7 @@ export function MasterPaketPageContent({
   const [selectedPacketVendor, setSelectedPacketVendor] =
     useState<PacketVendor | null>(null);
   const [packagePrice, setPackagePrice] = useState('0');
+  const [packageWeight, setPackageWeight] = useState('0');
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [itemId, setItemId] = useState('');
   const [items, setItems] = useState<PackageItemDraft[]>([]);
@@ -324,6 +327,15 @@ export function MasterPaketPageContent({
           }).format(Number(row.price ?? 0)),
       },
       {
+        key: 'weight',
+        header: 'Berat (kg)',
+        sortable: true,
+        render: (row) =>
+          `${Number(row.weight ?? 0).toLocaleString('id-ID', {
+            maximumFractionDigits: 2,
+          })} kg`,
+      },
+      {
         key: 'actions',
         header: 'Aksi',
         sticky: true,
@@ -345,6 +357,7 @@ export function MasterPaketPageContent({
                 setOwnerKey(`vendor:${row.packet_vendor_id ?? ''}`);
                 setSelectedPacketVendor(row.packet_vendor ?? null);
                 setPackagePrice(String(row.price ?? 0));
+                setPackageWeight(String(row.weight ?? 0));
                 const ingredientRows = allIngredients
                   .filter((ingredient) => Number(ingredient.default_package_id) === Number(row.id))
                   .map((ingredient) => {
@@ -396,6 +409,7 @@ export function MasterPaketPageContent({
     setOwnerKey('');
     setSelectedPacketVendor(null);
     setPackagePrice('0');
+    setPackageWeight('0');
     setItems([]);
     setItemId('');
     setFormError(null);
@@ -446,12 +460,18 @@ export function MasterPaketPageContent({
       setFormError('Harga paket harus bernilai 0 atau lebih.');
       return null;
     }
+    const weight = Number(packageWeight);
+    if (!Number.isFinite(weight) || weight < 0) {
+      setFormError('Berat paket harus bernilai 0 atau lebih.');
+      return null;
+    }
     return {
       packet_name: packetName.trim(),
       packet_category: categoryName.trim(),
       brand_name: brandName.trim(),
       packet_vendor_id: selectedOwner.packet_vendor_id,
       price: Math.round(price * 100) / 100,
+      weight: Math.round(weight * 100) / 100,
       items: items.map((item) => ({
         item_id: item.item_id,
         quantity: Math.floor(Number(item.quantity)),
@@ -739,14 +759,26 @@ export function MasterPaketPageContent({
                     </>
                   )}
                   {wizardStep === 3 && (
-                    <DecimalInput
-                      id="cpo-package-total-price"
-                      label="Total Harga Paket Awal"
-                      labelPlacement="left"
-                      value={packagePrice}
-                      className="min-w-0 max-w-full"
-                      onChange={setPackagePrice}
-                    />
+                    <>
+                      <DecimalInput
+                        id="cpo-package-total-price"
+                        data-testid="cpo-package-total-price"
+                        label="Total Harga Paket Awal"
+                        labelPlacement="left"
+                        value={packagePrice}
+                        className="min-w-0 max-w-full"
+                        onChange={setPackagePrice}
+                      />
+                      <DecimalInput
+                        id="cpo-package-weight"
+                        data-testid="cpo-package-weight"
+                        label="Berat Paket (kg)"
+                        labelPlacement="left"
+                        value={packageWeight}
+                        className="min-w-0 max-w-full"
+                        onChange={setPackageWeight}
+                      />
+                    </>
                   )}
                 </div>
                 {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}

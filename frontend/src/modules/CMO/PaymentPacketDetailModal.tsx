@@ -1,5 +1,5 @@
 import React from 'react';
-import type { PaymentPacket } from '@/api/client';
+import type { PaymentPacket, PaymentPacketInvoice } from '@/api/client';
 import { Badge, Button, Modal } from '@/components/ui';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import { ContractSigningLinkCard } from './PaymentPacketInvoiceModal';
@@ -26,6 +26,24 @@ export function resolvePackageOwnerName(packet: PaymentPacket): string {
   return '-';
 }
 
+export function resolveLatestPacketInvoice(
+  packet: Pick<PaymentPacket, 'invoices'> | null | undefined
+): PaymentPacketInvoice | null {
+  const list = packet?.invoices ?? [];
+  if (list.length === 0) {
+    return null;
+  }
+  return list.reduce((latest, current) => {
+    if (current.payment_status === 'paid' && latest.payment_status !== 'paid') {
+      return current;
+    }
+    if (latest.payment_status === 'paid' && current.payment_status !== 'paid') {
+      return latest;
+    }
+    return current.id > latest.id ? current : latest;
+  });
+}
+
 export const PaymentPacketDetailModal: React.FC<
   PaymentPacketDetailModalProps
 > = ({
@@ -43,7 +61,7 @@ export const PaymentPacketDetailModal: React.FC<
   const additionalItems = (packet.items ?? []).filter(
     (line) => line.is_addition
   );
-  const latestInvoice = packet.invoices?.[0] ?? null;
+  const latestInvoice = resolveLatestPacketInvoice(packet);
 
   return (
     <Modal
@@ -131,6 +149,16 @@ export const PaymentPacketDetailModal: React.FC<
             </strong>
           </div>
           <div>
+            <span className="text-muted-foreground">Berat Paket:</span>{' '}
+            <span>
+              {Number(packet.default_package?.weight ?? 0).toLocaleString(
+                'id-ID',
+                { maximumFractionDigits: 2 }
+              )}{' '}
+              kg
+            </span>
+          </div>
+          <div>
             <span className="text-muted-foreground">Jenis Pembayaran:</span>{' '}
             <Badge variant="ok">{packet.payment_type}</Badge>
           </div>
@@ -138,7 +166,14 @@ export const PaymentPacketDetailModal: React.FC<
             <span className="text-muted-foreground">Ekspedisi:</span>{' '}
             <span>
               {packet.expedition
-                ? `${packet.expedition.name} (${formatCapitalIdr(Number(packet.expedition.delivery_fee ?? 0))})`
+                ? `${packet.expedition.name} (${formatCapitalIdr(
+                    Number(
+                      latestInvoice?.expedition_delivery_fee ??
+                        packet.resolved_delivery_fee ??
+                        packet.expedition.delivery_fee ??
+                        0
+                    )
+                  )})`
                 : 'Belum dipilih'}
             </span>
           </div>

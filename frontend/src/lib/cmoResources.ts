@@ -11,6 +11,8 @@ import {
   type DefaultPackage,
   type EnumOption,
   type Expedition,
+  type ExpeditionDeliveryFeePayload,
+  type ExpeditionDeliveryQuote,
   type ExpeditionPayload,
   type GeneratePaymentPacketInvoicePayload,
   type Ingredient,
@@ -20,17 +22,22 @@ import {
   type Kecamatan,
   type Kelurahan,
   type PaymentPacket,
+  type PaymentPacketInvoice,
   type PaymentPacketPayload,
   type Provinsi,
   type SyncPaymentPacketItemInput,
   type UpdatePaymentPacketInvoicePayload,
   createExpedition,
+  createExpeditionDeliveryFee,
   createPaymentPacket,
   createPaymentPacketContract,
   deleteExpedition,
+  deleteExpeditionDeliveryFee,
   deletePaymentPacket,
   fetchCmoEnums,
   fetchDefaultPackages,
+  fetchExpeditionDeliveryFees,
+  fetchExpeditionDeliveryQuotes,
   fetchExpeditions,
   fetchIngredients,
   fetchItemPackets,
@@ -46,6 +53,7 @@ import {
   syncPaymentPacketInvoiceMidtrans,
   syncPaymentPacketItems,
   updateExpedition,
+  updateExpeditionDeliveryFee,
   updatePaymentPacket,
   updatePaymentPacketInvoice,
 } from '@/api/client';
@@ -63,6 +71,8 @@ export const DEFAULT_CMO_ENUMS: CmoEnums = {
 export const cmoQueryKeys = {
   enums: ['cmo', 'enums'] as const,
   expeditions: ['cmo', 'expeditions'] as const,
+  expeditionDeliveryFees: ['cmo', 'expedition-delivery-fees'] as const,
+  expeditionDeliveryQuotes: ['cmo', 'expedition-delivery-quotes'] as const,
   paketUsahaPackages: ['cmo', 'paket-usaha-packages'] as const,
   paymentPackets: ['cmo', 'payment-packets'] as const,
   paymentPacketDetail: ['cmo', 'payment-packet-detail'] as const,
@@ -124,6 +134,7 @@ export function groupDefaultPackagesByBrand(
 }
 
 export const CMO_LIST_PAGE_SIZE = 10;
+export const WILAYAH_LIST_PAGE_SIZE = 20;
 
 function getNextCmoListPage<T>(
   response: { data: T[]; meta: { last_page?: number } },
@@ -147,6 +158,62 @@ function getErrorMessage(err: unknown, fallback: string): string | null {
     }
   }
   return err instanceof Error ? err.message : fallback;
+}
+
+export function useInfiniteProvinsiQuery(search = '', enabled = false) {
+  const searchTerm = search.trim();
+  return useInfiniteQuery({
+    queryKey: [...cmoQueryKeys.wilayahProvinsi, 'infinite', searchTerm],
+    queryFn: ({ pageParam }) =>
+      fetchProvinsi({
+        page: pageParam,
+        per_page: WILAYAH_LIST_PAGE_SIZE,
+        search: searchTerm || undefined,
+        sort: 'name,id',
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextCmoListPage(
+        lastPage,
+        lastPageParam,
+        WILAYAH_LIST_PAGE_SIZE
+      ),
+    enabled,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useInfiniteKabupatenKotasQuery(
+  provinsiId: number | null,
+  search = '',
+  enabled = false
+) {
+  const searchTerm = search.trim();
+  return useInfiniteQuery({
+    queryKey: [
+      ...cmoQueryKeys.wilayahKabupaten,
+      'infinite',
+      provinsiId,
+      searchTerm,
+    ],
+    queryFn: ({ pageParam }) =>
+      fetchKabupatenKotas({
+        ...(provinsiId !== null ? { provinsi_id: provinsiId } : {}),
+        page: pageParam,
+        per_page: WILAYAH_LIST_PAGE_SIZE,
+        search: searchTerm || undefined,
+        sort: 'name,id',
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextCmoListPage(
+        lastPage,
+        lastPageParam,
+        WILAYAH_LIST_PAGE_SIZE
+      ),
+    enabled,
+    staleTime: 5 * 60 * 1000,
+  });
 }
 
 export function useInfiniteExpeditionsQuery(
@@ -277,6 +344,9 @@ export function useExpeditionCrudResource(
       );
       void queryClient.invalidateQueries({
         queryKey: cmoQueryKeys.expeditions,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.expeditionDeliveryQuotes,
       });
       void queryClient.invalidateQueries({ queryKey: cfoQueryKeys.modules });
     },
@@ -658,14 +728,61 @@ export function usePaymentPacketWizardResource(
   );
 
   const invalidatePaymentPackets = useCallback(() => {
-    void queryClient.invalidateQueries({
-      queryKey: cmoQueryKeys.paymentPackets,
-    });
-    void queryClient.invalidateQueries({
-      queryKey: cmoQueryKeys.paymentPacketDetail,
-    });
-    void queryClient.invalidateQueries({ queryKey: cfoQueryKeys.modules });
+    return Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.paymentPackets,
+      }),
+      queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.paymentPacketDetail,
+      }),
+      queryClient.invalidateQueries({ queryKey: cfoQueryKeys.modules }),
+    ]);
   }, [queryClient]);
+
+  const upsertInvoiceInPacketCache = useCallback(
+    (invoice: PaymentPacketInvoice) => {
+      const mergePacket = (packet: PaymentPacket): PaymentPacket => {
+        if (packet.id !== invoice.payment_packet_id) {
+          return packet;
+        }
+        const existing = packet.invoices ?? [];
+        const hasMatch = existing.some((item) => item.id === invoice.id);
+        const nextInvoices = hasMatch
+          ? existing.map((item) => (item.id === invoice.id ? invoice : item))
+          : [invoice, ...existing];
+        return {
+          ...packet,
+          invoices: nextInvoices,
+          contract: invoice.contract ?? packet.contract,
+        };
+      };
+
+      queryClient.setQueriesData<{
+        pages?: Array<{ data: PaymentPacket[] }>;
+        pageParams?: unknown[];
+      }>(
+        { queryKey: [...cmoQueryKeys.paymentPackets, 'infinite'] },
+        (oldData) => {
+          if (!oldData?.pages) {
+            return oldData;
+          }
+          return {
+            ...oldData,
+            pages: oldData.pages.map((page) => ({
+              ...page,
+              data: page.data.map(mergePacket),
+            })),
+          };
+        }
+      );
+
+      queryClient.setQueryData<PaymentPacket | undefined>(
+        [...cmoQueryKeys.paymentPacketDetail, invoice.payment_packet_id],
+        (oldPacket) => (oldPacket ? mergePacket(oldPacket) : oldPacket)
+      );
+    },
+    [queryClient]
+  );
 
   const createMutation = useMutation({
     mutationFn: async (payload: PaymentPacketPayload) => {
@@ -727,7 +844,10 @@ export function usePaymentPacketWizardResource(
       );
       return res.data;
     },
-    onSuccess: invalidatePaymentPackets,
+    onSuccess: (invoice) => {
+      upsertInvoiceInPacketCache(invoice);
+      return invalidatePaymentPackets();
+    },
   });
 
   const updateInvoiceMutation = useMutation({
@@ -741,7 +861,10 @@ export function usePaymentPacketWizardResource(
       );
       return res.data;
     },
-    onSuccess: invalidatePaymentPackets,
+    onSuccess: (invoice) => {
+      upsertInvoiceInPacketCache(invoice);
+      return invalidatePaymentPackets();
+    },
   });
 
   const syncInvoiceMutation = useMutation({
@@ -749,7 +872,10 @@ export function usePaymentPacketWizardResource(
       const res = await syncPaymentPacketInvoiceMidtrans(invoiceId);
       return res.data;
     },
-    onSuccess: invalidatePaymentPackets,
+    onSuccess: (invoice) => {
+      upsertInvoiceInPacketCache(invoice);
+      return invalidatePaymentPackets();
+    },
   });
 
   const createContractMutation = useMutation({
@@ -897,4 +1023,171 @@ export function usePaymentPacketWizardResource(
     createPaymentPacketContract: createContract,
     loadPaymentPacketDetail: loadPacketDetail,
   };
+}
+
+export function useExpeditionDeliveryFeeCrudResource(
+  expeditionId: number | null,
+  enabled: boolean,
+  provinsiId: number | null = null,
+  search = '',
+  kabupatenKotaId: number | null = null,
+  sort = 'provinsi_id,kabupaten_kota_id,min_weight,id'
+) {
+  const queryClient = useQueryClient();
+  const [mutationError, setMutationError] = useState<string | null>(null);
+
+  const pageQuery = useInfiniteQuery({
+    queryKey: [
+      ...cmoQueryKeys.expeditionDeliveryFees,
+      'infinite',
+      expeditionId,
+      provinsiId,
+      kabupatenKotaId,
+      search,
+      sort,
+    ],
+    queryFn: ({ pageParam }) =>
+      fetchExpeditionDeliveryFees({
+        page: pageParam,
+        per_page: CMO_LIST_PAGE_SIZE,
+        expedition_id: expeditionId ?? undefined,
+        provinsi_id: provinsiId ?? undefined,
+        kabupaten_kota_id: kabupatenKotaId ?? undefined,
+        search: search.trim() || undefined,
+        sort,
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextCmoListPage(lastPage, lastPageParam),
+    enabled: enabled && expeditionId !== null,
+  });
+
+  const fees = useMemo(
+    () => pageQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    [pageQuery.data]
+  );
+
+  const runMutation = useCallback(
+    async <T>(fn: () => Promise<T>, fallbackError: string): Promise<T | null> => {
+      setMutationError(null);
+      try {
+        return await fn();
+      } catch (err) {
+        setMutationError(getErrorMessage(err, fallbackError));
+        return null;
+      }
+    },
+    []
+  );
+
+  const invalidateFees = useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: cmoQueryKeys.expeditionDeliveryFees,
+    });
+    void queryClient.invalidateQueries({
+      queryKey: cmoQueryKeys.expeditionDeliveryQuotes,
+    });
+    void queryClient.invalidateQueries({
+      queryKey: cmoQueryKeys.paymentPackets,
+    });
+  }, [queryClient]);
+
+  const createMutation = useMutation({
+    mutationFn: async (payload: ExpeditionDeliveryFeePayload) => {
+      const res = await createExpeditionDeliveryFee(payload);
+      return res.data;
+    },
+    onSuccess: invalidateFees,
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async (input: {
+      id: number;
+      payload: Partial<ExpeditionDeliveryFeePayload>;
+    }) => {
+      const res = await updateExpeditionDeliveryFee(input.id, input.payload);
+      return res.data;
+    },
+    onSuccess: invalidateFees,
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await deleteExpeditionDeliveryFee(id);
+      return id;
+    },
+    onSuccess: invalidateFees,
+  });
+
+  return {
+    fees,
+    pageQuery,
+    loading:
+      (pageQuery.isLoading && fees.length === 0) ||
+      createMutation.isPending ||
+      updateMutation.isPending ||
+      deleteMutation.isPending,
+    error:
+      mutationError ??
+      getErrorMessage(pageQuery.error, 'Gagal memuat tarif ongkir ekspedisi.'),
+    clearError: useCallback(() => setMutationError(null), []),
+    createDeliveryFee: useCallback(
+      (payload: ExpeditionDeliveryFeePayload) =>
+        runMutation(
+          () => createMutation.mutateAsync(payload),
+          'Gagal menambahkan tarif ongkir.'
+        ),
+      [createMutation, runMutation]
+    ),
+    updateDeliveryFee: useCallback(
+      (id: number, payload: Partial<ExpeditionDeliveryFeePayload>) =>
+        runMutation(
+          () => updateMutation.mutateAsync({ id, payload }),
+          'Gagal memperbarui tarif ongkir.'
+        ),
+      [runMutation, updateMutation]
+    ),
+    removeDeliveryFee: useCallback(
+      async (id: number) =>
+        (await runMutation(
+          () => deleteMutation.mutateAsync(id),
+          'Gagal menghapus tarif ongkir.'
+        )) !== null,
+      [deleteMutation, runMutation]
+    ),
+  };
+}
+
+export function useExpeditionDeliveryQuotesQuery(
+  provinsiId: number | null,
+  kabupatenKotaId: number | null,
+  weight: number | null,
+  companyOwnerId: number | null,
+  enabled = true,
+  defaultPackageId: number | null = null
+) {
+  return useQuery<ExpeditionDeliveryQuote[]>({
+    queryKey: [
+      ...cmoQueryKeys.expeditionDeliveryQuotes,
+      provinsiId,
+      kabupatenKotaId,
+      weight,
+      companyOwnerId,
+      defaultPackageId,
+    ],
+    queryFn: async () => {
+      if (provinsiId === null) {
+        return [];
+      }
+      const res = await fetchExpeditionDeliveryQuotes({
+        provinsi_id: provinsiId,
+        kabupaten_kota_id: kabupatenKotaId,
+        weight: weight ?? 0,
+        company_owner_id: companyOwnerId,
+        default_package_id: defaultPackageId,
+      });
+      return res?.data ?? [];
+    },
+    enabled: enabled && provinsiId !== null,
+  });
 }
