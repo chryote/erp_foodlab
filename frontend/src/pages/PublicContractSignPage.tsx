@@ -247,7 +247,7 @@ export const PublicContractSignPage: React.FC = () => {
             <p className="mt-0.5 text-xs text-neutral-500">
               Nomor Kontrak:{' '}
               <strong data-testid="public-contract-number">
-                {contract.contract_number}
+                {contract.contract_code ?? contract.contract_number}
               </strong>
             </p>
           </div>

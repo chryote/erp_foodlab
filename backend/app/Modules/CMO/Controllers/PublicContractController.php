@@ -95,9 +95,12 @@ class PublicContractController extends Controller
             ? $latestInvoice->payment_status->value
             : $latestInvoice?->payment_status;
 
+        $contractCode = $contract->contract_code ?: sprintf('KTR-CMO-%05d', (int) $contract->id);
+
         return [
             'id' => (int) $contract->id,
-            'contract_number' => sprintf('KTR-CMO-%05d', (int) $contract->id),
+            'contract_code' => $contractCode,
+            'contract_number' => $contractCode,
             'payment_packet_id' => (int) $contract->payment_packet_id,
             'is_signed' => (bool) $contract->is_signed,
             'signed_at' => $contract->signed_at?->toISOString(),

@@ -8,6 +8,7 @@ use App\Models\PaymentPacket;
 use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
+use App\Modules\CMO\Support\PacketDocumentCodeGenerator;
 use App\Modules\CMO\Support\PaymentPacketEmailNotifier;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
@@ -88,7 +89,11 @@ class PaymentPacketInvoiceService
                 $defaultPackageId
             );
 
-            $this->assertOrderIdUnique($companyOwnerId, (string) ($attributes['order_id'] ?? ''));
+            if (! array_key_exists('order_id', $attributes) || trim((string) $attributes['order_id']) === '') {
+                $attributes['order_id'] = app(PacketDocumentCodeGenerator::class)->generateInvoiceOrderId($paymentPacket);
+            }
+
+            $this->assertOrderIdUnique($companyOwnerId, (string) $attributes['order_id']);
 
             if (! array_key_exists('default_package_name', $attributes) || $attributes['default_package_name'] === '') {
                 $attributes['default_package_name'] = InputNormalizer::text((string) $defaultPackage->brand_name) ?? '';
@@ -513,7 +518,7 @@ class PaymentPacketInvoiceService
         CompanyOwnerScope::assertActiveOwner($companyOwnerId, true);
 
         $paymentPacket = PaymentPacket::query()
-            ->with('expedition')
+            ->with(['expedition', 'provinsi', 'kabupatenKota'])
             ->whereNull('deleted_at')
             ->sharedLock()
             ->find($paymentPacketId);
@@ -598,8 +603,20 @@ class PaymentPacketInvoiceService
             ->first();
 
         if ($existing === null) {
+            $packet = $invoice->relationLoaded('paymentPacket') && $invoice->paymentPacket !== null
+                ? $invoice->paymentPacket
+                : PaymentPacket::query()
+                    ->with(['provinsi', 'kabupatenKota'])
+                    ->find($invoice->payment_packet_id);
+
+            $generator = app(PacketDocumentCodeGenerator::class);
+            $contractCode = $packet !== null
+                ? $generator->generateContractCode($packet)
+                : $generator->formatCode(PacketDocumentCodeGenerator::PREFIX_CONTRACT, null, null);
+
             PaymentPacketContract::query()->create([
                 'payment_packet_id' => (int) $invoice->payment_packet_id,
+                'contract_code' => $contractCode,
                 'payment_packet_contract_document_id' => null,
                 'is_signed' => false,
                 'signed_at' => null,

@@ -8,7 +8,8 @@ vi.mock('@/api/client');
 
 const sampleContract: apiClient.PublicContractDetail = {
   id: 88,
-  contract_number: 'KTR-CMO-00088',
+  contract_code: 'KTR-JB-BD-000088',
+  contract_number: 'KTR-JB-BD-000088',
   payment_packet_id: 12,
   is_signed: false,
   signed_at: null,
@@ -98,7 +99,7 @@ describe('PublicContractSignPage', () => {
       await screen.findByTestId('public-contract-sign-page')
     ).toBeInTheDocument();
     expect(screen.getByTestId('public-contract-number')).toHaveTextContent(
-      'KTR-CMO-00088'
+      'KTR-JB-BD-000088'
     );
     expect(
       screen.getByTestId('public-contract-document-body')

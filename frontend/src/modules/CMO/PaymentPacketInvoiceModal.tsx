@@ -116,7 +116,7 @@ export const ContractSigningLinkCard: React.FC<{
     >
       <div className="flex items-center justify-between gap-2">
         <span className="font-semibold text-foreground">
-          Kontrak Kemitraan (#{contract.id})
+          Kontrak Kemitraan ({contract.contract_code || `#${contract.id}`})
         </span>
         <Badge
           variant={contract.is_signed ? 'ok' : 'warn'}

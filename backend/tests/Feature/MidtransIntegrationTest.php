@@ -5,10 +5,12 @@ use App\Enums\PaymentInvoiceStatus;
 use App\Models\Company;
 use App\Models\DefaultPackage;
 use App\Models\Expedition;
+use App\Models\KabupatenKota;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketContractDocument;
 use App\Models\PaymentPacketInvoice;
+use App\Models\Provinsi;
 use App\Modules\CMO\Services\CmoService;
 use App\Modules\CMO\Services\PaymentPacketInvoiceService;
 use App\Modules\CMO\Services\PaymentPacketService;
@@ -57,6 +59,8 @@ describe('Midtrans CMO PaymentPacketInvoice integration', function () {
         ]);
 
         $company = Company::factory()->create(['name' => 'PT. Midtrans Test']);
+        $yogya = Provinsi::factory()->create(['code' => '34', 'name' => 'Daerah Istimewa Yogyakarta']);
+        $sleman = KabupatenKota::factory()->create(['provinsi_id' => $yogya->id, 'code' => '34.04', 'name' => 'Kabupaten Sleman']);
         $package = DefaultPackage::factory()->create([
             'company_owner_id' => $company->id,
             'price' => 500000.00,
@@ -69,6 +73,8 @@ describe('Midtrans CMO PaymentPacketInvoice integration', function () {
             'company_owner_id' => $company->id,
             'default_package_id' => $package->id,
             'expedition_id' => $expedition->id,
+            'provinsi_id' => $yogya->id,
+            'kabupaten_kota_id' => $sleman->id,
             'name' => 'Siti Midtrans',
             'email' => 'siti@example.com',
             'phone_number' => '081234567890',
@@ -84,6 +90,7 @@ describe('Midtrans CMO PaymentPacketInvoice integration', function () {
 
         $invoiceId = $firstRes->json('data.id');
         $firstOrderId = $firstRes->json('data.order_id');
+        expect($firstOrderId)->toMatch('/^INV-YK-SL-\d{6}$/');
 
         // 2. Re-calling generate-invoice with same bank and amount reuses existing VA without charging Midtrans again
         $reuseRes = $this->postJson("/api/v1/modules/cmo/payment-packets/{$packet->id}/generate-invoice", [
@@ -104,6 +111,7 @@ describe('Midtrans CMO PaymentPacketInvoice integration', function () {
             ->assertJsonPath('data.va_number', '70012 - 998877665544');
 
         expect($mandiriRes->json('data.order_id'))->not->toBe($firstOrderId);
+        expect($mandiriRes->json('data.order_id'))->toMatch('/^INV-YK-SL-\d{6}$/');
 
         // 4. Switching bank to Permata charges Permata VA
         $this->postJson("/api/v1/modules/cmo/payment-packets/{$packet->id}/generate-invoice", [
@@ -300,6 +308,7 @@ describe('Midtrans CMO PaymentPacketInvoice integration', function () {
 
         expect($res->json('data.paid_at'))->not->toBeNull();
         expect($res->json('data.contract.payment_packet_id'))->toBe($invoice->payment_packet_id);
+        expect($res->json('data.contract.contract_code'))->toMatch('/^KTR-[A-Z]{2}-[A-Z]{2}-\d{6}$/');
         expect($res->json('data.contract.is_signed'))->toBeFalse();
         expect($res->json('data.contract.signing_path'))->toContain('/contracts/');
 
@@ -372,6 +381,7 @@ describe('Midtrans CMO PaymentPacketInvoice integration', function () {
 
         expect($res->json('data.paid_at'))->not->toBeNull();
         expect($res->json('data.contract.payment_packet_id'))->toBe($invoice->payment_packet_id);
+        expect($res->json('data.contract.contract_code'))->toMatch('/^KTR-[A-Z]{2}-[A-Z]{2}-\d{6}$/');
         expect($res->json('data.contract.is_signed'))->toBeFalse();
         expect($res->json('data.contract.signing_path'))->toContain('/contracts/');
 
@@ -411,6 +421,8 @@ describe('Midtrans CMO PaymentPacketInvoice integration', function () {
         $this->getJson("/api/v1/public/contracts/{$contract->id}?token={$token}")
             ->assertOk()
             ->assertJsonPath('data.id', $contract->id)
+            ->assertJsonPath('data.contract_code', $contract->contract_code)
+            ->assertJsonPath('data.contract_number', $contract->contract_code)
             ->assertJsonPath('data.is_signed', false)
             ->assertJsonPath('data.customer.name', 'Rina Penandatangan')
             ->assertJsonPath('data.brand_name', 'Brand Kontrak Publik');

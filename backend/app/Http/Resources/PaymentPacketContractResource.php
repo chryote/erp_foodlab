@@ -19,6 +19,7 @@ class PaymentPacketContractResource extends JsonResource
         return [
             'id' => (int) $this->id,
             'payment_packet_id' => (int) $this->payment_packet_id,
+            'contract_code' => $this->contract_code,
             'payment_packet_contract_document_id' => $this->payment_packet_contract_document_id !== null
                 ? (int) $this->payment_packet_contract_document_id
                 : null,

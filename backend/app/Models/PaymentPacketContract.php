@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Modules\CMO\Support\PacketDocumentCodeGenerator;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,7 @@ class PaymentPacketContract extends Model
 
     protected $fillable = [
         'payment_packet_id',
+        'contract_code',
         'payment_packet_contract_document_id',
         'is_signed',
         'signed_at',
@@ -24,6 +26,27 @@ class PaymentPacketContract extends Model
     protected $hidden = [
         'active_flag',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (PaymentPacketContract $contract): void {
+            if ($contract->contract_code !== null && trim((string) $contract->contract_code) !== '') {
+                return;
+            }
+
+            $packet = $contract->relationLoaded('paymentPacket') && $contract->paymentPacket !== null
+                ? $contract->paymentPacket
+                : PaymentPacket::query()
+                    ->withTrashed()
+                    ->with(['provinsi', 'kabupatenKota'])
+                    ->find($contract->payment_packet_id);
+
+            $generator = app(PacketDocumentCodeGenerator::class);
+            $contract->contract_code = $packet !== null
+                ? $generator->generateContractCode($packet)
+                : $generator->formatCode(PacketDocumentCodeGenerator::PREFIX_CONTRACT, null, null);
+        });
+    }
 
     protected function casts(): array
     {

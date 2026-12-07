@@ -1292,6 +1292,7 @@ export interface PaymentPacketContractDocument {
 export interface PaymentPacketContract {
   id: number;
   payment_packet_id: number;
+  contract_code: string;
   payment_packet_contract_document_id?: number | null;
   is_signed: boolean;
   signed_at?: string | null;
@@ -1305,6 +1306,7 @@ export interface PaymentPacketContract {
 
 export interface PublicContractDetail {
   id: number;
+  contract_code?: string;
   contract_number: string;
   payment_packet_id: number;
   is_signed: boolean;
