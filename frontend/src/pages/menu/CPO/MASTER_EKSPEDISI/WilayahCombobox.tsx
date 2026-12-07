@@ -142,7 +142,7 @@ export function WilayahCombobox({
       className={cn(
         'min-w-0',
         !grouped && 'relative flex flex-col gap-1.5',
-        open && 'z-30'
+        open && 'z-40'
       )}
     >
       {!grouped && showLabel && (
