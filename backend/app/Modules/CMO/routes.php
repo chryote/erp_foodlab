@@ -2,6 +2,7 @@
 
 use App\Modules\CMO\Controllers\CmoController;
 use App\Modules\CMO\Controllers\ExpeditionController;
+use App\Modules\CMO\Controllers\ExpeditionDeliveryFeeController;
 use App\Modules\CMO\Controllers\PaymentPacketContractController;
 use App\Modules\CMO\Controllers\PaymentPacketContractDocumentController;
 use App\Modules\CMO\Controllers\PaymentPacketController;
@@ -19,6 +20,14 @@ Route::prefix('cmo')->group(function () {
     Route::put('/expeditions/{expedition}', [ExpeditionController::class, 'update'])->name('api.modules.cmo.expeditions.update');
     Route::patch('/expeditions/{expedition}', [ExpeditionController::class, 'update'])->name('api.modules.cmo.expeditions.patch');
     Route::delete('/expeditions/{expedition}', [ExpeditionController::class, 'destroy'])->name('api.modules.cmo.expeditions.destroy');
+
+    Route::get('/expedition-delivery-fees/quote', [ExpeditionDeliveryFeeController::class, 'quote'])->name('api.modules.cmo.expedition-delivery-fees.quote');
+    Route::get('/expedition-delivery-fees', [ExpeditionDeliveryFeeController::class, 'index'])->name('api.modules.cmo.expedition-delivery-fees.index');
+    Route::post('/expedition-delivery-fees', [ExpeditionDeliveryFeeController::class, 'store'])->name('api.modules.cmo.expedition-delivery-fees.store');
+    Route::get('/expedition-delivery-fees/{expeditionDeliveryFee}', [ExpeditionDeliveryFeeController::class, 'show'])->name('api.modules.cmo.expedition-delivery-fees.show');
+    Route::put('/expedition-delivery-fees/{expeditionDeliveryFee}', [ExpeditionDeliveryFeeController::class, 'update'])->name('api.modules.cmo.expedition-delivery-fees.update');
+    Route::patch('/expedition-delivery-fees/{expeditionDeliveryFee}', [ExpeditionDeliveryFeeController::class, 'update'])->name('api.modules.cmo.expedition-delivery-fees.patch');
+    Route::delete('/expedition-delivery-fees/{expeditionDeliveryFee}', [ExpeditionDeliveryFeeController::class, 'destroy'])->name('api.modules.cmo.expedition-delivery-fees.destroy');
 
     Route::get('/payment-packets', [PaymentPacketController::class, 'index'])->name('api.modules.cmo.payment-packets.index');
     Route::post('/payment-packets', [PaymentPacketController::class, 'store'])->name('api.modules.cmo.payment-packets.store');

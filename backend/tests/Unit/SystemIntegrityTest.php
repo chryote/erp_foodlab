@@ -14,6 +14,7 @@ use App\Models\EmployeeShift;
 use App\Models\EmployeeShiftAssignment;
 use App\Models\EmploymentStatus;
 use App\Models\Expedition;
+use App\Models\ExpeditionDeliveryFee;
 use App\Models\ExpenseCategory;
 use App\Models\ExpenseItem;
 use App\Models\ExpenseType;
@@ -141,6 +142,7 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
             'default_packages' => DefaultPackage::query()->count(),
             'ingredients' => Ingredient::query()->count(),
             'expeditions' => Expedition::query()->count(),
+            'expedition_delivery_fees' => ExpeditionDeliveryFee::query()->count(),
             'payment_packets' => PaymentPacket::query()->count(),
             'payment_packet_items' => PaymentPacketItem::query()->count(),
             'payment_packet_invoices' => PaymentPacketInvoice::query()->count(),
@@ -186,6 +188,7 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
             'default_packages' => DefaultPackage::query()->count(),
             'ingredients' => Ingredient::query()->count(),
             'expeditions' => Expedition::query()->count(),
+            'expedition_delivery_fees' => ExpeditionDeliveryFee::query()->count(),
             'payment_packets' => PaymentPacket::query()->count(),
             'payment_packet_items' => PaymentPacketItem::query()->count(),
             'payment_packet_invoices' => PaymentPacketInvoice::query()->count(),

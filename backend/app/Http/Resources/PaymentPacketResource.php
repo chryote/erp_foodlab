@@ -34,6 +34,16 @@ class PaymentPacketResource extends JsonResource
             'kecamatan_id' => (int) $this->kecamatan_id,
             'kelurahan_id' => (int) $this->kelurahan_id,
             'latitude_longitude' => $this->latitude_longitude,
+            'resolved_delivery_fee' => $this->when(
+                array_key_exists('resolved_delivery_fee', $this->resource->getAttributes()),
+                fn () => $this->resource->getAttribute('resolved_delivery_fee') !== null
+                    ? (float) $this->resource->getAttribute('resolved_delivery_fee')
+                    : null
+            ),
+            'resolved_delivery_estimasi' => $this->when(
+                array_key_exists('resolved_delivery_estimasi', $this->resource->getAttributes()),
+                fn () => $this->resource->getAttribute('resolved_delivery_estimasi')
+            ),
             'company_owner' => $this->whenLoaded('companyOwner', fn ($company) => $company !== null ? new CompanyResource($company) : null),
             'default_package' => $this->whenLoaded('defaultPackage', fn ($defaultPackage) => $defaultPackage !== null ? new DefaultPackageResource($defaultPackage) : null),
             'expedition' => $this->whenLoaded('expedition', fn ($expedition) => $expedition !== null ? new ExpeditionResource($expedition) : null),

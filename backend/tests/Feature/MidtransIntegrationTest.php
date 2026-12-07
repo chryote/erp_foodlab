@@ -115,6 +115,94 @@ describe('Midtrans CMO PaymentPacketInvoice integration', function () {
         Http::assertSentCount(3);
     });
 
+    it('regenerates a brand-new Mandiri order_id and VA when force_regenerate is true on a pending Mandiri invoice', function () {
+        config()->set('midtrans.server_key', 'SB-Mid-server-REGENKEY');
+        config()->set('midtrans.base_url', 'https://api.sandbox.midtrans.com');
+        config()->set('midtrans.charge_in_tests', true);
+
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/charge' => Http::sequence()
+                ->push([
+                    'status_code' => '201',
+                    'status_message' => 'Success, Mandiri Bill transaction is created',
+                    'transaction_status' => 'pending',
+                    'biller_code' => '70012',
+                    'bill_key' => '111222333444',
+                    'expiry_time' => now('Asia/Jakarta')->addMinutes(10)->format('Y-m-d H:i:s'),
+                ], 200)
+                ->push([
+                    'status_code' => '201',
+                    'status_message' => 'Success, Mandiri Bill transaction is created',
+                    'transaction_status' => 'pending',
+                    'biller_code' => '70012',
+                    'bill_key' => '555666777888',
+                    'expiry_time' => now('Asia/Jakarta')->addMinutes(10)->format('Y-m-d H:i:s'),
+                ], 200)
+                ->push([
+                    'status_code' => '201',
+                    'status_message' => 'Success, Mandiri Bill transaction is created',
+                    'transaction_status' => 'pending',
+                    'biller_code' => '70012',
+                    'bill_key' => '000999888777',
+                    'expiry_time' => now('Asia/Jakarta')->addMinutes(10)->format('Y-m-d H:i:s'),
+                ], 200),
+        ]);
+
+        $company = Company::factory()->create(['name' => 'PT. Regen Mandiri']);
+        $package = DefaultPackage::factory()->create([
+            'company_owner_id' => $company->id,
+            'price' => 300000.00,
+        ]);
+        $packet = PaymentPacket::factory()->create([
+            'company_owner_id' => $company->id,
+            'default_package_id' => $package->id,
+            'name' => 'Regen Test',
+            'email' => 'regen@example.com',
+        ]);
+
+        $first = $this->postJson("/api/v1/modules/cmo/payment-packets/{$packet->id}/generate-invoice", [
+            'bank' => 'mandiri',
+            'use_midtrans' => true,
+        ])->assertCreated()
+            ->assertJsonPath('data.bank', 'MANDIRI')
+            ->assertJsonPath('data.va_number', '70012 - 111222333444');
+
+        $firstOrderId = $first->json('data.order_id');
+
+        $regen = $this->postJson("/api/v1/modules/cmo/payment-packets/{$packet->id}/generate-invoice", [
+            'bank' => 'mandiri',
+            'use_midtrans' => true,
+            'force_regenerate' => true,
+        ])->assertOk()
+            ->assertJsonPath('data.id', $first->json('data.id'))
+            ->assertJsonPath('data.bank', 'MANDIRI')
+            ->assertJsonPath('data.va_number', '70012 - 555666777888');
+
+        expect($regen->json('data.order_id'))->not->toBe($firstOrderId);
+        Http::assertSentCount(2);
+
+        // Mark current invoice expired and regenerate -> creates new invoice row, and packet.invoices[0] must be the newest one
+        $firstInvoiceModel = PaymentPacketInvoice::query()->findOrFail($first->json('data.id'));
+        $firstInvoiceModel->update(['payment_status' => PaymentInvoiceStatus::Expired->value]);
+
+        $recreated = $this->postJson("/api/v1/modules/cmo/payment-packets/{$packet->id}/generate-invoice", [
+            'bank' => 'mandiri',
+            'use_midtrans' => true,
+            'force_regenerate' => true,
+        ])->assertCreated()
+            ->assertJsonPath('data.bank', 'MANDIRI')
+            ->assertJsonPath('data.va_number', '70012 - 000999888777');
+
+        $listRes = $this->getJson("/api/v1/modules/cmo/payment-packets?include=invoices", [
+            'X-Active-Company-Id' => (string) $company->id,
+        ])->assertOk();
+
+        $listedPacket = collect($listRes->json('data'))->firstWhere('id', $packet->id);
+        expect($listedPacket['invoices'][0]['id'])->toBe($recreated->json('data.id'));
+        expect($listedPacket['invoices'][0]['va_number'])->toBe('70012 - 000999888777');
+        expect($listedPacket['invoices'][0]['payment_status'])->toBe('pending');
+    });
+
     it('skips Midtrans charge and invoice email when generate-invoice is called on a PaymentPacket that already has a paid invoice', function () {
         config()->set('midtrans.server_key', 'SB-Mid-server-PAIDSKIP');
         config()->set('midtrans.base_url', 'https://api.sandbox.midtrans.com');

@@ -4,22 +4,18 @@ import { CardHeader, type CrudFieldConfig, CrudModal } from '@/components/ui';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import { useExpeditionCrudResource } from '@/lib/cmoResources';
 import { useMenuCompany } from '@/lib/useMenuCompany';
+import { ExpeditionDeliveryFeeModal } from '@/modules/CMO/ExpeditionDeliveryFeeModal';
 import './input-ekspedisi.css';
 
-type ExpeditionSortKey = 'name' | 'delivery_fee';
-
-function formatIdr(value: number): string {
-  return `Rp ${value.toLocaleString('id-ID', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
+type ExpeditionSortKey = 'name';
 
 export default function CmoInputEkspedisiPage() {
   const { company, loading: companyLoading, error: companyError } =
     useMenuCompany();
   const [search, setSearch] = useState('');
   const [debouncedSearch, submitSearch] = useDebouncedSearch(search);
+  const [managingFeesExpedition, setManagingFeesExpedition] =
+    useState<Expedition | null>(null);
   const [sort, setSort] = useState<{
     key: ExpeditionSortKey;
     direction: 'asc' | 'desc';
@@ -48,6 +44,7 @@ export default function CmoInputEkspedisiPage() {
   useEffect(() => {
     setSearch('');
     setSort(null);
+    setManagingFeesExpedition(null);
     clearError();
   }, [clearError, company?.id]);
 
@@ -59,18 +56,6 @@ export default function CmoInputEkspedisiPage() {
         placeholder: 'Contoh: JNE Express',
         sortable: true,
       },
-      {
-        key: 'delivery_fee',
-        label: 'Biaya Pengiriman (Rp)',
-        type: 'decimal',
-        placeholder: 'Contoh: 15.000',
-        defaultValue: '0',
-        optional: true,
-        sortable: true,
-        renderValue: (row) => formatIdr(Number(row.delivery_fee ?? 0)),
-        filterText: (row) =>
-          `${row.delivery_fee ?? 0} ${formatIdr(Number(row.delivery_fee ?? 0))}`,
-      },
     ],
     []
   );
@@ -79,21 +64,18 @@ export default function CmoInputEkspedisiPage() {
     values: Record<string, string>
   ): ExpeditionPayload | null => {
     const name = values.name?.trim();
-    const rawFee = values.delivery_fee?.trim() ?? '';
-    const deliveryFee = rawFee === '' ? 0 : Number(rawFee);
-    if (!name || !Number.isFinite(deliveryFee) || deliveryFee < 0) {
+    if (!name) {
       return null;
     }
 
     return {
       ...(company ? { company_owner_id: company.id } : {}),
       name,
-      delivery_fee: Math.round(deliveryFee * 100) / 100,
     };
   };
 
   const handleSort = (key: string) => {
-    if (key !== 'name' && key !== 'delivery_fee') return;
+    if (key !== 'name') return;
     setSort((current) =>
       current?.key === key
         ? {
@@ -135,6 +117,15 @@ export default function CmoInputEkspedisiPage() {
         modalSize="expanded"
         pageSize={10}
         fields={fields}
+        rowActions={[
+          {
+            key: 'manage-fees',
+            label: 'Tarif Ongkir',
+            variant: 'secondary',
+            testId: (row) => `manage-fees-row-${row.id}`,
+            onClick: (row) => setManagingFeesExpedition(row),
+          },
+        ]}
         emptyMessage="Belum ada data ekspedisi."
         items={expeditions}
         displayItems={expeditions}
@@ -177,6 +168,10 @@ export default function CmoInputEkspedisiPage() {
         onDelete={async (id) => {
           await removeExpedition(id);
         }}
+      />
+      <ExpeditionDeliveryFeeModal
+        expedition={managingFeesExpedition}
+        onClose={() => setManagingFeesExpedition(null)}
       />
     </div>
   );

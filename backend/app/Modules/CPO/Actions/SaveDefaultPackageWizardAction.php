@@ -58,6 +58,18 @@ class SaveDefaultPackageWizardAction
         }
         $totalPrice = round((float) $rawPackagePrice, 2);
 
+        $rawWeight = $attributes['weight'] ?? ($existing?->weight ?? 0);
+        if (
+            ! is_numeric($rawWeight)
+            || (float) $rawWeight < 0
+            || round((float) $rawWeight, 2) > 99999999.99
+        ) {
+            throw ValidationException::withMessages([
+                'weight' => ['Berat paket awal tidak valid.'],
+            ]);
+        }
+        $totalWeight = round((float) $rawWeight, 2);
+
         $resolvedOwner = ExclusiveOwner::resolveForService($attributes);
         $companyId = $resolvedOwner['company_id'];
         $packetVendorId = $resolvedOwner['packet_vendor_id'];
@@ -72,7 +84,8 @@ class SaveDefaultPackageWizardAction
             $companyId,
             $packetVendorId,
             $itemsInput,
-            $totalPrice
+            $totalPrice,
+            $totalWeight
         ): DefaultPackage {
             $lockedExisting = $existing !== null
                 ? DefaultPackage::query()->lockForUpdate()->findOrFail($existing->getKey())
@@ -154,6 +167,7 @@ class SaveDefaultPackageWizardAction
                 'packet_id' => $targetPacketId,
                 'item_packet_id' => $primaryItemPacketId,
                 'price' => $totalPrice,
+                'weight' => $totalWeight,
             ];
 
             if ($lockedExisting !== null) {

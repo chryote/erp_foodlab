@@ -31,6 +31,11 @@ class PaymentPacketEmailNotifier
         $packageName = $invoice->default_package_name
             ?: ($invoice->defaultPackage?->packet?->name ?? $invoice->defaultPackage?->brand_name ?? 'Paket Usaha');
 
+        $rawVaNumber = $invoice->va_number !== null ? trim($invoice->va_number) : '';
+        $displayVaNumber = $rawVaNumber !== ''
+            ? (preg_replace('/\s*-\s*/', '', $rawVaNumber) ?? $rawVaNumber)
+            : 'Menunggu VA';
+
         $details = [
             'Order ID' => $invoice->order_id,
             'Paket Usaha' => $packageName,
@@ -39,11 +44,11 @@ class PaymentPacketEmailNotifier
             'Ongkos Kirim' => $this->formatIdr((float) $invoice->expedition_delivery_fee),
             'Total Tagihan' => $this->formatIdr((float) $invoice->gross_amount),
             'Metode Pembayaran' => $invoice->bank ? "{$invoice->bank} Virtual Account" : 'Mandiri Virtual Account',
-            'Nomor VA' => $invoice->va_number ?: 'Menunggu VA',
+            'Nomor VA' => $displayVaNumber,
         ];
 
-        if ($invoice->va_number !== null && str_contains($invoice->va_number, ' - ')) {
-            [$billerCode, $billKey] = array_map('trim', explode(' - ', $invoice->va_number, 2));
+        if ($rawVaNumber !== '' && str_contains($rawVaNumber, ' - ')) {
+            [$billerCode, $billKey] = array_map('trim', explode(' - ', $rawVaNumber, 2));
             if ($billerCode !== '' && $billKey !== '') {
                 $details['Kode Perusahaan (Biller)'] = $billerCode;
                 $details['Kode Bayar (Bill Key)'] = $billKey;

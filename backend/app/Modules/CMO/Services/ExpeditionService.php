@@ -148,6 +148,7 @@ class ExpeditionService
                 ]);
             }
 
+            ExpeditionDeliveryFeeService::softDeleteForExpeditionIds([(int) $locked->getKey()]);
             $ownerId = $locked->company_owner_id !== null ? (int) $locked->company_owner_id : null;
             $locked->delete();
 
@@ -209,6 +210,7 @@ class ExpeditionService
 
         $availableIncludes = array_values(array_filter([
             'companyOwner',
+            class_exists('App\\Models\\ExpeditionDeliveryFee') ? 'deliveryFees' : null,
             class_exists('App\\Models\\PaymentPacket') ? 'paymentPackets' : null,
         ]));
 
@@ -236,6 +238,7 @@ class ExpeditionService
     private function forgetDependentCaches(?int $ownerId = null): void
     {
         CompanyOwnerScope::forgetListCache(self::CACHE_KEY_LIST, $ownerId);
+        CompanyOwnerScope::forgetListCache(ExpeditionDeliveryFeeService::CACHE_KEY_LIST, $ownerId);
         Cache::forget(CmoService::CACHE_KEY);
         CompanyOwnerScope::forgetListCache(self::CACHE_KEY_PAYMENT_PACKETS_LIST, $ownerId);
     }

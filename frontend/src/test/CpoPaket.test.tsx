@@ -378,6 +378,7 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
           packet_id: matchedPacket.id,
           item_packet_id: createdItemPackets[0]?.id ?? 10,
           price: totalPrice,
+          weight: payload.weight ?? 0,
           packet: matchedPacket,
           company:
             companiesStore.find((c) => c.id === payload.company_id) ?? null,
@@ -484,6 +485,7 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
           packet_id: packetId,
           item_packet_id: updatedItemPackets[0]?.id ?? 10,
           price: totalPrice,
+          weight: payload.weight ?? 0,
           packet: matchedPacket,
           company:
             companiesStore.find((c) => c.id === payload.company_id) ?? null,
@@ -833,6 +835,9 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
     fireEvent.change(screen.getByTestId('paket-awal-wizard-total-price-input'), {
       target: { value: '250000' },
     });
+    fireEvent.change(screen.getByTestId('paket-awal-wizard-weight-input'), {
+      target: { value: '25,5' },
+    });
 
     fireEvent.click(screen.getByTestId('paket-awal-wizard-save'));
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
@@ -844,6 +849,7 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
         brand_name: 'Brand Nusantara',
         company_id: 1,
         price: 250000,
+        weight: 25.5,
         items: [
           { item_id: 30, quantity: 3, price: 15000 },
           { item_id: 31, quantity: 5, price: 25000 },
@@ -925,6 +931,12 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
     fireEvent.change(screen.getByTestId('paket-awal-wizard-total-price-input'), {
       target: { value: '175000' },
     });
+    expect(
+      screen.getByTestId('paket-awal-wizard-weight-input')
+    ).toHaveValue('25,5');
+    fireEvent.change(screen.getByTestId('paket-awal-wizard-weight-input'), {
+      target: { value: '60' },
+    });
 
     fireEvent.click(screen.getByTestId('paket-awal-wizard-save'));
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
@@ -936,6 +948,7 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
         brand_name: 'Brand Nusantara Edited',
         company_id: 1,
         price: 175000,
+        weight: 60,
         items: [{ item_id: 30, quantity: 4, price: 20000 }],
       });
       expect(

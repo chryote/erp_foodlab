@@ -708,12 +708,14 @@ describe('DefaultPackage CPO module', function () {
             'brand_name' => 'Brand Internal Prima',
             'company_id' => $company->id,
             'price' => 15000,
+            'weight' => 25.5,
             'items' => [
                 ['item_id' => $companyItem1->id, 'quantity' => 5, 'price' => 18000],
             ],
         ])->assertOk()
             ->assertJsonPath('data.brand_name', 'Brand Internal Prima')
             ->assertJsonPath('data.price', 15000)
+            ->assertJsonPath('data.weight', 25.5)
             ->assertJsonCount(1, 'data.ingredients')
             ->assertJsonPath('data.ingredients.0.price', 18000);
 

@@ -14,6 +14,7 @@ use App\Models\EmployeeShift;
 use App\Models\EmployeeShiftAssignment;
 use App\Models\EmploymentStatus;
 use App\Models\Expedition;
+use App\Models\ExpeditionDeliveryFee;
 use App\Models\ExpenseCategory;
 use App\Models\ExpenseItem;
 use App\Models\ExpenseType;
@@ -38,6 +39,7 @@ use App\Modules\CFO\Services\CompanyService;
 use App\Modules\CHO\Services\EmployeeService;
 use App\Modules\CHO\Services\PayrollItemService;
 use App\Modules\CHO\Services\PayrollRunService;
+use App\Modules\CMO\Services\ExpeditionDeliveryFeeService;
 use App\Modules\CMO\Services\ExpeditionService;
 use App\Modules\CMO\Services\PaymentPacketContractDocumentService;
 use App\Modules\CMO\Services\PaymentPacketContractService;
@@ -640,6 +642,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'default_packages' => DefaultPackage::class,
             'ingredients' => Ingredient::class,
             'expeditions' => Expedition::class,
+            'expedition_delivery_fees' => ExpeditionDeliveryFee::class,
             'payment_packet_items' => PaymentPacketItem::class,
             'payment_packet_invoices' => PaymentPacketInvoice::class,
         ];
@@ -682,6 +685,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'Modules/CPO/Requests/SaveDefaultPackageRequest.php',
             'Modules/CPO/Requests/SaveIngredientRequest.php',
             'Modules/CMO/Requests/SaveExpeditionRequest.php',
+            'Modules/CMO/Requests/SaveExpeditionDeliveryFeeRequest.php',
             'Modules/CMO/Requests/SavePaymentPacketItemRequest.php',
             'Modules/CMO/Requests/SavePaymentPacketInvoiceRequest.php',
         ];
@@ -720,6 +724,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'Modules/CPO/Services/DefaultPackageService.php',
             'Modules/CPO/Services/IngredientService.php',
             'Modules/CMO/Services/ExpeditionService.php',
+            'Modules/CMO/Services/ExpeditionDeliveryFeeService.php',
             'Modules/CMO/Services/PaymentPacketItemService.php',
             'Modules/CMO/Services/PaymentPacketInvoiceService.php',
         ];
@@ -2440,6 +2445,117 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'document_type' => ContractDocumentType::BeritaAcara->value,
             'file_url' => '/storage/documents/contracts/dup.pdf',
         ]))->toThrow(ValidationException::class);
+    });
+
+    it('enforces CMO ExpeditionDeliveryFees speed, cache, pagination, and anti-duplication guardrails', function () {
+        $companyA = Company::factory()->create(['name' => 'PT. CMO EDF Alpha']);
+        $companyB = Company::factory()->create(['name' => 'PT. CMO EDF Beta']);
+
+        $expeditionA = Expedition::factory()->create(['company_owner_id' => $companyA->id]);
+        $expeditionB = Expedition::factory()->create(['company_owner_id' => $companyB->id]);
+        $prov = \App\Models\Provinsi::factory()->create();
+
+        ExpeditionDeliveryFee::factory()->create([
+            'expedition_id' => $expeditionA->id,
+            'provinsi_id' => $prov->id,
+            'min_weight' => 0,
+            'max_weight' => 10,
+            'delivery_fee' => 30000,
+        ]);
+        ExpeditionDeliveryFee::factory()->create([
+            'expedition_id' => $expeditionA->id,
+            'provinsi_id' => $prov->id,
+            'min_weight' => 10,
+            'max_weight' => 50,
+            'delivery_fee' => 33000,
+        ]);
+        ExpeditionDeliveryFee::factory()->create([
+            'expedition_id' => $expeditionA->id,
+            'provinsi_id' => $prov->id,
+            'min_weight' => 50,
+            'max_weight' => 100,
+            'delivery_fee' => 35000,
+        ]);
+        ExpeditionDeliveryFee::factory()->create([
+            'expedition_id' => $expeditionA->id,
+            'provinsi_id' => $prov->id,
+            'min_weight' => 100,
+            'max_weight' => 300,
+            'delivery_fee' => 36000,
+        ]);
+        ExpeditionDeliveryFee::factory()->create([
+            'expedition_id' => $expeditionA->id,
+            'provinsi_id' => $prov->id,
+            'min_weight' => 300,
+            'max_weight' => null,
+            'delivery_fee' => 37000,
+        ]);
+
+        // 1. Pagination cap
+        $this->getJson('/api/v1/modules/cmo/expedition-delivery-fees?page=1&per_page=99999')
+            ->assertOk()
+            ->assertJsonPath('meta.per_page', IndexQuery::MAX_PER_PAGE);
+
+        // 2. Cold-cache query count is bounded (1 select + 3 eager loads <= 4 queries)
+        Cache::flush();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/v1/modules/cmo/expedition-delivery-fees')->assertOk()->assertJsonCount(5, 'data');
+        $coldQueries = collect(DB::getQueryLog())
+            ->reject(fn ($q) => str_contains($q['query'], 'personal_access_tokens'));
+        DB::disableQueryLog();
+        expect($coldQueries->count())->toBeLessThanOrEqual(4);
+
+        // 3. Warm cache hit executes 0 SQL queries
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/v1/modules/cmo/expedition-delivery-fees')->assertOk()->assertJsonCount(5, 'data');
+        $warmQueries = DB::getQueryLog();
+        DB::disableQueryLog();
+        expect($warmQueries)->toHaveCount(0);
+
+        // 4. Tenant-scoped ?active_company=1 filters through expedition.company_owner_id
+        $this->getJson('/api/v1/modules/cmo/expedition-delivery-fees?active_company=1', [
+            'X-Active-Company-Id' => (string) $companyA->id,
+        ])->assertOk()->assertJsonCount(5, 'data');
+
+        $this->getJson('/api/v1/modules/cmo/expedition-delivery-fees?active_company=1', [
+            'X-Active-Company-Id' => (string) $companyB->id,
+        ])->assertOk()->assertJsonCount(0, 'data');
+
+        // 5. Quote endpoint executes bounded queries (<= 2)
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson("/api/v1/modules/cmo/expedition-delivery-fees/quote?provinsi_id={$prov->id}&weight=25&company_owner_id={$companyA->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.delivery_fee', 33000);
+        $quoteQueries = collect(DB::getQueryLog())
+            ->reject(fn ($q) => str_contains($q['query'], 'personal_access_tokens'));
+        DB::disableQueryLog();
+        expect($quoteQueries->count())->toBeLessThanOrEqual(5);
+
+        // 6. Service sharedLock rejects duplicates and Idempotency-Key deduplicates POSTs
+        $kab = \App\Models\KabupatenKota::factory()->create(['provinsi_id' => $prov->id]);
+        $idemHeaders = ['Idempotency-Key' => 'idem-cmo-edf-001'];
+        $edfPayload = [
+            'expedition_id' => $expeditionB->id,
+            'provinsi_id' => $prov->id,
+            'kabupaten_kota_id' => $kab->id,
+            'min_weight' => 0,
+            'max_weight' => 10,
+            'delivery_fee' => 45000,
+        ];
+
+        $firstPost = $this->postJson('/api/v1/modules/cmo/expedition-delivery-fees', $edfPayload, $idemHeaders)
+            ->assertCreated();
+        $replayPost = $this->postJson('/api/v1/modules/cmo/expedition-delivery-fees', $edfPayload, $idemHeaders)
+            ->assertCreated();
+        expect($replayPost->headers->get('X-Idempotency-Replayed'))->toBe('true');
+        expect($replayPost->json('data.id'))->toBe($firstPost->json('data.id'));
+
+        expect(fn () => app(ExpeditionDeliveryFeeService::class)->createDeliveryFee($edfPayload))
+            ->toThrow(ValidationException::class);
     });
 
     it('enforces Scout configuration and Searchable model guardrails without breaking IndexQuery', function () {

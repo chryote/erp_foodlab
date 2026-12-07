@@ -4,9 +4,9 @@ import { type CrudFieldConfig, CrudModal } from '@/components/ui';
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
 import { useExpeditionCrudResource } from '@/lib/cmoResources';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
-import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { ExpeditionDeliveryFeeModal } from './ExpeditionDeliveryFeeModal';
 
-type ExpeditionSortKey = 'name' | 'delivery_fee';
+type ExpeditionSortKey = 'name';
 type SortDirection = 'asc' | 'desc';
 
 export interface InputEkspedisiCrudModalProps {
@@ -33,6 +33,8 @@ export const InputEkspedisiCrudModal: React.FC<
 
   const [search, setSearch] = useState('');
   const [debouncedSearch, submitSearch] = useDebouncedSearch(search);
+  const [managingFeesExpedition, setManagingFeesExpedition] =
+    useState<Expedition | null>(null);
   const [sort, setSort] = useState<{
     key: ExpeditionSortKey;
     direction: SortDirection;
@@ -63,6 +65,7 @@ export const InputEkspedisiCrudModal: React.FC<
     if (!isOpen) {
       setSearch('');
       setSort(null);
+      setManagingFeesExpedition(null);
       clearError();
     }
   }, [isOpen, clearError]);
@@ -81,18 +84,6 @@ export const InputEkspedisiCrudModal: React.FC<
         placeholder: 'Contoh: JNE Express',
         sortable: true,
       },
-      {
-        key: 'delivery_fee',
-        label: 'Biaya Pengiriman (Rp)',
-        type: 'decimal',
-        placeholder: 'Contoh: 15.000',
-        defaultValue: '0',
-        optional: true,
-        sortable: true,
-        renderValue: (row) => formatCapitalIdr(Number(row.delivery_fee ?? 0)),
-        filterText: (row) =>
-          `${row.delivery_fee ?? 0} ${formatCapitalIdr(Number(row.delivery_fee ?? 0))}`,
-      },
     ],
     []
   );
@@ -101,22 +92,19 @@ export const InputEkspedisiCrudModal: React.FC<
     values: Record<string, string>
   ): ExpeditionPayload | null => {
     const name = (values.name ?? '').trim();
-    const rawFee = (values.delivery_fee ?? '').trim();
-    const parsedFee = rawFee === '' ? 0 : Number(rawFee);
 
-    if (!name || !Number.isFinite(parsedFee) || parsedFee < 0) {
+    if (!name) {
       return null;
     }
 
     return {
       ...(activeCompany ? { company_owner_id: activeCompany.id } : {}),
       name,
-      delivery_fee: Math.round(parsedFee * 100) / 100,
     };
   };
 
   const handleSort = (key: string) => {
-    if (key !== 'name' && key !== 'delivery_fee') {
+    if (key !== 'name') {
       return;
     }
     setSort((current) =>
@@ -130,23 +118,33 @@ export const InputEkspedisiCrudModal: React.FC<
   };
 
   return (
-    <CrudModal
-      isOpen={isOpen}
-      pageMode={pageMode}
-      title="Input Ekspedisi"
-      subtitle={
-        activeCompany
-          ? `Kelola master ekspedisi dan biaya pengiriman untuk ${activeCompany.name}`
-          : 'Kelola master ekspedisi dan biaya pengiriman'
-      }
-      testId="input-ekspedisi-crud-modal"
-      resetKey={String(activeCompany?.id ?? 0)}
-      layout="split"
-      labelPlacement="left"
-      modalSize="expanded"
-      pageSize={10}
-      fields={expeditionFields}
-      emptyMessage="Belum ada data ekspedisi."
+    <>
+      <CrudModal
+        isOpen={isOpen}
+        pageMode={pageMode}
+        title="Input Ekspedisi"
+        subtitle={
+          activeCompany
+            ? `Kelola master ekspedisi dan tarif ongkos kirim untuk ${activeCompany.name}`
+            : 'Kelola master ekspedisi dan tarif ongkos kirim'
+        }
+        testId="input-ekspedisi-crud-modal"
+        resetKey={String(activeCompany?.id ?? 0)}
+        layout="split"
+        labelPlacement="left"
+        modalSize="expanded"
+        pageSize={10}
+        fields={expeditionFields}
+        rowActions={[
+          {
+            key: 'manage-fees',
+            label: 'Tarif Ongkir',
+            variant: 'secondary',
+            testId: (row) => `manage-fees-row-${row.id}`,
+            onClick: (row) => setManagingFeesExpedition(row),
+          },
+        ]}
+        emptyMessage="Belum ada data ekspedisi."
       items={expeditions}
       displayItems={pageMode ? expeditions : undefined}
       searchValue={pageMode ? search : undefined}
@@ -202,6 +200,11 @@ export const InputEkspedisiCrudModal: React.FC<
       onDelete={async (id) => {
         await removeExpedition(id);
       }}
-    />
+      />
+      <ExpeditionDeliveryFeeModal
+        expedition={managingFeesExpedition}
+        onClose={() => setManagingFeesExpedition(null)}
+      />
+    </>
   );
 };
