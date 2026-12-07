@@ -14,10 +14,14 @@ use App\Models\TaxStatus;
 use App\Models\User;
 use App\Modules\CHO\Services\ChoRoleService;
 use App\Modules\CHO\Services\ChoUserService;
+use Database\Seeders\EnsureRbacSeeder;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 describe('Spatie Permission & CHO Manajemen User RBAC', function () {
@@ -226,5 +230,43 @@ describe('Spatie Permission & CHO Manajemen User RBAC', function () {
         $superRole = Role::query()->where('name', User::SUPERADMIN_ROLE)->firstOrFail();
         $this->deleteJson("/api/v1/modules/cho/roles/{$superRole->id}")->assertUnprocessable();
         $this->deleteJson("/api/v1/modules/cho/roles/{$opsViewerRoleId}")->assertUnprocessable();
+    });
+
+    it('runs EnsureRbacSeeder non-destructively and assigns superadmin to admin@foodlab.test when missing', function () {
+        // Simulate an existing production DB before RBAC was seeded:
+        // admin@foodlab.test exists with no roles, and staff role has customized permissions.
+        DB::table('model_has_roles')->delete();
+        DB::table('model_has_permissions')->delete();
+        DB::table('role_has_permissions')->delete();
+        Role::query()->delete();
+        Permission::query()->delete();
+
+        $admin = User::factory()->create([
+            'name' => 'ERP Administrator',
+            'email' => 'admin@foodlab.test',
+        ]);
+
+        $customPermission = Permission::findOrCreate(MenuPermission::CFO_VIEW_OPERASIONAL->value, 'web');
+        $staffRole = Role::findOrCreate('staff', 'web');
+        $staffRole->syncPermissions([$customPermission]);
+
+        Artisan::call('db:seed', ['--class' => EnsureRbacSeeder::class, '--force' => true]);
+
+        $admin->refresh();
+        expect($admin->hasRole(User::SUPERADMIN_ROLE))->toBeTrue()
+            ->and(Role::query()->where('name', 'cfo')->exists())->toBeTrue()
+            ->and(Role::query()->where('name', User::SUPERADMIN_ROLE)->firstOrFail()->permissions()->count())
+                ->toBe(count(MenuPermission::values()))
+            ->and($staffRole->fresh()->permissions->pluck('name')->all())
+                ->toBe([MenuPermission::CFO_VIEW_OPERASIONAL->value]);
+
+        // Re-running EnsureRbacSeeder is idempotent and preserves intentional demotion when another superadmin exists.
+        $otherSuperadmin = User::factory()->create(['email' => 'backup-admin@foodlab.test']);
+        $otherSuperadmin->assignRole(User::SUPERADMIN_ROLE);
+        $admin->syncRoles(['staff']);
+
+        Artisan::call('db:seed', ['--class' => EnsureRbacSeeder::class, '--force' => true]);
+
+        expect($admin->fresh()->getRoleNames()->all())->toBe(['staff']);
     });
 });
