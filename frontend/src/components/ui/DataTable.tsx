@@ -19,6 +19,7 @@ export interface DataTableColumn<T> {
 }
 
 export interface DataTableSearchProps {
+  className?: string;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
   searchLabel?: string;
@@ -54,6 +55,7 @@ export interface DataTableProps<T> extends DataTableSearchProps {
 }
 
 export function DataTableSearch({
+  className,
   searchValue,
   onSearchChange,
   searchLabel = 'Cari data',
@@ -76,7 +78,10 @@ export function DataTableSearch({
 
   return (
     <form
-      className="flex flex-col gap-2 pb-3 sm:flex-row sm:items-center sm:justify-between"
+      className={cn(
+        'flex flex-col gap-2 pb-3 sm:flex-row sm:items-center sm:justify-between',
+        className
+      )}
       onSubmit={(event) => {
         event.preventDefault();
         onSearchSubmit?.();
