@@ -30,9 +30,10 @@ ps: ## List running containers
 logs: ## Follow container logs
 	docker compose logs -f
 
-deploy: ## Production/staging deploy: build/start containers, migrate, sync/import Scout, optimize caches, restart queue
+deploy: ## Production/staging deploy: build/start containers, migrate, ensure RBAC roles, sync/import Scout, optimize caches, restart queue
 	docker compose up -d --build --wait
 	docker compose exec -T app php artisan migrate --force
+	docker compose exec -T app php artisan db:seed --class=EnsureRbacSeeder --force
 	$(MAKE) scout-sync
 	$(MAKE) scout-import
 	docker compose exec -T app php artisan optimize

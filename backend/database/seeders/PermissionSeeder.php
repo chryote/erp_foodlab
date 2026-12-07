@@ -19,6 +19,22 @@ class PermissionSeeder extends Seeder
 
     public static function seedDefaults(): void
     {
+        self::syncRoles(overwriteExistingRoles: true, assignAdminRole: false);
+    }
+
+    /**
+     * Non-destructive, idempotent RBAC bootstrap for production deployments:
+     * - Creates any missing MenuPermission entries and default roles without overwriting
+     *   customized permissions on existing non-superadmin roles.
+     * - Ensures admin@foodlab.test receives superadmin if it exists with no roles (or if no superadmin exists yet).
+     */
+    public static function ensureDefaults(): void
+    {
+        self::syncRoles(overwriteExistingRoles: false, assignAdminRole: true);
+    }
+
+    private static function syncRoles(bool $overwriteExistingRoles, bool $assignAdminRole): void
+    {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $allPermissionNames = MenuPermission::values();
@@ -27,7 +43,35 @@ class PermissionSeeder extends Seeder
             Permission::findOrCreate($permissionName, 'web');
         }
 
-        $roleDefinitions = [
+        foreach (self::roleDefinitions($allPermissionNames) as $roleName => $permissions) {
+            $existing = Role::query()
+                ->where('name', $roleName)
+                ->where('guard_name', 'web')
+                ->first();
+
+            if ($existing === null) {
+                $role = Role::findOrCreate($roleName, 'web');
+                $role->syncPermissions($permissions);
+            } elseif ($overwriteExistingRoles || $roleName === User::SUPERADMIN_ROLE) {
+                $existing->syncPermissions($permissions);
+            }
+        }
+
+        if ($assignAdminRole) {
+            self::ensureAdminSuperadminRole();
+        }
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        UserAuthzCache::bumpVersion();
+    }
+
+    /**
+     * @param  list<string>  $allPermissionNames
+     * @return array<string, list<string>>
+     */
+    private static function roleDefinitions(array $allPermissionNames): array
+    {
+        return [
             User::SUPERADMIN_ROLE => $allPermissionNames,
             'cfo' => MenuPermission::valuesForModule('CFO'),
             'cho' => MenuPermission::valuesForModule('CHO'),
@@ -42,13 +86,24 @@ class PermissionSeeder extends Seeder
                 MenuPermission::CPO_VIEW_PAKET_AWAL->value,
             ],
         ];
+    }
 
-        foreach ($roleDefinitions as $roleName => $permissions) {
-            $role = Role::findOrCreate($roleName, 'web');
-            $role->syncPermissions($permissions);
+    private static function ensureAdminSuperadminRole(): void
+    {
+        $admin = User::query()
+            ->whereRaw('LOWER(email) = ?', ['admin@foodlab.test'])
+            ->first();
+
+        if ($admin === null || $admin->hasRole(User::SUPERADMIN_ROLE)) {
+            return;
         }
 
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
-        UserAuthzCache::bumpVersion();
+        $hasAnyRole = $admin->roles()->exists();
+        $hasAnySuperadmin = User::role(User::SUPERADMIN_ROLE, 'web')->exists();
+
+        if (! $hasAnyRole || ! $hasAnySuperadmin) {
+            $admin->assignRole(User::SUPERADMIN_ROLE);
+            UserAuthzCache::forgetForUser((int) $admin->getKey());
+        }
     }
 }
