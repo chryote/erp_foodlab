@@ -20,7 +20,6 @@ import {
   Badge,
   Button,
   ConfirmDialog,
-  DecimalInput,
   SelectInput,
   SummaryBanner,
   TextInput,
@@ -912,6 +911,70 @@ export const PaymentPacketWizardPanel: React.FC<
     );
   }, [activeCompany, items]);
 
+  const activeDefaultPackageId = Number(
+    selectedPackageObj?.id ??
+      defaultPackageId ??
+      draftPacket?.default_package_id ??
+      0
+  );
+
+  const currentPackageItems = useMemo(() => {
+    const allowedIds = new Set<number>();
+    const fallbackItemsById = new Map<number, Item>();
+
+    for (const row of defaultItemRows) {
+      const id = Number(row.item_id);
+      if (Number.isFinite(id) && id > 0) {
+        allowedIds.add(id);
+      }
+    }
+
+    for (const ing of selectedPackageObj?.ingredients ?? []) {
+      const id = Number(ing.item_id);
+      if (Number.isFinite(id) && id > 0) {
+        allowedIds.add(id);
+        if (ing.item) {
+          fallbackItemsById.set(id, ing.item);
+        }
+      }
+    }
+
+    if (activeDefaultPackageId > 0) {
+      for (const ing of ingredients) {
+        if (Number(ing.default_package_id) === activeDefaultPackageId) {
+          const id = Number(ing.item_id);
+          if (Number.isFinite(id) && id > 0) {
+            allowedIds.add(id);
+            if (ing.item) {
+              fallbackItemsById.set(id, ing.item);
+            }
+          }
+        }
+      }
+    }
+
+    const ownerItemsById = new Map<number, Item>();
+    for (const item of ownerItems) {
+      ownerItemsById.set(Number(item.id), item);
+    }
+
+    const resolved: Item[] = [];
+    for (const id of allowedIds) {
+      const matched = ownerItemsById.get(id) ?? fallbackItemsById.get(id);
+      if (matched) {
+        resolved.push(matched);
+      }
+    }
+
+    return resolved;
+  }, [
+    activeDefaultPackageId,
+    defaultItemRows,
+    ingredients,
+    ownerItems,
+    selectedPackageObj,
+  ]);
+
   const addedAdditionalItemIds = useMemo(
     () => new Set(additionalRows.map((row) => row.item_id)),
     [additionalRows]
@@ -919,7 +982,7 @@ export const PaymentPacketWizardPanel: React.FC<
 
   const selectableAdditionalItems = useMemo(() => {
     const term = itemSearch.trim().toLowerCase();
-    return ownerItems.filter((item) => {
+    return currentPackageItems.filter((item) => {
       if (addedAdditionalItemIds.has(Number(item.id))) {
         return false;
       }
@@ -931,7 +994,54 @@ export const PaymentPacketWizardPanel: React.FC<
         (item.code ?? '').toLowerCase().includes(term)
       );
     });
-  }, [addedAdditionalItemIds, itemSearch, ownerItems]);
+  }, [addedAdditionalItemIds, currentPackageItems, itemSearch]);
+
+  const additionalItemPriceById = useMemo(() => {
+    const map = new Map<number, number>();
+
+    const registerIngredient = (ing: Ingredient) => {
+      const id = Number(ing.item_id);
+      const price = Number(ing.price);
+      if (!Number.isFinite(id) || !Number.isFinite(price) || price < 0) {
+        return;
+      }
+      map.set(id, price);
+    };
+
+    if (activeDefaultPackageId > 0) {
+      for (const ing of ingredients) {
+        if (Number(ing.default_package_id) === activeDefaultPackageId) {
+          registerIngredient(ing);
+        }
+      }
+    }
+
+    for (const ing of selectedPackageObj?.ingredients ?? []) {
+      registerIngredient(ing);
+    }
+
+    for (const row of defaultItemRows) {
+      const price = Number(row.price);
+      if (Number.isFinite(price) && price >= 0) {
+        map.set(Number(row.item_id), price);
+      }
+    }
+
+    return map;
+  }, [
+    activeDefaultPackageId,
+    defaultItemRows,
+    ingredients,
+    selectedPackageObj,
+  ]);
+
+  const resolveAdditionalItemPrice = useCallback(
+    (itemId: number): string => {
+      const resolved = additionalItemPriceById.get(Number(itemId));
+      return resolved !== undefined ? String(resolved) : '0';
+    },
+    [additionalItemPriceById]
+  );
 
   const handleAddAdditionalItem = (item: Item) => {
     setLocalError(null);
@@ -948,7 +1058,7 @@ export const PaymentPacketWizardPanel: React.FC<
         item_name: item.name,
         item_code: item.code ?? '-',
         quantity: '1',
-        price: '0',
+        price: resolveAdditionalItemPrice(itemId),
       },
     ]);
     setNextRowId((prev) => prev + 1);
@@ -958,7 +1068,7 @@ export const PaymentPacketWizardPanel: React.FC<
 
   const handleUpdateAdditionalRow = (
     rowId: number,
-    patch: Partial<Pick<WizardPacketItemDraft, 'quantity' | 'price'>>
+    patch: Partial<Pick<WizardPacketItemDraft, 'quantity'>>
   ) => {
     setLocalError(null);
     setAdditionalRows((prev) =>
@@ -1662,11 +1772,11 @@ export const PaymentPacketWizardPanel: React.FC<
               labelPlacement="left"
               autoComplete="off"
               placeholder={
-                ownerItems.length === 0
-                  ? 'Tidak ada item tersedia'
+                currentPackageItems.length === 0
+                  ? 'Tidak ada item pada paket default'
                   : 'Cari item bahan baku tambahan...'
               }
-              disabled={ownerItems.length === 0}
+              disabled={currentPackageItems.length === 0}
               value={itemSearch}
               onFocus={() => setDropdownOpen(true)}
               onChange={(e) => {
@@ -1675,7 +1785,7 @@ export const PaymentPacketWizardPanel: React.FC<
               }}
             />
 
-            {dropdownOpen && ownerItems.length > 0 && (
+            {dropdownOpen && currentPackageItems.length > 0 && (
               <div
                 role="listbox"
                 data-testid="payment-packet-additional-item-dropdown"
@@ -1683,7 +1793,7 @@ export const PaymentPacketWizardPanel: React.FC<
               >
                 {selectableAdditionalItems.length === 0 ? (
                   <div className="px-3 py-2 text-xs text-muted-foreground">
-                    {addedAdditionalItemIds.size >= ownerItems.length
+                    {addedAdditionalItemIds.size >= currentPackageItems.length
                       ? 'Semua item sudah ditambahkan.'
                       : 'Item tidak ditemukan.'}
                   </div>
@@ -1703,7 +1813,12 @@ export const PaymentPacketWizardPanel: React.FC<
                         {item.name}
                       </span>
                       <span className="ml-2 shrink-0 text-[11px] text-muted-foreground">
-                        {item.code || '-'}
+                        {item.code ? `${item.code} • ` : ''}
+                        {formatCapitalIdr(
+                          parseFloat(
+                            resolveAdditionalItemPrice(Number(item.id))
+                          ) || 0
+                        )}
                       </span>
                     </button>
                   ))
@@ -1777,16 +1892,13 @@ export const PaymentPacketWizardPanel: React.FC<
                           />
                         </td>
                         <td className="px-2.5 py-2">
-                          <DecimalInput
+                          <span
                             id={`additional-item-price-${idx}`}
                             data-testid={`additional-item-price-${idx}`}
-                            value={row.price}
-                            onChange={(rawValue) =>
-                              handleUpdateAdditionalRow(row.rowId, {
-                                price: rawValue,
-                              })
-                            }
-                          />
+                            className="font-medium text-foreground"
+                          >
+                            {formatCapitalIdr(parseFloat(row.price) || 0)}
+                          </span>
                         </td>
                         <td
                           data-testid={`additional-item-total-${idx}`}
