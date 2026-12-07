@@ -58,7 +58,21 @@ const defaultPackages: apiClient.DefaultPackage[] = [
     company: companies[0],
     packet_category: { id: 1, name: 'Premium' },
     packet: { id: 11, name: 'Paket Sultan B' },
-    ingredients: [],
+    ingredients: [
+      {
+        id: 2,
+        default_package_id: 102,
+        item_id: 202,
+        price: 50000,
+        item: {
+          id: 202,
+          company_id: 21,
+          code: 'BHN-02',
+          name: 'Saus Signature',
+          type: 'Bahan',
+        },
+      },
+    ],
   },
 ];
 
@@ -251,8 +265,11 @@ describe('CMO PaymentPacketWizard CRUD', () => {
       meta: { count: itemPackets.length },
     });
     vi.mocked(apiClient.fetchIngredients).mockResolvedValue({
-      data: defaultPackages[0].ingredients ?? [],
-      meta: { count: 1 },
+      data: [
+        ...(defaultPackages[0].ingredients ?? []),
+        ...(defaultPackages[1].ingredients ?? []),
+      ],
+      meta: { count: 2 },
     });
     vi.mocked(apiClient.fetchProvinsi).mockResolvedValue({
       data: provinsiList,
@@ -626,11 +643,12 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     fireEvent.focus(searchInput);
     fireEvent.click(await screen.findByTestId('additional-item-option-202'));
 
+    const priceDisplay = screen.getByTestId('additional-item-price-0');
+    expect(priceDisplay.tagName).not.toBe('INPUT');
+    expect(priceDisplay).toHaveTextContent('50.000');
+
     fireEvent.change(screen.getByTestId('additional-item-qty-0'), {
       target: { value: '2' },
-    });
-    fireEvent.change(screen.getByTestId('additional-item-price-0'), {
-      target: { value: '50000' },
     });
 
     expect(screen.getByTestId('additional-item-total-0')).toHaveTextContent('100.000');

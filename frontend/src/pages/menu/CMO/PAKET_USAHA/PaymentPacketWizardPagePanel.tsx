@@ -20,7 +20,6 @@ import {
   Badge,
   Button,
   ConfirmDialog,
-  DecimalInput,
   SelectInput,
   SummaryBanner,
   TextInput,
@@ -933,6 +932,70 @@ export const PaymentPacketWizardPanel: React.FC<
     });
   }, [addedAdditionalItemIds, itemSearch, ownerItems]);
 
+  const additionalItemPriceById = useMemo(() => {
+    const map = new Map<number, number>();
+
+    const registerIngredient = (ing: Ingredient, overwrite: boolean) => {
+      const id = Number(ing.item_id);
+      const price = Number(ing.price);
+      if (!Number.isFinite(id) || !Number.isFinite(price) || price < 0) {
+        return;
+      }
+      const existing = map.get(id);
+      if (overwrite || existing === undefined || (existing === 0 && price > 0)) {
+        map.set(id, price);
+      }
+    };
+
+    for (const pkg of availableDefaultPackages) {
+      for (const ing of pkg.ingredients ?? []) {
+        registerIngredient(ing, false);
+      }
+    }
+    for (const ing of ingredients) {
+      registerIngredient(ing, false);
+    }
+
+    const activePkgId = Number(
+      selectedPackageObj?.id ?? defaultPackageId ?? draftPacket?.default_package_id ?? 0
+    );
+    if (activePkgId > 0) {
+      for (const ing of ingredients) {
+        if (Number(ing.default_package_id) === activePkgId) {
+          registerIngredient(ing, true);
+        }
+      }
+    }
+
+    for (const ing of selectedPackageObj?.ingredients ?? []) {
+      registerIngredient(ing, true);
+    }
+
+    for (const row of defaultItemRows) {
+      const price = Number(row.price);
+      if (Number.isFinite(price) && price >= 0) {
+        map.set(Number(row.item_id), price);
+      }
+    }
+
+    return map;
+  }, [
+    availableDefaultPackages,
+    defaultItemRows,
+    defaultPackageId,
+    draftPacket?.default_package_id,
+    ingredients,
+    selectedPackageObj,
+  ]);
+
+  const resolveAdditionalItemPrice = useCallback(
+    (itemId: number): string => {
+      const resolved = additionalItemPriceById.get(Number(itemId));
+      return resolved !== undefined ? String(resolved) : '0';
+    },
+    [additionalItemPriceById]
+  );
+
   const handleAddAdditionalItem = (item: Item) => {
     setLocalError(null);
     onClearExternalError();
@@ -948,7 +1011,7 @@ export const PaymentPacketWizardPanel: React.FC<
         item_name: item.name,
         item_code: item.code ?? '-',
         quantity: '1',
-        price: '0',
+        price: resolveAdditionalItemPrice(itemId),
       },
     ]);
     setNextRowId((prev) => prev + 1);
@@ -958,7 +1021,7 @@ export const PaymentPacketWizardPanel: React.FC<
 
   const handleUpdateAdditionalRow = (
     rowId: number,
-    patch: Partial<Pick<WizardPacketItemDraft, 'quantity' | 'price'>>
+    patch: Partial<Pick<WizardPacketItemDraft, 'quantity'>>
   ) => {
     setLocalError(null);
     setAdditionalRows((prev) =>
@@ -1703,7 +1766,12 @@ export const PaymentPacketWizardPanel: React.FC<
                         {item.name}
                       </span>
                       <span className="ml-2 shrink-0 text-[11px] text-muted-foreground">
-                        {item.code || '-'}
+                        {item.code ? `${item.code} • ` : ''}
+                        {formatCapitalIdr(
+                          parseFloat(
+                            resolveAdditionalItemPrice(Number(item.id))
+                          ) || 0
+                        )}
                       </span>
                     </button>
                   ))
@@ -1777,16 +1845,13 @@ export const PaymentPacketWizardPanel: React.FC<
                           />
                         </td>
                         <td className="px-2.5 py-2">
-                          <DecimalInput
+                          <span
                             id={`additional-item-price-${idx}`}
                             data-testid={`additional-item-price-${idx}`}
-                            value={row.price}
-                            onChange={(rawValue) =>
-                              handleUpdateAdditionalRow(row.rowId, {
-                                price: rawValue,
-                              })
-                            }
-                          />
+                            className="font-medium text-foreground"
+                          >
+                            {formatCapitalIdr(parseFloat(row.price) || 0)}
+                          </span>
                         </td>
                         <td
                           data-testid={`additional-item-total-${idx}`}
