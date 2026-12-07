@@ -43,6 +43,7 @@ describe('CPO Input Packing menu deprecation', () => {
 
   it('excludes Input Packing from CPO_MENU_ITEMS, CPO horizontal menu, and menu routes', async () => {
     expect(CPO_MENU_ITEMS.map((item) => item.code)).toEqual([
+      'MASTER_EKSPEDISI',
       'INPUT_ITEM',
       'INPUT_PAKET',
     ]);

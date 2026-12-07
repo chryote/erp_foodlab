@@ -4,7 +4,7 @@ import { CascadingHorizontalMenu } from '@/components/ui/HorizontalMenuCard';
 import { CMO_PAGE_MENU_ITEMS } from '@/pages/menu/CMO/cmoMenuItems';
 
 describe('CMO payment packet navigation', () => {
-  it('shows direct links to expedition management, payment packet input, and outlet distribution', () => {
+  it('shows payment packet input and outlet distribution without expedition management', () => {
     const onSelect = vi.fn();
 
     expect(
@@ -14,11 +14,6 @@ describe('CMO payment packet navigation', () => {
         hasChildren: Boolean(children?.length),
       }))
     ).toEqual([
-      {
-        code: 'INPUT_EKSPEDISI',
-        title: 'Kelola ekspedisi',
-        hasChildren: false,
-      },
       {
         code: 'PAKET_USAHA',
         title: 'Input paket pembayaran',
@@ -41,9 +36,6 @@ describe('CMO payment packet navigation', () => {
       />
     );
 
-    const expeditionLink = screen.getByTestId(
-      'horizontal-menu-card-INPUT_EKSPEDISI'
-    );
     const paymentPacketLink = screen.getByTestId(
       'horizontal-menu-card-PAKET_USAHA'
     );
@@ -51,13 +43,14 @@ describe('CMO payment packet navigation', () => {
       'horizontal-menu-card-LIHAT_PETA_PERSEBARAN'
     );
 
-    fireEvent.click(expeditionLink);
+    expect(
+      screen.queryByTestId('horizontal-menu-card-INPUT_EKSPEDISI')
+    ).not.toBeInTheDocument();
     fireEvent.click(paymentPacketLink);
     fireEvent.click(distributionMapLink);
 
     expect(onSelect).toHaveBeenNthCalledWith(1, CMO_PAGE_MENU_ITEMS[0]);
     expect(onSelect).toHaveBeenNthCalledWith(2, CMO_PAGE_MENU_ITEMS[1]);
-    expect(onSelect).toHaveBeenNthCalledWith(3, CMO_PAGE_MENU_ITEMS[2]);
     expect(
       screen.queryByTestId('horizontal-submenu-PAKET_USAHA')
     ).not.toBeInTheDocument();

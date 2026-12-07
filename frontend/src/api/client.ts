@@ -3136,13 +3136,25 @@ export async function fetchProvinsi(
 export async function fetchKabupatenKotas(params: {
   provinsi_id?: number;
   search?: string;
+  page?: number;
+  per_page?: number;
+  sort?: string;
 }): Promise<WilayahListResponse<KabupatenKota>> {
   const query = new URLSearchParams();
+  if (params.page !== undefined) {
+    query.set('page', String(params.page));
+  }
+  if (params.per_page !== undefined) {
+    query.set('per_page', String(params.per_page));
+  }
   if (params.provinsi_id !== undefined) {
     query.set('filter[provinsi_id]', String(params.provinsi_id));
   }
   if (params.search?.trim()) {
     query.set('filter[search]', params.search.trim());
+  }
+  if (params.sort) {
+    query.set('sort', params.sort);
   }
   const qs = query.toString();
   return requestJson<WilayahListResponse<KabupatenKota>>(

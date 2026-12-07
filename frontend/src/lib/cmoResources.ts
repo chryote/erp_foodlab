@@ -134,6 +134,7 @@ export function groupDefaultPackagesByBrand(
 }
 
 export const CMO_LIST_PAGE_SIZE = 10;
+export const WILAYAH_LIST_PAGE_SIZE = 20;
 
 function getNextCmoListPage<T>(
   response: { data: T[]; meta: { last_page?: number } },
@@ -157,6 +158,62 @@ function getErrorMessage(err: unknown, fallback: string): string | null {
     }
   }
   return err instanceof Error ? err.message : fallback;
+}
+
+export function useInfiniteProvinsiQuery(search = '', enabled = false) {
+  const searchTerm = search.trim();
+  return useInfiniteQuery({
+    queryKey: [...cmoQueryKeys.wilayahProvinsi, 'infinite', searchTerm],
+    queryFn: ({ pageParam }) =>
+      fetchProvinsi({
+        page: pageParam,
+        per_page: WILAYAH_LIST_PAGE_SIZE,
+        search: searchTerm || undefined,
+        sort: 'name,id',
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextCmoListPage(
+        lastPage,
+        lastPageParam,
+        WILAYAH_LIST_PAGE_SIZE
+      ),
+    enabled,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useInfiniteKabupatenKotasQuery(
+  provinsiId: number | null,
+  search = '',
+  enabled = false
+) {
+  const searchTerm = search.trim();
+  return useInfiniteQuery({
+    queryKey: [
+      ...cmoQueryKeys.wilayahKabupaten,
+      'infinite',
+      provinsiId,
+      searchTerm,
+    ],
+    queryFn: ({ pageParam }) =>
+      fetchKabupatenKotas({
+        ...(provinsiId !== null ? { provinsi_id: provinsiId } : {}),
+        page: pageParam,
+        per_page: WILAYAH_LIST_PAGE_SIZE,
+        search: searchTerm || undefined,
+        sort: 'name,id',
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextCmoListPage(
+        lastPage,
+        lastPageParam,
+        WILAYAH_LIST_PAGE_SIZE
+      ),
+    enabled,
+    staleTime: 5 * 60 * 1000,
+  });
 }
 
 export function useInfiniteExpeditionsQuery(
@@ -972,7 +1029,9 @@ export function useExpeditionDeliveryFeeCrudResource(
   expeditionId: number | null,
   enabled: boolean,
   provinsiId: number | null = null,
-  search = ''
+  search = '',
+  kabupatenKotaId: number | null = null,
+  sort = 'provinsi_id,kabupaten_kota_id,min_weight,id'
 ) {
   const queryClient = useQueryClient();
   const [mutationError, setMutationError] = useState<string | null>(null);
@@ -983,7 +1042,9 @@ export function useExpeditionDeliveryFeeCrudResource(
       'infinite',
       expeditionId,
       provinsiId,
+      kabupatenKotaId,
       search,
+      sort,
     ],
     queryFn: ({ pageParam }) =>
       fetchExpeditionDeliveryFees({
@@ -991,7 +1052,9 @@ export function useExpeditionDeliveryFeeCrudResource(
         per_page: CMO_LIST_PAGE_SIZE,
         expedition_id: expeditionId ?? undefined,
         provinsi_id: provinsiId ?? undefined,
+        kabupaten_kota_id: kabupatenKotaId ?? undefined,
         search: search.trim() || undefined,
+        sort,
       }),
     initialPageParam: 1,
     getNextPageParam: (lastPage, _allPages, lastPageParam) =>
@@ -1100,7 +1163,8 @@ export function useExpeditionDeliveryQuotesQuery(
   kabupatenKotaId: number | null,
   weight: number | null,
   companyOwnerId: number | null,
-  enabled = true
+  enabled = true,
+  defaultPackageId: number | null = null
 ) {
   return useQuery<ExpeditionDeliveryQuote[]>({
     queryKey: [
@@ -1109,6 +1173,7 @@ export function useExpeditionDeliveryQuotesQuery(
       kabupatenKotaId,
       weight,
       companyOwnerId,
+      defaultPackageId,
     ],
     queryFn: async () => {
       if (provinsiId === null) {
@@ -1119,6 +1184,7 @@ export function useExpeditionDeliveryQuotesQuery(
         kabupaten_kota_id: kabupatenKotaId,
         weight: weight ?? 0,
         company_owner_id: companyOwnerId,
+        default_package_id: defaultPackageId,
       });
       return res?.data ?? [];
     },

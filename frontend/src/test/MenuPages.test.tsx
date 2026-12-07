@@ -57,7 +57,7 @@ describe('Dashboard menu pages', () => {
     ).not.toBeNull();
   });
 
-  it('keeps the CPO menu flat with only the three active pages', () => {
+  it('shows the active CPO dashboard pages, including expedition pages', () => {
     const cpoMenu = COMPANY_MENU_MODULES.find(
       (module) => module.code === 'CPO'
     );
@@ -69,6 +69,8 @@ describe('Dashboard menu pages', () => {
       { code: 'KELOLA_VENDOR', title: 'Kelola Vendor', hasChildren: false },
       { code: 'INPUT_ITEM', title: 'Kelola Item', hasChildren: false },
       { code: 'INPUT_PAKET', title: 'Kelola Paket Awal', hasChildren: false },
+      { code: 'MASTER_EKSPEDISI', title: 'Ekspedisi & tarif', hasChildren: false },
+      { code: 'SIMULASI_ONGKIR', title: 'Simulasi ongkir', hasChildren: false },
     ]);
 
     cpoMenu?.items.forEach((menuItem) => {
@@ -83,28 +85,43 @@ describe('Dashboard menu pages', () => {
     ).toBeNull();
   });
 
-  it('places Kelola ekspedisi in the CMO menu and keeps its current route', () => {
+  it('moves expedition management from CMO to CPO', () => {
     const cmoMenu = COMPANY_MENU_MODULES.find(
       (module) => module.code === 'CMO'
     );
-    const expeditionMenu = cmoMenu?.items.find(
-      (menuItem) => menuItem.code === 'INPUT_EKSPEDISI'
+    const cpoMenu = COMPANY_MENU_MODULES.find(
+      (module) => module.code === 'CPO'
+    );
+    const expeditionMenu = cpoMenu?.items.find(
+      (menuItem) => menuItem.code === 'MASTER_EKSPEDISI'
+    );
+    const simulationMenu = cpoMenu?.items.find(
+      (menuItem) => menuItem.code === 'SIMULASI_ONGKIR'
     );
 
-    expect(expeditionMenu).toEqual(
-      expect.objectContaining({
-        code: 'INPUT_EKSPEDISI',
-        title: 'Kelola ekspedisi',
-      })
-    );
+    expect(cmoMenu?.items.some((menuItem) => menuItem.code === 'INPUT_EKSPEDISI')).toBe(false);
+    expect(expeditionMenu?.title).toBe('Ekspedisi & tarif');
+    expect(simulationMenu?.title).toBe('Simulasi ongkir');
 
-    const route = expeditionMenu
-      ? getDashboardMenuRoute(1, 'CMO', expeditionMenu)
+    const expeditionRoute = expeditionMenu
+      ? getDashboardMenuRoute(1, 'CPO', expeditionMenu)
       : '';
-    expect(route).toBe(
-      '/dashboard/company/1/menu/CMO/MASTER_EKSPEDISI/input-ekspedisi'
+    const simulationRoute = simulationMenu
+      ? getDashboardMenuRoute(1, 'CPO', simulationMenu)
+      : '';
+    expect(expeditionRoute).toBe(
+      '/dashboard/company/1/menu/CPO/MASTER_EKSPEDISI/direct'
     );
-    expect(getDashboardMenuPage(route)).not.toBeNull();
+    expect(simulationRoute).toBe(
+      '/dashboard/company/1/menu/CPO/SIMULASI_ONGKIR/direct'
+    );
+    expect(getDashboardMenuPage(expeditionRoute)).not.toBeNull();
+    expect(getDashboardMenuPage(simulationRoute)).not.toBeNull();
+    expect(
+      getDashboardMenuPage(
+        '/dashboard/company/1/menu/CMO/MASTER_EKSPEDISI/input-ekspedisi'
+      )
+    ).toBeNull();
   });
 
   it('places Input paket pembayaran in CMO and resolves its page', () => {

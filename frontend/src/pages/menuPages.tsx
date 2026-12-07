@@ -41,14 +41,6 @@ export const getDashboardMenuRoute = (
   menuItem: HorizontalMenuItem,
   childItem?: HorizontalMenuItem
 ) => {
-  if (
-    moduleCode === 'CMO' &&
-    menuItem.code === 'INPUT_EKSPEDISI' &&
-    !childItem
-  ) {
-    return `/dashboard/company/${companyId}/menu/CMO/MASTER_EKSPEDISI/input-ekspedisi`;
-  }
-
   return `/dashboard/company/${companyId}/menu/${moduleCode}/${menuItem.code}/${childItem ? toSlug(childItem.title) : 'direct'}`;
 };
 

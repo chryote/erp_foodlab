@@ -24,6 +24,7 @@ export interface ModalProps {
   pageMode?: boolean;
   title: string;
   subtitle?: string;
+  hideHeaderText?: boolean;
   testId?: string;
   maxWidthClass?: string;
   dialogClassName?: string;
@@ -68,6 +69,7 @@ export const Modal: React.FC<ModalProps> = ({
   pageMode = false,
   title,
   subtitle,
+  hideHeaderText = false,
   testId = 'ui-modal',
   maxWidthClass = 'max-w-3xl',
   dialogClassName,
@@ -117,13 +119,20 @@ export const Modal: React.FC<ModalProps> = ({
         )}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-6 py-4">
-          <div>
-            <h2 className="text-lg font-bold tracking-tight">{title}</h2>
-            {subtitle && (
-              <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
-            )}
-          </div>
+        <div
+          className={cn(
+            'flex shrink-0 items-start justify-between gap-4 border-b border-border px-6 py-4',
+            hideHeaderText && 'justify-end'
+          )}
+        >
+          {!hideHeaderText && (
+            <div>
+              <h2 className="text-lg font-bold tracking-tight">{title}</h2>
+              {subtitle && (
+                <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+              )}
+            </div>
+          )}
           <Button
             variant="secondary"
             aria-label="Tutup Modal"
