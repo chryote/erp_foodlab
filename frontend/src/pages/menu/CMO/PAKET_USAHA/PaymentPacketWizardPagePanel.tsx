@@ -911,6 +911,70 @@ export const PaymentPacketWizardPanel: React.FC<
     );
   }, [activeCompany, items]);
 
+  const activeDefaultPackageId = Number(
+    selectedPackageObj?.id ??
+      defaultPackageId ??
+      draftPacket?.default_package_id ??
+      0
+  );
+
+  const currentPackageItems = useMemo(() => {
+    const allowedIds = new Set<number>();
+    const fallbackItemsById = new Map<number, Item>();
+
+    for (const row of defaultItemRows) {
+      const id = Number(row.item_id);
+      if (Number.isFinite(id) && id > 0) {
+        allowedIds.add(id);
+      }
+    }
+
+    for (const ing of selectedPackageObj?.ingredients ?? []) {
+      const id = Number(ing.item_id);
+      if (Number.isFinite(id) && id > 0) {
+        allowedIds.add(id);
+        if (ing.item) {
+          fallbackItemsById.set(id, ing.item);
+        }
+      }
+    }
+
+    if (activeDefaultPackageId > 0) {
+      for (const ing of ingredients) {
+        if (Number(ing.default_package_id) === activeDefaultPackageId) {
+          const id = Number(ing.item_id);
+          if (Number.isFinite(id) && id > 0) {
+            allowedIds.add(id);
+            if (ing.item) {
+              fallbackItemsById.set(id, ing.item);
+            }
+          }
+        }
+      }
+    }
+
+    const ownerItemsById = new Map<number, Item>();
+    for (const item of ownerItems) {
+      ownerItemsById.set(Number(item.id), item);
+    }
+
+    const resolved: Item[] = [];
+    for (const id of allowedIds) {
+      const matched = ownerItemsById.get(id) ?? fallbackItemsById.get(id);
+      if (matched) {
+        resolved.push(matched);
+      }
+    }
+
+    return resolved;
+  }, [
+    activeDefaultPackageId,
+    defaultItemRows,
+    ingredients,
+    ownerItems,
+    selectedPackageObj,
+  ]);
+
   const addedAdditionalItemIds = useMemo(
     () => new Set(additionalRows.map((row) => row.item_id)),
     [additionalRows]
@@ -918,7 +982,7 @@ export const PaymentPacketWizardPanel: React.FC<
 
   const selectableAdditionalItems = useMemo(() => {
     const term = itemSearch.trim().toLowerCase();
-    return ownerItems.filter((item) => {
+    return currentPackageItems.filter((item) => {
       if (addedAdditionalItemIds.has(Number(item.id))) {
         return false;
       }
@@ -930,45 +994,30 @@ export const PaymentPacketWizardPanel: React.FC<
         (item.code ?? '').toLowerCase().includes(term)
       );
     });
-  }, [addedAdditionalItemIds, itemSearch, ownerItems]);
+  }, [addedAdditionalItemIds, currentPackageItems, itemSearch]);
 
   const additionalItemPriceById = useMemo(() => {
     const map = new Map<number, number>();
 
-    const registerIngredient = (ing: Ingredient, overwrite: boolean) => {
+    const registerIngredient = (ing: Ingredient) => {
       const id = Number(ing.item_id);
       const price = Number(ing.price);
       if (!Number.isFinite(id) || !Number.isFinite(price) || price < 0) {
         return;
       }
-      const existing = map.get(id);
-      if (overwrite || existing === undefined || (existing === 0 && price > 0)) {
-        map.set(id, price);
-      }
+      map.set(id, price);
     };
 
-    for (const pkg of availableDefaultPackages) {
-      for (const ing of pkg.ingredients ?? []) {
-        registerIngredient(ing, false);
-      }
-    }
-    for (const ing of ingredients) {
-      registerIngredient(ing, false);
-    }
-
-    const activePkgId = Number(
-      selectedPackageObj?.id ?? defaultPackageId ?? draftPacket?.default_package_id ?? 0
-    );
-    if (activePkgId > 0) {
+    if (activeDefaultPackageId > 0) {
       for (const ing of ingredients) {
-        if (Number(ing.default_package_id) === activePkgId) {
-          registerIngredient(ing, true);
+        if (Number(ing.default_package_id) === activeDefaultPackageId) {
+          registerIngredient(ing);
         }
       }
     }
 
     for (const ing of selectedPackageObj?.ingredients ?? []) {
-      registerIngredient(ing, true);
+      registerIngredient(ing);
     }
 
     for (const row of defaultItemRows) {
@@ -980,10 +1029,8 @@ export const PaymentPacketWizardPanel: React.FC<
 
     return map;
   }, [
-    availableDefaultPackages,
+    activeDefaultPackageId,
     defaultItemRows,
-    defaultPackageId,
-    draftPacket?.default_package_id,
     ingredients,
     selectedPackageObj,
   ]);
@@ -1725,11 +1772,11 @@ export const PaymentPacketWizardPanel: React.FC<
               labelPlacement="left"
               autoComplete="off"
               placeholder={
-                ownerItems.length === 0
-                  ? 'Tidak ada item tersedia'
+                currentPackageItems.length === 0
+                  ? 'Tidak ada item pada paket default'
                   : 'Cari item bahan baku tambahan...'
               }
-              disabled={ownerItems.length === 0}
+              disabled={currentPackageItems.length === 0}
               value={itemSearch}
               onFocus={() => setDropdownOpen(true)}
               onChange={(e) => {
@@ -1738,7 +1785,7 @@ export const PaymentPacketWizardPanel: React.FC<
               }}
             />
 
-            {dropdownOpen && ownerItems.length > 0 && (
+            {dropdownOpen && currentPackageItems.length > 0 && (
               <div
                 role="listbox"
                 data-testid="payment-packet-additional-item-dropdown"
@@ -1746,7 +1793,7 @@ export const PaymentPacketWizardPanel: React.FC<
               >
                 {selectableAdditionalItems.length === 0 ? (
                   <div className="px-3 py-2 text-xs text-muted-foreground">
-                    {addedAdditionalItemIds.size >= ownerItems.length
+                    {addedAdditionalItemIds.size >= currentPackageItems.length
                       ? 'Semua item sudah ditambahkan.'
                       : 'Item tidak ditemukan.'}
                   </div>

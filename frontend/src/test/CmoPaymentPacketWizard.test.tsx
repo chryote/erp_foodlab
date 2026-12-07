@@ -641,24 +641,25 @@ describe('CMO PaymentPacketWizard CRUD', () => {
 
     const searchInput = screen.getByTestId('payment-packet-additional-item-search');
     fireEvent.focus(searchInput);
-    fireEvent.click(await screen.findByTestId('additional-item-option-202'));
+    expect(screen.queryByTestId('additional-item-option-202')).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId('additional-item-option-201'));
 
     const priceDisplay = screen.getByTestId('additional-item-price-0');
     expect(priceDisplay.tagName).not.toBe('INPUT');
-    expect(priceDisplay).toHaveTextContent('50.000');
+    expect(priceDisplay).toHaveTextContent('150.000');
 
     fireEvent.change(screen.getByTestId('additional-item-qty-0'), {
       target: { value: '2' },
     });
 
-    expect(screen.getByTestId('additional-item-total-0')).toHaveTextContent('100.000');
+    expect(screen.getByTestId('additional-item-total-0')).toHaveTextContent('300.000');
 
     fireEvent.click(screen.getByTestId('payment-packet-wizard-next-3'));
 
     await waitFor(() => {
       expect(apiClient.syncPaymentPacketItems).toHaveBeenCalledWith(2, [
         { item_id: 201, is_addition: false, quantity: 3, price: 150000 },
-        { item_id: 202, is_addition: true, quantity: 2, price: 50000 },
+        { item_id: 201, is_addition: true, quantity: 2, price: 150000 },
       ]);
       expect(apiClient.generatePaymentPacketInvoice).toHaveBeenCalledWith(2, {
         bank: 'mandiri',
@@ -684,7 +685,7 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     fireEvent.click(screen.getByTestId('wizard-invoice-va-copy-btn'));
     expect(writeTextMock).toHaveBeenCalledWith('70012998877665544');
     expect(screen.getByTestId('wizard-invoice-status-badge')).toHaveTextContent('Pending');
-    expect(screen.getByTestId('wizard-invoice-gross-total')).toHaveTextContent('5.125.000');
+    expect(screen.getByTestId('wizard-invoice-gross-total')).toHaveTextContent('5.325.000');
 
     // Click "Cek Status Pembayaran"
     fireEvent.click(screen.getByTestId('wizard-invoice-check-status-btn'));
