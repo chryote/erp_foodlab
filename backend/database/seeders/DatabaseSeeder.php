@@ -34,6 +34,7 @@ use App\Models\EmployeeShift;
 use App\Models\EmployeeShiftAssignment;
 use App\Models\EmploymentStatus;
 use App\Models\Expedition;
+use App\Models\ExpeditionDeliveryFee;
 use App\Models\ExpenseCategory;
 use App\Models\ExpenseItem;
 use App\Models\ExpenseType;
@@ -41,6 +42,7 @@ use App\Models\Holiday;
 use App\Models\Ingredient;
 use App\Models\Item;
 use App\Models\ItemPacket;
+use App\Models\KabupatenKota;
 use App\Models\LabSample;
 use App\Models\Packet;
 use App\Models\PacketCategory;
@@ -54,10 +56,12 @@ use App\Models\PayrollGrade;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
 use App\Models\Kelurahan;
+use App\Models\Provinsi;
 use App\Models\TaxStatus;
 use App\Models\User;
 use App\Models\WhatsAppMessage;
 use App\Modules\CHO\Services\PayrollItemService;
+use App\Modules\CMO\Services\ExpeditionDeliveryFeeService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
@@ -118,6 +122,7 @@ class DatabaseSeeder extends Seeder
 
         DB::transaction(function () use ($primaryCompany, $items, $defaultPackages, $expeditions): void {
             if ($primaryCompany !== null && $items !== null && $defaultPackages !== null && $expeditions !== null) {
+                $this->seedCmoExpeditionDeliveryFees($expeditions);
                 $paymentPackets = $this->seedCmoPaymentPackets($primaryCompany, $defaultPackages, $expeditions);
                 $this->seedCmoPaymentPacketItems($primaryCompany, $paymentPackets, $items);
                 $this->seedCmoPaymentPacketInvoices($primaryCompany, $paymentPackets);
@@ -1813,7 +1818,8 @@ class DatabaseSeeder extends Seeder
             $canonicalCategory->id,
             (int) $canonicalItemPacket->packet_id,
             $canonicalItemPacket->id,
-            15000.00
+            15000.00,
+            8.00
         ));
 
         $seeded->push($this->upsertDefaultPackage(
@@ -1824,12 +1830,14 @@ class DatabaseSeeder extends Seeder
             $canonicalCategory->id,
             (int) $canonicalItemPacket->packet_id,
             $canonicalItemPacket->id,
-            18000.00
+            18000.00,
+            25.00
         ));
 
         $vendorList = $packetVendors->values();
         $categoryList = $packetCategories->values();
         $itemPacketList = $itemPackets->values();
+        $sampleWeights = [8.00, 15.00, 60.00, 150.00, 350.00];
 
         for ($i = 1; $i <= self::MIN_SEED_ROWS; $i++) {
             /** @var PacketVendor $pktVendor */
@@ -1847,7 +1855,8 @@ class DatabaseSeeder extends Seeder
                 $pktCategory->id,
                 (int) $itemPacket->packet_id,
                 $itemPacket->id,
-                round(10000.00 + ($i * 2500.00), 2)
+                round(10000.00 + ($i * 2500.00), 2),
+                $sampleWeights[($i - 1) % count($sampleWeights)]
             ));
         }
 
@@ -1865,7 +1874,8 @@ class DatabaseSeeder extends Seeder
         int $packetCategoryId,
         int $packetId,
         ?int $itemPacketId,
-        float $price
+        float $price,
+        float $weight = 0.0
     ): DefaultPackage {
         $ownerKey = $companyId !== null ? 'c'.$companyId : 'v'.$packetVendorId;
         $key = implode('|', [
@@ -1889,6 +1899,7 @@ class DatabaseSeeder extends Seeder
         $defaultPackage->packet_vendor_id = $packetVendorId;
         $defaultPackage->packet_id = $packetId;
         $defaultPackage->price = $price;
+        $defaultPackage->weight = $weight;
         $defaultPackage->deleted_at = null;
         $defaultPackage->save();
         $existingByKey->put($key, $defaultPackage);
@@ -1969,7 +1980,7 @@ class DatabaseSeeder extends Seeder
 
         $entries = [
             ['name' => 'JNE', 'delivery_fee' => 15000.00],
-            ['name' => 'J&T', 'delivery_fee' => 14000.00],
+            ['name' => 'J&T', 'delivery_fee' => 0.00],
             ['name' => 'SiCepat', 'delivery_fee' => 13500.00],
             ['name' => 'Internal Kurir', 'delivery_fee' => 0.00],
         ];
@@ -1998,6 +2009,111 @@ class DatabaseSeeder extends Seeder
         }
 
         return $seeded;
+    }
+
+    /**
+     * @param  EloquentCollection<int, Expedition>  $expeditions
+     */
+    private function seedCmoExpeditionDeliveryFees(EloquentCollection $expeditions): void
+    {
+        /** @var Expedition|null $jntExpedition */
+        $jntExpedition = $expeditions->firstWhere('name', 'J&T');
+        if ($jntExpedition === null) {
+            return;
+        }
+
+        $datasetPath = database_path('seeders/data/jnt_karanganyar_fast_track_rates.json');
+        if (! file_exists($datasetPath)) {
+            return;
+        }
+
+        $decoded = json_decode((string) file_get_contents($datasetPath), true);
+        if (! is_array($decoded) || ! isset($decoded['brackets'], $decoded['rates'])) {
+            return;
+        }
+
+        $provinsiIdsByCode = Provinsi::query()->pluck('id', 'code');
+        $kabupatenIdsByCode = KabupatenKota::query()->pluck('id', 'code');
+
+        $existingByKey = ExpeditionDeliveryFee::query()
+            ->withTrashed()
+            ->where('expedition_id', $jntExpedition->id)
+            ->get()
+            ->keyBy(fn (ExpeditionDeliveryFee $fee): string => implode('|', [
+                (string) $fee->provinsi_id,
+                $fee->kabupaten_kota_id !== null ? (string) $fee->kabupaten_kota_id : 'null',
+                number_format((float) $fee->min_weight, 2, '.', ''),
+                $fee->max_weight !== null ? number_format((float) $fee->max_weight, 2, '.', '') : 'null',
+            ]));
+
+        $now = now()->toDateTimeString();
+        $toInsert = [];
+        $brackets = $decoded['brackets'];
+
+        foreach ($decoded['rates'] as $rateRow) {
+            $provId = $provinsiIdsByCode->get((string) ($rateRow['provinsi_code'] ?? ''));
+            if ($provId === null) {
+                continue;
+            }
+
+            $kabCode = $rateRow['kabupaten_kota_code'] ?? null;
+            $kabId = $kabCode !== null ? $kabupatenIdsByCode->get((string) $kabCode) : null;
+            if ($kabCode !== null && $kabId === null) {
+                continue;
+            }
+
+            $fees = $rateRow['fees'] ?? [];
+            $estimasi = $rateRow['estimasi'] ?? null;
+
+            foreach ($brackets as $idx => $bracket) {
+                if (! isset($fees[$idx])) {
+                    continue;
+                }
+
+                $minWeight = round((float) $bracket['min_weight'], 2);
+                $maxWeight = $bracket['max_weight'] !== null ? round((float) $bracket['max_weight'], 2) : null;
+                $deliveryFee = round((float) $fees[$idx], 2);
+
+                $key = implode('|', [
+                    (string) $provId,
+                    $kabId !== null ? (string) $kabId : 'null',
+                    number_format($minWeight, 2, '.', ''),
+                    $maxWeight !== null ? number_format($maxWeight, 2, '.', '') : 'null',
+                ]);
+
+                /** @var ExpeditionDeliveryFee|null $existing */
+                $existing = $existingByKey->get($key);
+                if ($existing !== null) {
+                    $needsUpdate = abs((float) $existing->delivery_fee - $deliveryFee) > 0.009
+                        || $existing->estimasi !== $estimasi
+                        || $existing->deleted_at !== null;
+                    if ($needsUpdate) {
+                        $existing->delivery_fee = $deliveryFee;
+                        $existing->estimasi = $estimasi;
+                        $existing->deleted_at = null;
+                        $existing->save();
+                    }
+                    continue;
+                }
+
+                $toInsert[] = [
+                    'expedition_id' => (int) $jntExpedition->id,
+                    'provinsi_id' => (int) $provId,
+                    'kabupaten_kota_id' => $kabId !== null ? (int) $kabId : null,
+                    'min_weight' => $minWeight,
+                    'max_weight' => $maxWeight,
+                    'delivery_fee' => $deliveryFee,
+                    'estimasi' => $estimasi,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                    'deleted_at' => null,
+                ];
+            }
+        }
+
+        foreach (array_chunk($toInsert, 300) as $chunk) {
+            DB::table('expedition_delivery_fees')->insert($chunk);
+        }
     }
 
     /**
@@ -2197,7 +2313,15 @@ class DatabaseSeeder extends Seeder
 
             $package = $packet->defaultPackage;
             $packagePrice = round((float) ($package?->price ?? 0), 2);
-            $deliveryFee = round((float) ($packet->expedition?->delivery_fee ?? 0), 2);
+            $deliveryFee = $packet->expedition_id !== null
+                ? app(ExpeditionDeliveryFeeService::class)->resolveDeliveryFee(
+                    (int) $packet->expedition_id,
+                    (int) $packet->provinsi_id,
+                    $packet->kabupaten_kota_id !== null ? (int) $packet->kabupaten_kota_id : null,
+                    (float) ($package?->weight ?? 0),
+                    $packet->expedition
+                )['delivery_fee']
+                : 0.0;
             $grossAmount = round($packagePrice + $deliveryFee, 2);
 
             $key = $primaryCompany->id.'|'.$orderId;

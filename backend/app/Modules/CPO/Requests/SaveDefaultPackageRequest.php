@@ -29,7 +29,7 @@ class SaveDefaultPackageRequest extends FormRequest
             $normalized['brand_name'] = InputNormalizer::text($this->input('brand_name'));
         }
 
-        foreach (['company_id', 'packet_vendor_id', 'packet_category_id', 'packet_id', 'item_packet_id', 'price'] as $field) {
+        foreach (['company_id', 'packet_vendor_id', 'packet_category_id', 'packet_id', 'item_packet_id', 'price', 'weight'] as $field) {
             if ($this->has($field) && is_string($this->input($field))) {
                 $normalized[$field] = InputNormalizer::text($this->input($field));
             }
@@ -90,6 +90,14 @@ class SaveDefaultPackageRequest extends FormRequest
                 'numeric',
                 'min:0',
                 'max:9999999999999999.99',
+                'decimal:0,2',
+            ],
+            'weight' => [
+                'sometimes',
+                'required',
+                'numeric',
+                'min:0',
+                'max:99999999.99',
                 'decimal:0,2',
             ],
         ];
@@ -266,6 +274,12 @@ class SaveDefaultPackageRequest extends FormRequest
             $validated['price'] = round((float) $validated['price'], 2);
         } elseif (! $isPatch && ! ($routeDefaultPackage instanceof DefaultPackage)) {
             $validated['price'] = 0.0;
+        }
+
+        if (array_key_exists('weight', $validated)) {
+            $validated['weight'] = round((float) $validated['weight'], 2);
+        } elseif (! $isPatch && ! ($routeDefaultPackage instanceof DefaultPackage)) {
+            $validated['weight'] = 0.0;
         }
 
         return $validated;

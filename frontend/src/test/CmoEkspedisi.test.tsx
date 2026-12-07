@@ -49,6 +49,7 @@ function renderExpedisiPage() {
 
 describe('CMO Master Ekspedisi & Expedition CRUD', () => {
   let expeditionsStore: apiClient.Expedition[];
+  let feesStore: apiClient.ExpeditionDeliveryFee[];
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -56,8 +57,97 @@ describe('CMO Master Ekspedisi & Expedition CRUD', () => {
       id: index + 1,
       company_owner_id: 21,
       name: `Ekspedisi ${String(index + 1).padStart(2, '0')}`,
-      delivery_fee: (index + 1) * 5000,
+      delivery_fee: 0,
     }));
+    feesStore = [
+      {
+        id: 701,
+        expedition_id: 1,
+        provinsi_id: 33,
+        kabupaten_kota_id: 3322,
+        min_weight: 0,
+        max_weight: 10,
+        delivery_fee: 30000,
+        estimasi: '1-3',
+        provinsi: { id: 33, code: '33', name: 'Jawa Tengah' },
+        kabupaten_kota: {
+          id: 3322,
+          provinsi_id: 33,
+          code: '33.22',
+          name: 'Kabupaten Semarang',
+        },
+      },
+    ];
+
+    vi.mocked(apiClient.fetchProvinsi).mockResolvedValue({
+      data: [{ id: 33, code: '33', name: 'Jawa Tengah' }],
+      meta: { count: 1 },
+    });
+    vi.mocked(apiClient.fetchKabupatenKotas).mockResolvedValue({
+      data: [
+        {
+          id: 3322,
+          provinsi_id: 33,
+          code: '33.22',
+          name: 'Kabupaten Semarang',
+        },
+      ],
+      meta: { count: 1 },
+    });
+    vi.mocked(apiClient.fetchKecamatans).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+    vi.mocked(apiClient.fetchKelurahans).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+    vi.mocked(apiClient.fetchExpeditionDeliveryFees).mockImplementation(
+      async (params) => {
+        const filtered = feesStore.filter(
+          (f) =>
+            (params?.expedition_id === undefined ||
+              f.expedition_id === params.expedition_id) &&
+            (params?.provinsi_id === undefined ||
+              f.provinsi_id === params.provinsi_id)
+        );
+        return {
+          data: filtered,
+          meta: {
+            count: filtered.length,
+            total: filtered.length,
+            page: 1,
+            per_page: 10,
+            last_page: 1,
+          },
+        };
+      }
+    );
+    vi.mocked(apiClient.createExpeditionDeliveryFee).mockImplementation(
+      async (payload) => {
+        const created: apiClient.ExpeditionDeliveryFee = {
+          id: 799,
+          ...payload,
+          provinsi: { id: payload.provinsi_id, code: '33', name: 'Jawa Tengah' },
+          kabupaten_kota: payload.kabupaten_kota_id
+            ? {
+                id: payload.kabupaten_kota_id,
+                provinsi_id: payload.provinsi_id,
+                code: '33.22',
+                name: 'Kabupaten Semarang',
+              }
+            : null,
+        };
+        feesStore = [created, ...feesStore];
+        return { data: created };
+      }
+    );
+    vi.mocked(apiClient.deleteExpeditionDeliveryFee).mockImplementation(
+      async (id) => {
+        feesStore = feesStore.filter((f) => f.id !== id);
+        return { message: 'Expedition delivery fee deleted successfully.' };
+      }
+    );
 
     vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
       data: [
@@ -223,13 +313,13 @@ describe('CMO Master Ekspedisi & Expedition CRUD', () => {
     fireEvent.scroll(scrollContainer);
     expect(await screen.findByText('Ekspedisi 11')).toBeInTheDocument();
 
-    // Create with confirmation
+    // Create with confirmation (expeditions.delivery_fee deprecated & omitted from form)
     fireEvent.change(screen.getByLabelText('Nama Ekspedisi'), {
       target: { value: 'AnterAja Express' },
     });
-    fireEvent.change(screen.getByLabelText('Biaya Pengiriman (Rp)'), {
-      target: { value: '12500,50' },
-    });
+    expect(
+      screen.queryByLabelText('Biaya Pengiriman (Rp)')
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Tambah' }));
     expect(apiClient.createExpedition).not.toHaveBeenCalled();
 
@@ -238,19 +328,14 @@ describe('CMO Master Ekspedisi & Expedition CRUD', () => {
       expect(apiClient.createExpedition).toHaveBeenCalledWith({
         company_owner_id: 21,
         name: 'AnterAja Express',
-        delivery_fee: 12500.5,
       });
     });
     expect(await screen.findByText('AnterAja Express')).toBeInTheDocument();
-    expect(screen.getByText('Rp 12.500,50')).toBeInTheDocument();
 
     // Update with confirmation
     fireEvent.click(screen.getByTestId('edit-row-99'));
     fireEvent.change(screen.getByLabelText('Nama Ekspedisi'), {
       target: { value: 'AnterAja Reguler' },
-    });
-    fireEvent.change(screen.getByLabelText('Biaya Pengiriman (Rp)'), {
-      target: { value: '18000' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Perbarui' }));
     expect(apiClient.updateExpedition).not.toHaveBeenCalled();
@@ -260,7 +345,6 @@ describe('CMO Master Ekspedisi & Expedition CRUD', () => {
       expect(apiClient.updateExpedition).toHaveBeenCalledWith(99, {
         company_owner_id: 21,
         name: 'AnterAja Reguler',
-        delivery_fee: 18000,
       });
     });
     expect(await screen.findByText('AnterAja Reguler')).toBeInTheDocument();
@@ -275,6 +359,46 @@ describe('CMO Master Ekspedisi & Expedition CRUD', () => {
     await waitFor(() => {
       expect(screen.queryByText('AnterAja Reguler')).not.toBeInTheDocument();
     });
+
+    // Open Tarif Ongkir modal for Ekspedisi 01 and add a province/weight delivery fee
+    fireEvent.click(screen.getByTestId('manage-fees-row-1'));
+    expect(
+      await screen.findByTestId('expedition-delivery-fee-modal')
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Kabupaten Semarang')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId('edf-provinsi_id-select'), {
+      target: { value: '33' },
+    });
+    fireEvent.change(screen.getByTestId('edf-min_weight-input'), {
+      target: { value: '10' },
+    });
+    fireEvent.change(screen.getByTestId('edf-max_weight-input'), {
+      target: { value: '50' },
+    });
+    fireEvent.change(screen.getByTestId('edf-delivery_fee-input'), {
+      target: { value: '33000' },
+    });
+    fireEvent.change(screen.getByTestId('edf-estimasi-input'), {
+      target: { value: '1-3' },
+    });
+    fireEvent.click(screen.getByTestId('edf-submit-btn'));
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+    await waitFor(() => {
+      expect(apiClient.createExpeditionDeliveryFee).toHaveBeenCalledWith({
+        expedition_id: 1,
+        provinsi_id: 33,
+        kabupaten_kota_id: null,
+        min_weight: 10,
+        max_weight: 50,
+        delivery_fee: 33000,
+        estimasi: '1-3',
+      });
+    });
+
+    // Close Tarif Ongkir modal before running server-side search & sort assertions
+    const feeModal = screen.getByTestId('expedition-delivery-fee-modal');
+    fireEvent.click(within(feeModal).getByRole('button', { name: 'Tutup' }));
 
     // Server-side search & sort
     const searchInput = screen.getByTestId('input-ekspedisi-crud-modal-search');
@@ -292,13 +416,16 @@ describe('CMO Master Ekspedisi & Expedition CRUD', () => {
     expect(await screen.findByText('Ekspedisi 05')).toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Urutkan Biaya Pengiriman (Rp)' })
+      screen.getByRole('button', { name: 'Urutkan Nama Ekspedisi' })
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Urutkan Nama Ekspedisi' })
     );
     await waitFor(() => {
       expect(apiClient.fetchExpeditions).toHaveBeenCalledWith(
         expect.objectContaining({
           company_owner_id: 21,
-          sort: 'delivery_fee,id',
+          sort: '-name,id',
         })
       );
     });

@@ -17,6 +17,7 @@ class Expedition extends Model
     protected $fillable = [
         'company_owner_id',
         'name',
+        /** @deprecated Use ExpeditionDeliveryFee (expedition_delivery_fees) per province/kabupaten & weight range. */
         'delivery_fee',
     ];
 
@@ -40,5 +41,10 @@ class Expedition extends Model
     public function paymentPackets(): HasMany
     {
         return $this->hasMany(PaymentPacket::class, 'expedition_id');
+    }
+
+    public function deliveryFees(): HasMany
+    {
+        return $this->hasMany(ExpeditionDeliveryFee::class, 'expedition_id');
     }
 }

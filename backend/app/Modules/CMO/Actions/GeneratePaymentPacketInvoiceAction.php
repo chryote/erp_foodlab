@@ -7,6 +7,7 @@ use App\Models\PaymentPacket;
 use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
 use App\Modules\CMO\Services\CmoService;
+use App\Modules\CMO\Services\ExpeditionDeliveryFeeService;
 use App\Modules\CMO\Services\MidtransService;
 use App\Modules\CMO\Services\PaymentPacketInvoiceService;
 use App\Modules\CMO\Services\PaymentPacketService;
@@ -22,6 +23,7 @@ class GeneratePaymentPacketInvoiceAction
 {
     public function __construct(
         protected MidtransService $midtransClient,
+        protected ExpeditionDeliveryFeeService $deliveryFeeService,
     ) {}
 
     /**
@@ -57,7 +59,7 @@ class GeneratePaymentPacketInvoiceAction
             ->where('is_addition', true)
             ->whereNull('deleted_at')
             ->sum('total'), 2);
-        $deliveryFee = round((float) ($snapshotPacket->expedition?->delivery_fee ?? 0), 2);
+        $deliveryFee = $this->resolvePacketDeliveryFee($snapshotPacket);
         $grossAmount = $this->computeGrossAmount($packagePrice, $additionalItemsTotal, $deliveryFee);
 
         $existingPending = PaymentPacketInvoice::query()
@@ -164,7 +166,7 @@ class GeneratePaymentPacketInvoiceAction
                 ->where('is_addition', true)
                 ->whereNull('deleted_at')
                 ->sum('total'), 2);
-            $deliveryFee = round((float) ($lockedPacket->expedition?->delivery_fee ?? 0), 2);
+            $deliveryFee = $this->resolvePacketDeliveryFee($lockedPacket);
             $grossAmount = $this->computeGrossAmount($packagePrice, $additionalItemsTotal, $deliveryFee);
 
             $packageName = InputNormalizer::text(
@@ -307,6 +309,24 @@ class GeneratePaymentPacketInvoiceAction
         }
 
         return round($packagePrice + $additionalItemsTotal + $deliveryFee, 2);
+    }
+
+    private function resolvePacketDeliveryFee(PaymentPacket $packet): float
+    {
+        if ($packet->expedition_id === null) {
+            return 0.0;
+        }
+
+        $weight = (float) ($packet->defaultPackage?->weight ?? 0);
+        $resolved = $this->deliveryFeeService->resolveDeliveryFee(
+            (int) $packet->expedition_id,
+            (int) $packet->provinsi_id,
+            $packet->kabupaten_kota_id !== null ? (int) $packet->kabupaten_kota_id : null,
+            $weight,
+            $packet->expedition
+        );
+
+        return $resolved['delivery_fee'];
     }
 
     private function buildOrderId(int $paymentPacketId): string

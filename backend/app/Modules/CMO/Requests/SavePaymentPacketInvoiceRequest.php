@@ -6,6 +6,7 @@ use App\Enums\PaymentInvoiceStatus;
 use App\Models\DefaultPackage;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketInvoice;
+use App\Modules\CMO\Services\ExpeditionDeliveryFeeService;
 use App\Support\CompanyOwnerScope;
 use App\Support\InputNormalizer;
 use App\Support\WriteGuard;
@@ -271,9 +272,20 @@ class SavePaymentPacketInvoiceRequest extends FormRequest
                     $additionalItemsTotal = $this->has('additional_items_total')
                         ? (float) $this->input('additional_items_total')
                         : (float) ($routeInvoice?->additional_items_total ?? 0);
+                    $resolvedDefaultFee = $routeInvoice?->expedition_delivery_fee;
+                    if ($resolvedDefaultFee === null && $paymentPacket !== null && $paymentPacket->expedition_id !== null) {
+                        $resolvedDefaultFee = app(ExpeditionDeliveryFeeService::class)->resolveDeliveryFee(
+                            (int) $paymentPacket->expedition_id,
+                            (int) $paymentPacket->provinsi_id,
+                            $paymentPacket->kabupaten_kota_id !== null ? (int) $paymentPacket->kabupaten_kota_id : null,
+                            (float) ($defaultPackage?->weight ?? 0),
+                            $paymentPacket->expedition
+                        )['delivery_fee'];
+                    }
+
                     $deliveryFee = $this->has('expedition_delivery_fee')
                         ? (float) $this->input('expedition_delivery_fee')
-                        : (float) ($routeInvoice?->expedition_delivery_fee ?? $paymentPacket?->expedition?->delivery_fee ?? 0);
+                        : (float) ($resolvedDefaultFee ?? 0);
 
                     $exceedsMax = extension_loaded('bcmath')
                         ? bccomp(

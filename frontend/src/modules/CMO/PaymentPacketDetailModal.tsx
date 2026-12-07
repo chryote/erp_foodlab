@@ -131,6 +131,16 @@ export const PaymentPacketDetailModal: React.FC<
             </strong>
           </div>
           <div>
+            <span className="text-muted-foreground">Berat Paket:</span>{' '}
+            <span>
+              {Number(packet.default_package?.weight ?? 0).toLocaleString(
+                'id-ID',
+                { maximumFractionDigits: 2 }
+              )}{' '}
+              kg
+            </span>
+          </div>
+          <div>
             <span className="text-muted-foreground">Jenis Pembayaran:</span>{' '}
             <Badge variant="ok">{packet.payment_type}</Badge>
           </div>
@@ -138,7 +148,14 @@ export const PaymentPacketDetailModal: React.FC<
             <span className="text-muted-foreground">Ekspedisi:</span>{' '}
             <span>
               {packet.expedition
-                ? `${packet.expedition.name} (${formatCapitalIdr(Number(packet.expedition.delivery_fee ?? 0))})`
+                ? `${packet.expedition.name} (${formatCapitalIdr(
+                    Number(
+                      latestInvoice?.expedition_delivery_fee ??
+                        packet.resolved_delivery_fee ??
+                        packet.expedition.delivery_fee ??
+                        0
+                    )
+                  )})`
                 : 'Belum dipilih'}
             </span>
           </div>

@@ -107,7 +107,15 @@ class PaymentPacketInvoiceService
             }
 
             if (! array_key_exists('expedition_delivery_fee', $attributes)) {
-                $attributes['expedition_delivery_fee'] = round((float) ($paymentPacket->expedition?->delivery_fee ?? 0), 2);
+                $attributes['expedition_delivery_fee'] = $paymentPacket->expedition_id !== null
+                    ? app(ExpeditionDeliveryFeeService::class)->resolveDeliveryFee(
+                        (int) $paymentPacket->expedition_id,
+                        (int) $paymentPacket->provinsi_id,
+                        $paymentPacket->kabupaten_kota_id !== null ? (int) $paymentPacket->kabupaten_kota_id : null,
+                        (float) ($defaultPackage->weight ?? 0),
+                        $paymentPacket->expedition
+                    )['delivery_fee']
+                    : 0.0;
             }
 
             if (! array_key_exists('payment_status', $attributes)) {

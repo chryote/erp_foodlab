@@ -249,6 +249,14 @@ export const ViewPaketAwalModal: React.FC<ViewPaketAwalModalProps> = ({
         label: 'Harga Paket Awal',
         render: (row) => formatCapitalIdr(Number(row.price ?? 0)),
       },
+      {
+        key: 'weight',
+        label: 'Berat (kg)',
+        render: (row) =>
+          `${Number(row.weight ?? 0).toLocaleString('id-ID', {
+            maximumFractionDigits: 2,
+          })} kg`,
+      },
     ],
     [resolveDetailItems, resolveOwnerName]
   );

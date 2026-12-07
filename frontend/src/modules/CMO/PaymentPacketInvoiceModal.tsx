@@ -12,9 +12,7 @@ import {
   Button,
   ConfirmDialog,
   Modal,
-  SelectInput,
   SummaryBanner,
-  TextInput,
 } from '@/components/ui';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import { resolvePackageOwnerName } from './PaymentPacketDetailModal';
@@ -71,6 +69,16 @@ export function parseMandiriVaDisplay(
     return { billerCode: parts[0].trim(), billKey: parts[1].trim() };
   }
   return { billerCode: null, billKey: raw };
+}
+
+export function formatVaNumberDisplay(
+  vaNumber: string | null | undefined
+): string {
+  const raw = (vaNumber ?? '').trim();
+  if (!raw) {
+    return '';
+  }
+  return raw.replace(/\s*-\s*/g, '');
 }
 
 export const ContractSigningLinkCard: React.FC<{
@@ -162,7 +170,7 @@ export interface PaymentPacketInvoiceModalProps {
     paymentPacketId: number,
     payload?: GeneratePaymentPacketInvoicePayload
   ) => Promise<PaymentPacketInvoice | null>;
-  onUpdateInvoice: (
+  onUpdateInvoice?: (
     invoiceId: number,
     payload: UpdatePaymentPacketInvoicePayload
   ) => Promise<PaymentPacketInvoice | null>;
@@ -171,15 +179,6 @@ export interface PaymentPacketInvoiceModalProps {
   ) => Promise<PaymentPacketInvoice | null>;
   onRequestCreateContract?: (packet: PaymentPacket) => void;
 }
-
-const INVOICE_STATUS_OPTIONS = [
-  { value: 'pending', label: 'Pending' },
-  { value: 'paid', label: 'Paid (Lunas)' },
-  { value: 'expired', label: 'Expired' },
-  { value: 'failed', label: 'Failed' },
-  { value: 'void', label: 'Void' },
-  { value: 'cancelled', label: 'Cancelled' },
-];
 
 export const PaymentPacketInvoiceModal: React.FC<
   PaymentPacketInvoiceModalProps
@@ -194,17 +193,11 @@ export const PaymentPacketInvoiceModal: React.FC<
 }) => {
   const [activeInvoice, setActiveInvoice] =
     useState<PaymentPacketInvoice | null>(null);
-  const [bank, setBank] = useState('');
-  const [vaNumber, setVaNumber] = useState('');
-  const [paymentStatus, setPaymentStatus] = useState('pending');
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
 
   useEffect(() => {
     const latest = packet?.invoices?.[0] ?? null;
     setActiveInvoice(latest);
-    setBank(latest?.bank ?? '');
-    setVaNumber(latest?.va_number ?? '');
-    setPaymentStatus(latest?.payment_status ?? 'pending');
     setConfirmSaveOpen(false);
   }, [packet]);
 
@@ -220,14 +213,14 @@ export const PaymentPacketInvoiceModal: React.FC<
     '-';
 
   const handleConfirmUpdate = async () => {
-    if (!activeInvoice) {
+    if (!activeInvoice || !onUpdateInvoice) {
       return;
     }
     setConfirmSaveOpen(false);
     const updated = await onUpdateInvoice(activeInvoice.id, {
-      bank: bank.trim() || null,
-      va_number: vaNumber.trim() || null,
-      payment_status: paymentStatus,
+      bank: activeInvoice.bank?.trim() || null,
+      va_number: activeInvoice.va_number?.trim() || null,
+      payment_status: activeInvoice.payment_status,
     });
     if (updated) {
       setActiveInvoice(updated);
@@ -241,9 +234,6 @@ export const PaymentPacketInvoiceModal: React.FC<
     const synced = await onSyncInvoice(activeInvoice.id);
     if (synced) {
       setActiveInvoice(synced);
-      setBank(synced.bank ?? '');
-      setVaNumber(synced.va_number ?? '');
-      setPaymentStatus(synced.payment_status);
     }
   };
 
@@ -252,6 +242,8 @@ export const PaymentPacketInvoiceModal: React.FC<
     : null;
   const formattedExpiry = formatInvoiceTimestamp(activeInvoice?.expires_at);
   const formattedPaidAt = formatInvoiceTimestamp(activeInvoice?.paid_at);
+  const formattedVaNumber = formatVaNumberDisplay(activeInvoice?.va_number);
+  const mandiriVaParts = parseMandiriVaDisplay(activeInvoice?.va_number);
 
   return (
     <>
@@ -281,14 +273,16 @@ export const PaymentPacketInvoiceModal: React.FC<
                     {loading ? 'Memeriksa...' : 'Cek Status Pembayaran'}
                   </Button>
                 )}
-                <Button
-                  type="button"
-                  disabled={loading}
-                  data-testid="invoice-modal-save-btn"
-                  onClick={() => setConfirmSaveOpen(true)}
-                >
-                  {loading ? 'Menyimpan...' : 'Perbarui Invoice'}
-                </Button>
+                {onUpdateInvoice && (
+                  <Button
+                    type="button"
+                    disabled={loading}
+                    data-testid="invoice-modal-save-btn"
+                    onClick={() => setConfirmSaveOpen(true)}
+                  >
+                    {loading ? 'Menyimpan...' : 'Perbarui Invoice'}
+                  </Button>
+                )}
               </>
             ) : (
               <Button
@@ -302,9 +296,6 @@ export const PaymentPacketInvoiceModal: React.FC<
                   });
                   if (created) {
                     setActiveInvoice(created);
-                    setBank(created.bank ?? '');
-                    setVaNumber(created.va_number ?? '');
-                    setPaymentStatus(created.payment_status);
                   }
                 }}
               >
@@ -427,30 +418,43 @@ export const PaymentPacketInvoiceModal: React.FC<
                   )}
                 </div>
               )}
-              <TextInput
-                id="invoice-modal-bank-input"
-                label="Bank"
-                labelPlacement="left"
-                placeholder="Contoh: MANDIRI"
-                value={bank}
-                onChange={(e) => setBank(e.target.value)}
-              />
-              <TextInput
-                id="invoice-modal-va-input"
-                label="Nomor VA"
-                labelPlacement="left"
-                placeholder="Nomor VA (Midtrans)"
-                value={vaNumber}
-                onChange={(e) => setVaNumber(e.target.value)}
-              />
-              <SelectInput
-                id="invoice-modal-status-select"
-                label="Status"
-                labelPlacement="left"
-                options={INVOICE_STATUS_OPTIONS}
-                value={paymentStatus}
-                onChange={(e) => setPaymentStatus(e.target.value)}
-              />
+              <div className="divide-y divide-border/70 rounded-lg border border-border/80 bg-muted/20 px-3 text-sm">
+                <div className="flex items-center justify-between gap-4 py-2">
+                  <span className="text-muted-foreground">Bank</span>
+                  <span
+                    className="font-medium text-foreground"
+                    data-testid="invoice-modal-bank"
+                  >
+                    {activeInvoice.bank?.trim() || '-'}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-4 py-2">
+                  <span className="text-muted-foreground">Nomor VA</span>
+                  <div className="text-right">
+                    <div
+                      className="font-mono font-semibold text-foreground"
+                      data-testid="invoice-modal-va-number"
+                    >
+                      {formattedVaNumber || '-'}
+                    </div>
+                    {mandiriVaParts.billerCode && mandiriVaParts.billKey && (
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">
+                        Kode Perusahaan: {mandiriVaParts.billerCode} &bull; Kode
+                        Bayar: {mandiriVaParts.billKey}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-4 py-2">
+                  <span className="text-muted-foreground">Status</span>
+                  <Badge
+                    variant={statusBadge?.variant ?? 'neutral'}
+                    data-testid="invoice-modal-status"
+                  >
+                    {statusBadge?.label ?? activeInvoice.payment_status}
+                  </Badge>
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -460,7 +464,7 @@ export const PaymentPacketInvoiceModal: React.FC<
         isOpen={confirmSaveOpen}
         nested
         title="Konfirmasi Perbarui Invoice"
-        message={`Perbarui invoice "${activeInvoice?.order_id ?? ''}" dengan status "${paymentStatus}"?`}
+        message={`Perbarui invoice "${activeInvoice?.order_id ?? ''}" dengan status "${activeInvoice?.payment_status ?? ''}"?`}
         confirmLabel="Ya, Perbarui"
         cancelLabel="Batal"
         loading={loading}

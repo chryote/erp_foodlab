@@ -11,6 +11,8 @@ import {
   type DefaultPackage,
   type EnumOption,
   type Expedition,
+  type ExpeditionDeliveryFeePayload,
+  type ExpeditionDeliveryQuote,
   type ExpeditionPayload,
   type GeneratePaymentPacketInvoicePayload,
   type Ingredient,
@@ -25,12 +27,16 @@ import {
   type SyncPaymentPacketItemInput,
   type UpdatePaymentPacketInvoicePayload,
   createExpedition,
+  createExpeditionDeliveryFee,
   createPaymentPacket,
   createPaymentPacketContract,
   deleteExpedition,
+  deleteExpeditionDeliveryFee,
   deletePaymentPacket,
   fetchCmoEnums,
   fetchDefaultPackages,
+  fetchExpeditionDeliveryFees,
+  fetchExpeditionDeliveryQuotes,
   fetchExpeditions,
   fetchIngredients,
   fetchItemPackets,
@@ -46,6 +52,7 @@ import {
   syncPaymentPacketInvoiceMidtrans,
   syncPaymentPacketItems,
   updateExpedition,
+  updateExpeditionDeliveryFee,
   updatePaymentPacket,
   updatePaymentPacketInvoice,
 } from '@/api/client';
@@ -63,6 +70,8 @@ export const DEFAULT_CMO_ENUMS: CmoEnums = {
 export const cmoQueryKeys = {
   enums: ['cmo', 'enums'] as const,
   expeditions: ['cmo', 'expeditions'] as const,
+  expeditionDeliveryFees: ['cmo', 'expedition-delivery-fees'] as const,
+  expeditionDeliveryQuotes: ['cmo', 'expedition-delivery-quotes'] as const,
   paketUsahaPackages: ['cmo', 'paket-usaha-packages'] as const,
   paymentPackets: ['cmo', 'payment-packets'] as const,
   paymentPacketDetail: ['cmo', 'payment-packet-detail'] as const,
@@ -277,6 +286,9 @@ export function useExpeditionCrudResource(
       );
       void queryClient.invalidateQueries({
         queryKey: cmoQueryKeys.expeditions,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.expeditionDeliveryQuotes,
       });
       void queryClient.invalidateQueries({ queryKey: cfoQueryKeys.modules });
     },
@@ -897,4 +909,162 @@ export function usePaymentPacketWizardResource(
     createPaymentPacketContract: createContract,
     loadPaymentPacketDetail: loadPacketDetail,
   };
+}
+
+export function useExpeditionDeliveryFeeCrudResource(
+  expeditionId: number | null,
+  enabled: boolean,
+  provinsiId: number | null = null,
+  search = ''
+) {
+  const queryClient = useQueryClient();
+  const [mutationError, setMutationError] = useState<string | null>(null);
+
+  const pageQuery = useInfiniteQuery({
+    queryKey: [
+      ...cmoQueryKeys.expeditionDeliveryFees,
+      'infinite',
+      expeditionId,
+      provinsiId,
+      search,
+    ],
+    queryFn: ({ pageParam }) =>
+      fetchExpeditionDeliveryFees({
+        page: pageParam,
+        per_page: CMO_LIST_PAGE_SIZE,
+        expedition_id: expeditionId ?? undefined,
+        provinsi_id: provinsiId ?? undefined,
+        search: search.trim() || undefined,
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextCmoListPage(lastPage, lastPageParam),
+    enabled: enabled && expeditionId !== null,
+  });
+
+  const fees = useMemo(
+    () => pageQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    [pageQuery.data]
+  );
+
+  const runMutation = useCallback(
+    async <T>(fn: () => Promise<T>, fallbackError: string): Promise<T | null> => {
+      setMutationError(null);
+      try {
+        return await fn();
+      } catch (err) {
+        setMutationError(getErrorMessage(err, fallbackError));
+        return null;
+      }
+    },
+    []
+  );
+
+  const invalidateFees = useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: cmoQueryKeys.expeditionDeliveryFees,
+    });
+    void queryClient.invalidateQueries({
+      queryKey: cmoQueryKeys.expeditionDeliveryQuotes,
+    });
+    void queryClient.invalidateQueries({
+      queryKey: cmoQueryKeys.paymentPackets,
+    });
+  }, [queryClient]);
+
+  const createMutation = useMutation({
+    mutationFn: async (payload: ExpeditionDeliveryFeePayload) => {
+      const res = await createExpeditionDeliveryFee(payload);
+      return res.data;
+    },
+    onSuccess: invalidateFees,
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async (input: {
+      id: number;
+      payload: Partial<ExpeditionDeliveryFeePayload>;
+    }) => {
+      const res = await updateExpeditionDeliveryFee(input.id, input.payload);
+      return res.data;
+    },
+    onSuccess: invalidateFees,
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await deleteExpeditionDeliveryFee(id);
+      return id;
+    },
+    onSuccess: invalidateFees,
+  });
+
+  return {
+    fees,
+    pageQuery,
+    loading:
+      (pageQuery.isLoading && fees.length === 0) ||
+      createMutation.isPending ||
+      updateMutation.isPending ||
+      deleteMutation.isPending,
+    error:
+      mutationError ??
+      getErrorMessage(pageQuery.error, 'Gagal memuat tarif ongkir ekspedisi.'),
+    clearError: useCallback(() => setMutationError(null), []),
+    createDeliveryFee: useCallback(
+      (payload: ExpeditionDeliveryFeePayload) =>
+        runMutation(
+          () => createMutation.mutateAsync(payload),
+          'Gagal menambahkan tarif ongkir.'
+        ),
+      [createMutation, runMutation]
+    ),
+    updateDeliveryFee: useCallback(
+      (id: number, payload: Partial<ExpeditionDeliveryFeePayload>) =>
+        runMutation(
+          () => updateMutation.mutateAsync({ id, payload }),
+          'Gagal memperbarui tarif ongkir.'
+        ),
+      [runMutation, updateMutation]
+    ),
+    removeDeliveryFee: useCallback(
+      async (id: number) =>
+        (await runMutation(
+          () => deleteMutation.mutateAsync(id),
+          'Gagal menghapus tarif ongkir.'
+        )) !== null,
+      [deleteMutation, runMutation]
+    ),
+  };
+}
+
+export function useExpeditionDeliveryQuotesQuery(
+  provinsiId: number | null,
+  kabupatenKotaId: number | null,
+  weight: number | null,
+  companyOwnerId: number | null,
+  enabled = true
+) {
+  return useQuery<ExpeditionDeliveryQuote[]>({
+    queryKey: [
+      ...cmoQueryKeys.expeditionDeliveryQuotes,
+      provinsiId,
+      kabupatenKotaId,
+      weight,
+      companyOwnerId,
+    ],
+    queryFn: async () => {
+      if (provinsiId === null) {
+        return [];
+      }
+      const res = await fetchExpeditionDeliveryQuotes({
+        provinsi_id: provinsiId,
+        kabupaten_kota_id: kabupatenKotaId,
+        weight: weight ?? 0,
+        company_owner_id: companyOwnerId,
+      });
+      return res?.data ?? [];
+    },
+    enabled: enabled && provinsiId !== null,
+  });
 }

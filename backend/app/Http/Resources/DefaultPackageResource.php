@@ -26,6 +26,7 @@ class DefaultPackageResource extends JsonResource
             'packet_id' => (int) $this->packet_id,
             'item_packet_id' => $this->item_packet_id !== null ? (int) $this->item_packet_id : null,
             'price' => (float) $this->price,
+            'weight' => (float) ($this->weight ?? 0),
             'company_owner' => $this->whenLoaded('companyOwner', fn ($company) => $company !== null ? new CompanyResource($company) : null),
             'company' => $this->whenLoaded('company', fn ($company) => $company !== null ? new CompanyResource($company) : null),
             'packet_vendor' => $this->whenLoaded('packetVendor', fn ($packetVendor) => $packetVendor !== null ? new PacketVendorResource($packetVendor) : null),

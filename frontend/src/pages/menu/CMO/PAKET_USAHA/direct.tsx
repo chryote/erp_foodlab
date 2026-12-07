@@ -171,7 +171,14 @@ export function CmoPaketUsahaWorkspace({
             <div className="text-xs">
               <div className="font-medium">{row.expedition.name}</div>
               <div className="text-[11px] text-muted-foreground">
-                {formatCapitalIdr(Number(row.expedition.delivery_fee ?? 0))}
+                {formatCapitalIdr(
+                  Number(
+                    row.invoices?.[0]?.expedition_delivery_fee ??
+                      row.resolved_delivery_fee ??
+                      row.expedition.delivery_fee ??
+                      0
+                  )
+                )}
               </div>
             </div>
           ) : (

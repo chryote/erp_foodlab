@@ -265,6 +265,7 @@ class PaymentPacketService
             'defaultPackage.itemPacket',
             'defaultPackage.ingredients',
             'defaultPackage.ingredients.item',
+            'expedition.deliveryFees',
             class_exists('App\\Models\\PaymentPacketItem') ? 'items' : null,
             class_exists('App\\Models\\PaymentPacketItem') ? 'items.item' : null,
             class_exists('App\\Models\\PaymentPacketInvoice') ? 'invoices' : null,

@@ -5,8 +5,11 @@ use App\Http\Resources\PaymentPacketInvoiceResource;
 use App\Models\Company;
 use App\Models\DefaultPackage;
 use App\Models\Expedition;
+use App\Models\ExpeditionDeliveryFee;
+use App\Models\KabupatenKota;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketInvoice;
+use App\Models\Provinsi;
 use App\Modules\CMO\Services\CmoService;
 use App\Modules\CMO\Services\PaymentPacketInvoiceService;
 use App\Modules\CMO\Services\PaymentPacketService;
@@ -470,5 +473,83 @@ describe('PaymentPacketInvoice CMO module', function () {
         expect($loaded['company_owner'])->not->toBeNull();
         expect($loaded['payment_packet'])->not->toBeNull();
         expect($loaded['default_package'])->not->toBeNull();
+    });
+
+    it('computes expedition_delivery_fee from ExpeditionDeliveryFee by destination and package weight on invoice generation', function () {
+        $company = Company::factory()->create();
+        $prov = Provinsi::factory()->create(['code' => '33', 'name' => 'Jawa Tengah']);
+        $kabTarget = KabupatenKota::factory()->create(['provinsi_id' => $prov->id, 'code' => '33.22', 'name' => 'Kabupaten Semarang']);
+        $kabOther = KabupatenKota::factory()->create(['provinsi_id' => $prov->id, 'code' => '33.74', 'name' => 'Kota Semarang']);
+
+        $packageLight = DefaultPackage::factory()->create([
+            'company_owner_id' => $company->id,
+            'price' => 500000,
+            'weight' => 8,
+        ]);
+        $packageMedium = DefaultPackage::factory()->create([
+            'company_owner_id' => $company->id,
+            'price' => 800000,
+            'weight' => 25,
+        ]);
+
+        $jnt = Expedition::factory()->create([
+            'company_owner_id' => $company->id,
+            'name' => 'J&T',
+            'delivery_fee' => 9999,
+        ]);
+
+        ExpeditionDeliveryFee::factory()->create([
+            'expedition_id' => $jnt->id,
+            'provinsi_id' => $prov->id,
+            'kabupaten_kota_id' => $kabTarget->id,
+            'min_weight' => 0,
+            'max_weight' => 10,
+            'delivery_fee' => 30000,
+        ]);
+        ExpeditionDeliveryFee::factory()->create([
+            'expedition_id' => $jnt->id,
+            'provinsi_id' => $prov->id,
+            'kabupaten_kota_id' => $kabTarget->id,
+            'min_weight' => 10,
+            'max_weight' => 50,
+            'delivery_fee' => 33000,
+        ]);
+        ExpeditionDeliveryFee::factory()->create([
+            'expedition_id' => $jnt->id,
+            'provinsi_id' => $prov->id,
+            'kabupaten_kota_id' => null,
+            'min_weight' => 10,
+            'max_weight' => 50,
+            'delivery_fee' => 40700,
+        ]);
+
+        $packetLight = PaymentPacket::factory()->create([
+            'company_owner_id' => $company->id,
+            'default_package_id' => $packageLight->id,
+            'expedition_id' => $jnt->id,
+            'provinsi_id' => $prov->id,
+            'kabupaten_kota_id' => $kabTarget->id,
+        ]);
+
+        $genLight = $this->postJson("/api/v1/modules/cmo/payment-packets/{$packetLight->id}/generate-invoice", [
+            'use_midtrans' => false,
+        ])->assertSuccessful();
+        expect((float) $genLight->json('data.expedition_delivery_fee'))->toBe(30000.0);
+        expect((float) $genLight->json('data.gross_amount'))->toBe(530000.0);
+
+        // Medium weight in another kabupaten falls back to province-level rate (40700)
+        $packetProvFallback = PaymentPacket::factory()->create([
+            'company_owner_id' => $company->id,
+            'default_package_id' => $packageMedium->id,
+            'expedition_id' => $jnt->id,
+            'provinsi_id' => $prov->id,
+            'kabupaten_kota_id' => $kabOther->id,
+        ]);
+
+        $genProv = $this->postJson("/api/v1/modules/cmo/payment-packets/{$packetProvFallback->id}/generate-invoice", [
+            'use_midtrans' => false,
+        ])->assertSuccessful();
+        expect((float) $genProv->json('data.expedition_delivery_fee'))->toBe(40700.0);
+        expect((float) $genProv->json('data.gross_amount'))->toBe(840700.0);
     });
 });

@@ -26,6 +26,7 @@ const defaultPackages: apiClient.DefaultPackage[] = [
     packet_category_id: 1,
     packet_id: 10,
     price: 5000000,
+    weight: 25,
     packet_vendor: { id: 5, name: 'Vendor Utama', type: 'Bahan' },
     packet_category: { id: 1, name: 'Reguler' },
     packet: { id: 10, name: 'Paket Hemat A' },
@@ -53,6 +54,7 @@ const defaultPackages: apiClient.DefaultPackage[] = [
     packet_category_id: 1,
     packet_id: 11,
     price: 7500000,
+    weight: 120,
     company: companies[0],
     packet_category: { id: 1, name: 'Premium' },
     packet: { id: 11, name: 'Paket Sultan B' },
@@ -213,6 +215,32 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     vi.mocked(apiClient.fetchExpeditions).mockResolvedValue({
       data: expeditions,
       meta: { count: expeditions.length },
+    });
+    vi.mocked(apiClient.fetchExpeditionDeliveryQuotes).mockResolvedValue({
+      data: [
+        {
+          expedition_id: 301,
+          expedition_name: 'JNE Cargo',
+          delivery_fee: 33000,
+          estimasi: '1-3',
+          expedition_delivery_fee_id: 1,
+          matched_scope: 'kabupaten_kota',
+          weight: 25,
+          provinsi_id: 32,
+          kabupaten_kota_id: 3273,
+        },
+        {
+          expedition_id: 302,
+          expedition_name: 'Internal Kurir',
+          delivery_fee: 0,
+          estimasi: null,
+          expedition_delivery_fee_id: null,
+          matched_scope: 'expedition_fallback',
+          weight: 25,
+          provinsi_id: 32,
+          kabupaten_kota_id: 3273,
+        },
+      ],
     });
     vi.mocked(apiClient.fetchItems).mockResolvedValue({
       data: ownerItems,
@@ -561,8 +589,19 @@ describe('CMO PaymentPacketWizard CRUD', () => {
       );
     });
 
-    // Screen 2: Select expedition & click Simpan -> confirm dialog
+    // Screen 2: Select expedition & click Simpan -> confirm dialog (uses quote API by destination + weight)
     expect(await screen.findByTestId('payment-packet-wizard-step-2')).toBeInTheDocument();
+    expect(screen.getByTestId('expedition-quote-weight-badge')).toHaveTextContent('25 kg');
+    await waitFor(() => {
+      expect(apiClient.fetchExpeditionDeliveryQuotes).toHaveBeenCalledWith({
+        provinsi_id: 32,
+        kabupaten_kota_id: 3273,
+        weight: 25,
+        company_owner_id: 21,
+      });
+    });
+    expect(await screen.findByText('Rp 33.000')).toBeInTheDocument();
+    expect(screen.getByText('Estimasi: 1-3 hari')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('select-expedition-btn-301'));
     fireEvent.click(screen.getByTestId('payment-packet-wizard-save-2'));
 
@@ -611,9 +650,18 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     expect(screen.getByTestId('wizard-invoice-owner-name')).toHaveTextContent('Vendor Utama');
     expect(screen.getByTestId('wizard-invoice-packet-name')).toHaveTextContent('Paket Hemat A');
     expect(screen.getByTestId('wizard-invoice-bank')).toHaveTextContent('MANDIRI Virtual Account');
-    expect(screen.getByTestId('wizard-invoice-va-number')).toHaveTextContent('70012 - 998877665544');
+    expect(screen.getByTestId('wizard-invoice-va-number')).toHaveTextContent('70012998877665544');
+    expect(screen.getByTestId('wizard-invoice-va-number')).not.toHaveTextContent('-');
     expect(screen.getByTestId('wizard-invoice-bank-copy-btn')).toBeInTheDocument();
     expect(screen.getByTestId('wizard-invoice-va-copy-btn')).toBeInTheDocument();
+
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+    fireEvent.click(screen.getByTestId('wizard-invoice-va-copy-btn'));
+    expect(writeTextMock).toHaveBeenCalledWith('70012998877665544');
     expect(screen.getByTestId('wizard-invoice-status-badge')).toHaveTextContent('Pending');
     expect(screen.getByTestId('wizard-invoice-gross-total')).toHaveTextContent('5.125.000');
 
@@ -758,16 +806,27 @@ describe('CMO PaymentPacketWizard CRUD', () => {
       within(invoiceModal).queryByRole('button', { name: 'Tutup' })
     ).not.toBeInTheDocument();
 
+    expect(within(invoiceModal).getByTestId('invoice-modal-bank')).toHaveTextContent('BCA');
+    expect(within(invoiceModal).getByTestId('invoice-modal-va-number')).toHaveTextContent(
+      '880011223344'
+    );
+    expect(within(invoiceModal).getByTestId('invoice-modal-status')).toHaveTextContent(
+      'Pending'
+    );
+    expect(within(invoiceModal).queryByLabelText('Bank')).not.toBeInTheDocument();
+    expect(within(invoiceModal).queryByLabelText('Nomor VA')).not.toBeInTheDocument();
+    expect(within(invoiceModal).queryByLabelText('Status')).not.toBeInTheDocument();
+
     // Check status via Midtrans button inside Invoice modal
     fireEvent.click(screen.getByTestId('invoice-modal-check-status-btn'));
     await waitFor(() => {
       expect(apiClient.syncPaymentPacketInvoiceMidtrans).toHaveBeenCalledWith(501);
     });
     expect(await screen.findByTestId('invoice-modal-status-badge')).toHaveTextContent('Paid (Lunas)');
+    expect(within(invoiceModal).getByTestId('invoice-modal-status')).toHaveTextContent(
+      'Paid (Lunas)'
+    );
 
-    fireEvent.change(screen.getByLabelText('Status'), {
-      target: { value: 'paid' },
-    });
     fireEvent.click(screen.getByTestId('invoice-modal-save-btn'));
     fireEvent.click(await screen.findByRole('button', { name: 'Ya, Perbarui' }));
 

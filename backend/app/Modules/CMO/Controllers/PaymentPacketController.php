@@ -10,6 +10,7 @@ use App\Http\Resources\PaymentPacketResource;
 use App\Models\PaymentPacket;
 use App\Modules\CMO\Requests\SavePaymentPacketRequest;
 use App\Modules\CMO\Requests\SyncPaymentPacketItemsRequest;
+use App\Modules\CMO\Services\ExpeditionDeliveryFeeService;
 use App\Modules\CMO\Services\PaymentPacketService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,7 @@ class PaymentPacketController extends Controller implements HasMiddleware
 
     public function __construct(
         protected PaymentPacketService $paymentPacketService,
+        protected ExpeditionDeliveryFeeService $deliveryFeeService,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -51,23 +53,38 @@ class PaymentPacketController extends Controller implements HasMiddleware
 
     public function show(PaymentPacket $paymentPacket): JsonResponse
     {
-        return (new PaymentPacketResource(
-            $paymentPacket->load([
-                'companyOwner',
-                'defaultPackage.company',
-                'defaultPackage.packetVendor',
-                'defaultPackage.packetCategory',
-                'defaultPackage.packet',
-                'defaultPackage.ingredients.item',
-                'expedition',
-                'provinsi',
-                'kabupatenKota',
-                'kecamatan',
-                'kelurahan',
-                'items.item',
-                'invoices',
-            ])
-        ))->response();
+        $loaded = $paymentPacket->load([
+            'companyOwner',
+            'defaultPackage.company',
+            'defaultPackage.packetVendor',
+            'defaultPackage.packetCategory',
+            'defaultPackage.packet',
+            'defaultPackage.ingredients.item',
+            'expedition',
+            'provinsi',
+            'kabupatenKota',
+            'kecamatan',
+            'kelurahan',
+            'items.item',
+            'invoices',
+        ]);
+
+        if ($loaded->expedition_id !== null) {
+            $resolved = $this->deliveryFeeService->resolveDeliveryFee(
+                (int) $loaded->expedition_id,
+                (int) $loaded->provinsi_id,
+                $loaded->kabupaten_kota_id !== null ? (int) $loaded->kabupaten_kota_id : null,
+                (float) ($loaded->defaultPackage?->weight ?? 0),
+                $loaded->expedition
+            );
+            $loaded->setAttribute('resolved_delivery_fee', $resolved['delivery_fee']);
+            $loaded->setAttribute('resolved_delivery_estimasi', $resolved['estimasi']);
+        } else {
+            $loaded->setAttribute('resolved_delivery_fee', null);
+            $loaded->setAttribute('resolved_delivery_estimasi', null);
+        }
+
+        return (new PaymentPacketResource($loaded))->response();
     }
 
     public function syncItems(SyncPaymentPacketItemsRequest $request, PaymentPacket $paymentPacket): JsonResponse

@@ -20,8 +20,10 @@ class ExpeditionResource extends JsonResource
             'id' => (int) $this->id,
             'company_owner_id' => $this->company_owner_id !== null ? (int) $this->company_owner_id : null,
             'name' => $this->name,
+            /** @deprecated Use delivery_fees / expedition_delivery_fees instead. */
             'delivery_fee' => (float) $this->delivery_fee,
             'company_owner' => $this->whenLoaded('companyOwner', fn ($company) => $company !== null ? new CompanyResource($company) : null),
+            'delivery_fees' => $this->whenLoaded('deliveryFees', fn () => ExpeditionDeliveryFeeResource::collection($this->deliveryFees)),
             'payment_packets' => $this->whenLoaded('paymentPackets', function () {
                 $resourceClass = 'App\\Http\\Resources\\PaymentPacketResource';
 
