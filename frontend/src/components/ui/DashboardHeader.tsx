@@ -51,6 +51,16 @@ const CPO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
   { code: 'KELOLA_VENDOR', title: 'Kelola Vendor', permission: 'menu.cpo.kelola_vendor' },
   { code: 'INPUT_ITEM', title: 'Kelola Item', permission: 'menu.cpo.master_item' },
   { code: 'INPUT_PAKET', title: 'Kelola Paket Awal', permission: 'menu.cpo.master_paket' },
+  {
+    code: 'MASTER_EKSPEDISI',
+    title: 'Ekspedisi & tarif',
+    permission: 'menu.cmo.input_ekspedisi',
+  },
+  {
+    code: 'SIMULASI_ONGKIR',
+    title: 'Simulasi ongkir',
+    permission: 'menu.cmo.input_ekspedisi',
+  },
 ];
 
 const CFO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
