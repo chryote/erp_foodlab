@@ -53,6 +53,8 @@ import {
   fetchItemPackets,
   fetchItems,
   fetchKabupatenKotas,
+  fetchKecamatans,
+  fetchKelurahans,
   fetchLabSamples,
   fetchPacketCategories,
   fetchPackets,
@@ -682,5 +684,48 @@ describe('General API Client Contract & Error Handling', () => {
     expect(requestUrl.searchParams.get('page')).toBe('2');
     expect(requestUrl.searchParams.get('per_page')).toBe('20');
     expect(requestUrl.searchParams.get('sort')).toBe('name,id');
+  });
+
+  it('requests paginated kecamatan and kelurahan options', async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: [], meta: { count: 0 } }),
+    } as Response);
+
+    await fetchKecamatans({
+      kabupaten_kota_id: 12,
+      page: 2,
+      per_page: 20,
+      sort: 'name,id',
+    });
+    await fetchKelurahans({
+      kecamatan_id: 34,
+      page: 3,
+      per_page: 20,
+      sort: 'name,id',
+    });
+
+    const kecamatanUrl = new URL(
+      String(vi.mocked(globalThis.fetch).mock.calls[0][0]),
+      'http://localhost'
+    );
+    expect(kecamatanUrl.pathname).toContain('/v1/wilayah/kecamatans');
+    expect(kecamatanUrl.searchParams.get('filter[kabupaten_kota_id]')).toBe(
+      '12'
+    );
+    expect(kecamatanUrl.searchParams.get('page')).toBe('2');
+    expect(kecamatanUrl.searchParams.get('per_page')).toBe('20');
+    expect(kecamatanUrl.searchParams.get('sort')).toBe('name,id');
+
+    const kelurahanUrl = new URL(
+      String(vi.mocked(globalThis.fetch).mock.calls[1][0]),
+      'http://localhost'
+    );
+    expect(kelurahanUrl.pathname).toContain('/v1/wilayah/kelurahans');
+    expect(kelurahanUrl.searchParams.get('filter[kecamatan_id]')).toBe('34');
+    expect(kelurahanUrl.searchParams.get('page')).toBe('3');
+    expect(kelurahanUrl.searchParams.get('per_page')).toBe('20');
+    expect(kelurahanUrl.searchParams.get('sort')).toBe('name,id');
   });
 });

@@ -3364,8 +3364,17 @@ export async function fetchKecamatans(params: {
   kabupaten_kota_id?: number;
   provinsi_id?: number;
   search?: string;
+  page?: number;
+  per_page?: number;
+  sort?: string;
 }): Promise<WilayahListResponse<Kecamatan>> {
   const query = new URLSearchParams();
+  if (params.page !== undefined) {
+    query.set('page', String(params.page));
+  }
+  if (params.per_page !== undefined) {
+    query.set('per_page', String(params.per_page));
+  }
   if (params.kabupaten_kota_id !== undefined) {
     query.set('filter[kabupaten_kota_id]', String(params.kabupaten_kota_id));
   }
@@ -3374,6 +3383,9 @@ export async function fetchKecamatans(params: {
   }
   if (params.search?.trim()) {
     query.set('filter[search]', params.search.trim());
+  }
+  if (params.sort) {
+    query.set('sort', params.sort);
   }
   const qs = query.toString();
   return requestJson<WilayahListResponse<Kecamatan>>(
@@ -3386,13 +3398,25 @@ export async function fetchKecamatans(params: {
 export async function fetchKelurahans(params: {
   kecamatan_id?: number;
   search?: string;
+  page?: number;
+  per_page?: number;
+  sort?: string;
 }): Promise<WilayahListResponse<Kelurahan>> {
   const query = new URLSearchParams();
+  if (params.page !== undefined) {
+    query.set('page', String(params.page));
+  }
+  if (params.per_page !== undefined) {
+    query.set('per_page', String(params.per_page));
+  }
   if (params.kecamatan_id !== undefined) {
     query.set('filter[kecamatan_id]', String(params.kecamatan_id));
   }
   if (params.search?.trim()) {
     query.set('filter[search]', params.search.trim());
+  }
+  if (params.sort) {
+    query.set('sort', params.sort);
   }
   const qs = query.toString();
   return requestJson<WilayahListResponse<Kelurahan>>(
