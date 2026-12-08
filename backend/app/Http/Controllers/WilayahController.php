@@ -30,6 +30,7 @@ class WilayahController extends Controller
             ->allowedFilters([
                 AllowedFilter::exact('code'),
                 $this->searchFilter(['name', 'code']),
+                $this->sumPopulationMoreThanFilter(),
             ])
             ->allowedSorts(['id', 'code', 'name'])
             ->defaultSort('name', 'id');
@@ -54,6 +55,7 @@ class WilayahController extends Controller
                 AllowedFilter::exact('provinsi_id'),
                 AllowedFilter::exact('code'),
                 $this->searchFilter(['name', 'code']),
+                $this->sumPopulationMoreThanFilter(),
             ])
             ->allowedSorts(['id', 'code', 'name'])
             ->defaultSort('name', 'id');
@@ -83,6 +85,7 @@ class WilayahController extends Controller
                 }),
                 AllowedFilter::exact('code'),
                 $this->searchFilter(['name', 'code']),
+                $this->sumPopulationMoreThanFilter(),
             ])
             ->allowedSorts(['id', 'code', 'name'])
             ->defaultSort('name', 'id');
@@ -106,6 +109,7 @@ class WilayahController extends Controller
                 AllowedFilter::exact('kecamatan_id'),
                 AllowedFilter::exact('code'),
                 $this->searchFilter(['name', 'code']),
+                $this->sumPopulationMoreThanFilter(),
             ])
             ->allowedSorts(['id', 'code', 'name'])
             ->defaultSort('name', 'id');
@@ -143,6 +147,26 @@ class WilayahController extends Controller
                     }
                 }
             });
+        });
+    }
+
+    private function sumPopulationMoreThanFilter(): AllowedFilter
+    {
+        return AllowedFilter::callback('sum_population_more_than', function (Builder $builder, mixed $value): void {
+            if (is_array($value)) {
+                return;
+            }
+
+            $trimmed = trim((string) $value);
+            if ($trimmed === '' || ! is_numeric($trimmed)) {
+                return;
+            }
+
+            $threshold = str_contains($trimmed, '.')
+                ? (int) ceil((float) $trimmed)
+                : (int) $trimmed;
+
+            $builder->where('sum_population', '>=', $threshold);
         });
     }
 }

@@ -92,6 +92,7 @@ final class IndexQuery
         'employee_id',
         'employee_team_id',
         'attendance_date',
+        'sum_population_more_than',
     ];
 
     /**
