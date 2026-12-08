@@ -16,4 +16,9 @@ export const CMO_PAGE_MENU_ITEMS: HorizontalMenuItem[] = [
     title: 'Simulasi ongkir',
     permission: 'menu.cmo.input_ekspedisi',
   },
+  {
+    code: 'BATAS_WILAYAH',
+    title: 'Batas Wilayah',
+    permission: 'menu.cmo.paket_usaha',
+  },
 ];

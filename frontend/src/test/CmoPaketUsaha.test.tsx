@@ -29,6 +29,11 @@ describe('CMO payment packet navigation', () => {
         title: 'Simulasi ongkir',
         hasChildren: false,
       },
+      {
+        code: 'BATAS_WILAYAH',
+        title: 'Batas Wilayah',
+        hasChildren: false,
+      },
     ]);
 
     render(

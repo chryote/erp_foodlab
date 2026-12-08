@@ -59,6 +59,7 @@ import { CMO_PAGE_MENU_ITEMS } from '@/pages/menu/CMO/cmoMenuItems';
 import { InputEkspedisiCrudModal } from '@/modules/CMO/InputEkspedisiCrudModal';
 import { CmoPaketUsahaWorkspace } from '@/pages/menu/CMO/PAKET_USAHA/direct';
 import { CmoLihatPetaPersebaranPage } from '@/pages/menu/CMO/LIHAT_PETA_PERSEBARAN/direct';
+import { CmoBatasWilayahPage } from '@/pages/menu/CMO/BATAS_WILAYAH/direct';
 import {
   CPO_MENU_ITEMS,
   CpoHorizontalMenu,
@@ -449,6 +450,13 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                         companyOwnerId={selectedCompany?.id ?? null}
                       />
                     )}
+
+                  {selectedSubMenu?.code === 'BATAS_WILAYAH' &&
+                    canAccessMenuItem(
+                      CMO_PAGE_MENU_ITEMS,
+                      'BATAS_WILAYAH',
+                      currentUser
+                    ) && <CmoBatasWilayahPage />}
                 </section>
               )}
 

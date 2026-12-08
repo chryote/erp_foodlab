@@ -10,6 +10,8 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\File;
 
 uses(RefreshDatabase::class);
 
@@ -117,6 +119,121 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
             ->and(KabupatenKota::query()->count())->toBe(514)
             ->and(Kecamatan::query()->count())->toBe(7285)
             ->and(Kelurahan::query()->count())->toBe(83762);
+
+        // Trailing-whitespace names in wilayah.tsv.gz must be normalized cleanly
+        expect(KabupatenKota::query()->where('code', '31.72')->value('name'))
+            ->toBe('Kota Administrasi Jakarta Utara');
+    });
+
+    it('normalizes drifted names and types on existing wilayah records against wilayah.tsv.gz', function () {
+        Artisan::call('db:seed', ['--class' => WilayahSeeder::class]);
+
+        KabupatenKota::query()
+            ->where('code', '32.73')
+            ->update([
+                'name' => '  Kota   Bandung Lama  ',
+                'type' => KabupatenKotaType::Kabupaten->value,
+            ]);
+
+        Provinsi::query()
+            ->where('code', '32')
+            ->update(['name' => 'Jawa Barat Lama']);
+
+        Artisan::call('db:seed', ['--class' => WilayahSeeder::class]);
+
+        $bandung = KabupatenKota::query()->where('code', '32.73')->firstOrFail();
+        $jabar = Provinsi::query()->where('code', '32')->firstOrFail();
+
+        expect($bandung->name)->toBe('Kota Bandung')
+            ->and($bandung->type)->toBe(KabupatenKotaType::Kota)
+            ->and($jabar->name)->toBe('Jawa Barat');
+    });
+
+    it('serves single and collection GeoJSON boundaries across all 4 wilayah levels', function () {
+        actingAsErpUser();
+        Cache::flush();
+
+        $tmpDir = storage_path('framework/testing/wilayah-boundaries-'.uniqid());
+        File::ensureDirectoryExists($tmpDir.'/provinsi');
+        File::ensureDirectoryExists($tmpDir.'/kabupaten_kota');
+        File::ensureDirectoryExists($tmpDir.'/kecamatan');
+        File::ensureDirectoryExists($tmpDir.'/kelurahan');
+
+        try {
+            $samplePolygon = static fn (float $x, float $y, string $code, string $name, ?string $parent = null): string => json_encode([
+                'type' => 'Feature',
+                'properties' => [
+                    'code' => $code,
+                    'parent_code' => $parent,
+                    'name' => $name,
+                ],
+                'geometry' => [
+                    'type' => 'Polygon',
+                    'coordinates' => [[[
+                        [$x, $y],
+                        [$x + 0.1, $y],
+                        [$x + 0.1, $y + 0.1],
+                        [$x, $y + 0.1],
+                        [$x, $y],
+                    ]]],
+                ],
+            ], JSON_THROW_ON_ERROR);
+
+            File::put($tmpDir.'/provinsi/32.geojson', $samplePolygon(107.0, -7.0, '32', 'Jawa Barat'));
+            File::put($tmpDir.'/kabupaten_kota/32.73.geojson.gz', gzencode($samplePolygon(107.5, -6.9, '32.73', 'Kota Bandung', '32')));
+            File::put($tmpDir.'/kecamatan/32.73.01.geojson.gz', gzencode($samplePolygon(107.55, -6.92, '32.73.01', 'Sukasari', '32.73')));
+            File::put($tmpDir.'/kelurahan/32.73.01.1001.geojson.gz', gzencode($samplePolygon(107.58, -6.88, '32.73.01.1001', 'Sukarasa', '32.73.01')));
+
+            Config::set('wilayah.boundaries_path', $tmpDir);
+
+            // Single boundary lookup for all 4 levels
+            $this->getJson('/api/v1/wilayah/boundary?level=provinsi&code=32')
+                ->assertOk()
+                ->assertJsonPath('data.level', 'provinsi')
+                ->assertJsonPath('data.code', '32')
+                ->assertJsonPath('data.name', 'Jawa Barat')
+                ->assertJsonPath('data.feature.type', 'Feature')
+                ->assertJsonPath('data.feature.geometry.type', 'Polygon');
+
+            $this->getJson('/api/v1/wilayah/boundary?level=kabupaten_kota&code=32.73')
+                ->assertOk()
+                ->assertJsonPath('data.parent_code', '32')
+                ->assertJsonPath('data.name', 'Kota Bandung');
+
+            $this->getJson('/api/v1/wilayah/boundary?level=kecamatan&code=32.73.01')
+                ->assertOk()
+                ->assertJsonPath('data.parent_code', '32.73')
+                ->assertJsonPath('data.name', 'Sukasari');
+
+            $this->getJson('/api/v1/wilayah/boundary?level=kelurahan&code=32.73.01.1001')
+                ->assertOk()
+                ->assertJsonPath('data.parent_code', '32.73.01')
+                ->assertJsonPath('data.name', 'Sukarasa');
+
+            // Collection lookup
+            $this->getJson('/api/v1/wilayah/boundaries?level=provinsi')
+                ->assertOk()
+                ->assertJsonPath('data.type', 'FeatureCollection')
+                ->assertJsonPath('data.count', 1)
+                ->assertJsonPath('data.features.0.properties.code', '32');
+
+            $this->getJson('/api/v1/wilayah/boundaries?level=kabupaten_kota&parent_code=32')
+                ->assertOk()
+                ->assertJsonPath('data.count', 1)
+                ->assertJsonPath('data.features.0.properties.code', '32.73');
+
+            // Validation errors & 404
+            $this->getJson('/api/v1/wilayah/boundary?level=invalid&code=32')
+                ->assertUnprocessable();
+
+            $this->getJson('/api/v1/wilayah/boundaries?level=kabupaten_kota')
+                ->assertUnprocessable();
+
+            $this->getJson('/api/v1/wilayah/boundary?level=provinsi&code=99')
+                ->assertNotFound();
+        } finally {
+            File::deleteDirectory($tmpDir);
+        }
     });
 
     it('filters provinsi, kabupaten_kotas, kecamatans, and kelurahans by sum_population_more_than (>=)', function () {
@@ -216,5 +333,71 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
             ->assertJsonPath('data.0.id', $kelLarge->id);
 
         expect($kelSmall->id)->not->toBe($kelLarge->id);
+    });
+
+    it('reads compressed GeoJSON boundaries from boundaries.sqlite', function () {
+        actingAsErpUser();
+        Cache::flush();
+
+        $tmpDir = storage_path('framework/testing/wilayah-sqlite-'.uniqid());
+        File::ensureDirectoryExists($tmpDir);
+
+        try {
+            $sqlitePath = $tmpDir.'/boundaries.sqlite';
+            $pdo = new PDO('sqlite:'.$sqlitePath);
+            $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            $pdo->exec('
+                CREATE TABLE boundaries (
+                    level TEXT NOT NULL,
+                    code TEXT NOT NULL,
+                    parent_code TEXT,
+                    name TEXT NOT NULL,
+                    min_lng REAL NOT NULL,
+                    min_lat REAL NOT NULL,
+                    max_lng REAL NOT NULL,
+                    max_lat REAL NOT NULL,
+                    geojson_gz BLOB NOT NULL,
+                    PRIMARY KEY (level, code)
+                ) WITHOUT ROWID;
+            ');
+
+            $stmt = $pdo->prepare(
+                'INSERT INTO boundaries (level, code, parent_code, name, min_lng, min_lat, max_lng, max_lat, geojson_gz)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $geomJson = json_encode([
+                'type' => 'MultiPolygon',
+                'coordinates' => [[[[106.7, -6.3], [106.9, -6.3], [106.9, -6.1], [106.7, -6.1], [106.7, -6.3]]]],
+            ], JSON_THROW_ON_ERROR);
+
+            $stmt->execute([
+                'provinsi',
+                '31',
+                null,
+                'Daerah Khusus Ibukota Jakarta',
+                106.7,
+                -6.3,
+                106.9,
+                -6.1,
+                gzencode($geomJson),
+            ]);
+
+            Config::set('wilayah.boundaries_path', $tmpDir);
+
+            $this->getJson('/api/v1/wilayah/boundary?level=provinsi&code=31')
+                ->assertOk()
+                ->assertJsonPath('data.code', '31')
+                ->assertJsonPath('data.name', 'Daerah Khusus Ibukota Jakarta')
+                ->assertJsonPath('data.feature.geometry.type', 'MultiPolygon')
+                ->assertJsonPath('data.bbox.0', 106.7);
+
+            $this->getJson('/api/v1/wilayah/boundaries?level=provinsi')
+                ->assertOk()
+                ->assertJsonPath('data.count', 1)
+                ->assertJsonPath('data.features.0.properties.code', '31');
+        } finally {
+            $pdo = null;
+            File::deleteDirectory($tmpDir);
+        }
     });
 });
