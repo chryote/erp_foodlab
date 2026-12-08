@@ -416,4 +416,73 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
             File::deleteDirectory($tmpDir);
         }
     });
+
+    it('reads sharded admin.sqlite and kelurahan_*.sqlite via manifest.json', function () {
+        actingAsErpUser();
+        Cache::flush();
+
+        $tmpDir = storage_path('framework/testing/wilayah-sharded-'.uniqid());
+        File::ensureDirectoryExists($tmpDir);
+
+        try {
+            $createShard = static function (string $path): PDO {
+                $pdo = new PDO('sqlite:'.$path);
+                $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+                $pdo->exec('
+                    CREATE TABLE boundaries (
+                        level TEXT NOT NULL,
+                        code TEXT NOT NULL,
+                        parent_code TEXT,
+                        name TEXT NOT NULL,
+                        min_lng REAL NOT NULL,
+                        min_lat REAL NOT NULL,
+                        max_lng REAL NOT NULL,
+                        max_lat REAL NOT NULL,
+                        geojson_gz BLOB NOT NULL,
+                        PRIMARY KEY (level, code)
+                    ) WITHOUT ROWID;
+                ');
+
+                return $pdo;
+            };
+
+            $geomGz = gzencode(json_encode([
+                'type' => 'Polygon',
+                'coordinates' => [[[107.5, -6.9], [107.6, -6.9], [107.6, -6.8], [107.5, -6.8], [107.5, -6.9]]],
+            ], JSON_THROW_ON_ERROR));
+
+            $adminPdo = $createShard($tmpDir.'/admin.sqlite');
+            $adminPdo->prepare(
+                'INSERT INTO boundaries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            )->execute(['provinsi', '32', null, 'Jawa Barat', 107.5, -6.9, 107.6, -6.8, $geomGz]);
+
+            $kel1Pdo = $createShard($tmpDir.'/kelurahan_1.sqlite');
+            $kel1Pdo->prepare(
+                'INSERT INTO boundaries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            )->execute(['kelurahan', '32.73.01.1001', '32.73.01', 'Sukarasa', 107.5, -6.9, 107.6, -6.8, $geomGz]);
+
+            File::put($tmpDir.'/manifest.json', json_encode([
+                'kelurahan_shards' => ['32' => 'kelurahan_1.sqlite'],
+            ], JSON_THROW_ON_ERROR));
+
+            Config::set('wilayah.boundaries_path', $tmpDir);
+
+            $this->getJson('/api/v1/wilayah/boundary?level=provinsi&code=32')
+                ->assertOk()
+                ->assertJsonPath('data.name', 'Jawa Barat');
+
+            $this->getJson('/api/v1/wilayah/boundary?level=kelurahan&code=32.73.01.1001')
+                ->assertOk()
+                ->assertJsonPath('data.name', 'Sukarasa');
+
+            $this->getJson('/api/v1/wilayah/boundaries?level=kelurahan&parent_code=32.73.01')
+                ->assertOk()
+                ->assertJsonPath('data.count', 1)
+                ->assertJsonPath('data.features.0.properties.code', '32.73.01.1001');
+        } finally {
+            $adminPdo = null;
+            $kel1Pdo = null;
+            File::deleteDirectory($tmpDir);
+        }
+    });
 });
