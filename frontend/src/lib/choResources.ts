@@ -28,14 +28,26 @@ import {
   type EmploymentStatusPayload,
   type Holiday,
   type HolidayPayload,
+  type KabupatenKota,
+  type KabupatenKotaPayload,
+  type Kecamatan,
+  type KecamatanPayload,
+  type Kelurahan,
+  type KelurahanPayload,
   type PayrollGrade,
   type PayrollGradePayload,
   type PayrollWorkspaceData,
+  type Provinsi,
+  type ProvinsiPayload,
   type SaveEmployeePayrollPayload,
   type ScanEmployeeAttendancePayload,
   type ScanEmployeeAttendanceResponse,
   type TaxStatus,
   type TaxStatusPayload,
+  createChoKabupatenKota,
+  createChoKecamatan,
+  createChoKelurahan,
+  createChoProvinsi,
   createEmployee,
   createEmployeeAttendance,
   createEmployeePosition,
@@ -47,6 +59,10 @@ import {
   createHoliday,
   createPayrollGrade,
   createTaxStatus,
+  deleteChoKabupatenKota,
+  deleteChoKecamatan,
+  deleteChoKelurahan,
+  deleteChoProvinsi,
   deleteEmployee,
   deleteEmployeeAttendance,
   deleteEmployeePosition,
@@ -60,6 +76,10 @@ import {
   deleteTaxStatus,
   fetchActiveCompanyEmployees,
   fetchChoEnums,
+  fetchChoKabupatenKotas,
+  fetchChoKecamatans,
+  fetchChoKelurahans,
+  fetchChoProvinsi,
   fetchEmployeeAttendances,
   fetchEmployeePositions,
   fetchEmployeeShiftAssignments,
@@ -76,6 +96,10 @@ import {
   saveEmployeePayrollRow,
   scanEmployeeAttendance,
   syncHolidays,
+  updateChoKabupatenKota,
+  updateChoKecamatan,
+  updateChoKelurahan,
+  updateChoProvinsi,
   updateEmployee,
   updateEmployeeAttendance,
   updateEmployeePosition,
@@ -143,6 +167,10 @@ export const choQueryKeys = {
   holidays: ['cho', 'hr', 'holidays'] as const,
   payrollWorkspace: (companyId: number | null, period: string) =>
     ['cho', 'payroll', 'workspace', companyId, period] as const,
+  wilayahProvinsi: ['cho', 'wilayah', 'provinsi'] as const,
+  wilayahKabupaten: ['cho', 'wilayah', 'kabupaten-kotas'] as const,
+  wilayahKecamatan: ['cho', 'wilayah', 'kecamatans'] as const,
+  wilayahKelurahan: ['cho', 'wilayah', 'kelurahans'] as const,
 };
 
 export const CHO_LIST_PAGE_SIZE = 10;
@@ -2140,5 +2168,357 @@ export function useAttendanceScannerResource(
         : null),
     clearError,
     scanCode,
+  };
+}
+
+export type ManajemenWilayahLevel =
+  | 'provinsi'
+  | 'kabupaten_kota'
+  | 'kecamatan'
+  | 'kelurahan';
+
+export function useManajemenWilayahCrudResource(
+  enabled: boolean,
+  options: {
+    activeTab: ManajemenWilayahLevel;
+    provinsiId: number | null;
+    kabupatenKotaId: number | null;
+    kecamatanId: number | null;
+    search?: string;
+  }
+) {
+  const queryClient = useQueryClient();
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const searchTrimmed = options.search?.trim() ?? '';
+
+  const provinsiQuery = useQuery<Provinsi[]>({
+    queryKey: choQueryKeys.wilayahProvinsi,
+    queryFn: async () => {
+      const res = await fetchChoProvinsi();
+      return res?.data ?? [];
+    },
+    enabled,
+  });
+
+  const kabupatenQuery = useQuery<KabupatenKota[]>({
+    queryKey: [
+      ...choQueryKeys.wilayahKabupaten,
+      options.provinsiId,
+      options.activeTab === 'kabupaten_kota' ? searchTrimmed : '',
+    ],
+    queryFn: async () => {
+      if (options.provinsiId !== null) {
+        const res = await fetchChoKabupatenKotas({
+          provinsi_id: options.provinsiId,
+          search:
+            options.activeTab === 'kabupaten_kota' && searchTrimmed
+              ? searchTrimmed
+              : undefined,
+        });
+        return res?.data ?? [];
+      }
+      const res = await fetchChoKabupatenKotas({
+        page: 1,
+        per_page: 50,
+        search: searchTrimmed || undefined,
+      });
+      return res?.data ?? [];
+    },
+    enabled:
+      enabled &&
+      (options.activeTab === 'kabupaten_kota' || options.provinsiId !== null),
+  });
+
+  const kecamatanQuery = useQuery<Kecamatan[]>({
+    queryKey: [
+      ...choQueryKeys.wilayahKecamatan,
+      options.provinsiId,
+      options.kabupatenKotaId,
+      options.activeTab === 'kecamatan' ? searchTrimmed : '',
+    ],
+    queryFn: async () => {
+      if (options.kabupatenKotaId !== null) {
+        const res = await fetchChoKecamatans({
+          kabupaten_kota_id: options.kabupatenKotaId,
+          search:
+            options.activeTab === 'kecamatan' && searchTrimmed
+              ? searchTrimmed
+              : undefined,
+        });
+        return res?.data ?? [];
+      }
+      const res = await fetchChoKecamatans({
+        provinsi_id: options.provinsiId ?? undefined,
+        page: 1,
+        per_page: 50,
+        search: searchTrimmed || undefined,
+      });
+      return res?.data ?? [];
+    },
+    enabled:
+      enabled &&
+      (options.activeTab === 'kecamatan' || options.kabupatenKotaId !== null),
+  });
+
+  const kelurahanQuery = useQuery<Kelurahan[]>({
+    queryKey: [
+      ...choQueryKeys.wilayahKelurahan,
+      options.kecamatanId,
+      options.activeTab === 'kelurahan' ? searchTrimmed : '',
+    ],
+    queryFn: async () => {
+      if (options.kecamatanId !== null) {
+        const res = await fetchChoKelurahans({
+          kecamatan_id: options.kecamatanId,
+          search:
+            options.activeTab === 'kelurahan' && searchTrimmed
+              ? searchTrimmed
+              : undefined,
+        });
+        return res?.data ?? [];
+      }
+      const res = await fetchChoKelurahans({
+        page: 1,
+        per_page: 50,
+        search: searchTrimmed || undefined,
+      });
+      return res?.data ?? [];
+    },
+    enabled:
+      enabled &&
+      (options.activeTab === 'kelurahan' || options.kecamatanId !== null),
+  });
+
+  const invalidateWilayahCaches = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ['cho', 'wilayah'] });
+    void queryClient.invalidateQueries({ queryKey: ['wilayah'] });
+  }, [queryClient]);
+
+  const createProvinsiMutation = useMutation({
+    mutationFn: async (payload: ProvinsiPayload) => {
+      const res = await createChoProvinsi(payload);
+      return res.data;
+    },
+    onSuccess: invalidateWilayahCaches,
+  });
+
+  const updateProvinsiMutation = useMutation({
+    mutationFn: async (input: { id: number; payload: Partial<ProvinsiPayload> }) => {
+      const res = await updateChoProvinsi(input.id, input.payload);
+      return res.data;
+    },
+    onSuccess: invalidateWilayahCaches,
+  });
+
+  const deleteProvinsiMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await deleteChoProvinsi(id);
+      return id;
+    },
+    onSuccess: invalidateWilayahCaches,
+  });
+
+  const createKabupatenMutation = useMutation({
+    mutationFn: async (payload: KabupatenKotaPayload) => {
+      const res = await createChoKabupatenKota(payload);
+      return res.data;
+    },
+    onSuccess: invalidateWilayahCaches,
+  });
+
+  const updateKabupatenMutation = useMutation({
+    mutationFn: async (input: {
+      id: number;
+      payload: Partial<KabupatenKotaPayload>;
+    }) => {
+      const res = await updateChoKabupatenKota(input.id, input.payload);
+      return res.data;
+    },
+    onSuccess: invalidateWilayahCaches,
+  });
+
+  const deleteKabupatenMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await deleteChoKabupatenKota(id);
+      return id;
+    },
+    onSuccess: invalidateWilayahCaches,
+  });
+
+  const createKecamatanMutation = useMutation({
+    mutationFn: async (payload: KecamatanPayload) => {
+      const res = await createChoKecamatan(payload);
+      return res.data;
+    },
+    onSuccess: invalidateWilayahCaches,
+  });
+
+  const updateKecamatanMutation = useMutation({
+    mutationFn: async (input: {
+      id: number;
+      payload: Partial<KecamatanPayload>;
+    }) => {
+      const res = await updateChoKecamatan(input.id, input.payload);
+      return res.data;
+    },
+    onSuccess: invalidateWilayahCaches,
+  });
+
+  const deleteKecamatanMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await deleteChoKecamatan(id);
+      return id;
+    },
+    onSuccess: invalidateWilayahCaches,
+  });
+
+  const createKelurahanMutation = useMutation({
+    mutationFn: async (payload: KelurahanPayload) => {
+      const res = await createChoKelurahan(payload);
+      return res.data;
+    },
+    onSuccess: invalidateWilayahCaches,
+  });
+
+  const updateKelurahanMutation = useMutation({
+    mutationFn: async (input: {
+      id: number;
+      payload: Partial<KelurahanPayload>;
+    }) => {
+      const res = await updateChoKelurahan(input.id, input.payload);
+      return res.data;
+    },
+    onSuccess: invalidateWilayahCaches,
+  });
+
+  const deleteKelurahanMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await deleteChoKelurahan(id);
+      return id;
+    },
+    onSuccess: invalidateWilayahCaches,
+  });
+
+  const runMutation = useCallback(
+    async <T>(fn: () => Promise<T>, fallback: string): Promise<T | null> => {
+      setMutationError(null);
+      try {
+        return await fn();
+      } catch (err) {
+        setMutationError(getErrorMessage(err, fallback));
+        return null;
+      }
+    },
+    []
+  );
+
+  const allProvinsi = provinsiQuery.data ?? [];
+  const filteredProvinsi = useMemo(() => {
+    if (!searchTrimmed) {
+      return allProvinsi;
+    }
+    const needle = searchTrimmed.toLowerCase();
+    return allProvinsi.filter(
+      (item) =>
+        item.name.toLowerCase().includes(needle) ||
+        (item.code ?? '').toLowerCase().includes(needle)
+    );
+  }, [allProvinsi, searchTrimmed]);
+
+  const loading =
+    provinsiQuery.isLoading ||
+    kabupatenQuery.isLoading ||
+    kecamatanQuery.isLoading ||
+    kelurahanQuery.isLoading ||
+    createProvinsiMutation.isPending ||
+    updateProvinsiMutation.isPending ||
+    deleteProvinsiMutation.isPending ||
+    createKabupatenMutation.isPending ||
+    updateKabupatenMutation.isPending ||
+    deleteKabupatenMutation.isPending ||
+    createKecamatanMutation.isPending ||
+    updateKecamatanMutation.isPending ||
+    deleteKecamatanMutation.isPending ||
+    createKelurahanMutation.isPending ||
+    updateKelurahanMutation.isPending ||
+    deleteKelurahanMutation.isPending;
+
+  const queryError =
+    provinsiQuery.error ??
+    kabupatenQuery.error ??
+    kecamatanQuery.error ??
+    kelurahanQuery.error;
+
+  return {
+    allProvinsi,
+    provinsiList: filteredProvinsi,
+    kabupatenList: kabupatenQuery.data ?? [],
+    kecamatanList: kecamatanQuery.data ?? [],
+    kelurahanList: kelurahanQuery.data ?? [],
+    loading,
+    error:
+      mutationError ?? getErrorMessage(queryError, 'Gagal memuat data wilayah.'),
+    setError: setMutationError,
+    clearError: useCallback(() => setMutationError(null), []),
+    createProvinsi: (payload: ProvinsiPayload) =>
+      runMutation(
+        () => createProvinsiMutation.mutateAsync(payload),
+        'Gagal menambahkan provinsi.'
+      ),
+    updateProvinsi: (id: number, payload: Partial<ProvinsiPayload>) =>
+      runMutation(
+        () => updateProvinsiMutation.mutateAsync({ id, payload }),
+        'Gagal memperbarui provinsi.'
+      ),
+    removeProvinsi: (id: number) =>
+      runMutation(
+        () => deleteProvinsiMutation.mutateAsync(id),
+        'Gagal menghapus provinsi.'
+      ),
+    createKabupatenKota: (payload: KabupatenKotaPayload) =>
+      runMutation(
+        () => createKabupatenMutation.mutateAsync(payload),
+        'Gagal menambahkan kabupaten/kota.'
+      ),
+    updateKabupatenKota: (id: number, payload: Partial<KabupatenKotaPayload>) =>
+      runMutation(
+        () => updateKabupatenMutation.mutateAsync({ id, payload }),
+        'Gagal memperbarui kabupaten/kota.'
+      ),
+    removeKabupatenKota: (id: number) =>
+      runMutation(
+        () => deleteKabupatenMutation.mutateAsync(id),
+        'Gagal menghapus kabupaten/kota.'
+      ),
+    createKecamatan: (payload: KecamatanPayload) =>
+      runMutation(
+        () => createKecamatanMutation.mutateAsync(payload),
+        'Gagal menambahkan kecamatan.'
+      ),
+    updateKecamatan: (id: number, payload: Partial<KecamatanPayload>) =>
+      runMutation(
+        () => updateKecamatanMutation.mutateAsync({ id, payload }),
+        'Gagal memperbarui kecamatan.'
+      ),
+    removeKecamatan: (id: number) =>
+      runMutation(
+        () => deleteKecamatanMutation.mutateAsync(id),
+        'Gagal menghapus kecamatan.'
+      ),
+    createKelurahan: (payload: KelurahanPayload) =>
+      runMutation(
+        () => createKelurahanMutation.mutateAsync(payload),
+        'Gagal menambahkan kelurahan.'
+      ),
+    updateKelurahan: (id: number, payload: Partial<KelurahanPayload>) =>
+      runMutation(
+        () => updateKelurahanMutation.mutateAsync({ id, payload }),
+        'Gagal memperbarui kelurahan.'
+      ),
+    removeKelurahan: (id: number) =>
+      runMutation(
+        () => deleteKelurahanMutation.mutateAsync(id),
+        'Gagal menghapus kelurahan.'
+      ),
   };
 }

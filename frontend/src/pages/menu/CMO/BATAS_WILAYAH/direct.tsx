@@ -73,7 +73,7 @@ export function CmoBatasWilayahPage() {
     name: string;
     population: number | null;
   } | null>(() => {
-    if (selectedKelurahan) {
+    if (selectedKelurahan?.code) {
       return {
         level: 'kelurahan',
         code: selectedKelurahan.code,
@@ -81,7 +81,7 @@ export function CmoBatasWilayahPage() {
         population: selectedKelurahan.sum_population ?? null,
       };
     }
-    if (selectedKecamatan) {
+    if (selectedKecamatan?.code) {
       return {
         level: 'kecamatan',
         code: selectedKecamatan.code,
@@ -89,7 +89,7 @@ export function CmoBatasWilayahPage() {
         population: selectedKecamatan.sum_population ?? null,
       };
     }
-    if (selectedKabupaten) {
+    if (selectedKabupaten?.code) {
       return {
         level: 'kabupaten_kota',
         code: selectedKabupaten.code,
@@ -97,7 +97,7 @@ export function CmoBatasWilayahPage() {
         population: selectedKabupaten.sum_population ?? null,
       };
     }
-    if (selectedProvinsi) {
+    if (selectedProvinsi?.code) {
       return {
         level: 'provinsi',
         code: selectedProvinsi.code,
@@ -120,16 +120,16 @@ export function CmoBatasWilayahPage() {
     if (!showSubBoundaries) {
       return null;
     }
-    if (selectedKelurahan && selectedKecamatan) {
+    if (selectedKelurahan && selectedKecamatan?.code) {
       return { level: 'kelurahan', parentCode: selectedKecamatan.code };
     }
-    if (selectedKecamatan) {
+    if (selectedKecamatan?.code) {
       return { level: 'kelurahan', parentCode: selectedKecamatan.code };
     }
-    if (selectedKabupaten) {
+    if (selectedKabupaten?.code) {
       return { level: 'kecamatan', parentCode: selectedKabupaten.code };
     }
-    if (selectedProvinsi) {
+    if (selectedProvinsi?.code) {
       return { level: 'kabupaten_kota', parentCode: selectedProvinsi.code };
     }
     return { level: 'provinsi', parentCode: null };

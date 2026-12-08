@@ -84,6 +84,11 @@ export const CHO_MENU_ITEMS: HorizontalMenuItem[] = [
     title: 'Manajemen User',
     children: CHO_MANAJEMEN_USER_ITEMS,
   },
+  {
+    code: 'MANAJEMEN_WILAYAH',
+    title: 'Manajemen Wilayah',
+    permission: 'menu.cho.manajemen_wilayah',
+  },
 ];
 
 export const DEFAULT_CHO_MODULE: ErpModuleOverview = {

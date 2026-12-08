@@ -1302,32 +1302,66 @@ export interface ExpeditionsListResponse {
 
 export interface Provinsi {
   id: number;
-  code: string;
+  code: string | null;
   name: string;
   sum_population?: number | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface KabupatenKota {
   id: number;
   provinsi_id: number;
-  code: string;
+  code: string | null;
   name: string;
-  type?: string;
+  type?: string | null;
   sum_population?: number | null;
+  provinsi?: Provinsi | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface Kecamatan {
   id: number;
   kabupaten_kota_id: number;
-  code: string;
+  code: string | null;
   name: string;
   sum_population?: number | null;
+  kabupaten_kota?: KabupatenKota | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface Kelurahan {
   id: number;
   kecamatan_id: number;
-  code: string;
+  code: string | null;
+  name: string;
+  sum_population?: number | null;
+  kecamatan?: Kecamatan | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface ProvinsiPayload {
+  name: string;
+  sum_population?: number | null;
+}
+
+export interface KabupatenKotaPayload {
+  provinsi_id: number;
+  name: string;
+  sum_population?: number | null;
+}
+
+export interface KecamatanPayload {
+  kabupaten_kota_id: number;
+  name: string;
+  sum_population?: number | null;
+}
+
+export interface KelurahanPayload {
+  kecamatan_id: number;
   name: string;
   sum_population?: number | null;
 }
@@ -3798,5 +3832,262 @@ export async function deleteChoUser(id: number): Promise<{ message: string }> {
     `/v1/modules/cho/users/${id}`,
     { method: 'DELETE' },
     'Failed to delete user'
+  );
+}
+
+export async function fetchChoProvinsi(
+  params?: ListRequestParams
+): Promise<WilayahListResponse<Provinsi>> {
+  return requestJson<WilayahListResponse<Provinsi>>(
+    `/v1/modules/cho/wilayah/provinsi${buildListQuery(params)}`,
+    {},
+    'Failed to fetch provinsi'
+  );
+}
+
+export async function createChoProvinsi(
+  payload: ProvinsiPayload
+): Promise<{ data: Provinsi }> {
+  return requestJson<{ data: Provinsi }>(
+    '/v1/modules/cho/wilayah/provinsi',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create provinsi'
+  );
+}
+
+export async function updateChoProvinsi(
+  id: number,
+  payload: Partial<ProvinsiPayload>
+): Promise<{ data: Provinsi }> {
+  return requestJson<{ data: Provinsi }>(
+    `/v1/modules/cho/wilayah/provinsi/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update provinsi'
+  );
+}
+
+export async function deleteChoProvinsi(id: number): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cho/wilayah/provinsi/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete provinsi'
+  );
+}
+
+export async function fetchChoKabupatenKotas(params?: {
+  provinsi_id?: number;
+  search?: string;
+  page?: number;
+  per_page?: number;
+  sort?: string;
+}): Promise<WilayahListResponse<KabupatenKota>> {
+  const query = new URLSearchParams();
+  if (params?.page !== undefined) {
+    query.set('page', String(params.page));
+  }
+  if (params?.per_page !== undefined) {
+    query.set('per_page', String(params.per_page));
+  }
+  if (params?.provinsi_id !== undefined) {
+    query.set('filter[provinsi_id]', String(params.provinsi_id));
+  }
+  if (params?.search?.trim()) {
+    query.set('filter[search]', params.search.trim());
+  }
+  if (params?.sort) {
+    query.set('sort', params.sort);
+  }
+  const qs = query.toString();
+  return requestJson<WilayahListResponse<KabupatenKota>>(
+    `/v1/modules/cho/wilayah/kabupaten-kotas${qs ? `?${qs}` : ''}`,
+    {},
+    'Failed to fetch kabupaten/kota'
+  );
+}
+
+export async function createChoKabupatenKota(
+  payload: KabupatenKotaPayload
+): Promise<{ data: KabupatenKota }> {
+  return requestJson<{ data: KabupatenKota }>(
+    '/v1/modules/cho/wilayah/kabupaten-kotas',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create kabupaten/kota'
+  );
+}
+
+export async function updateChoKabupatenKota(
+  id: number,
+  payload: Partial<KabupatenKotaPayload>
+): Promise<{ data: KabupatenKota }> {
+  return requestJson<{ data: KabupatenKota }>(
+    `/v1/modules/cho/wilayah/kabupaten-kotas/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update kabupaten/kota'
+  );
+}
+
+export async function deleteChoKabupatenKota(
+  id: number
+): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cho/wilayah/kabupaten-kotas/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete kabupaten/kota'
+  );
+}
+
+export async function fetchChoKecamatans(params?: {
+  kabupaten_kota_id?: number;
+  provinsi_id?: number;
+  search?: string;
+  page?: number;
+  per_page?: number;
+  sort?: string;
+}): Promise<WilayahListResponse<Kecamatan>> {
+  const query = new URLSearchParams();
+  if (params?.page !== undefined) {
+    query.set('page', String(params.page));
+  }
+  if (params?.per_page !== undefined) {
+    query.set('per_page', String(params.per_page));
+  }
+  if (params?.kabupaten_kota_id !== undefined) {
+    query.set('filter[kabupaten_kota_id]', String(params.kabupaten_kota_id));
+  }
+  if (params?.provinsi_id !== undefined) {
+    query.set('filter[provinsi_id]', String(params.provinsi_id));
+  }
+  if (params?.search?.trim()) {
+    query.set('filter[search]', params.search.trim());
+  }
+  if (params?.sort) {
+    query.set('sort', params.sort);
+  }
+  const qs = query.toString();
+  return requestJson<WilayahListResponse<Kecamatan>>(
+    `/v1/modules/cho/wilayah/kecamatans${qs ? `?${qs}` : ''}`,
+    {},
+    'Failed to fetch kecamatan'
+  );
+}
+
+export async function createChoKecamatan(
+  payload: KecamatanPayload
+): Promise<{ data: Kecamatan }> {
+  return requestJson<{ data: Kecamatan }>(
+    '/v1/modules/cho/wilayah/kecamatans',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create kecamatan'
+  );
+}
+
+export async function updateChoKecamatan(
+  id: number,
+  payload: Partial<KecamatanPayload>
+): Promise<{ data: Kecamatan }> {
+  return requestJson<{ data: Kecamatan }>(
+    `/v1/modules/cho/wilayah/kecamatans/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update kecamatan'
+  );
+}
+
+export async function deleteChoKecamatan(id: number): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cho/wilayah/kecamatans/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete kecamatan'
+  );
+}
+
+export async function fetchChoKelurahans(params?: {
+  kecamatan_id?: number;
+  search?: string;
+  page?: number;
+  per_page?: number;
+  sort?: string;
+}): Promise<WilayahListResponse<Kelurahan>> {
+  const query = new URLSearchParams();
+  if (params?.page !== undefined) {
+    query.set('page', String(params.page));
+  }
+  if (params?.per_page !== undefined) {
+    query.set('per_page', String(params.per_page));
+  }
+  if (params?.kecamatan_id !== undefined) {
+    query.set('filter[kecamatan_id]', String(params.kecamatan_id));
+  }
+  if (params?.search?.trim()) {
+    query.set('filter[search]', params.search.trim());
+  }
+  if (params?.sort) {
+    query.set('sort', params.sort);
+  }
+  const qs = query.toString();
+  return requestJson<WilayahListResponse<Kelurahan>>(
+    `/v1/modules/cho/wilayah/kelurahans${qs ? `?${qs}` : ''}`,
+    {},
+    'Failed to fetch kelurahan'
+  );
+}
+
+export async function createChoKelurahan(
+  payload: KelurahanPayload
+): Promise<{ data: Kelurahan }> {
+  return requestJson<{ data: Kelurahan }>(
+    '/v1/modules/cho/wilayah/kelurahans',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create kelurahan'
+  );
+}
+
+export async function updateChoKelurahan(
+  id: number,
+  payload: Partial<KelurahanPayload>
+): Promise<{ data: Kelurahan }> {
+  return requestJson<{ data: Kelurahan }>(
+    `/v1/modules/cho/wilayah/kelurahans/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update kelurahan'
+  );
+}
+
+export async function deleteChoKelurahan(id: number): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cho/wilayah/kelurahans/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete kelurahan'
   );
 }

@@ -34,4 +34,14 @@ class Provinsi extends Model
     {
         return $this->hasMany(KabupatenKota::class);
     }
+
+    public function expeditionDeliveryFees(): HasMany
+    {
+        return $this->hasMany(ExpeditionDeliveryFee::class);
+    }
+
+    public function paymentPackets(): HasMany
+    {
+        return $this->hasMany(PaymentPacket::class);
+    }
 }

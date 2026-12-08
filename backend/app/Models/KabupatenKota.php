@@ -45,4 +45,14 @@ class KabupatenKota extends Model
     {
         return $this->hasMany(Kecamatan::class);
     }
+
+    public function expeditionDeliveryFees(): HasMany
+    {
+        return $this->hasMany(ExpeditionDeliveryFee::class);
+    }
+
+    public function paymentPackets(): HasMany
+    {
+        return $this->hasMany(PaymentPacket::class);
+    }
 }

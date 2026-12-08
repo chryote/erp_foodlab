@@ -49,6 +49,7 @@ import { InputKaryawanCrudModal } from '@/modules/CHO/InputKaryawanCrudModal';
 import { InputPayrollModal } from '@/modules/CHO/InputPayrollModal';
 import { ManajemenRoleCrudModal } from '@/modules/CHO/ManajemenRoleCrudModal';
 import { ManajemenUserCrudModal } from '@/modules/CHO/ManajemenUserCrudModal';
+import { ManajemenWilayahCrudModal } from '@/modules/CHO/ManajemenWilayahCrudModal';
 import { MasterKaryawanCrudModal } from '@/modules/CHO/MasterKaryawanCrudModal';
 import { MasterPresensiCrudModal } from '@/modules/CHO/MasterPresensiCrudModal';
 import { ViewKaryawanModal } from '@/modules/CHO/ViewKaryawanModal';
@@ -610,6 +611,15 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   canAccessMenuItem(CHO_MENU_ITEMS, 'KELOLA_ROLE', currentUser)
                 }
                 onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <ManajemenWilayahCrudModal
+                isOpen={
+                  selectedModule?.code === 'CHO' &&
+                  selectedSubMenu?.code === 'MANAJEMEN_WILAYAH' &&
+                  canAccessMenuItem(CHO_MENU_ITEMS, 'MANAJEMEN_WILAYAH', currentUser)
+                }
+                onClose={() => setSelectedSubMenu(null)}
               />
 
               <MasterPaketCrudModal
