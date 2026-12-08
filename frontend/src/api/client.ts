@@ -1304,6 +1304,7 @@ export interface Provinsi {
   id: number;
   code: string | null;
   name: string;
+  shorthand?: string | null;
   sum_population?: number | null;
   created_at?: string;
   updated_at?: string;
@@ -1314,6 +1315,7 @@ export interface KabupatenKota {
   provinsi_id: number;
   code: string | null;
   name: string;
+  shorthand?: string | null;
   type?: string | null;
   sum_population?: number | null;
   provinsi?: Provinsi | null;
@@ -1326,6 +1328,7 @@ export interface Kecamatan {
   kabupaten_kota_id: number;
   code: string | null;
   name: string;
+  shorthand?: string | null;
   sum_population?: number | null;
   kabupaten_kota?: KabupatenKota | null;
   created_at?: string;
@@ -1337,6 +1340,7 @@ export interface Kelurahan {
   kecamatan_id: number;
   code: string | null;
   name: string;
+  shorthand?: string | null;
   sum_population?: number | null;
   kecamatan?: Kecamatan | null;
   created_at?: string;
@@ -1345,24 +1349,28 @@ export interface Kelurahan {
 
 export interface ProvinsiPayload {
   name: string;
+  shorthand?: string | null;
   sum_population?: number | null;
 }
 
 export interface KabupatenKotaPayload {
   provinsi_id: number;
   name: string;
+  shorthand?: string | null;
   sum_population?: number | null;
 }
 
 export interface KecamatanPayload {
   kabupaten_kota_id: number;
   name: string;
+  shorthand?: string | null;
   sum_population?: number | null;
 }
 
 export interface KelurahanPayload {
   kecamatan_id: number;
   name: string;
+  shorthand?: string | null;
   sum_population?: number | null;
 }
 

@@ -49,12 +49,13 @@ describe('CHO Manajemen Wilayah CRUD API', function () {
         $this->getJson('/api/v1/wilayah/provinsi')->assertOk()->assertJsonCount(0, 'data');
         expect(Cache::has(ProvinsiService::CACHE_KEY_LIST))->toBeTrue();
 
-        // 1. Provinsi CRUD (code stays null)
+        // 1. Provinsi CRUD (code stays null, shorthand auto-generated when omitted)
         $provCreate = $this->postJson('/api/v1/modules/cho/wilayah/provinsi', [
             'name' => '  Jawa   Barat  ',
             'sum_population' => 49565200,
         ])->assertCreated()
             ->assertJsonPath('data.name', 'Jawa Barat')
+            ->assertJsonPath('data.shorthand', 'JaBar')
             ->assertJsonPath('data.code', null)
             ->assertJsonPath('data.sum_population', 49565200);
 
@@ -62,22 +63,31 @@ describe('CHO Manajemen Wilayah CRUD API', function () {
         expect(Cache::has(ProvinsiService::CACHE_KEY_LIST))->toBeFalse();
         $this->getJson('/api/v1/wilayah/provinsi')->assertOk()->assertJsonCount(1, 'data');
 
-        // Partial PATCH updates only sum_population while keeping name
+        // Search by shorthand works
+        $this->getJson('/api/v1/modules/cho/wilayah/provinsi?filter[search]=JaBar')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $provId);
+
+        // Partial PATCH updates only sum_population while keeping name and shorthand
         $this->patchJson("/api/v1/modules/cho/wilayah/provinsi/{$provId}", [
             'sum_population' => 50000000,
         ])->assertOk()
             ->assertJsonPath('data.name', 'Jawa Barat')
+            ->assertJsonPath('data.shorthand', 'JaBar')
             ->assertJsonPath('data.sum_population', 50000000);
 
-        // PUT updates name and allows clearing sum_population to null
+        // PUT updates name, custom shorthand, and allows clearing sum_population to null
         $this->putJson("/api/v1/modules/cho/wilayah/provinsi/{$provId}", [
             'name' => 'Jawa Barat Updated',
+            'shorthand' => '  JBR  ',
             'sum_population' => '',
         ])->assertOk()
             ->assertJsonPath('data.name', 'Jawa Barat Updated')
+            ->assertJsonPath('data.shorthand', 'JBR')
             ->assertJsonPath('data.sum_population', null);
 
-        // 2. Kabupaten/Kota CRUD (code & type stay null)
+        // 2. Kabupaten/Kota CRUD (code & type stay null, shorthand auto-generated)
         $kabCreate = $this->postJson('/api/v1/modules/cho/wilayah/kabupaten-kotas', [
             'provinsi_id' => $provId,
             'name' => 'Kota Bandung',
@@ -85,6 +95,7 @@ describe('CHO Manajemen Wilayah CRUD API', function () {
         ])->assertCreated()
             ->assertJsonPath('data.provinsi_id', $provId)
             ->assertJsonPath('data.name', 'Kota Bandung')
+            ->assertJsonPath('data.shorthand', 'Kota Bandung')
             ->assertJsonPath('data.code', null)
             ->assertJsonPath('data.type', null)
             ->assertJsonPath('data.sum_population', 2591763);
@@ -98,18 +109,22 @@ describe('CHO Manajemen Wilayah CRUD API', function () {
 
         $this->patchJson("/api/v1/modules/cho/wilayah/kabupaten-kotas/{$kabId}", [
             'name' => 'Kota Bandung Raya',
+            'shorthand' => 'KBR',
         ])->assertOk()
             ->assertJsonPath('data.name', 'Kota Bandung Raya')
+            ->assertJsonPath('data.shorthand', 'KBR')
             ->assertJsonPath('data.sum_population', 2591763);
 
-        // 3. Kecamatan CRUD (code stays null)
+        // 3. Kecamatan CRUD (code stays null, custom shorthand on create)
         $kecCreate = $this->postJson('/api/v1/modules/cho/wilayah/kecamatans', [
             'kabupaten_kota_id' => $kabId,
             'name' => 'Coblong',
+            'shorthand' => 'CBL',
             'sum_population' => 112000,
         ])->assertCreated()
             ->assertJsonPath('data.kabupaten_kota_id', $kabId)
             ->assertJsonPath('data.name', 'Coblong')
+            ->assertJsonPath('data.shorthand', 'CBL')
             ->assertJsonPath('data.code', null)
             ->assertJsonPath('data.sum_population', 112000);
 

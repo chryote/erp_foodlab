@@ -18,6 +18,7 @@ class Kecamatan extends Model
         'kabupaten_kota_id',
         'code',
         'name',
+        'shorthand',
         'sum_population',
     ];
 

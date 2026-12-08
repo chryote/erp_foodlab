@@ -2421,6 +2421,7 @@ export function useManajemenWilayahCrudResource(
     return allProvinsi.filter(
       (item) =>
         item.name.toLowerCase().includes(needle) ||
+        (item.shorthand ?? '').toLowerCase().includes(needle) ||
         (item.code ?? '').toLowerCase().includes(needle)
     );
   }, [allProvinsi, searchTrimmed]);

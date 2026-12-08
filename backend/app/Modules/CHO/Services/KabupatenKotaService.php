@@ -6,6 +6,7 @@ use App\Models\KabupatenKota;
 use App\Models\Provinsi;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
+use App\Support\WilayahShorthand;
 use App\Support\WriteGuard;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -56,6 +57,12 @@ class KabupatenKotaService
     public function createKabupatenKota(array $attributes): KabupatenKota
     {
         $attributes['name'] = InputNormalizer::text((string) $attributes['name']) ?? '';
+        $attributes['shorthand'] = array_key_exists('shorthand', $attributes) && $attributes['shorthand'] !== null
+            ? InputNormalizer::nullableText((string) $attributes['shorthand'])
+            : null;
+        if ($attributes['shorthand'] === null) {
+            $attributes['shorthand'] = WilayahShorthand::generate($attributes['name']);
+        }
 
         $kabupatenKota = DB::transaction(function () use ($attributes): KabupatenKota {
             $provinsiId = (int) $attributes['provinsi_id'];
@@ -85,6 +92,11 @@ class KabupatenKotaService
     {
         if (array_key_exists('name', $attributes)) {
             $attributes['name'] = InputNormalizer::text((string) $attributes['name']) ?? '';
+        }
+        if (array_key_exists('shorthand', $attributes)) {
+            $attributes['shorthand'] = $attributes['shorthand'] !== null
+                ? InputNormalizer::nullableText((string) $attributes['shorthand'])
+                : null;
         }
 
         $updated = DB::transaction(function () use ($kabupatenKota, $attributes): KabupatenKota {
@@ -167,11 +179,12 @@ class KabupatenKotaService
 
                     $query->where(function (Builder $searchQuery) use ($escaped): void {
                         IndexQuery::whereLike($searchQuery, 'name', $escaped);
+                        IndexQuery::orWhereLike($searchQuery, 'shorthand', $escaped);
                         IndexQuery::orWhereLike($searchQuery, 'code', $escaped);
                     });
                 }),
             ])
-            ->allowedSorts(['id', 'code', 'name', 'sum_population', 'created_at'])
+            ->allowedSorts(['id', 'code', 'name', 'shorthand', 'sum_population', 'created_at'])
             ->allowedIncludes(self::RELATIONS)
             ->defaultSort('name', 'id');
     }

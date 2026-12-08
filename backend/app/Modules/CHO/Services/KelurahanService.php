@@ -6,6 +6,7 @@ use App\Models\Kecamatan;
 use App\Models\Kelurahan;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
+use App\Support\WilayahShorthand;
 use App\Support\WriteGuard;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -56,6 +57,12 @@ class KelurahanService
     public function createKelurahan(array $attributes): Kelurahan
     {
         $attributes['name'] = InputNormalizer::text((string) $attributes['name']) ?? '';
+        $attributes['shorthand'] = array_key_exists('shorthand', $attributes) && $attributes['shorthand'] !== null
+            ? InputNormalizer::nullableText((string) $attributes['shorthand'])
+            : null;
+        if ($attributes['shorthand'] === null) {
+            $attributes['shorthand'] = WilayahShorthand::generate($attributes['name']);
+        }
 
         $kelurahan = DB::transaction(function () use ($attributes): Kelurahan {
             $kecamatanId = (int) $attributes['kecamatan_id'];
@@ -85,6 +92,11 @@ class KelurahanService
     {
         if (array_key_exists('name', $attributes)) {
             $attributes['name'] = InputNormalizer::text((string) $attributes['name']) ?? '';
+        }
+        if (array_key_exists('shorthand', $attributes)) {
+            $attributes['shorthand'] = $attributes['shorthand'] !== null
+                ? InputNormalizer::nullableText((string) $attributes['shorthand'])
+                : null;
         }
 
         $updated = DB::transaction(function () use ($kelurahan, $attributes): Kelurahan {
@@ -158,11 +170,12 @@ class KelurahanService
 
                     $query->where(function (Builder $searchQuery) use ($escaped): void {
                         IndexQuery::whereLike($searchQuery, 'name', $escaped);
+                        IndexQuery::orWhereLike($searchQuery, 'shorthand', $escaped);
                         IndexQuery::orWhereLike($searchQuery, 'code', $escaped);
                     });
                 }),
             ])
-            ->allowedSorts(['id', 'code', 'name', 'sum_population', 'created_at'])
+            ->allowedSorts(['id', 'code', 'name', 'shorthand', 'sum_population', 'created_at'])
             ->allowedIncludes(['kecamatan', 'kecamatan.kabupatenKota'])
             ->defaultSort('name', 'id');
     }

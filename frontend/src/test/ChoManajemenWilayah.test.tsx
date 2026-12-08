@@ -93,7 +93,13 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
     });
 
     let provinsiStore: apiClient.Provinsi[] = [
-      { id: 1, code: '32', name: 'Jawa Barat', sum_population: 49000000 },
+      {
+        id: 1,
+        code: '32',
+        name: 'Jawa Barat',
+        shorthand: 'JaBar',
+        sum_population: 49000000,
+      },
     ];
     let kabupatenStore: apiClient.KabupatenKota[] = [
       {
@@ -101,9 +107,16 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
         provinsi_id: 1,
         code: '32.73',
         name: 'Kota Bandung',
+        shorthand: 'Kota Bandung',
         type: 'Kota',
         sum_population: 2591763,
-        provinsi: { id: 1, code: '32', name: 'Jawa Barat', sum_population: 49000000 },
+        provinsi: {
+          id: 1,
+          code: '32',
+          name: 'Jawa Barat',
+          shorthand: 'JaBar',
+          sum_population: 49000000,
+        },
       },
     ];
     let kecamatanStore: apiClient.Kecamatan[] = [
@@ -112,6 +125,7 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
         kabupaten_kota_id: 10,
         code: '32.73.01',
         name: 'Coblong',
+        shorthand: 'Coblong',
         sum_population: 112000,
         kabupaten_kota: kabupatenStore[0],
       },
@@ -122,6 +136,7 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
         kecamatan_id: 100,
         code: '32.73.01.1001',
         name: 'Dago',
+        shorthand: 'Dago',
         sum_population: 31500,
         kecamatan: kecamatanStore[0],
       },
@@ -136,6 +151,7 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
         id: 2,
         code: null,
         name: payload.name,
+        shorthand: payload.shorthand ?? 'JaTim',
         sum_population: payload.sum_population ?? null,
       };
       provinsiStore = [...provinsiStore, created];
@@ -148,6 +164,10 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
             ? {
                 ...item,
                 name: payload.name ?? item.name,
+                shorthand:
+                  payload.shorthand !== undefined
+                    ? payload.shorthand
+                    : item.shorthand,
                 sum_population:
                   payload.sum_population !== undefined
                     ? payload.sum_population
@@ -277,17 +297,21 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
     expect(modal).toBeInTheDocument();
     expect(await within(modal).findByText('Jawa Barat')).toBeInTheDocument();
 
-    // Form only exposes name and sum_population inputs
+    // Form exposes name, shorthand (Singkatan), and sum_population inputs
     const form = within(modal).getByTestId('manajemen-wilayah-crud-modal-form');
-    expect(form.querySelectorAll('input, select, textarea')).toHaveLength(2);
+    expect(form.querySelectorAll('input, select, textarea')).toHaveLength(3);
     expect(
       within(form).getByLabelText('Nama Provinsi')
     ).toBeInTheDocument();
     expect(
+      within(form).getByLabelText('Singkatan')
+    ).toBeInTheDocument();
+    expect(
       within(form).getByLabelText('Jumlah Penduduk')
     ).toBeInTheDocument();
+    expect(within(modal).getByText('JaBar')).toBeInTheDocument();
 
-    // Create Provinsi
+    // Create Provinsi (leave Singkatan blank -> backend auto-generates)
     fireEvent.change(within(form).getByLabelText('Nama Provinsi'), {
       target: { value: 'Jawa Timur' },
     });
@@ -306,11 +330,15 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
       });
     });
     expect(await within(modal).findByText('Jawa Timur')).toBeInTheDocument();
+    expect(within(modal).getByText('JaTim')).toBeInTheDocument();
 
-    // Edit Provinsi
+    // Edit Provinsi and customize Singkatan
     fireEvent.click(within(modal).getByTestId('edit-row-2'));
     fireEvent.change(within(form).getByLabelText('Nama Provinsi'), {
       target: { value: 'Jawa Timur Baru' },
+    });
+    fireEvent.change(within(form).getByLabelText('Singkatan'), {
+      target: { value: 'JTB' },
     });
     fireEvent.click(within(form).getByRole('button', { name: 'Perbarui' }));
     fireEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
@@ -318,12 +346,14 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
     await waitFor(() => {
       expect(apiClient.updateChoProvinsi).toHaveBeenCalledWith(2, {
         name: 'Jawa Timur Baru',
+        shorthand: 'JTB',
         sum_population: 41000000,
       });
     });
     expect(
       await within(modal).findByText('Jawa Timur Baru')
     ).toBeInTheDocument();
+    expect(within(modal).getByText('JTB')).toBeInTheDocument();
 
     // Delete Provinsi
     fireEvent.click(within(modal).getByTestId('delete-row-2'));
@@ -336,20 +366,20 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
     // Switch to Kabupaten / Kota tab
     fireEvent.click(within(modal).getByTestId('manajemen-wilayah-tab-kabupaten_kota'));
     expect(
-      await within(modal).findByText('Kota Bandung')
-    ).toBeInTheDocument();
+      (await within(modal).findAllByText('Kota Bandung')).length
+    ).toBeGreaterThan(0);
 
     const kabForm = within(modal).getByTestId('manajemen-wilayah-crud-modal-form');
-    expect(kabForm.querySelectorAll('input, select, textarea')).toHaveLength(2);
+    expect(kabForm.querySelectorAll('input, select, textarea')).toHaveLength(3);
 
-    // Selecting Provinsi filter above table allows creating Kabupaten/Kota with only name + sum_population
+    // Selecting Provinsi filter above table allows creating Kabupaten/Kota with custom Singkatan
     fireEvent.change(
       await within(modal).findByTestId('manajemen-wilayah-filter-provinsi'),
       { target: { value: '1' } }
     );
     expect(
-      await within(modal).findByText('Kota Bandung')
-    ).toBeInTheDocument();
+      (await within(modal).findAllByText('Kota Bandung')).length
+    ).toBeGreaterThan(0);
     await waitFor(() => {
       expect(
         within(kabForm).getByRole('button', { name: 'Tambah' })
@@ -358,6 +388,9 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
 
     fireEvent.change(within(kabForm).getByLabelText('Nama Kabupaten / Kota'), {
       target: { value: 'Kabupaten Sumedang' },
+    });
+    fireEvent.change(within(kabForm).getByLabelText('Singkatan'), {
+      target: { value: 'SMD' },
     });
     fireEvent.change(within(kabForm).getByLabelText('Jumlah Penduduk'), {
       target: { value: '1150000' },
@@ -369,6 +402,7 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
       expect(apiClient.createChoKabupatenKota).toHaveBeenCalledWith({
         provinsi_id: 1,
         name: 'Kabupaten Sumedang',
+        shorthand: 'SMD',
         sum_population: 1150000,
       });
     });
@@ -378,9 +412,11 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
 
     // Switch to Kecamatan tab -> filter Provinsi + Kabupaten -> create Kecamatan
     fireEvent.click(within(modal).getByTestId('manajemen-wilayah-tab-kecamatan'));
-    expect(await within(modal).findByText('Coblong')).toBeInTheDocument();
+    expect(
+      (await within(modal).findAllByText('Coblong')).length
+    ).toBeGreaterThan(0);
     const kecForm = within(modal).getByTestId('manajemen-wilayah-crud-modal-form');
-    expect(kecForm.querySelectorAll('input, select, textarea')).toHaveLength(2);
+    expect(kecForm.querySelectorAll('input, select, textarea')).toHaveLength(3);
 
     fireEvent.change(
       within(modal).getByTestId('manajemen-wilayah-filter-provinsi'),
@@ -412,9 +448,11 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
 
     // Switch to Kelurahan tab -> filter Provinsi + Kabupaten + Kecamatan -> create Kelurahan
     fireEvent.click(within(modal).getByTestId('manajemen-wilayah-tab-kelurahan'));
-    expect(await within(modal).findByText('Dago')).toBeInTheDocument();
+    expect(
+      (await within(modal).findAllByText('Dago')).length
+    ).toBeGreaterThan(0);
     const kelForm = within(modal).getByTestId('manajemen-wilayah-crud-modal-form');
-    expect(kelForm.querySelectorAll('input, select, textarea')).toHaveLength(2);
+    expect(kelForm.querySelectorAll('input, select, textarea')).toHaveLength(3);
 
     fireEvent.change(
       within(modal).getByTestId('manajemen-wilayah-filter-provinsi'),

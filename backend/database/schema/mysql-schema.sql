@@ -614,6 +614,7 @@ CREATE TABLE `kabupaten_kotas` (
   `provinsi_id` bigint unsigned NOT NULL,
   `code` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `shorthand` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `type` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
@@ -635,6 +636,7 @@ CREATE TABLE `kecamatans` (
   `kabupaten_kota_id` bigint unsigned NOT NULL,
   `code` varchar(15) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `shorthand` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -655,6 +657,7 @@ CREATE TABLE `kelurahans` (
   `kecamatan_id` bigint unsigned NOT NULL,
   `code` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `shorthand` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -1080,6 +1083,7 @@ CREATE TABLE `provinsi` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `code` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `shorthand` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -1287,5 +1291,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (88,'2026_12_08_100
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (89,'2026_12_08_100500_ensure_cho_tim_karyawan_permission',64);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (90,'2026_12_08_131500_add_is_reorder_to_payment_packets_table',65);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (91,'2026_12_08_100000_make_wilayah_code_and_type_nullable',66);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (92,'2026_12_08_110000_add_shorthand_to_wilayah_tables',67);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

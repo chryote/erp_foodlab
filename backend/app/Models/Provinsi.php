@@ -16,6 +16,7 @@ class Provinsi extends Model
     protected $fillable = [
         'code',
         'name',
+        'shorthand',
         'sum_population',
     ];
 

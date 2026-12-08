@@ -18,6 +18,7 @@ class Kelurahan extends Model
         'kecamatan_id',
         'code',
         'name',
+        'shorthand',
         'sum_population',
     ];
 

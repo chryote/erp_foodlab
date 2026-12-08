@@ -41,8 +41,12 @@ function formatPopulation(value?: number | null): string {
   return Number(value).toLocaleString('id-ID');
 }
 
-function parseWilayahFormValues(values: Record<string, string>): {
+function parseWilayahFormValues(
+  values: Record<string, string>,
+  mode: 'create' | 'update'
+): {
   name: string;
+  shorthand?: string | null;
   sum_population: number | null;
 } | null {
   const name = (values.name ?? '').trim();
@@ -50,27 +54,50 @@ function parseWilayahFormValues(values: Record<string, string>): {
     return null;
   }
 
+  const rawShorthand = (values.shorthand ?? '').trim();
   const rawPop = (values.sum_population ?? '').trim();
-  if (rawPop === '') {
-    return { name, sum_population: null };
+  let sumPopulation: number | null = null;
+  if (rawPop !== '') {
+    const parsedPop = Number(rawPop);
+    if (!Number.isInteger(parsedPop) || parsedPop < 0) {
+      return null;
+    }
+    sumPopulation = parsedPop;
   }
 
-  const parsedPop = Number(rawPop);
-  if (!Number.isInteger(parsedPop) || parsedPop < 0) {
-    return null;
+  if (mode === 'create') {
+    return rawShorthand
+      ? { name, shorthand: rawShorthand, sum_population: sumPopulation }
+      : { name, sum_population: sumPopulation };
   }
 
-  return { name, sum_population: parsedPop };
+  return {
+    name,
+    shorthand: rawShorthand || null,
+    sum_population: sumPopulation,
+  };
 }
 
 function createWilayahFields<
-  T extends { id: number; name: string; sum_population?: number | null },
+  T extends {
+    id: number;
+    name: string;
+    shorthand?: string | null;
+    sum_population?: number | null;
+  },
 >(nameLabel: string, namePlaceholder: string): CrudFieldConfig<T>[] {
   return [
     {
       key: 'name',
       label: nameLabel,
       placeholder: namePlaceholder,
+    },
+    {
+      key: 'shorthand',
+      label: 'Singkatan',
+      optional: true,
+      placeholder: 'Otomatis jika kosong (mis. JaBar)',
+      renderValue: (row) => row.shorthand || '-',
     },
     {
       key: 'sum_population',
@@ -414,7 +441,7 @@ export const ManajemenWilayahCrudModal: React.FC<
             );
             return;
           }
-          const parsed = parseWilayahFormValues(values);
+          const parsed = parseWilayahFormValues(values, 'create');
           if (!parsed) {
             handleInvalidPopulation();
             return;
@@ -425,7 +452,7 @@ export const ManajemenWilayahCrudModal: React.FC<
           });
         }}
         onUpdate={async (id, values) => {
-          const parsed = parseWilayahFormValues(values);
+          const parsed = parseWilayahFormValues(values, 'update');
           if (!parsed) {
             handleInvalidPopulation();
             return;
@@ -464,7 +491,7 @@ export const ManajemenWilayahCrudModal: React.FC<
             );
             return;
           }
-          const parsed = parseWilayahFormValues(values);
+          const parsed = parseWilayahFormValues(values, 'create');
           if (!parsed) {
             handleInvalidPopulation();
             return;
@@ -475,7 +502,7 @@ export const ManajemenWilayahCrudModal: React.FC<
           });
         }}
         onUpdate={async (id, values) => {
-          const parsed = parseWilayahFormValues(values);
+          const parsed = parseWilayahFormValues(values, 'update');
           if (!parsed) {
             handleInvalidPopulation();
             return;
@@ -516,7 +543,7 @@ export const ManajemenWilayahCrudModal: React.FC<
             );
             return;
           }
-          const parsed = parseWilayahFormValues(values);
+          const parsed = parseWilayahFormValues(values, 'create');
           if (!parsed) {
             handleInvalidPopulation();
             return;
@@ -527,7 +554,7 @@ export const ManajemenWilayahCrudModal: React.FC<
           });
         }}
         onUpdate={async (id, values) => {
-          const parsed = parseWilayahFormValues(values);
+          const parsed = parseWilayahFormValues(values, 'update');
           if (!parsed) {
             handleInvalidPopulation();
             return;
@@ -558,7 +585,7 @@ export const ManajemenWilayahCrudModal: React.FC<
       emptyMessage="Belum ada data provinsi."
       items={provinsiList}
       onCreate={async (values) => {
-        const parsed = parseWilayahFormValues(values);
+        const parsed = parseWilayahFormValues(values, 'create');
         if (!parsed) {
           handleInvalidPopulation();
           return;
@@ -566,7 +593,7 @@ export const ManajemenWilayahCrudModal: React.FC<
         await createProvinsi(parsed);
       }}
       onUpdate={async (id, values) => {
-        const parsed = parseWilayahFormValues(values);
+        const parsed = parseWilayahFormValues(values, 'update');
         if (!parsed) {
           handleInvalidPopulation();
           return;

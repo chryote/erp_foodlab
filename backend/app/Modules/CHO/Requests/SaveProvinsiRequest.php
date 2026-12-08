@@ -23,6 +23,12 @@ class SaveProvinsiRequest extends FormRequest
             $normalized['name'] = InputNormalizer::text($this->input('name'));
         }
 
+        if ($this->has('shorthand') && ($this->input('shorthand') === null || is_string($this->input('shorthand')))) {
+            $normalized['shorthand'] = $this->input('shorthand') !== null
+                ? InputNormalizer::nullableText((string) $this->input('shorthand'))
+                : null;
+        }
+
         if ($this->has('sum_population') && $this->input('sum_population') === '') {
             $normalized['sum_population'] = null;
         }
@@ -41,6 +47,7 @@ class SaveProvinsiRequest extends FormRequest
 
         return [
             'name' => [...$presence, 'string', 'max:100'],
+            'shorthand' => ['sometimes', 'nullable', 'string', 'max:50'],
             'sum_population' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:999999999999'],
         ];
     }
@@ -88,6 +95,12 @@ class SaveProvinsiRequest extends FormRequest
 
         if (array_key_exists('name', $validated)) {
             $validated['name'] = InputNormalizer::text((string) $validated['name']);
+        }
+
+        if (array_key_exists('shorthand', $validated)) {
+            $validated['shorthand'] = $validated['shorthand'] !== null
+                ? InputNormalizer::nullableText((string) $validated['shorthand'])
+                : null;
         }
 
         if (array_key_exists('sum_population', $validated)) {

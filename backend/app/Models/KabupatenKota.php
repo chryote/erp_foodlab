@@ -19,6 +19,7 @@ class KabupatenKota extends Model
         'provinsi_id',
         'code',
         'name',
+        'shorthand',
         'type',
         'sum_population',
     ];

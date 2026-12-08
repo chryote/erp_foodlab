@@ -5,6 +5,7 @@ namespace App\Modules\CHO\Services;
 use App\Models\Provinsi;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
+use App\Support\WilayahShorthand;
 use App\Support\WriteGuard;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -44,6 +45,12 @@ class ProvinsiService
     public function createProvinsi(array $attributes): Provinsi
     {
         $attributes['name'] = InputNormalizer::text((string) $attributes['name']) ?? '';
+        $attributes['shorthand'] = array_key_exists('shorthand', $attributes) && $attributes['shorthand'] !== null
+            ? InputNormalizer::nullableText((string) $attributes['shorthand'])
+            : null;
+        if ($attributes['shorthand'] === null) {
+            $attributes['shorthand'] = WilayahShorthand::generate($attributes['name']);
+        }
 
         $provinsi = DB::transaction(function () use ($attributes): Provinsi {
             WriteGuard::assertUniqueActive(
@@ -70,6 +77,11 @@ class ProvinsiService
     {
         if (array_key_exists('name', $attributes)) {
             $attributes['name'] = InputNormalizer::text((string) $attributes['name']) ?? '';
+        }
+        if (array_key_exists('shorthand', $attributes)) {
+            $attributes['shorthand'] = $attributes['shorthand'] !== null
+                ? InputNormalizer::nullableText((string) $attributes['shorthand'])
+                : null;
         }
 
         $updated = DB::transaction(function () use ($provinsi, $attributes): Provinsi {
@@ -133,11 +145,12 @@ class ProvinsiService
 
                     $query->where(function (Builder $searchQuery) use ($escaped): void {
                         IndexQuery::whereLike($searchQuery, 'name', $escaped);
+                        IndexQuery::orWhereLike($searchQuery, 'shorthand', $escaped);
                         IndexQuery::orWhereLike($searchQuery, 'code', $escaped);
                     });
                 }),
             ])
-            ->allowedSorts(['id', 'code', 'name', 'sum_population', 'created_at'])
+            ->allowedSorts(['id', 'code', 'name', 'shorthand', 'sum_population', 'created_at'])
             ->allowedIncludes(['kabupatenKotas'])
             ->defaultSort('name', 'id');
     }

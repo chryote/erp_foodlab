@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Enums\KabupatenKotaType;
 use App\Http\Controllers\WilayahController;
+use App\Support\WilayahShorthand;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -56,10 +57,11 @@ class WilayahSeeder extends Seeder
             $provinsiIds = $this->seedAndNormalizeLevel(
                 table: 'provinsi',
                 rows: $provinsi,
-                selectColumns: ['id', 'code', 'name'],
+                selectColumns: ['id', 'code', 'name', 'shorthand'],
                 mapInsertRow: fn (array $row): array => [
                     'code' => $row['code'],
                     'name' => $row['name'],
+                    'shorthand' => WilayahShorthand::generate($row['name']),
                     'sum_population' => $populationByCode[$row['code']] ?? null,
                     'created_at' => $now,
                     'updated_at' => $now,
@@ -76,7 +78,7 @@ class WilayahSeeder extends Seeder
             $kabupatenIds = $this->seedAndNormalizeLevel(
                 table: 'kabupaten_kotas',
                 rows: $kabupatenKotas,
-                selectColumns: ['id', 'code', 'provinsi_id', 'name', 'type'],
+                selectColumns: ['id', 'code', 'provinsi_id', 'name', 'shorthand', 'type'],
                 mapInsertRow: function (array $row) use ($provinsiIds, $populationByCode, $now): array {
                     $provinsiId = $provinsiIds[$row['parent_code']] ?? null;
                     if ($provinsiId === null) {
@@ -87,6 +89,7 @@ class WilayahSeeder extends Seeder
                         'provinsi_id' => $provinsiId,
                         'code' => $row['code'],
                         'name' => $row['name'],
+                        'shorthand' => WilayahShorthand::generate($row['name']),
                         'type' => $this->resolveKabupatenKotaType($row['name']),
                         'sum_population' => $populationByCode[$row['code']] ?? null,
                         'created_at' => $now,
@@ -115,7 +118,7 @@ class WilayahSeeder extends Seeder
             $kecamatanIds = $this->seedAndNormalizeLevel(
                 table: 'kecamatans',
                 rows: $kecamatans,
-                selectColumns: ['id', 'code', 'kabupaten_kota_id', 'name'],
+                selectColumns: ['id', 'code', 'kabupaten_kota_id', 'name', 'shorthand'],
                 mapInsertRow: function (array $row) use ($kabupatenIds, $populationByCode, $now): array {
                     $kabupatenId = $kabupatenIds[$row['parent_code']] ?? null;
                     if ($kabupatenId === null) {
@@ -126,6 +129,7 @@ class WilayahSeeder extends Seeder
                         'kabupaten_kota_id' => $kabupatenId,
                         'code' => $row['code'],
                         'name' => $row['name'],
+                        'shorthand' => WilayahShorthand::generate($row['name']),
                         'sum_population' => $populationByCode[$row['code']] ?? null,
                         'created_at' => $now,
                         'updated_at' => $now,
@@ -226,11 +230,11 @@ class WilayahSeeder extends Seeder
         array $populationByCode,
         string $now
     ): void {
-        /** @var array<string, array{id: int, kecamatan_id: int, name: string}> $existingByCode */
+        /** @var array<string, array{id: int, kecamatan_id: int, name: string, shorthand: ?string}> $existingByCode */
         $existingByCode = [];
         DB::table('kelurahans')
             ->whereNull('deleted_at')
-            ->select(['id', 'code', 'kecamatan_id', 'name'])
+            ->select(['id', 'code', 'kecamatan_id', 'name', 'shorthand'])
             ->orderBy('id')
             ->chunkById(2000, function ($chunk) use (&$existingByCode): void {
                 foreach ($chunk as $row) {
@@ -238,6 +242,7 @@ class WilayahSeeder extends Seeder
                         'id' => (int) $row->id,
                         'kecamatan_id' => (int) $row->kecamatan_id,
                         'name' => (string) $row->name,
+                        'shorthand' => $row->shorthand !== null ? (string) $row->shorthand : null,
                     ];
                 }
             });
@@ -248,7 +253,7 @@ class WilayahSeeder extends Seeder
         }
 
         $insertBatch = [];
-        /** @var array<int, array{kecamatan_id?: int, name?: string}> $updates */
+        /** @var array<int, array{kecamatan_id?: int, name?: string, shorthand?: string}> $updates */
         $updates = [];
 
         try {
@@ -278,6 +283,12 @@ class WilayahSeeder extends Seeder
                     if ($existing['name'] !== $name) {
                         $diff['name'] = $name;
                     }
+                    if ($existing['shorthand'] === null || trim($existing['shorthand']) === '') {
+                        $generated = WilayahShorthand::generate($name);
+                        if ($generated !== null) {
+                            $diff['shorthand'] = $generated;
+                        }
+                    }
                     if ($diff !== []) {
                         $updates[$existing['id']] = $diff;
                     }
@@ -289,6 +300,7 @@ class WilayahSeeder extends Seeder
                     'kecamatan_id' => $kecamatanId,
                     'code' => $code,
                     'name' => $name,
+                    'shorthand' => WilayahShorthand::generate($name),
                     'sum_population' => $populationByCode[$code] ?? null,
                     'created_at' => $now,
                     'updated_at' => $now,
@@ -394,6 +406,12 @@ class WilayahSeeder extends Seeder
                         : ((string) $currentValue === $value);
                     if (! $matches) {
                         $diff[$column] = $value;
+                    }
+                }
+                if (property_exists($existing, 'shorthand') && ($existing->shorthand === null || trim((string) $existing->shorthand) === '')) {
+                    $generatedShorthand = WilayahShorthand::generate($row['name']);
+                    if ($generatedShorthand !== null) {
+                        $diff['shorthand'] = $generatedShorthand;
                     }
                 }
                 if ($diff !== []) {
