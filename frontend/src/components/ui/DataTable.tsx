@@ -38,6 +38,8 @@ export interface DataTableProps<T> extends DataTableSearchProps {
   columns: DataTableColumn<T>[];
   data: T[];
   rowKey: (row: T) => string | number;
+  selectedRowKey?: string | number | null;
+  onRowClick?: (row: T) => void;
   sortKey?: string | null;
   sortDirection?: 'asc' | 'desc';
   onSort?: (key: string) => void;
@@ -142,6 +144,8 @@ export function DataTable<T>({
   columns,
   data,
   rowKey,
+  selectedRowKey,
+  onRowClick,
   sortKey,
   sortDirection,
   onSort,
@@ -247,6 +251,23 @@ export function DataTable<T>({
     if (!isActiveSort(column)) return 'none';
     return sortDirection === 'desc' ? 'descending' : 'ascending';
   };
+  const isSelectedRow = (row: T) =>
+    selectedRowKey !== undefined &&
+    selectedRowKey !== null &&
+    selectedRowKey === rowKey(row);
+  const handleRowKeyDown = (
+    event: React.KeyboardEvent<HTMLTableRowElement>,
+    row: T
+  ) => {
+    if (
+      event.target !== event.currentTarget ||
+      (event.key !== 'Enter' && event.key !== ' ')
+    ) {
+      return;
+    }
+    event.preventDefault();
+    onRowClick?.(row);
+  };
 
   if (stickyHeader) {
     const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
@@ -313,23 +334,48 @@ export function DataTable<T>({
                 </tr>
               </thead>
               <tbody>
-                {data.map((row, index) => (
-                  <tr
-                    key={rowKey(row)}
-                    className="border-b border-input transition-colors hover:bg-muted/50"
-                  >
-                    {columns.map((column) => (
-                      <td
-                        key={column.key}
-                        className={`whitespace-nowrap p-2 align-middle ${
-                          column.sticky ? 'sticky right-0 z-10 bg-card' : ''
-                        }`}
-                      >
-                        {column.render(row, index)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                {data.map((row, index) => {
+                  const selected = isSelectedRow(row);
+                  return (
+                    <tr
+                      key={rowKey(row)}
+                      className={cn(
+                        'border-b border-input transition-colors hover:bg-muted/50',
+                        onRowClick &&
+                          'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                        selected && 'data-table-selected-row'
+                      )}
+                      tabIndex={onRowClick ? 0 : undefined}
+                      aria-selected={
+                        selectedRowKey === undefined ? undefined : selected
+                      }
+                      onClick={
+                        onRowClick ? () => onRowClick(row) : undefined
+                      }
+                      onKeyDown={
+                        onRowClick
+                          ? (event) => handleRowKeyDown(event, row)
+                          : undefined
+                      }
+                    >
+                      {columns.map((column) => (
+                        <td
+                          key={column.key}
+                          className={cn(
+                            'whitespace-nowrap p-2 align-middle',
+                            column.sticky && 'sticky right-0 z-10',
+                            column.sticky &&
+                              (selected
+                                ? 'bg-card data-table-selected-cell'
+                                : 'bg-card')
+                          )}
+                        >
+                          {column.render(row, index)}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}
@@ -376,15 +422,32 @@ export function DataTable<T>({
           </ShadcnTableRow>
         </ShadcnTableHeader>
         <ShadcnTableBody>
-          {data.map((row, index) => (
-            <ShadcnTableRow key={rowKey(row)}>
-              {columns.map((col) => (
-                <ShadcnTableCell key={col.key}>
-                  {col.render(row, index)}
-                </ShadcnTableCell>
-              ))}
-            </ShadcnTableRow>
-          ))}
+          {data.map((row, index) => {
+            const selected = isSelectedRow(row);
+            return (
+              <ShadcnTableRow
+                key={rowKey(row)}
+                className={cn(
+                  onRowClick && 'cursor-pointer',
+                  selected && 'data-table-selected-row'
+                )}
+                tabIndex={onRowClick ? 0 : undefined}
+                aria-selected={
+                  selectedRowKey === undefined ? undefined : selected
+                }
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                onKeyDown={
+                  onRowClick ? (event) => handleRowKeyDown(event, row) : undefined
+                }
+              >
+                {columns.map((col) => (
+                  <ShadcnTableCell key={col.key}>
+                    {col.render(row, index)}
+                  </ShadcnTableCell>
+                ))}
+              </ShadcnTableRow>
+            );
+          })}
         </ShadcnTableBody>
       </ShadcnTable>
     </div>

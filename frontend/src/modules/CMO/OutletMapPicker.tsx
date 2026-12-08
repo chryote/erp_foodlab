@@ -64,8 +64,14 @@ export interface GoogleMapsMarker {
 interface GoogleGeocoderResult {
   geometry?: {
     location?: GoogleMapsLatLng;
+    bounds?: GoogleMapsLatLngBounds;
+    viewport?: GoogleMapsLatLngBounds;
   };
   formatted_address?: string;
+}
+
+export interface GoogleMapsRectangle {
+  setMap: (map: GoogleMapsMap | null) => void;
 }
 
 export interface GoogleMapsNamespace {
@@ -84,6 +90,15 @@ export interface GoogleMapsNamespace {
     draggable?: boolean;
     title?: string;
   }) => GoogleMapsMarker;
+  Rectangle: new (opts: {
+    bounds: GoogleMapsLatLngBounds;
+    map?: GoogleMapsMap | null;
+    strokeColor?: string;
+    strokeOpacity?: number;
+    strokeWeight?: number;
+    fillColor?: string;
+    fillOpacity?: number;
+  }) => GoogleMapsRectangle;
   LatLngBounds: new () => GoogleMapsLatLngBounds;
   Geocoder: new () => {
     geocode: (

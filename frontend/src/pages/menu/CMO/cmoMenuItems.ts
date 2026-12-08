@@ -12,6 +12,11 @@ export const CMO_PAGE_MENU_ITEMS: HorizontalMenuItem[] = [
     permission: 'menu.cmo.paket_usaha',
   },
   {
+    code: 'ANALISIS_POTENSI',
+    title: 'Analisis potensi wilayah',
+    permission: 'menu.cmo.paket_usaha',
+  },
+  {
     code: 'SIMULASI_ONGKIR',
     title: 'Simulasi ongkir',
     permission: 'menu.cmo.input_ekspedisi',

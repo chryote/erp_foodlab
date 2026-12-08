@@ -223,6 +223,80 @@ export function useInfiniteKabupatenKotasQuery(
   });
 }
 
+export function useInfiniteKecamatansQuery(
+  kabupatenKotaId: number | null,
+  search = '',
+  enabled = false
+) {
+  const searchTerm = search.trim();
+  return useInfiniteQuery({
+    queryKey: [
+      ...cmoQueryKeys.wilayahKecamatan,
+      'infinite',
+      kabupatenKotaId,
+      searchTerm,
+    ],
+    queryFn: ({ pageParam }) => {
+      if (kabupatenKotaId === null) {
+        throw new Error('Kabupaten/kota ID is required.');
+      }
+      return fetchKecamatans({
+        kabupaten_kota_id: kabupatenKotaId,
+        page: pageParam,
+        per_page: WILAYAH_LIST_PAGE_SIZE,
+        search: searchTerm || undefined,
+        sort: 'name,id',
+      });
+    },
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextCmoListPage(
+        lastPage,
+        lastPageParam,
+        WILAYAH_LIST_PAGE_SIZE
+      ),
+    enabled: enabled && kabupatenKotaId !== null,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useInfiniteKelurahansQuery(
+  kecamatanId: number | null,
+  search = '',
+  enabled = false
+) {
+  const searchTerm = search.trim();
+  return useInfiniteQuery({
+    queryKey: [
+      ...cmoQueryKeys.wilayahKelurahan,
+      'infinite',
+      kecamatanId,
+      searchTerm,
+    ],
+    queryFn: ({ pageParam }) => {
+      if (kecamatanId === null) {
+        throw new Error('Kecamatan ID is required.');
+      }
+      return fetchKelurahans({
+        kecamatan_id: kecamatanId,
+        page: pageParam,
+        per_page: WILAYAH_LIST_PAGE_SIZE,
+        search: searchTerm || undefined,
+        sort: 'name,id',
+      });
+    },
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextCmoListPage(
+        lastPage,
+        lastPageParam,
+        WILAYAH_LIST_PAGE_SIZE
+      ),
+    enabled: enabled && kecamatanId !== null,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 export function useInfiniteExpeditionsQuery(
   companyOwnerId: number | null,
   search: string,

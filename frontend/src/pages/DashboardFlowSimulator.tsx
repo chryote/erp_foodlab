@@ -60,6 +60,7 @@ import { CMO_PAGE_MENU_ITEMS } from '@/pages/menu/CMO/cmoMenuItems';
 import { InputEkspedisiCrudModal } from '@/modules/CMO/InputEkspedisiCrudModal';
 import { CmoPaketUsahaWorkspace } from '@/pages/menu/CMO/PAKET_USAHA/direct';
 import { CmoLihatPetaPersebaranPage } from '@/pages/menu/CMO/LIHAT_PETA_PERSEBARAN/direct';
+import CmoAnalisisPotensiPage from '@/pages/menu/CMO/ANALISIS_POTENSI/direct';
 import { CmoBatasWilayahPage } from '@/pages/menu/CMO/BATAS_WILAYAH/direct';
 import {
   CPO_MENU_ITEMS,
@@ -452,6 +453,12 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                       />
                     )}
 
+                  {selectedSubMenu?.code === 'ANALISIS_POTENSI' &&
+                    canAccessMenuItem(
+                      CMO_PAGE_MENU_ITEMS,
+                      'ANALISIS_POTENSI',
+                      currentUser
+                    ) && <CmoAnalisisPotensiPage />}
                   {selectedSubMenu?.code === 'BATAS_WILAYAH' &&
                     canAccessMenuItem(
                       CMO_PAGE_MENU_ITEMS,
