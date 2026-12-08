@@ -28,6 +28,7 @@ class EmployeeController extends Controller implements HasMiddleware
                 'permission:'.implode('|', [
                     MenuPermission::CHO_INPUT_KARYAWAN->value,
                     MenuPermission::CHO_VIEW_KARYAWAN->value,
+                    MenuPermission::CHO_TIM_KARYAWAN->value,
                     MenuPermission::CHO_INPUT_ABSENSI->value,
                     MenuPermission::CHO_VIEW_PRESENSI->value,
                     MenuPermission::CHO_INPUT_PAYROLL->value,

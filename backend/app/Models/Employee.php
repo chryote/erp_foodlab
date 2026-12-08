@@ -195,6 +195,11 @@ class Employee extends Model
         return $this->hasMany(EmployeeShiftAssignment::class);
     }
 
+    public function employeeTeamAssignments(): HasMany
+    {
+        return $this->hasMany(EmployeeTeamAssignment::class);
+    }
+
     public function expenseItems(): HasMany
     {
         return $this->hasMany(ExpenseItem::class);

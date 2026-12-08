@@ -12,6 +12,8 @@ use App\Models\EmployeeDocument;
 use App\Models\EmployeePosition;
 use App\Models\EmployeeShift;
 use App\Models\EmployeeShiftAssignment;
+use App\Models\EmployeeTeam;
+use App\Models\EmployeeTeamAssignment;
 use App\Models\EmploymentStatus;
 use App\Models\Expedition;
 use App\Models\ExpeditionDeliveryFee;
@@ -131,6 +133,8 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
             'employee_documents' => EmployeeDocument::query()->count(),
             'employee_shifts' => EmployeeShift::query()->count(),
             'employee_shift_assignments' => EmployeeShiftAssignment::query()->count(),
+            'employee_teams' => EmployeeTeam::query()->count(),
+            'employee_team_assignments' => EmployeeTeamAssignment::query()->count(),
             'employee_attendances' => EmployeeAttendance::query()->count(),
             'payroll_runs' => PayrollRun::query()->count(),
             'payroll_items' => PayrollItem::query()->count(),
@@ -177,6 +181,8 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
             'employee_documents' => EmployeeDocument::query()->count(),
             'employee_shifts' => EmployeeShift::query()->count(),
             'employee_shift_assignments' => EmployeeShiftAssignment::query()->count(),
+            'employee_teams' => EmployeeTeam::query()->count(),
+            'employee_team_assignments' => EmployeeTeamAssignment::query()->count(),
             'employee_attendances' => EmployeeAttendance::query()->count(),
             'payroll_runs' => PayrollRun::query()->count(),
             'payroll_items' => PayrollItem::query()->count(),

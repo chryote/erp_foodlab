@@ -91,12 +91,13 @@ class EmployeeService
             if (
                 $locked->employeeAttendances()->exists()
                 || $locked->employeeShiftAssignments()->exists()
+                || $locked->employeeTeamAssignments()->exists()
                 || $locked->expenseItems()->exists()
                 || $locked->payrollItems()->exists()
             ) {
                 throw ValidationException::withMessages([
                     'employee' => [
-                        'This employee is still referenced by active attendances, shift assignments, expense items, or payroll items.',
+                        'This employee is still referenced by active attendances, shift assignments, team assignments, expense items, or payroll items.',
                     ],
                 ]);
             }
@@ -160,5 +161,7 @@ class EmployeeService
         Cache::forget(PayrollItemService::CACHE_KEY_LIST);
         Cache::forget('erp_foodlab:hr:employee_attendances:list');
         Cache::forget('erp_foodlab:hr:employee_shift_assignments:list');
+        Cache::forget(EmployeeTeamService::CACHE_KEY_LIST);
+        Cache::forget(EmployeeTeamAssignmentService::CACHE_KEY_LIST);
     }
 }

@@ -5,6 +5,8 @@ use App\Modules\CHO\Controllers\ChoRoleController;
 use App\Modules\CHO\Controllers\ChoUserController;
 use App\Modules\CHO\Controllers\EmployeeController;
 use App\Modules\CHO\Controllers\EmployeePositionController;
+use App\Modules\CHO\Controllers\EmployeeTeamAssignmentController;
+use App\Modules\CHO\Controllers\EmployeeTeamController;
 use App\Modules\CHO\Controllers\EmploymentStatusController;
 use App\Modules\CHO\Controllers\PayrollController;
 use App\Modules\CHO\Controllers\PayrollGradeController;
@@ -69,6 +71,20 @@ Route::prefix('cho')->group(function () {
     Route::put('/employees/{employee}', [EmployeeController::class, 'update'])->name('api.modules.cho.employees.update');
     Route::patch('/employees/{employee}', [EmployeeController::class, 'update'])->name('api.modules.cho.employees.patch');
     Route::delete('/employees/{employee}', [EmployeeController::class, 'destroy'])->name('api.modules.cho.employees.destroy');
+
+    Route::get('/employee-teams', [EmployeeTeamController::class, 'index'])->name('api.modules.cho.employee-teams.index');
+    Route::post('/employee-teams', [EmployeeTeamController::class, 'store'])->name('api.modules.cho.employee-teams.store');
+    Route::get('/employee-teams/{employeeTeam}', [EmployeeTeamController::class, 'show'])->name('api.modules.cho.employee-teams.show');
+    Route::put('/employee-teams/{employeeTeam}', [EmployeeTeamController::class, 'update'])->name('api.modules.cho.employee-teams.update');
+    Route::patch('/employee-teams/{employeeTeam}', [EmployeeTeamController::class, 'update'])->name('api.modules.cho.employee-teams.patch');
+    Route::delete('/employee-teams/{employeeTeam}', [EmployeeTeamController::class, 'destroy'])->name('api.modules.cho.employee-teams.destroy');
+
+    Route::get('/employee-team-assignments', [EmployeeTeamAssignmentController::class, 'index'])->name('api.modules.cho.employee-team-assignments.index');
+    Route::post('/employee-team-assignments', [EmployeeTeamAssignmentController::class, 'store'])->name('api.modules.cho.employee-team-assignments.store');
+    Route::get('/employee-team-assignments/{employeeTeamAssignment}', [EmployeeTeamAssignmentController::class, 'show'])->name('api.modules.cho.employee-team-assignments.show');
+    Route::put('/employee-team-assignments/{employeeTeamAssignment}', [EmployeeTeamAssignmentController::class, 'update'])->name('api.modules.cho.employee-team-assignments.update');
+    Route::patch('/employee-team-assignments/{employeeTeamAssignment}', [EmployeeTeamAssignmentController::class, 'update'])->name('api.modules.cho.employee-team-assignments.patch');
+    Route::delete('/employee-team-assignments/{employeeTeamAssignment}', [EmployeeTeamAssignmentController::class, 'destroy'])->name('api.modules.cho.employee-team-assignments.destroy');
 
     Route::get('/payroll-runs', [PayrollRunController::class, 'index'])->name('api.modules.cho.payroll-runs.index');
     Route::post('/payroll-runs', [PayrollRunController::class, 'store'])->name('api.modules.cho.payroll-runs.store');
