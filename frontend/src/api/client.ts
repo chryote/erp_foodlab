@@ -1344,6 +1344,48 @@ export interface WilayahListResponse<T> {
   };
 }
 
+export type WilayahLevel =
+  | 'provinsi'
+  | 'kabupaten_kota'
+  | 'kecamatan'
+  | 'kelurahan';
+
+export interface WilayahGeoJsonGeometry {
+  type: 'Polygon' | 'MultiPolygon';
+  coordinates: unknown[];
+}
+
+export interface WilayahBoundaryFeature {
+  type: 'Feature';
+  id?: string;
+  properties: {
+    level: WilayahLevel;
+    code: string;
+    parent_code: string | null;
+    name: string;
+    bbox?: [number, number, number, number];
+  };
+  geometry: WilayahGeoJsonGeometry;
+}
+
+export interface WilayahBoundaryPayload {
+  level: WilayahLevel;
+  code: string;
+  parent_code: string | null;
+  name: string;
+  bbox: [number, number, number, number];
+  feature: WilayahBoundaryFeature;
+}
+
+export interface WilayahBoundaryCollectionPayload {
+  type: 'FeatureCollection';
+  level: WilayahLevel;
+  parent_code: string | null;
+  count: number;
+  bbox: [number, number, number, number] | null;
+  features: WilayahBoundaryFeature[];
+}
+
 export interface PaymentPacketItem {
   id: number;
   payment_packet_id: number;
@@ -3399,6 +3441,38 @@ export async function fetchKelurahans(params: {
     `/v1/wilayah/kelurahans${qs ? `?${qs}` : ''}`,
     {},
     'Failed to fetch kelurahan'
+  );
+}
+
+export async function fetchWilayahBoundary(params: {
+  level: WilayahLevel;
+  code: string;
+}): Promise<{ data: WilayahBoundaryPayload }> {
+  const query = new URLSearchParams({
+    level: params.level,
+    code: params.code,
+  });
+  return requestJson<{ data: WilayahBoundaryPayload }>(
+    `/v1/wilayah/boundary?${query.toString()}`,
+    {},
+    'Failed to fetch wilayah boundary'
+  );
+}
+
+export async function fetchWilayahBoundaries(params: {
+  level: WilayahLevel;
+  parent_code?: string;
+}): Promise<{ data: WilayahBoundaryCollectionPayload }> {
+  const query = new URLSearchParams({
+    level: params.level,
+  });
+  if (params.parent_code) {
+    query.set('parent_code', params.parent_code);
+  }
+  return requestJson<{ data: WilayahBoundaryCollectionPayload }>(
+    `/v1/wilayah/boundaries?${query.toString()}`,
+    {},
+    'Failed to fetch wilayah boundaries'
   );
 }
 
