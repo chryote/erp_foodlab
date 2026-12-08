@@ -1542,11 +1542,8 @@ function resolveApiBaseUrl(): string {
   if (configured) {
     return configured.replace(/\/+$/, '');
   }
-  if (import.meta.env.DEV) {
+  if (typeof window !== 'undefined') {
     return '/api';
-  }
-  if (typeof window !== 'undefined' && window.location?.hostname) {
-    return `${window.location.protocol}//${window.location.hostname}:8000/api`;
   }
   return 'http://localhost:8000/api';
 }
