@@ -5,11 +5,17 @@ use App\Modules\CHO\Controllers\ChoRoleController;
 use App\Modules\CHO\Controllers\ChoUserController;
 use App\Modules\CHO\Controllers\EmployeeController;
 use App\Modules\CHO\Controllers\EmployeePositionController;
+use App\Modules\CHO\Controllers\EmployeeTeamAssignmentController;
+use App\Modules\CHO\Controllers\EmployeeTeamController;
 use App\Modules\CHO\Controllers\EmploymentStatusController;
+use App\Modules\CHO\Controllers\KabupatenKotaController;
+use App\Modules\CHO\Controllers\KecamatanController;
+use App\Modules\CHO\Controllers\KelurahanController;
 use App\Modules\CHO\Controllers\PayrollController;
 use App\Modules\CHO\Controllers\PayrollGradeController;
 use App\Modules\CHO\Controllers\PayrollItemController;
 use App\Modules\CHO\Controllers\PayrollRunController;
+use App\Modules\CHO\Controllers\ProvinsiController;
 use App\Modules\CHO\Controllers\TaxStatusController;
 use Illuminate\Support\Facades\Route;
 
@@ -70,6 +76,20 @@ Route::prefix('cho')->group(function () {
     Route::patch('/employees/{employee}', [EmployeeController::class, 'update'])->name('api.modules.cho.employees.patch');
     Route::delete('/employees/{employee}', [EmployeeController::class, 'destroy'])->name('api.modules.cho.employees.destroy');
 
+    Route::get('/employee-teams', [EmployeeTeamController::class, 'index'])->name('api.modules.cho.employee-teams.index');
+    Route::post('/employee-teams', [EmployeeTeamController::class, 'store'])->name('api.modules.cho.employee-teams.store');
+    Route::get('/employee-teams/{employeeTeam}', [EmployeeTeamController::class, 'show'])->name('api.modules.cho.employee-teams.show');
+    Route::put('/employee-teams/{employeeTeam}', [EmployeeTeamController::class, 'update'])->name('api.modules.cho.employee-teams.update');
+    Route::patch('/employee-teams/{employeeTeam}', [EmployeeTeamController::class, 'update'])->name('api.modules.cho.employee-teams.patch');
+    Route::delete('/employee-teams/{employeeTeam}', [EmployeeTeamController::class, 'destroy'])->name('api.modules.cho.employee-teams.destroy');
+
+    Route::get('/employee-team-assignments', [EmployeeTeamAssignmentController::class, 'index'])->name('api.modules.cho.employee-team-assignments.index');
+    Route::post('/employee-team-assignments', [EmployeeTeamAssignmentController::class, 'store'])->name('api.modules.cho.employee-team-assignments.store');
+    Route::get('/employee-team-assignments/{employeeTeamAssignment}', [EmployeeTeamAssignmentController::class, 'show'])->name('api.modules.cho.employee-team-assignments.show');
+    Route::put('/employee-team-assignments/{employeeTeamAssignment}', [EmployeeTeamAssignmentController::class, 'update'])->name('api.modules.cho.employee-team-assignments.update');
+    Route::patch('/employee-team-assignments/{employeeTeamAssignment}', [EmployeeTeamAssignmentController::class, 'update'])->name('api.modules.cho.employee-team-assignments.patch');
+    Route::delete('/employee-team-assignments/{employeeTeamAssignment}', [EmployeeTeamAssignmentController::class, 'destroy'])->name('api.modules.cho.employee-team-assignments.destroy');
+
     Route::get('/payroll-runs', [PayrollRunController::class, 'index'])->name('api.modules.cho.payroll-runs.index');
     Route::post('/payroll-runs', [PayrollRunController::class, 'store'])->name('api.modules.cho.payroll-runs.store');
     Route::get('/payroll-runs/{payrollRun}', [PayrollRunController::class, 'show'])->name('api.modules.cho.payroll-runs.show');
@@ -87,4 +107,34 @@ Route::prefix('cho')->group(function () {
     Route::get('/payroll/workspace', [PayrollController::class, 'workspace'])->name('api.modules.cho.payroll.workspace');
     Route::post('/payroll/save-row', [PayrollController::class, 'saveRow'])->name('api.modules.cho.payroll.save-row');
     Route::post('/payroll/finalize-row', [PayrollController::class, 'finalizeRow'])->name('api.modules.cho.payroll.finalize-row');
+
+    Route::prefix('wilayah')->group(function () {
+        Route::get('/provinsi', [ProvinsiController::class, 'index'])->name('api.modules.cho.wilayah.provinsi.index');
+        Route::post('/provinsi', [ProvinsiController::class, 'store'])->name('api.modules.cho.wilayah.provinsi.store');
+        Route::get('/provinsi/{provinsi}', [ProvinsiController::class, 'show'])->name('api.modules.cho.wilayah.provinsi.show');
+        Route::put('/provinsi/{provinsi}', [ProvinsiController::class, 'update'])->name('api.modules.cho.wilayah.provinsi.update');
+        Route::patch('/provinsi/{provinsi}', [ProvinsiController::class, 'update'])->name('api.modules.cho.wilayah.provinsi.patch');
+        Route::delete('/provinsi/{provinsi}', [ProvinsiController::class, 'destroy'])->name('api.modules.cho.wilayah.provinsi.destroy');
+
+        Route::get('/kabupaten-kotas', [KabupatenKotaController::class, 'index'])->name('api.modules.cho.wilayah.kabupaten-kotas.index');
+        Route::post('/kabupaten-kotas', [KabupatenKotaController::class, 'store'])->name('api.modules.cho.wilayah.kabupaten-kotas.store');
+        Route::get('/kabupaten-kotas/{kabupatenKota}', [KabupatenKotaController::class, 'show'])->name('api.modules.cho.wilayah.kabupaten-kotas.show');
+        Route::put('/kabupaten-kotas/{kabupatenKota}', [KabupatenKotaController::class, 'update'])->name('api.modules.cho.wilayah.kabupaten-kotas.update');
+        Route::patch('/kabupaten-kotas/{kabupatenKota}', [KabupatenKotaController::class, 'update'])->name('api.modules.cho.wilayah.kabupaten-kotas.patch');
+        Route::delete('/kabupaten-kotas/{kabupatenKota}', [KabupatenKotaController::class, 'destroy'])->name('api.modules.cho.wilayah.kabupaten-kotas.destroy');
+
+        Route::get('/kecamatans', [KecamatanController::class, 'index'])->name('api.modules.cho.wilayah.kecamatans.index');
+        Route::post('/kecamatans', [KecamatanController::class, 'store'])->name('api.modules.cho.wilayah.kecamatans.store');
+        Route::get('/kecamatans/{kecamatan}', [KecamatanController::class, 'show'])->name('api.modules.cho.wilayah.kecamatans.show');
+        Route::put('/kecamatans/{kecamatan}', [KecamatanController::class, 'update'])->name('api.modules.cho.wilayah.kecamatans.update');
+        Route::patch('/kecamatans/{kecamatan}', [KecamatanController::class, 'update'])->name('api.modules.cho.wilayah.kecamatans.patch');
+        Route::delete('/kecamatans/{kecamatan}', [KecamatanController::class, 'destroy'])->name('api.modules.cho.wilayah.kecamatans.destroy');
+
+        Route::get('/kelurahans', [KelurahanController::class, 'index'])->name('api.modules.cho.wilayah.kelurahans.index');
+        Route::post('/kelurahans', [KelurahanController::class, 'store'])->name('api.modules.cho.wilayah.kelurahans.store');
+        Route::get('/kelurahans/{kelurahan}', [KelurahanController::class, 'show'])->name('api.modules.cho.wilayah.kelurahans.show');
+        Route::put('/kelurahans/{kelurahan}', [KelurahanController::class, 'update'])->name('api.modules.cho.wilayah.kelurahans.update');
+        Route::patch('/kelurahans/{kelurahan}', [KelurahanController::class, 'update'])->name('api.modules.cho.wilayah.kelurahans.patch');
+        Route::delete('/kelurahans/{kelurahan}', [KelurahanController::class, 'destroy'])->name('api.modules.cho.wilayah.kelurahans.destroy');
+    });
 });

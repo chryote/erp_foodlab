@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import type { Company, Employee } from '@/api/client';
 import { resolveDocumentUrl } from '@/lib/utils';
 import {
@@ -214,6 +215,41 @@ export const ViewKaryawanModal: React.FC<ViewKaryawanModalProps> = ({
                   <p className="text-xs text-muted-foreground">
                     {selectedEmployee.email ?? '-'}
                   </p>
+                </div>
+              </div>
+            )}
+
+            {selectedEmployee.employee_attendance_code && (
+              <div
+                data-testid="view-karyawan-qr-section"
+                className="flex flex-col items-center gap-3 rounded-xl border border-border bg-muted/25 p-4 sm:flex-row sm:justify-between"
+              >
+                <div className="space-y-1 text-center sm:text-left">
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    QR Absensi Karyawan
+                  </p>
+                  <p className="text-sm font-medium text-foreground">
+                    Gunakan QR ini pada halaman scanner absensi untuk mencatat
+                    jam masuk dan keluar.
+                  </p>
+                  <code
+                    data-testid="view-karyawan-qr-code-text"
+                    className="inline-block rounded bg-muted px-2 py-1 text-xs font-semibold text-foreground"
+                  >
+                    {selectedEmployee.employee_attendance_code}
+                  </code>
+                </div>
+                <div
+                  data-testid="view-karyawan-qr-box"
+                  className="flex aspect-square shrink-0 items-center justify-center rounded-xl border border-border bg-white p-3 shadow-2xs"
+                >
+                  <QRCodeSVG
+                    value={selectedEmployee.employee_attendance_code}
+                    size={132}
+                    level="M"
+                    includeMargin={false}
+                    title={`QR Absensi ${selectedEmployee.name}`}
+                  />
                 </div>
               </div>
             )}

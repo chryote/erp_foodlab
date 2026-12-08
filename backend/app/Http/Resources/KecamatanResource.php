@@ -21,6 +21,7 @@ class KecamatanResource extends JsonResource
             'kabupaten_kota_id' => (int) $this->kabupaten_kota_id,
             'code' => $this->code,
             'name' => $this->name,
+            'shorthand' => $this->shorthand,
             'sum_population' => $this->sum_population !== null ? (int) $this->sum_population : null,
             'kabupaten_kota' => $this->whenLoaded('kabupatenKota', fn ($kabupaten) => $kabupaten !== null ? new KabupatenKotaResource($kabupaten) : null),
             'kelurahans' => KelurahanResource::collection($this->whenLoaded('kelurahans')),

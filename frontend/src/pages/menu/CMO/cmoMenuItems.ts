@@ -11,4 +11,19 @@ export const CMO_PAGE_MENU_ITEMS: HorizontalMenuItem[] = [
     title: 'Lihat peta persebaran',
     permission: 'menu.cmo.paket_usaha',
   },
+  {
+    code: 'ANALISIS_POTENSI',
+    title: 'Analisis potensi wilayah',
+    permission: 'menu.cmo.paket_usaha',
+  },
+  {
+    code: 'SIMULASI_ONGKIR',
+    title: 'Simulasi ongkir',
+    permission: 'menu.cmo.input_ekspedisi',
+  },
+  {
+    code: 'BATAS_WILAYAH',
+    title: 'Batas Wilayah',
+    permission: 'menu.cmo.paket_usaha',
+  },
 ];

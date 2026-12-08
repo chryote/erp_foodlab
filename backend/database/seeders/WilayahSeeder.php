@@ -3,14 +3,17 @@
 namespace Database\Seeders;
 
 use App\Enums\KabupatenKotaType;
+use App\Http\Controllers\WilayahController;
+use App\Support\WilayahShorthand;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
- * Seeds Indonesian administrative regions (Provinsi, Kabupaten/Kota, Kecamatan, Kelurahan/Desa)
- * and population totals (sum_population) from:
- * - cahyadsn/wilayah (Kepmendagri No 300.2.2-2138 / 300.2.2-2430 Tahun 2025) for hierarchy + level 1-2 totals
+ * Seeds and normalizes Indonesian administrative regions (Provinsi, Kabupaten/Kota, Kecamatan,
+ * Kelurahan/Desa) and population totals (sum_population) against:
+ * - cahyadsn/wilayah (Kepmendagri No 300.2.2-2138 / 300.2.2-2430 Tahun 2025) in wilayah.tsv.gz
  * - Dukcapil Kemendagri ArcGIS REST API (AGR_VISUAL_KEC_202401 / AGR_VISUAL_KEL_FIX) for level 3-4 totals
  */
 class WilayahSeeder extends Seeder
@@ -51,25 +54,32 @@ class WilayahSeeder extends Seeder
         $now = now()->toDateTimeString();
 
         DB::transaction(function () use ($path, &$provinsi, &$kabupatenKotas, &$kecamatans, &$populationByCode, $now): void {
-            $provinsiIds = $this->seedLevel(
+            $provinsiIds = $this->seedAndNormalizeLevel(
                 table: 'provinsi',
                 rows: $provinsi,
-                mapRow: fn (array $row): array => [
+                selectColumns: ['id', 'code', 'name', 'shorthand'],
+                mapInsertRow: fn (array $row): array => [
                     'code' => $row['code'],
                     'name' => $row['name'],
+                    'shorthand' => WilayahShorthand::generate($row['name']),
                     'sum_population' => $populationByCode[$row['code']] ?? null,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ],
+                mapExpectedAttributes: fn (array $row): array => [
+                    'name' => $row['name'],
+                ],
                 loadIds: true,
+                now: $now,
             );
             $provinsi = [];
             $this->syncPopulation('provinsi', $populationByCode, $now);
 
-            $kabupatenIds = $this->seedLevel(
+            $kabupatenIds = $this->seedAndNormalizeLevel(
                 table: 'kabupaten_kotas',
                 rows: $kabupatenKotas,
-                mapRow: function (array $row) use ($provinsiIds, $populationByCode, $now): array {
+                selectColumns: ['id', 'code', 'provinsi_id', 'name', 'shorthand', 'type'],
+                mapInsertRow: function (array $row) use ($provinsiIds, $populationByCode, $now): array {
                     $provinsiId = $provinsiIds[$row['parent_code']] ?? null;
                     if ($provinsiId === null) {
                         throw new RuntimeException("Missing provinsi for kabupaten_kota {$row['code']} (parent {$row['parent_code']}).");
@@ -79,24 +89,37 @@ class WilayahSeeder extends Seeder
                         'provinsi_id' => $provinsiId,
                         'code' => $row['code'],
                         'name' => $row['name'],
-                        'type' => str_starts_with($row['name'], 'Kota ')
-                            ? KabupatenKotaType::Kota->value
-                            : KabupatenKotaType::Kabupaten->value,
+                        'shorthand' => WilayahShorthand::generate($row['name']),
+                        'type' => $this->resolveKabupatenKotaType($row['name']),
                         'sum_population' => $populationByCode[$row['code']] ?? null,
                         'created_at' => $now,
                         'updated_at' => $now,
                     ];
                 },
+                mapExpectedAttributes: function (array $row) use ($provinsiIds): array {
+                    $provinsiId = $provinsiIds[$row['parent_code']] ?? null;
+                    if ($provinsiId === null) {
+                        throw new RuntimeException("Missing provinsi for kabupaten_kota {$row['code']} (parent {$row['parent_code']}).");
+                    }
+
+                    return [
+                        'provinsi_id' => $provinsiId,
+                        'name' => $row['name'],
+                        'type' => $this->resolveKabupatenKotaType($row['name']),
+                    ];
+                },
                 loadIds: true,
+                now: $now,
             );
             $kabupatenKotas = [];
             unset($provinsiIds);
             $this->syncPopulation('kabupaten_kotas', $populationByCode, $now);
 
-            $kecamatanIds = $this->seedLevel(
+            $kecamatanIds = $this->seedAndNormalizeLevel(
                 table: 'kecamatans',
                 rows: $kecamatans,
-                mapRow: function (array $row) use ($kabupatenIds, $populationByCode, $now): array {
+                selectColumns: ['id', 'code', 'kabupaten_kota_id', 'name', 'shorthand'],
+                mapInsertRow: function (array $row) use ($kabupatenIds, $populationByCode, $now): array {
                     $kabupatenId = $kabupatenIds[$row['parent_code']] ?? null;
                     if ($kabupatenId === null) {
                         throw new RuntimeException("Missing kabupaten_kota for kecamatan {$row['code']} (parent {$row['parent_code']}).");
@@ -106,22 +129,37 @@ class WilayahSeeder extends Seeder
                         'kabupaten_kota_id' => $kabupatenId,
                         'code' => $row['code'],
                         'name' => $row['name'],
+                        'shorthand' => WilayahShorthand::generate($row['name']),
                         'sum_population' => $populationByCode[$row['code']] ?? null,
                         'created_at' => $now,
                         'updated_at' => $now,
                     ];
                 },
+                mapExpectedAttributes: function (array $row) use ($kabupatenIds): array {
+                    $kabupatenId = $kabupatenIds[$row['parent_code']] ?? null;
+                    if ($kabupatenId === null) {
+                        throw new RuntimeException("Missing kabupaten_kota for kecamatan {$row['code']} (parent {$row['parent_code']}).");
+                    }
+
+                    return [
+                        'kabupaten_kota_id' => $kabupatenId,
+                        'name' => $row['name'],
+                    ];
+                },
                 loadIds: true,
+                now: $now,
             );
             $kecamatans = [];
             unset($kabupatenIds);
             $this->syncPopulation('kecamatans', $populationByCode, $now);
 
-            $this->seedKelurahansFromDataset($path, $kecamatanIds, $populationByCode, $now);
+            $this->seedAndNormalizeKelurahansFromDataset($path, $kecamatanIds, $populationByCode, $now);
             unset($kecamatanIds);
             $this->syncPopulation('kelurahans', $populationByCode, $now);
             $populationByCode = [];
         });
+
+        Cache::forget(WilayahController::CACHE_KEY_PROVINSI);
     }
 
     /**
@@ -144,17 +182,12 @@ class WilayahSeeder extends Seeder
 
         try {
             while (($line = gzgets($handle)) !== false) {
-                $trimmed = rtrim($line, "\r\n");
-                if ($trimmed === '') {
+                $parsed = $this->parseNormalizedTsvLine($line);
+                if ($parsed === null) {
                     continue;
                 }
 
-                $parts = explode("\t", $trimmed, 2);
-                if (count($parts) !== 2) {
-                    continue;
-                }
-
-                [$code, $name] = $parts;
+                [$code, $name] = $parsed;
                 $dotCount = substr_count($code, '.');
 
                 if ($dotCount === 0) {
@@ -185,26 +218,32 @@ class WilayahSeeder extends Seeder
     }
 
     /**
-     * Streams kelurahan rows directly from the gzipped dataset in small insert batches
+     * Streams kelurahan rows directly from the gzipped dataset in small insert/update batches
      * so all 83k+ records are never buffered simultaneously in PHP memory.
      *
      * @param  array<string, int>  $kecamatanIds
      * @param  array<string, int>  $populationByCode
      */
-    private function seedKelurahansFromDataset(
+    private function seedAndNormalizeKelurahansFromDataset(
         string $path,
         array $kecamatanIds,
         array $populationByCode,
         string $now
     ): void {
-        $existingCodes = [];
+        /** @var array<string, array{id: int, kecamatan_id: int, name: string, shorthand: ?string}> $existingByCode */
+        $existingByCode = [];
         DB::table('kelurahans')
             ->whereNull('deleted_at')
-            ->select(['id', 'code'])
+            ->select(['id', 'code', 'kecamatan_id', 'name', 'shorthand'])
             ->orderBy('id')
-            ->chunkById(2000, function ($chunk) use (&$existingCodes): void {
+            ->chunkById(2000, function ($chunk) use (&$existingByCode): void {
                 foreach ($chunk as $row) {
-                    $existingCodes[$row->code] = true;
+                    $existingByCode[$row->code] = [
+                        'id' => (int) $row->id,
+                        'kecamatan_id' => (int) $row->kecamatan_id,
+                        'name' => (string) $row->name,
+                        'shorthand' => $row->shorthand !== null ? (string) $row->shorthand : null,
+                    ];
                 }
             });
 
@@ -213,22 +252,19 @@ class WilayahSeeder extends Seeder
             throw new RuntimeException("Unable to open compressed wilayah dataset at {$path}");
         }
 
-        $batch = [];
+        $insertBatch = [];
+        /** @var array<int, array{kecamatan_id?: int, name?: string, shorthand?: string}> $updates */
+        $updates = [];
 
         try {
             while (($line = gzgets($handle)) !== false) {
-                $trimmed = rtrim($line, "\r\n");
-                if ($trimmed === '') {
+                $parsed = $this->parseNormalizedTsvLine($line);
+                if ($parsed === null) {
                     continue;
                 }
 
-                $parts = explode("\t", $trimmed, 2);
-                if (count($parts) !== 2) {
-                    continue;
-                }
-
-                [$code, $name] = $parts;
-                if (substr_count($code, '.') !== 3 || isset($existingCodes[$code])) {
+                [$code, $name] = $parsed;
+                if (substr_count($code, '.') !== 3) {
                     continue;
                 }
 
@@ -238,27 +274,52 @@ class WilayahSeeder extends Seeder
                     throw new RuntimeException("Missing kecamatan for kelurahan {$code} (parent {$parentCode}).");
                 }
 
-                $batch[] = [
+                if (isset($existingByCode[$code])) {
+                    $existing = $existingByCode[$code];
+                    $diff = [];
+                    if ($existing['kecamatan_id'] !== $kecamatanId) {
+                        $diff['kecamatan_id'] = $kecamatanId;
+                    }
+                    if ($existing['name'] !== $name) {
+                        $diff['name'] = $name;
+                    }
+                    if ($existing['shorthand'] === null || trim($existing['shorthand']) === '') {
+                        $generated = WilayahShorthand::generate($name);
+                        if ($generated !== null) {
+                            $diff['shorthand'] = $generated;
+                        }
+                    }
+                    if ($diff !== []) {
+                        $updates[$existing['id']] = $diff;
+                    }
+
+                    continue;
+                }
+
+                $insertBatch[] = [
                     'kecamatan_id' => $kecamatanId,
                     'code' => $code,
                     'name' => $name,
+                    'shorthand' => WilayahShorthand::generate($name),
                     'sum_population' => $populationByCode[$code] ?? null,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];
 
-                if (count($batch) >= self::CHUNK_SIZE) {
-                    DB::table('kelurahans')->insert($batch);
-                    $batch = [];
+                if (count($insertBatch) >= self::CHUNK_SIZE) {
+                    DB::table('kelurahans')->insert($insertBatch);
+                    $insertBatch = [];
                 }
             }
 
-            if ($batch !== []) {
-                DB::table('kelurahans')->insert($batch);
+            if ($insertBatch !== []) {
+                DB::table('kelurahans')->insert($insertBatch);
             }
         } finally {
             gzclose($handle);
         }
+
+        $this->applyColumnUpdates('kelurahans', $updates, $now);
     }
 
     /**
@@ -285,7 +346,12 @@ class WilayahSeeder extends Seeder
                     continue;
                 }
 
-                $populationByCode[$parts[0]] = (int) $parts[1];
+                $code = trim($parts[0]);
+                if ($code === '') {
+                    continue;
+                }
+
+                $populationByCode[$code] = (int) trim($parts[1]);
             }
         } finally {
             gzclose($handle);
@@ -295,32 +361,67 @@ class WilayahSeeder extends Seeder
     }
 
     /**
-     * Inserts missing active region rows for one hierarchy level and returns code => id when requested.
+     * Inserts missing active region rows and normalizes existing rows against wilayah.tsv.gz.
      *
      * @param  list<array<string, string>>  $rows
-     * @param  callable(array<string, string>): array<string, mixed>  $mapRow
+     * @param  list<string>  $selectColumns
+     * @param  callable(array<string, string>): array<string, mixed>  $mapInsertRow
+     * @param  callable(array<string, string>): array<string, int|string>  $mapExpectedAttributes
      * @return array<string, int>
      */
-    private function seedLevel(string $table, array $rows, callable $mapRow, bool $loadIds): array
-    {
-        $existingIds = [];
+    private function seedAndNormalizeLevel(
+        string $table,
+        array $rows,
+        array $selectColumns,
+        callable $mapInsertRow,
+        callable $mapExpectedAttributes,
+        bool $loadIds,
+        string $now
+    ): array {
+        $existingByCode = [];
         DB::table($table)
             ->whereNull('deleted_at')
-            ->select(['id', 'code'])
+            ->select($selectColumns)
             ->orderBy('id')
-            ->chunkById(2000, function ($chunk) use (&$existingIds): void {
+            ->chunkById(2000, function ($chunk) use (&$existingByCode): void {
                 foreach ($chunk as $row) {
-                    $existingIds[$row->code] = (int) $row->id;
+                    $existingByCode[$row->code] = $row;
                 }
             });
 
         $insertedAny = false;
         $batch = [];
+        $updates = [];
+
         foreach ($rows as $row) {
-            if (isset($existingIds[$row['code']])) {
+            $code = $row['code'];
+            if (isset($existingByCode[$code])) {
+                $existing = $existingByCode[$code];
+                $expected = $mapExpectedAttributes($row);
+                $diff = [];
+                foreach ($expected as $column => $value) {
+                    $currentValue = $existing->{$column};
+                    $matches = is_int($value)
+                        ? ((int) $currentValue === $value)
+                        : ((string) $currentValue === $value);
+                    if (! $matches) {
+                        $diff[$column] = $value;
+                    }
+                }
+                if (property_exists($existing, 'shorthand') && ($existing->shorthand === null || trim((string) $existing->shorthand) === '')) {
+                    $generatedShorthand = WilayahShorthand::generate($row['name']);
+                    if ($generatedShorthand !== null) {
+                        $diff['shorthand'] = $generatedShorthand;
+                    }
+                }
+                if ($diff !== []) {
+                    $updates[(int) $existing->id] = $diff;
+                }
+
                 continue;
             }
-            $batch[] = $mapRow($row);
+
+            $batch[] = $mapInsertRow($row);
             if (count($batch) >= self::CHUNK_SIZE) {
                 DB::table($table)->insert($batch);
                 $batch = [];
@@ -333,6 +434,8 @@ class WilayahSeeder extends Seeder
             $batch = [];
             $insertedAny = true;
         }
+
+        $this->applyColumnUpdates($table, $updates, $now);
 
         if (! $loadIds) {
             return [];
@@ -349,9 +452,11 @@ class WilayahSeeder extends Seeder
                         $existingIds[$row->code] = (int) $row->id;
                     }
                 });
+
+            return $existingIds;
         }
 
-        return $existingIds;
+        return array_map(static fn (object $row): int => (int) $row->id, $existingByCode);
     }
 
     /**
@@ -378,38 +483,96 @@ class WilayahSeeder extends Seeder
                         continue;
                     }
 
-                    $updates[(int) $row->id] = $expected;
+                    $updates[(int) $row->id] = ['sum_population' => $expected];
                 }
             });
 
+        $this->applyColumnUpdates($table, $updates, $now);
+    }
+
+    /**
+     * @param  array<int, array<string, int|string>>  $updates
+     */
+    private function applyColumnUpdates(string $table, array $updates, string $now): void
+    {
         if ($updates === []) {
             return;
         }
 
-        foreach (array_chunk($updates, self::UPDATE_CHUNK_SIZE, true) as $chunk) {
-            $cases = [];
-            $bindings = [];
-            $ids = [];
-
-            foreach ($chunk as $id => $population) {
-                $cases[] = 'WHEN ? THEN ?';
-                $bindings[] = $id;
-                $bindings[] = $population;
-                $ids[] = $id;
-            }
-
-            $placeholders = implode(', ', array_fill(0, count($ids), '?'));
-            $sql = sprintf(
-                'UPDATE %s SET sum_population = CASE id %s END, updated_at = ? WHERE id IN (%s)',
-                $table,
-                implode(' ', $cases),
-                $placeholders
-            );
-
-            $bindings[] = $now;
-            array_push($bindings, ...$ids);
-
-            DB::update($sql, $bindings);
+        // Group row updates by column set so each chunk executes a single CASE-based UPDATE.
+        /** @var array<string, array<int, array<string, int|string>>> $grouped */
+        $grouped = [];
+        foreach ($updates as $id => $columns) {
+            ksort($columns);
+            $signature = implode('|', array_keys($columns));
+            $grouped[$signature][$id] = $columns;
         }
+
+        foreach ($grouped as $groupUpdates) {
+            foreach (array_chunk($groupUpdates, self::UPDATE_CHUNK_SIZE, true) as $chunk) {
+                $firstRow = reset($chunk);
+                $columns = array_keys($firstRow);
+                $ids = array_keys($chunk);
+
+                $setClauses = [];
+                $bindings = [];
+
+                foreach ($columns as $column) {
+                    $cases = [];
+                    foreach ($chunk as $id => $rowValues) {
+                        $cases[] = 'WHEN ? THEN ?';
+                        $bindings[] = $id;
+                        $bindings[] = $rowValues[$column];
+                    }
+                    $setClauses[] = sprintf('%s = CASE id %s END', $column, implode(' ', $cases));
+                }
+
+                $setClauses[] = 'updated_at = ?';
+                $bindings[] = $now;
+
+                $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+                array_push($bindings, ...$ids);
+
+                $sql = sprintf(
+                    'UPDATE %s SET %s WHERE id IN (%s)',
+                    $table,
+                    implode(', ', $setClauses),
+                    $placeholders
+                );
+
+                DB::update($sql, $bindings);
+            }
+        }
+    }
+
+    /**
+     * @return array{0: string, 1: string}|null
+     */
+    private function parseNormalizedTsvLine(string $line): ?array
+    {
+        $trimmed = rtrim($line, "\r\n");
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $parts = explode("\t", $trimmed, 2);
+        if (count($parts) !== 2) {
+            return null;
+        }
+
+        $code = trim($parts[0]);
+        $name = preg_replace('/\s+/u', ' ', trim($parts[1])) ?? '';
+        if ($code === '' || $name === '') {
+            return null;
+        }
+
+        return [$code, $name];
+    }
+
+    private function resolveKabupatenKotaType(string $name): string
+    {
+        return str_starts_with($name, 'Kota ')
+            ? KabupatenKotaType::Kota->value
+            : KabupatenKotaType::Kabupaten->value;
     }
 }

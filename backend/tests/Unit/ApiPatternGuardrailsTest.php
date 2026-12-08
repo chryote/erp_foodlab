@@ -130,7 +130,11 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'ChoUserService.php',
             'EmployeePositionService.php',
             'EmploymentStatusService.php',
+            'KabupatenKotaService.php',
+            'KecamatanService.php',
+            'KelurahanService.php',
             'PayrollGradeService.php',
+            'ProvinsiService.php',
             'TaxStatusService.php',
         ];
 
@@ -194,6 +198,8 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'payroll_grades',
             'tax_statuses',
             'employees',
+            'employee_teams',
+            'employee_team_assignments',
             'payroll_runs',
             'payroll_items',
             'payment_packets',

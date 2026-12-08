@@ -7,6 +7,8 @@ use App\Models\EmployeeAttendance;
 use App\Models\EmployeePosition;
 use App\Models\EmployeeShift;
 use App\Models\EmployeeShiftAssignment;
+use App\Models\EmployeeTeam;
+use App\Models\EmployeeTeamAssignment;
 use App\Models\Holiday;
 use App\Modules\HR\Actions\RecordAttendanceAction;
 use App\Modules\HR\Services\EmployeeAttendanceService;
@@ -683,5 +685,38 @@ describe('EmployeeAttendance HR module', function () {
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $leaveRes->json('data.id'));
+    });
+
+    it('includes employee team_name on scan and daily attendance list responses', function () {
+        $company = Company::factory()->create(['name' => 'PT. QR Scan Test']);
+        $employee = Employee::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Bagus Setiawan',
+        ]);
+        $team = EmployeeTeam::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Tim Laboratorium A',
+        ]);
+        EmployeeTeamAssignment::factory()->create([
+            'company_id' => $company->id,
+            'employee_team_id' => $team->id,
+            'employee_id' => $employee->id,
+        ]);
+
+        $scanRes = $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $employee->employee_attendance_code,
+            'attendance_date' => '2026-12-08',
+            'scanned_at' => '2026-12-08 08:05:00',
+        ])->assertCreated()
+            ->assertJsonPath('meta.action', 'clock_in')
+            ->assertJsonPath('data.employee.name', 'Bagus Setiawan')
+            ->assertJsonPath('data.company.name', 'PT. QR Scan Test')
+            ->assertJsonPath('data.employee.team_name', 'Tim Laboratorium A');
+
+        $this->getJson('/api/v1/modules/hr/employee-attendances?filter[attendance_date]=2026-12-08&sort=-clock_in_at,-id')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $scanRes->json('data.id'))
+            ->assertJsonPath('data.0.employee.team_name', 'Tim Laboratorium A');
     });
 });

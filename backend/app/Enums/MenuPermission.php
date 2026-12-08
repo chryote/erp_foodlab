@@ -27,12 +27,14 @@ enum MenuPermission: string
     case CHO_MASTER_KARYAWAN = 'menu.cho.master_karyawan';
     case CHO_INPUT_KARYAWAN = 'menu.cho.input_karyawan';
     case CHO_VIEW_KARYAWAN = 'menu.cho.view_karyawan';
+    case CHO_TIM_KARYAWAN = 'menu.cho.tim_karyawan';
     case CHO_MASTER_PRESENSI = 'menu.cho.master_presensi';
     case CHO_INPUT_ABSENSI = 'menu.cho.input_absensi';
     case CHO_VIEW_PRESENSI = 'menu.cho.view_presensi';
     case CHO_INPUT_PAYROLL = 'menu.cho.input_payroll';
     case CHO_KELOLA_USER = 'menu.cho.kelola_user';
     case CHO_KELOLA_ROLE = 'menu.cho.kelola_role';
+    case CHO_MANAJEMEN_WILAYAH = 'menu.cho.manajemen_wilayah';
 
     // CPO
     case CPO_MASTER_ITEM = 'menu.cpo.master_item';
@@ -64,12 +66,14 @@ enum MenuPermission: string
             self::CHO_MASTER_KARYAWAN => 'Master Karyawan',
             self::CHO_INPUT_KARYAWAN => 'Input Karyawan',
             self::CHO_VIEW_KARYAWAN => 'View Karyawan',
+            self::CHO_TIM_KARYAWAN => 'Tim Karyawan',
             self::CHO_MASTER_PRESENSI => 'Master Presensi',
             self::CHO_INPUT_ABSENSI => 'Input Absensi',
             self::CHO_VIEW_PRESENSI => 'Lihat Presensi',
             self::CHO_INPUT_PAYROLL => 'Input Payroll',
             self::CHO_KELOLA_USER => 'Kelola User',
             self::CHO_KELOLA_ROLE => 'Role & Permission',
+            self::CHO_MANAJEMEN_WILAYAH => 'Manajemen Wilayah',
             self::CPO_MASTER_ITEM => 'Master Item',
             self::CPO_MASTER_PAKET => 'Master Paket',
             self::CPO_VIEW_PAKET_AWAL => 'View Paket Awal',
@@ -97,12 +101,14 @@ enum MenuPermission: string
             self::CHO_MASTER_KARYAWAN,
             self::CHO_INPUT_KARYAWAN,
             self::CHO_VIEW_KARYAWAN,
+            self::CHO_TIM_KARYAWAN,
             self::CHO_MASTER_PRESENSI,
             self::CHO_INPUT_ABSENSI,
             self::CHO_VIEW_PRESENSI,
             self::CHO_INPUT_PAYROLL,
             self::CHO_KELOLA_USER,
-            self::CHO_KELOLA_ROLE => 'CHO',
+            self::CHO_KELOLA_ROLE,
+            self::CHO_MANAJEMEN_WILAYAH => 'CHO',
             self::CPO_MASTER_ITEM,
             self::CPO_MASTER_PAKET,
             self::CPO_VIEW_PAKET_AWAL,
@@ -130,12 +136,14 @@ enum MenuPermission: string
             self::CHO_MASTER_KARYAWAN => 'MASTER_KARYAWAN',
             self::CHO_INPUT_KARYAWAN => 'INPUT_KARYAWAN',
             self::CHO_VIEW_KARYAWAN => 'VIEW_KARYAWAN',
+            self::CHO_TIM_KARYAWAN => 'TIM_KARYAWAN',
             self::CHO_MASTER_PRESENSI => 'MASTER_PRESENSI',
             self::CHO_INPUT_ABSENSI => 'INPUT_ABSENSI',
             self::CHO_VIEW_PRESENSI => 'VIEW_PRESENSI',
             self::CHO_INPUT_PAYROLL => 'INPUT_PAYROLL',
             self::CHO_KELOLA_USER => 'KELOLA_USER',
             self::CHO_KELOLA_ROLE => 'KELOLA_ROLE',
+            self::CHO_MANAJEMEN_WILAYAH => 'MANAJEMEN_WILAYAH',
             self::CPO_MASTER_ITEM => 'MASTER_ITEM',
             self::CPO_MASTER_PAKET => 'MASTER_PAKET',
             self::CPO_VIEW_PAKET_AWAL => 'VIEW_PAKET_AWAL',
@@ -163,12 +171,14 @@ enum MenuPermission: string
             self::CHO_MASTER_KARYAWAN => '/api/v1/modules/cho/employee-positions, /employment-statuses, /payroll-grades, /tax-statuses',
             self::CHO_INPUT_KARYAWAN => '/api/v1/modules/cho/employees',
             self::CHO_VIEW_KARYAWAN => '/api/v1/modules/cho/employees (view)',
+            self::CHO_TIM_KARYAWAN => '/api/v1/modules/cho/employee-teams, /employee-team-assignments',
             self::CHO_MASTER_PRESENSI => '/api/v1/modules/hr/employee-shifts, /holidays',
             self::CHO_INPUT_ABSENSI => '/api/v1/modules/hr/employee-attendances, /employee-shift-assignments',
             self::CHO_VIEW_PRESENSI => '/api/v1/modules/hr/employee-attendances (view)',
             self::CHO_INPUT_PAYROLL => '/api/v1/modules/cho/payroll-runs, /payroll-items, /payroll/*',
             self::CHO_KELOLA_USER => '/api/v1/modules/cho/users',
             self::CHO_KELOLA_ROLE => '/api/v1/modules/cho/roles, /permissions',
+            self::CHO_MANAJEMEN_WILAYAH => '/api/v1/modules/cho/wilayah/*',
             self::CPO_MASTER_ITEM => '/api/v1/modules/cpo/items',
             self::CPO_MASTER_PAKET => '/api/v1/modules/cpo/packets, /default-packages, /ingredients',
             self::CPO_VIEW_PAKET_AWAL => '/api/v1/modules/cpo/default-packages (view)',

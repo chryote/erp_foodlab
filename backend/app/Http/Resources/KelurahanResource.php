@@ -21,6 +21,7 @@ class KelurahanResource extends JsonResource
             'kecamatan_id' => (int) $this->kecamatan_id,
             'code' => $this->code,
             'name' => $this->name,
+            'shorthand' => $this->shorthand,
             'sum_population' => $this->sum_population !== null ? (int) $this->sum_population : null,
             'kecamatan' => $this->whenLoaded('kecamatan', fn ($kecamatan) => $kecamatan !== null ? new KecamatanResource($kecamatan) : null),
             'created_at' => $this->created_at?->toISOString(),

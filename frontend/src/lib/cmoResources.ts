@@ -27,6 +27,9 @@ import {
   type Provinsi,
   type SyncPaymentPacketItemInput,
   type UpdatePaymentPacketInvoicePayload,
+  type WilayahBoundaryCollectionPayload,
+  type WilayahBoundaryPayload,
+  type WilayahLevel,
   createExpedition,
   createExpeditionDeliveryFee,
   createPaymentPacket,
@@ -48,6 +51,8 @@ import {
   fetchPaymentPacket,
   fetchPaymentPackets,
   fetchProvinsi,
+  fetchWilayahBoundaries,
+  fetchWilayahBoundary,
   generatePaymentPacketInvoice,
   patchPaymentPacket,
   syncPaymentPacketInvoiceMidtrans,
@@ -80,6 +85,8 @@ export const cmoQueryKeys = {
   wilayahKabupaten: ['wilayah', 'kabupaten-kotas'] as const,
   wilayahKecamatan: ['wilayah', 'kecamatans'] as const,
   wilayahKelurahan: ['wilayah', 'kelurahans'] as const,
+  wilayahBoundary: ['wilayah', 'boundary'] as const,
+  wilayahBoundaries: ['wilayah', 'boundaries'] as const,
 };
 
 export function getPaymentTypeMenuTitle(option: EnumOption): string {
@@ -212,6 +219,80 @@ export function useInfiniteKabupatenKotasQuery(
         WILAYAH_LIST_PAGE_SIZE
       ),
     enabled,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useInfiniteKecamatansQuery(
+  kabupatenKotaId: number | null,
+  search = '',
+  enabled = false
+) {
+  const searchTerm = search.trim();
+  return useInfiniteQuery({
+    queryKey: [
+      ...cmoQueryKeys.wilayahKecamatan,
+      'infinite',
+      kabupatenKotaId,
+      searchTerm,
+    ],
+    queryFn: ({ pageParam }) => {
+      if (kabupatenKotaId === null) {
+        throw new Error('Kabupaten/kota ID is required.');
+      }
+      return fetchKecamatans({
+        kabupaten_kota_id: kabupatenKotaId,
+        page: pageParam,
+        per_page: WILAYAH_LIST_PAGE_SIZE,
+        search: searchTerm || undefined,
+        sort: 'name,id',
+      });
+    },
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextCmoListPage(
+        lastPage,
+        lastPageParam,
+        WILAYAH_LIST_PAGE_SIZE
+      ),
+    enabled: enabled && kabupatenKotaId !== null,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useInfiniteKelurahansQuery(
+  kecamatanId: number | null,
+  search = '',
+  enabled = false
+) {
+  const searchTerm = search.trim();
+  return useInfiniteQuery({
+    queryKey: [
+      ...cmoQueryKeys.wilayahKelurahan,
+      'infinite',
+      kecamatanId,
+      searchTerm,
+    ],
+    queryFn: ({ pageParam }) => {
+      if (kecamatanId === null) {
+        throw new Error('Kecamatan ID is required.');
+      }
+      return fetchKelurahans({
+        kecamatan_id: kecamatanId,
+        page: pageParam,
+        per_page: WILAYAH_LIST_PAGE_SIZE,
+        search: searchTerm || undefined,
+        sort: 'name,id',
+      });
+    },
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextCmoListPage(
+        lastPage,
+        lastPageParam,
+        WILAYAH_LIST_PAGE_SIZE
+      ),
+    enabled: enabled && kecamatanId !== null,
     staleTime: 5 * 60 * 1000,
   });
 }
@@ -535,6 +616,54 @@ export function useWilayahCascadingResource(
       getErrorMessage(kecamatanQuery.error, 'Gagal memuat kecamatan.') ??
       getErrorMessage(kelurahanQuery.error, 'Gagal memuat kelurahan.'),
   };
+}
+
+export function useWilayahBoundaryQuery(
+  level: WilayahLevel | null,
+  code: string | null,
+  enabled = true
+) {
+  return useQuery<WilayahBoundaryPayload | null>({
+    queryKey: [...cmoQueryKeys.wilayahBoundary, level, code],
+    queryFn: async () => {
+      if (!level || !code) {
+        return null;
+      }
+      const res = await fetchWilayahBoundary({ level, code });
+      return res?.data ?? null;
+    },
+    enabled: enabled && Boolean(level && code),
+    staleTime: 10 * 60 * 1000,
+    retry: false,
+  });
+}
+
+export function useWilayahBoundariesQuery(
+  level: WilayahLevel | null,
+  parentCode: string | null,
+  enabled = true
+) {
+  const canQuery =
+    enabled &&
+    level !== null &&
+    (level === 'provinsi' || Boolean(parentCode));
+
+  return useQuery<WilayahBoundaryCollectionPayload | null>({
+    queryKey: [...cmoQueryKeys.wilayahBoundaries, level, parentCode ?? 'all'],
+    queryFn: async () => {
+      if (!level) {
+        return null;
+      }
+      const res = await fetchWilayahBoundaries({
+        level,
+        ...(parentCode ? { parent_code: parentCode } : {}),
+      });
+      return res?.data ?? null;
+    },
+    enabled: canQuery,
+    staleTime: 10 * 60 * 1000,
+    retry: false,
+  });
 }
 
 export const PAYMENT_PACKET_INCLUDES =

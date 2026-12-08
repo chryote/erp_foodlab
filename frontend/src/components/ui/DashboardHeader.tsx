@@ -56,11 +56,6 @@ const CPO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
     title: 'Ekspedisi & tarif',
     permission: 'menu.cmo.input_ekspedisi',
   },
-  {
-    code: 'SIMULASI_ONGKIR',
-    title: 'Simulasi ongkir',
-    permission: 'menu.cmo.input_ekspedisi',
-  },
 ];
 
 const CFO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [

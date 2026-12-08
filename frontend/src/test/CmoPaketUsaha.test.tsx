@@ -24,6 +24,21 @@ describe('CMO payment packet navigation', () => {
         title: 'Lihat peta persebaran',
         hasChildren: false,
       },
+      {
+        code: 'ANALISIS_POTENSI',
+        title: 'Analisis potensi wilayah',
+        hasChildren: false,
+      },
+      {
+        code: 'SIMULASI_ONGKIR',
+        title: 'Simulasi ongkir',
+        hasChildren: false,
+      },
+      {
+        code: 'BATAS_WILAYAH',
+        title: 'Batas Wilayah',
+        hasChildren: false,
+      },
     ]);
 
     render(
@@ -42,15 +57,25 @@ describe('CMO payment packet navigation', () => {
     const distributionMapLink = screen.getByTestId(
       'horizontal-menu-card-LIHAT_PETA_PERSEBARAN'
     );
+    const potentialAnalysisLink = screen.getByTestId(
+      'horizontal-menu-card-ANALISIS_POTENSI'
+    );
+    const shippingSimulationLink = screen.getByTestId(
+      'horizontal-menu-card-SIMULASI_ONGKIR'
+    );
 
     expect(
       screen.queryByTestId('horizontal-menu-card-INPUT_EKSPEDISI')
     ).not.toBeInTheDocument();
     fireEvent.click(paymentPacketLink);
     fireEvent.click(distributionMapLink);
+    fireEvent.click(potentialAnalysisLink);
+    fireEvent.click(shippingSimulationLink);
 
     expect(onSelect).toHaveBeenNthCalledWith(1, CMO_PAGE_MENU_ITEMS[0]);
     expect(onSelect).toHaveBeenNthCalledWith(2, CMO_PAGE_MENU_ITEMS[1]);
+    expect(onSelect).toHaveBeenNthCalledWith(3, CMO_PAGE_MENU_ITEMS[2]);
+    expect(onSelect).toHaveBeenNthCalledWith(4, CMO_PAGE_MENU_ITEMS[3]);
     expect(
       screen.queryByTestId('horizontal-submenu-PAKET_USAHA')
     ).not.toBeInTheDocument();

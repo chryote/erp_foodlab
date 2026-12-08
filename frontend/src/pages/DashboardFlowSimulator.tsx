@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   type Company,
   type ErpModuleOverview,
@@ -22,6 +23,7 @@ import {
   canAccessMenuItem,
   canAccessModule,
   filterMenuItemsByPermission,
+  hasPermission,
   isRbacEnforced,
 } from '@/lib/permissions';
 import {
@@ -40,16 +42,14 @@ import { ExpenseItemCrudModal } from '@/modules/CFO/ExpenseItemCrudModal';
 import { MasterOperasionalCrudModal } from '@/modules/CFO/MasterOperasionalCrudModal';
 import { ViewCompanyAssetModal } from '@/modules/CFO/ViewCompanyAssetModal';
 import { ViewOperasionalModal } from '@/modules/CFO/ViewOperasionalModal';
-import {
-  CHO_MENU_ITEMS,
-  ChoHorizontalMenu,
-  ChoModuleCard,
-} from '@/modules/CHO/ChoModuleCard';
+import { ChoHorizontalMenu, ChoModuleCard, CHO_MENU_ITEMS } from '@/modules/CHO/ChoModuleCard';
+import { EmployeeTeamAssignmentModal } from '@/modules/CHO/EmployeeTeamAssignmentModal';
 import { InputAbsensiCrudModal } from '@/modules/CHO/InputAbsensiCrudModal';
 import { InputKaryawanCrudModal } from '@/modules/CHO/InputKaryawanCrudModal';
 import { InputPayrollModal } from '@/modules/CHO/InputPayrollModal';
 import { ManajemenRoleCrudModal } from '@/modules/CHO/ManajemenRoleCrudModal';
 import { ManajemenUserCrudModal } from '@/modules/CHO/ManajemenUserCrudModal';
+import { ManajemenWilayahCrudModal } from '@/modules/CHO/ManajemenWilayahCrudModal';
 import { MasterKaryawanCrudModal } from '@/modules/CHO/MasterKaryawanCrudModal';
 import { MasterPresensiCrudModal } from '@/modules/CHO/MasterPresensiCrudModal';
 import { ViewKaryawanModal } from '@/modules/CHO/ViewKaryawanModal';
@@ -60,6 +60,8 @@ import { CMO_PAGE_MENU_ITEMS } from '@/pages/menu/CMO/cmoMenuItems';
 import { InputEkspedisiCrudModal } from '@/modules/CMO/InputEkspedisiCrudModal';
 import { CmoPaketUsahaWorkspace } from '@/pages/menu/CMO/PAKET_USAHA/direct';
 import { CmoLihatPetaPersebaranPage } from '@/pages/menu/CMO/LIHAT_PETA_PERSEBARAN/direct';
+import CmoAnalisisPotensiPage from '@/pages/menu/CMO/ANALISIS_POTENSI/direct';
+import { CmoBatasWilayahPage } from '@/pages/menu/CMO/BATAS_WILAYAH/direct';
 import {
   CPO_MENU_ITEMS,
   CpoHorizontalMenu,
@@ -76,6 +78,7 @@ export interface DashboardProps {
 export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
   onLogout,
 }) => {
+  const navigate = useNavigate();
   const { modulesMap } = useErpModulesQuery();
   const currentUserQuery = useCurrentUserQuery(true);
   const currentUser = currentUserQuery.data ?? null;
@@ -301,6 +304,16 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   ))}
                 </div>
               )}
+              {hasPermission(currentUser, 'menu.cho.input_absensi') && (
+                <Button
+                  variant="secondary"
+                  aria-label="Halaman Scanner Absensi"
+                  data-testid="open-attendance-scanner-btn"
+                  onClick={() => navigate('/attendance')}
+                >
+                  Scanner Absensi
+                </Button>
+              )}
               {onLogout && (
                 <Button
                   variant="secondary"
@@ -439,6 +452,19 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                         companyOwnerId={selectedCompany?.id ?? null}
                       />
                     )}
+
+                  {selectedSubMenu?.code === 'ANALISIS_POTENSI' &&
+                    canAccessMenuItem(
+                      CMO_PAGE_MENU_ITEMS,
+                      'ANALISIS_POTENSI',
+                      currentUser
+                    ) && <CmoAnalisisPotensiPage />}
+                  {selectedSubMenu?.code === 'BATAS_WILAYAH' &&
+                    canAccessMenuItem(
+                      CMO_PAGE_MENU_ITEMS,
+                      'BATAS_WILAYAH',
+                      currentUser
+                    ) && <CmoBatasWilayahPage />}
                 </section>
               )}
 
@@ -538,6 +564,15 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                 onClose={() => setSelectedChildSubMenu(null)}
               />
 
+              <EmployeeTeamAssignmentModal
+                isOpen={
+                  activeChildCode === 'TIM_KARYAWAN' &&
+                  canAccessMenuItem(CHO_MENU_ITEMS, 'TIM_KARYAWAN', currentUser)
+                }
+                company={selectedCompany}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
               <MasterPresensiCrudModal
                 isOpen={
                   activeChildCode === 'MASTER_PRESENSI' &&
@@ -583,6 +618,15 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   canAccessMenuItem(CHO_MENU_ITEMS, 'KELOLA_ROLE', currentUser)
                 }
                 onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <ManajemenWilayahCrudModal
+                isOpen={
+                  selectedModule?.code === 'CHO' &&
+                  selectedSubMenu?.code === 'MANAJEMEN_WILAYAH' &&
+                  canAccessMenuItem(CHO_MENU_ITEMS, 'MANAJEMEN_WILAYAH', currentUser)
+                }
+                onClose={() => setSelectedSubMenu(null)}
               />
 
               <MasterPaketCrudModal

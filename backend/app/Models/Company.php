@@ -77,6 +77,16 @@ class Company extends Model
         return $this->hasMany(EmployeeShiftAssignment::class);
     }
 
+    public function employeeTeams(): HasMany
+    {
+        return $this->hasMany(EmployeeTeam::class);
+    }
+
+    public function employeeTeamAssignments(): HasMany
+    {
+        return $this->hasMany(EmployeeTeamAssignment::class);
+    }
+
     public function payrollRuns(): HasMany
     {
         return $this->hasMany(PayrollRun::class);

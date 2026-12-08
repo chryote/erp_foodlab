@@ -163,6 +163,8 @@ class CompanyService
             $locked->employeeAttendances()->delete();
             $locked->employeeShiftAssignments()->delete();
             $locked->employeeShifts()->delete();
+            $locked->employeeTeamAssignments()->delete();
+            $locked->employeeTeams()->delete();
             $locked->employees()->delete();
 
             // Soft-delete CPO dependent records so none remain orphaned.
@@ -328,6 +330,8 @@ class CompanyService
             ExpenseTypeService::CACHE_KEY_LIST,
             ExpenseItemService::CACHE_KEY_LIST,
             'erp_foodlab:cho:employees:list',
+            'erp_foodlab:cho:employee_teams:list',
+            'erp_foodlab:cho:employee_team_assignments:list',
             PayrollRunService::CACHE_KEY_LIST,
             PayrollItemService::CACHE_KEY_LIST,
             'erp_foodlab:hr:employee_shifts:list',

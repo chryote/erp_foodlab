@@ -32,6 +32,8 @@ use App\Models\EmployeeDocument;
 use App\Models\EmployeePosition;
 use App\Models\EmployeeShift;
 use App\Models\EmployeeShiftAssignment;
+use App\Models\EmployeeTeam;
+use App\Models\EmployeeTeamAssignment;
 use App\Models\EmploymentStatus;
 use App\Models\Expedition;
 use App\Models\ExpeditionDeliveryFee;
@@ -106,6 +108,8 @@ class DatabaseSeeder extends Seeder
             $this->seedEmployeeShiftAssignments($employees, $shiftsByCompany);
             $this->seedEmployeeAttendances($employees, $shiftsByCompany);
             $this->seedHolidays();
+            $teamsByCompany = $this->seedEmployeeTeams($companies);
+            $this->seedEmployeeTeamAssignments($employees, $teamsByCompany);
 
             $packetVendors = $this->seedCpoPacketVendors($primaryCompany);
             $items = $this->seedCpoItems($companies, $packetVendors);
@@ -1154,6 +1158,78 @@ class DatabaseSeeder extends Seeder
             $assignment->notes = 'Penugasan shift awal karyawan';
             $assignment->deleted_at = null;
             $assignment->save();
+        }
+    }
+
+    /**
+     * @param  EloquentCollection<int, Company>  $companies
+     * @return Collection<int, Collection<string, EmployeeTeam>>
+     */
+    private function seedEmployeeTeams(EloquentCollection $companies): Collection
+    {
+        $existingByKey = EmployeeTeam::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy(fn (EmployeeTeam $team): string => $team->company_id.'|'.mb_strtolower($team->name));
+
+        $result = new Collection;
+        $defaultTeamNames = ['Tim Laboratorium Kimia', 'Tim Mikrobiologi'];
+
+        foreach ($companies as $company) {
+            $companyTeams = new Collection;
+
+            foreach ($defaultTeamNames as $name) {
+                $key = $company->id.'|'.mb_strtolower($name);
+                /** @var EmployeeTeam $team */
+                $team = $existingByKey->get($key) ?? new EmployeeTeam;
+                $team->company_id = $company->id;
+                $team->name = $name;
+                $team->deleted_at = null;
+                $team->save();
+
+                $companyTeams->put($name, $team);
+            }
+
+            $result->put($company->id, $companyTeams);
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  EloquentCollection<int, Employee>  $employees
+     * @param  Collection<int, Collection<string, EmployeeTeam>>  $teamsByCompany
+     */
+    private function seedEmployeeTeamAssignments(EloquentCollection $employees, Collection $teamsByCompany): void
+    {
+        $existingByKey = EmployeeTeamAssignment::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy(fn (EmployeeTeamAssignment $assignment): string => $assignment->company_id.'|'.$assignment->employee_id);
+
+        foreach ($employees->groupBy('company_id') as $companyId => $companyEmployees) {
+            $companyTeams = $teamsByCompany->get($companyId);
+            if ($companyTeams === null || $companyTeams->isEmpty()) {
+                continue;
+            }
+
+            $teamList = $companyTeams->values();
+            // Assign up to half of the company's employees (at least 1) so both assigned & available pools have entries.
+            $assignLimit = max(1, (int) floor($companyEmployees->count() / 2));
+
+            foreach ($companyEmployees->values()->take($assignLimit) as $index => $employee) {
+                /** @var EmployeeTeam $team */
+                $team = $teamList[$index % $teamList->count()];
+                $key = $employee->company_id.'|'.$employee->id;
+
+                /** @var EmployeeTeamAssignment $assignment */
+                $assignment = $existingByKey->get($key) ?? new EmployeeTeamAssignment;
+                $assignment->company_id = $employee->company_id;
+                $assignment->employee_team_id = $team->id;
+                $assignment->employee_id = $employee->id;
+                $assignment->deleted_at = null;
+                $assignment->save();
+            }
         }
     }
 
