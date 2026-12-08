@@ -74,7 +74,7 @@ function getIsMobileViewport(): boolean {
   );
 }
 
-export default function CpoSimulasiOngkirPage() {
+export default function CmoSimulasiOngkirPage() {
   const { company, loading: companyLoading, error: companyError } =
     useMenuCompany();
   const [provinsiId, setProvinsiId] = useState('');
@@ -307,7 +307,7 @@ export default function CpoSimulasiOngkirPage() {
           aria-label="Detail pengiriman"
         >
           <CardHeader
-            eyebrow="CPO / Pengiriman"
+            eyebrow="CMO / Pengiriman"
             title="Simulasi ongkir"
             subtitle="Pilih tujuan, lalu gunakan berat paket atau masukkan berat kiriman secara manual."
           />
@@ -325,7 +325,7 @@ export default function CpoSimulasiOngkirPage() {
                   01 · Pilih provinsi &amp; kabupaten/kota
                 </p>
                 <div
-                  className="space-y-3"
+                  className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
                   role="group"
                   aria-label="Lokasi tujuan"
                 >
@@ -406,56 +406,58 @@ export default function CpoSimulasiOngkirPage() {
                 <AccordionTrigger className="py-0 text-xs font-bold uppercase tracking-wide text-primary hover:no-underline">
                   02 · Pilih brand &amp; paket
                 </AccordionTrigger>
-                <AccordionContent className="space-y-3 px-3 pt-3 pb-3">
-                  <div className="space-y-1.5">
-                    <p className="text-sm font-medium">Brand</p>
-                    <Combobox
-                      options={brands.map((brand) => ({
-                        value: brand,
-                        label: brand,
-                      }))}
-                      value={brandName}
-                      onValueChange={(value) => {
-                        setBrandName(value);
-                        setDefaultPackageId('');
-                        invalidateQuote();
-                      }}
-                      disabled={packagesQuery.isLoading}
-                      onOpenChange={setIsBrandComboboxOpen}
-                      className="h-9 w-full justify-between rounded-lg border border-input bg-background px-3 py-1.5 text-sm font-normal text-foreground shadow-xs transition-colors hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
-                      placeholder={
-                        packagesQuery.isLoading
-                          ? 'Memuat brand...'
-                          : 'Pilih brand...'
-                      }
-                      searchPlaceholder="Cari brand..."
-                      emptyMessage="Brand tidak ditemukan."
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <p className="text-sm font-medium">Paket</p>
-                    <Combobox
-                      options={brandPackages.map((pkg) => ({
-                        value: String(pkg.id),
-                        label: getPackageLabel(pkg),
-                      }))}
-                      value={defaultPackageId}
-                      onValueChange={(value) => {
-                        setDefaultPackageId(value);
-                        invalidateQuote();
-                      }}
-                      disabled={!brandName || packagesQuery.isLoading}
-                      className="h-9 w-full justify-between rounded-lg border border-input bg-background px-3 py-1.5 text-sm font-normal text-foreground shadow-xs transition-colors hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
-                      placeholder={
-                        !brandName
-                          ? 'Pilih brand dahulu...'
-                          : packagesQuery.isLoading
-                            ? 'Memuat paket...'
-                            : 'Pilih paket...'
-                      }
-                      searchPlaceholder="Cari paket..."
-                      emptyMessage="Paket tidak ditemukan."
-                    />
+                <AccordionContent className="space-y-3 px-0 pt-3 pb-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                    <div className="space-y-1.5">
+                      <p className="text-sm font-medium">Brand</p>
+                      <Combobox
+                        options={brands.map((brand) => ({
+                          value: brand,
+                          label: brand,
+                        }))}
+                        value={brandName}
+                        onValueChange={(value) => {
+                          setBrandName(value);
+                          setDefaultPackageId('');
+                          invalidateQuote();
+                        }}
+                        disabled={packagesQuery.isLoading}
+                        onOpenChange={setIsBrandComboboxOpen}
+                        className="h-9 w-full justify-between rounded-lg border border-input bg-background px-3 py-1.5 text-sm font-normal text-foreground shadow-xs transition-colors hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+                        placeholder={
+                          packagesQuery.isLoading
+                            ? 'Memuat brand...'
+                            : 'Pilih brand...'
+                        }
+                        searchPlaceholder="Cari brand..."
+                        emptyMessage="Brand tidak ditemukan."
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <p className="text-sm font-medium">Paket</p>
+                      <Combobox
+                        options={brandPackages.map((pkg) => ({
+                          value: String(pkg.id),
+                          label: getPackageLabel(pkg),
+                        }))}
+                        value={defaultPackageId}
+                        onValueChange={(value) => {
+                          setDefaultPackageId(value);
+                          invalidateQuote();
+                        }}
+                        disabled={!brandName || packagesQuery.isLoading}
+                        className="h-9 w-full justify-between rounded-lg border border-input bg-background px-3 py-1.5 text-sm font-normal text-foreground shadow-xs transition-colors hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+                        placeholder={
+                          !brandName
+                            ? 'Pilih brand dahulu...'
+                            : packagesQuery.isLoading
+                              ? 'Memuat paket...'
+                              : 'Pilih paket...'
+                        }
+                        searchPlaceholder="Cari paket..."
+                        emptyMessage="Paket tidak ditemukan."
+                      />
+                    </div>
                   </div>
                   {selectedPackage && (
                     <p className="text-xs text-muted-foreground">

@@ -57,7 +57,7 @@ describe('Dashboard menu pages', () => {
     ).not.toBeNull();
   });
 
-  it('shows the active CPO dashboard pages, including expedition pages', () => {
+  it('shows the active CPO dashboard pages, including expedition management', () => {
     const cpoMenu = COMPANY_MENU_MODULES.find(
       (module) => module.code === 'CPO'
     );
@@ -70,7 +70,6 @@ describe('Dashboard menu pages', () => {
       { code: 'INPUT_ITEM', title: 'Kelola Item', hasChildren: false },
       { code: 'INPUT_PAKET', title: 'Kelola Paket Awal', hasChildren: false },
       { code: 'MASTER_EKSPEDISI', title: 'Ekspedisi & tarif', hasChildren: false },
-      { code: 'SIMULASI_ONGKIR', title: 'Simulasi ongkir', hasChildren: false },
     ]);
 
     cpoMenu?.items.forEach((menuItem) => {
@@ -85,7 +84,7 @@ describe('Dashboard menu pages', () => {
     ).toBeNull();
   });
 
-  it('moves expedition management from CMO to CPO', () => {
+  it('places expedition management in CPO and shipping simulation in CMO', () => {
     const cmoMenu = COMPANY_MENU_MODULES.find(
       (module) => module.code === 'CMO'
     );
@@ -95,7 +94,7 @@ describe('Dashboard menu pages', () => {
     const expeditionMenu = cpoMenu?.items.find(
       (menuItem) => menuItem.code === 'MASTER_EKSPEDISI'
     );
-    const simulationMenu = cpoMenu?.items.find(
+    const simulationMenu = cmoMenu?.items.find(
       (menuItem) => menuItem.code === 'SIMULASI_ONGKIR'
     );
 
@@ -107,16 +106,21 @@ describe('Dashboard menu pages', () => {
       ? getDashboardMenuRoute(1, 'CPO', expeditionMenu)
       : '';
     const simulationRoute = simulationMenu
-      ? getDashboardMenuRoute(1, 'CPO', simulationMenu)
+      ? getDashboardMenuRoute(1, 'CMO', simulationMenu)
       : '';
     expect(expeditionRoute).toBe(
       '/dashboard/company/1/menu/CPO/MASTER_EKSPEDISI/direct'
     );
     expect(simulationRoute).toBe(
-      '/dashboard/company/1/menu/CPO/SIMULASI_ONGKIR/direct'
+      '/dashboard/company/1/menu/CMO/SIMULASI_ONGKIR/direct'
     );
     expect(getDashboardMenuPage(expeditionRoute)).not.toBeNull();
     expect(getDashboardMenuPage(simulationRoute)).not.toBeNull();
+    expect(
+      getDashboardMenuPage(
+        '/dashboard/company/1/menu/CPO/SIMULASI_ONGKIR/direct'
+      )
+    ).toBeNull();
     expect(
       getDashboardMenuPage(
         '/dashboard/company/1/menu/CMO/MASTER_EKSPEDISI/input-ekspedisi'

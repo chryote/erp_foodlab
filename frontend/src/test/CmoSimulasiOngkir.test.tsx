@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/api/client';
-import CpoSimulasiOngkirPage from '@/pages/menu/CPO/SIMULASI_ONGKIR/direct';
+import CmoSimulasiOngkirPage from '@/pages/menu/CMO/SIMULASI_ONGKIR/direct';
 
 vi.mock('@/api/client');
 vi.mock('@/lib/useMenuCompany', () => ({
@@ -21,7 +21,7 @@ vi.mock('@/lib/useMenuCompany', () => ({
   }),
 }));
 
-describe('CPO shipment quote simulation', () => {
+describe('CMO shipment quote simulation', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubGlobal(
@@ -134,12 +134,12 @@ describe('CPO shipment quote simulation', () => {
     render(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter
-          initialEntries={['/dashboard/company/21/menu/CPO/SIMULASI_ONGKIR/direct']}
+          initialEntries={['/dashboard/company/21/menu/CMO/SIMULASI_ONGKIR/direct']}
         >
           <Routes>
             <Route
-              path="/dashboard/company/:companyId/menu/CPO/SIMULASI_ONGKIR/direct"
-              element={<CpoSimulasiOngkirPage />}
+              path="/dashboard/company/:companyId/menu/CMO/SIMULASI_ONGKIR/direct"
+              element={<CmoSimulasiOngkirPage />}
             />
           </Routes>
         </MemoryRouter>
@@ -149,6 +149,13 @@ describe('CPO shipment quote simulation', () => {
     const provinceCombobox = await screen.findByRole('combobox', {
       name: 'Pilih provinsi...',
     });
+    expect(provinceCombobox.closest('[role="group"]')).toHaveClass(
+      'grid-cols-1',
+      'sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]'
+    );
+    expect(
+      screen.getByText(/01 · Pilih provinsi/).closest('[role="group"]')
+    ).toBeNull();
     expect(provinceCombobox).toHaveClass('h-9', 'rounded-lg', 'border-input');
     await user.click(provinceCombobox);
     expect(document.querySelector('[data-slot="popover-content"]')).toHaveClass(
@@ -175,11 +182,23 @@ describe('CPO shipment quote simulation', () => {
       await screen.findByRole('option', { name: 'Kabupaten Semarang' })
     );
 
+    const brandCombobox = await screen.findByRole('combobox', {
+      name: 'Pilih brand...',
+    });
     await waitFor(() =>
       expect(
         screen.getByRole('combobox', { name: 'Pilih brand...' })
       ).toBeEnabled()
     );
+    expect(brandCombobox.closest('div.grid')).toHaveClass(
+      'grid-cols-1',
+      'sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]'
+    );
+    expect(
+      screen
+        .getByRole('button', { name: /02 · Pilih brand & paket/ })
+        .closest('[class*="sm:grid-cols-"]')
+    ).toBeNull();
     await user.click(
       screen.getByRole('combobox', { name: 'Pilih brand...' })
     );
@@ -239,12 +258,12 @@ describe('CPO shipment quote simulation', () => {
         }
       >
         <MemoryRouter
-          initialEntries={['/dashboard/company/21/menu/CPO/SIMULASI_ONGKIR/direct']}
+          initialEntries={['/dashboard/company/21/menu/CMO/SIMULASI_ONGKIR/direct']}
         >
           <Routes>
             <Route
-              path="/dashboard/company/:companyId/menu/CPO/SIMULASI_ONGKIR/direct"
-              element={<CpoSimulasiOngkirPage />}
+              path="/dashboard/company/:companyId/menu/CMO/SIMULASI_ONGKIR/direct"
+              element={<CmoSimulasiOngkirPage />}
             />
           </Routes>
         </MemoryRouter>
@@ -268,12 +287,12 @@ describe('CPO shipment quote simulation', () => {
     render(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter
-          initialEntries={['/dashboard/company/21/menu/CPO/SIMULASI_ONGKIR/direct']}
+          initialEntries={['/dashboard/company/21/menu/CMO/SIMULASI_ONGKIR/direct']}
         >
           <Routes>
             <Route
-              path="/dashboard/company/:companyId/menu/CPO/SIMULASI_ONGKIR/direct"
-              element={<CpoSimulasiOngkirPage />}
+              path="/dashboard/company/:companyId/menu/CMO/SIMULASI_ONGKIR/direct"
+              element={<CmoSimulasiOngkirPage />}
             />
           </Routes>
         </MemoryRouter>
