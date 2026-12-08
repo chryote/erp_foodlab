@@ -89,6 +89,9 @@ final class IndexQuery
         'has_company',
         'has_packet_vendor',
         'owner_type',
+        'employee_id',
+        'employee_team_id',
+        'attendance_date',
     ];
 
     /**

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   type Company,
   type ErpModuleOverview,
@@ -22,6 +23,7 @@ import {
   canAccessMenuItem,
   canAccessModule,
   filterMenuItemsByPermission,
+  hasPermission,
   isRbacEnforced,
 } from '@/lib/permissions';
 import {
@@ -40,11 +42,8 @@ import { ExpenseItemCrudModal } from '@/modules/CFO/ExpenseItemCrudModal';
 import { MasterOperasionalCrudModal } from '@/modules/CFO/MasterOperasionalCrudModal';
 import { ViewCompanyAssetModal } from '@/modules/CFO/ViewCompanyAssetModal';
 import { ViewOperasionalModal } from '@/modules/CFO/ViewOperasionalModal';
-import {
-  CHO_MENU_ITEMS,
-  ChoHorizontalMenu,
-  ChoModuleCard,
-} from '@/modules/CHO/ChoModuleCard';
+import { ChoHorizontalMenu, ChoModuleCard, CHO_MENU_ITEMS } from '@/modules/CHO/ChoModuleCard';
+import { EmployeeTeamAssignmentModal } from '@/modules/CHO/EmployeeTeamAssignmentModal';
 import { InputAbsensiCrudModal } from '@/modules/CHO/InputAbsensiCrudModal';
 import { InputKaryawanCrudModal } from '@/modules/CHO/InputKaryawanCrudModal';
 import { InputPayrollModal } from '@/modules/CHO/InputPayrollModal';
@@ -76,6 +75,7 @@ export interface DashboardProps {
 export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
   onLogout,
 }) => {
+  const navigate = useNavigate();
   const { modulesMap } = useErpModulesQuery();
   const currentUserQuery = useCurrentUserQuery(true);
   const currentUser = currentUserQuery.data ?? null;
@@ -300,6 +300,16 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                     </Badge>
                   ))}
                 </div>
+              )}
+              {hasPermission(currentUser, 'menu.cho.input_absensi') && (
+                <Button
+                  variant="secondary"
+                  aria-label="Halaman Scanner Absensi"
+                  data-testid="open-attendance-scanner-btn"
+                  onClick={() => navigate('/attendance')}
+                >
+                  Scanner Absensi
+                </Button>
               )}
               {onLogout && (
                 <Button
@@ -533,6 +543,15 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                 isOpen={
                   activeChildCode === 'VIEW_KARYAWAN' &&
                   canAccessMenuItem(CHO_MENU_ITEMS, 'VIEW_KARYAWAN', currentUser)
+                }
+                company={selectedCompany}
+                onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <EmployeeTeamAssignmentModal
+                isOpen={
+                  activeChildCode === 'TIM_KARYAWAN' &&
+                  canAccessMenuItem(CHO_MENU_ITEMS, 'TIM_KARYAWAN', currentUser)
                 }
                 company={selectedCompany}
                 onClose={() => setSelectedChildSubMenu(null)}

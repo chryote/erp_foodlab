@@ -25,7 +25,12 @@ class EmployeeAttendanceService
     /**
      * @var array<int, string>
      */
-    private const RELATIONS = ['company', 'employee', 'employeeShift'];
+    private const RELATIONS = [
+        'company',
+        'employee',
+        'employee.employeeTeamAssignments.employeeTeam',
+        'employeeShift',
+    ];
 
     public function __construct(
         protected RecordAttendanceAction $recordAttendanceAction,
@@ -129,6 +134,7 @@ class EmployeeAttendanceService
                 AllowedFilter::exact('status'),
             ])
             ->allowedSorts([
+                'id',
                 'company_id',
                 'employee_id',
                 'employee_shift_id',
