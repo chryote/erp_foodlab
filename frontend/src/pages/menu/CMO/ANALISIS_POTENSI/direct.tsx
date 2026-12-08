@@ -4,6 +4,7 @@ import type {
   Kecamatan,
   Kelurahan,
   Provinsi,
+  WilayahLevel,
 } from '@/api/client';
 import {
   Button,
@@ -17,7 +18,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/shadcn/popover';
-import { ArrowRight, MapPinned } from 'lucide-react';
+import { MapPinned } from 'lucide-react';
 import {
   useInfiniteKabupatenKotasQuery,
   useInfiniteKecamatansQuery,
@@ -41,6 +42,7 @@ interface CompetitorOutlet extends MarketPotentialMapOutlet {
 type MapSelection = {
   region: RegionRecord;
   regionLevel: RegionLevel;
+  boundaryLevel: WilayahLevel;
   address: string;
 };
 type AreaQueryState = {
@@ -74,13 +76,17 @@ const COMPETITOR_OUTLETS: CompetitorOutlet[] = [];
 function AreaTable<T extends RegionRecord>({
   columns,
   data,
+  onRowClick,
   query,
+  selectedRowKey,
   testId,
   emptyMessage,
 }: {
   columns: DataTableColumn<T>[];
   data: T[];
+  onRowClick: (row: T) => void;
   query: AreaQueryState;
+  selectedRowKey: number | null;
   testId: string;
   emptyMessage: string;
 }) {
@@ -109,6 +115,13 @@ function AreaTable<T extends RegionRecord>({
     );
   }
 
+  const columnWidthClasses =
+    columns.length === 4
+      ? '[&_th:first-child]:w-[50%] [&_td:first-child]:w-[50%] [&_th:nth-child(2)]:w-[20%] [&_td:nth-child(2)]:w-[20%] [&_th:nth-child(3)]:w-[20%] [&_td:nth-child(3)]:w-[20%]'
+      : '[&_th:first-child]:w-[65%] [&_td:first-child]:w-[65%] [&_th:nth-child(2)]:w-[25%] [&_td:nth-child(2)]:w-[25%]';
+  const actionColumnClasses =
+    '[&_th:last-child]:w-6 [&_td:last-child]:w-6 [&_th:last-child]:p-0 [&_td:last-child]:p-0 [&_th:last-child]:m-0 [&_td:last-child]:m-0';
+
   return (
     <div className="min-w-0 overflow-x-auto">
       <div className="max-md:min-w-[430px]">
@@ -116,10 +129,12 @@ function AreaTable<T extends RegionRecord>({
           columns={columns}
           data={data}
           rowKey={(row) => row.id}
+          selectedRowKey={selectedRowKey}
+          onRowClick={onRowClick}
           stickyHeader
           showSearch={false}
           scrollTestId={`${testId}-scroll`}
-          scrollContainerClassName="max-h-[340px] [&_table]:w-full [&_table]:table-fixed [&_th]:whitespace-normal [&_td]:whitespace-normal [&_th]:text-[10px] [&_td]:text-[10px] [&_th]:px-1 [&_td]:px-1"
+          scrollContainerClassName={`max-h-[340px] [&_table]:w-full [&_table]:table-fixed [&_th]:whitespace-normal [&_td]:whitespace-normal [&_th]:text-[10px] [&_td]:text-[10px] [&_th]:px-1 [&_td]:px-1 ${columnWidthClasses} ${actionColumnClasses}`}
           hasMore={Boolean(query.hasNextPage) && !query.isFetchNextPageError}
           onLoadMore={() => {
             if (query.hasNextPage && !query.isFetchingNextPage) {
@@ -149,14 +164,18 @@ function RegionSection<T extends RegionRecord>({
   areaLevel,
   columns,
   data,
+  onRowClick,
   query,
+  selectedRowKey,
   testId,
   emptyMessage,
 }: {
   areaLevel: RegionLevel;
   columns: DataTableColumn<T>[];
   data: T[];
+  onRowClick: (row: T) => void;
   query: AreaQueryState;
+  selectedRowKey: number | null;
   testId: string;
   emptyMessage: string;
 }) {
@@ -165,7 +184,9 @@ function RegionSection<T extends RegionRecord>({
       <AreaTable
         columns={columns}
         data={data}
+        onRowClick={onRowClick}
         query={query}
+        selectedRowKey={selectedRowKey}
         testId={testId}
         emptyMessage={emptyMessage}
       />
@@ -202,6 +223,9 @@ export default function CmoAnalisisPotensiPage() {
     null
   );
   const [selectedKecamatanId, setSelectedKecamatanId] = useState<number | null>(
+    null
+  );
+  const [selectedKelurahanId, setSelectedKelurahanId] = useState<number | null>(
     null
   );
   const [mapSelection, setMapSelection] = useState<MapSelection | null>(null);
@@ -263,6 +287,24 @@ export default function CmoAnalisisPotensiPage() {
     [ratingSort]
   );
 
+  const selectRegion = (row: RegionRecord, level: RegionLevel) => {
+    if (level === 'provinsi') {
+      setSelectedProvinsiId(row.id);
+      setSelectedKabupatenId(null);
+      setSelectedKecamatanId(null);
+      setSelectedKelurahanId(null);
+    } else if (level === 'kabupaten') {
+      setSelectedKabupatenId(row.id);
+      setSelectedKecamatanId(null);
+      setSelectedKelurahanId(null);
+    } else if (level === 'kecamatan') {
+      setSelectedKecamatanId(row.id);
+      setSelectedKelurahanId(null);
+    } else {
+      setSelectedKelurahanId(row.id);
+    }
+  };
+
   const areaColumns = <T extends RegionRecord>(
     level: RegionLevel,
     path: string[]
@@ -315,46 +357,26 @@ export default function CmoAnalisisPotensiPage() {
       render: (row) => {
         const regionPath = [...path, row.name];
         return (
-          <div className="flex items-center justify-end gap-1">
+          <div className="flex items-center justify-center">
             <Button
               type="button"
               variant="secondary"
-              className="h-5 w-5 p-0"
+              className="m-0 h-5 w-5 shrink-0 p-0"
               aria-label={`Tampilkan peta ${row.name}`}
               title="Tampilkan peta"
-              onClick={() =>
+              onClick={(event) => {
+                event.stopPropagation();
                 setMapSelection({
                   region: row,
                   regionLevel: level,
+                  boundaryLevel:
+                    level === 'kabupaten' ? 'kabupaten_kota' : level,
                   address: regionPath.join(', '),
-                })
-              }
+                });
+              }}
             >
               <MapPinned className="h-3 w-3" aria-hidden="true" />
             </Button>
-            {level !== 'kelurahan' && (
-              <Button
-                type="button"
-                variant="secondary"
-                className="h-5 w-5 p-0"
-                aria-label={`Inspeksi ${row.name}`}
-                title="Lihat tingkat berikutnya"
-                onClick={() => {
-                  if (level === 'provinsi') {
-                    setSelectedProvinsiId(row.id);
-                    setSelectedKabupatenId(null);
-                    setSelectedKecamatanId(null);
-                  } else if (level === 'kabupaten') {
-                    setSelectedKabupatenId(row.id);
-                    setSelectedKecamatanId(null);
-                  } else {
-                    setSelectedKecamatanId(row.id);
-                  }
-                }}
-              >
-                <ArrowRight className="h-3 w-3" aria-hidden="true" />
-              </Button>
-            )}
           </div>
         );
       },
@@ -436,7 +458,9 @@ export default function CmoAnalisisPotensiPage() {
               areaLevel="provinsi"
               columns={areaColumns('provinsi', [])}
               data={provinsiRows}
+              onRowClick={(row) => selectRegion(row, 'provinsi')}
               query={provinsiQuery}
+              selectedRowKey={selectedProvinsiId}
               testId="potential-provinsi"
               emptyMessage="Belum ada data provinsi."
             />
@@ -447,36 +471,42 @@ export default function CmoAnalisisPotensiPage() {
                 selectedProvinsi ? [selectedProvinsi.name] : []
               )}
               data={kabupatenRows}
+              onRowClick={(row) => selectRegion(row, 'kabupaten')}
               query={kabupatenQuery}
+              selectedRowKey={selectedKabupatenId}
               testId="potential-kabupaten"
               emptyMessage={
                 selectedProvinsi
                   ? 'Belum ada data kabupaten/kota.'
-                  : 'Inspeksi provinsi untuk membuka daftar.'
+                  : 'Pilih provinsi untuk membuka daftar.'
               }
             />
             <RegionSection
               areaLevel="kecamatan"
               columns={areaColumns('kecamatan', sharedPath.slice(0, 2))}
               data={kecamatanRows}
+              onRowClick={(row) => selectRegion(row, 'kecamatan')}
               query={kecamatanQuery}
+              selectedRowKey={selectedKecamatanId}
               testId="potential-kecamatan"
               emptyMessage={
                 selectedKabupaten
                   ? 'Belum ada data kecamatan.'
-                  : 'Inspeksi kabupaten/kota untuk membuka daftar.'
+                  : 'Pilih kabupaten/kota untuk membuka daftar.'
               }
             />
             <RegionSection
               areaLevel="kelurahan"
               columns={areaColumns('kelurahan', sharedPath)}
               data={kelurahanRows}
+              onRowClick={(row) => selectRegion(row, 'kelurahan')}
               query={kelurahanQuery}
+              selectedRowKey={selectedKelurahanId}
               testId="potential-kelurahan"
               emptyMessage={
                 selectedKecamatan
                   ? 'Belum ada data kelurahan.'
-                  : 'Inspeksi kecamatan untuk membuka daftar.'
+                  : 'Pilih kecamatan untuk membuka daftar.'
               }
             />
           </div>
@@ -503,7 +533,9 @@ export default function CmoAnalisisPotensiPage() {
               areaLevel="provinsi"
               columns={areaColumns('provinsi', [])}
               data={provinsiRows}
+              onRowClick={(row) => selectRegion(row, 'provinsi')}
               query={provinsiQuery}
+              selectedRowKey={selectedProvinsiId}
               testId="competitor-provinsi"
               emptyMessage="Belum ada data provinsi."
             />
@@ -514,36 +546,42 @@ export default function CmoAnalisisPotensiPage() {
                 selectedProvinsi ? [selectedProvinsi.name] : []
               )}
               data={kabupatenRows}
+              onRowClick={(row) => selectRegion(row, 'kabupaten')}
               query={kabupatenQuery}
+              selectedRowKey={selectedKabupatenId}
               testId="competitor-kabupaten"
               emptyMessage={
                 selectedProvinsi
                   ? 'Belum ada data kabupaten/kota.'
-                  : 'Inspeksi provinsi untuk membuka daftar.'
+                  : 'Pilih provinsi untuk membuka daftar.'
               }
             />
             <RegionSection
               areaLevel="kecamatan"
               columns={areaColumns('kecamatan', sharedPath.slice(0, 2))}
               data={kecamatanRows}
+              onRowClick={(row) => selectRegion(row, 'kecamatan')}
               query={kecamatanQuery}
+              selectedRowKey={selectedKecamatanId}
               testId="competitor-kecamatan"
               emptyMessage={
                 selectedKabupaten
                   ? 'Belum ada data kecamatan.'
-                  : 'Inspeksi kabupaten/kota untuk membuka daftar.'
+                  : 'Pilih kabupaten/kota untuk membuka daftar.'
               }
             />
             <RegionSection
               areaLevel="kelurahan"
               columns={areaColumns('kelurahan', sharedPath)}
               data={kelurahanRows}
+              onRowClick={(row) => selectRegion(row, 'kelurahan')}
               query={kelurahanQuery}
+              selectedRowKey={selectedKelurahanId}
               testId="competitor-kelurahan"
               emptyMessage={
                 selectedKecamatan
                   ? 'Belum ada data kelurahan.'
-                  : 'Inspeksi kecamatan untuk membuka daftar.'
+                  : 'Pilih kecamatan untuk membuka daftar.'
               }
             />
           </div>
@@ -552,6 +590,7 @@ export default function CmoAnalisisPotensiPage() {
 
       <Modal
         isOpen={mapSelection !== null}
+        backdropClassName="p-0"
         title={
           mapSelection
             ? `${activeTab === 'wilayah' ? 'Peta wilayah' : 'Peta kompetitor'} — ${REGION_LABELS[mapSelection.regionLevel]} ${mapSelection.region.name}`
@@ -559,9 +598,9 @@ export default function CmoAnalisisPotensiPage() {
         }
         subtitle={mapSelection?.address}
         testId="potential-map-modal"
-        maxWidthClass="max-w-6xl"
-        dialogClassName="max-h-[92vh]"
-        bodyClassName="overflow-y-auto"
+        maxWidthClass="max-w-none"
+        dialogClassName="h-dvh max-h-dvh w-screen rounded-none"
+        bodyClassName="min-h-0 flex-1 overflow-hidden p-3"
         onClose={() => {
           setMapSelection(null);
           setSelectedOutletId(null);
@@ -572,11 +611,13 @@ export default function CmoAnalisisPotensiPage() {
           activeTab === 'wilayah' ? (
             <MarketPotentialMap
               regionAddress={mapSelection.address}
+              boundaryLevel={mapSelection.boundaryLevel}
+              boundaryCode={mapSelection.region.code}
               outlets={[]}
             />
           ) : (
-            <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-              <section className="min-w-0 space-y-3">
+            <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-4 overflow-hidden lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:grid-rows-1">
+              <section className="flex min-h-0 min-w-0 flex-col gap-3">
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="text-sm font-semibold">Daftar outlet</h3>
                   <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -595,7 +636,7 @@ export default function CmoAnalisisPotensiPage() {
                     </select>
                   </label>
                 </div>
-                <div className="max-h-[360px] space-y-2 overflow-y-auto rounded-lg border border-border p-2">
+                <div className="min-h-0 flex-1 space-y-2 overflow-y-auto rounded-lg border border-border p-2">
                   {sortedCompetitorOutlets.length === 0 ? (
                     <p className="py-8 text-center text-sm text-muted-foreground">
                       Daftar outlet kompetitor belum tersedia.
@@ -651,10 +692,12 @@ export default function CmoAnalisisPotensiPage() {
                   )}
                 </div>
               </section>
-              <section className="min-w-0 space-y-2">
+              <section className="flex min-h-0 min-w-0 flex-col gap-2">
                 <h3 className="text-sm font-semibold">Peta outlet kompetitor</h3>
                 <MarketPotentialMap
                   regionAddress={mapSelection.address}
+                  boundaryLevel={mapSelection.boundaryLevel}
+                  boundaryCode={mapSelection.region.code}
                   outlets={sortedCompetitorOutlets}
                   onSelectOutlet={(outletId) => {
                     setSelectedOutletId(outletId);

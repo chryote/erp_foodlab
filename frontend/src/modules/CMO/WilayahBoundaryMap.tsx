@@ -9,12 +9,24 @@ import {
   loadGoogleMapsScript,
   type GoogleMapsDataFeature,
   type GoogleMapsMap,
+  type GoogleMapsMarker,
   type GoogleMapsNamespace,
+  parseLatLngString,
 } from '@/modules/CMO/OutletMapPicker';
+
+export interface WilayahBoundaryMapOutlet {
+  id: number;
+  name: string;
+  latitude_longitude?: string | null;
+}
 
 interface WilayahBoundaryMapProps {
   activeBoundary: WilayahBoundaryPayload | null;
   childCollection: WilayahBoundaryCollectionPayload | null;
+  outlets?: WilayahBoundaryMapOutlet[];
+  onSelectOutlet?: (outletId: number) => void;
+  ariaLabel?: string;
+  mapHeightClassName?: string;
   onSelectFeature?: (feature: {
     level: WilayahLevel;
     code: string;
@@ -40,6 +52,10 @@ function fitMapToBbox(
 export function WilayahBoundaryMap({
   activeBoundary,
   childCollection,
+  outlets = [],
+  onSelectOutlet,
+  ariaLabel = 'Peta batas wilayah administratif Indonesia',
+  mapHeightClassName = 'h-[480px]',
   onSelectFeature,
 }: WilayahBoundaryMapProps) {
   const apiKey = (
@@ -55,8 +71,11 @@ export function WilayahBoundaryMap({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<GoogleMapsMap | null>(null);
   const mapsApiRef = useRef<GoogleMapsNamespace | null>(null);
+  const markersRef = useRef<GoogleMapsMarker[]>([]);
   const onSelectFeatureRef = useRef(onSelectFeature);
+  const onSelectOutletRef = useRef(onSelectOutlet);
   onSelectFeatureRef.current = onSelectFeature;
+  onSelectOutletRef.current = onSelectOutlet;
 
   useEffect(() => {
     const container = mapContainerRef.current;
@@ -137,11 +156,44 @@ export function WilayahBoundaryMap({
       clickListener?.remove?.();
       mouseOverListener?.remove?.();
       mouseOutListener?.remove?.();
+      markersRef.current.forEach((marker) => marker.setMap(null));
+      markersRef.current = [];
       mapInstanceRef.current = null;
       mapsApiRef.current = null;
       setMapReady(false);
     };
   }, [apiKey]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    const maps = mapsApiRef.current;
+    if (!mapReady || !map || !maps) {
+      return;
+    }
+
+    markersRef.current.forEach((marker) => marker.setMap(null));
+    markersRef.current = outlets.flatMap((outlet) => {
+      const position = parseLatLngString(outlet.latitude_longitude ?? '');
+      if (!position) {
+        return [];
+      }
+
+      const marker = new maps.Marker({
+        position,
+        map,
+        title: outlet.name,
+      });
+      marker.addListener('click', () => {
+        onSelectOutletRef.current?.(outlet.id);
+      });
+      return [marker];
+    });
+
+    return () => {
+      markersRef.current.forEach((marker) => marker.setMap(null));
+      markersRef.current = [];
+    };
+  }, [mapReady, outlets]);
 
   useEffect(() => {
     const map = mapInstanceRef.current;
@@ -219,14 +271,14 @@ export function WilayahBoundaryMap({
   }, [activeBoundary, childCollection, mapReady]);
 
   return (
-    <div className="space-y-2">
-      <div className="relative">
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className="relative min-h-0 flex-1">
         <div
           ref={mapContainerRef}
           data-testid="wilayah-boundary-map"
           role="application"
-          aria-label="Peta batas wilayah administratif Indonesia"
-          className="h-[480px] min-h-[340px] w-full rounded-xl border border-border bg-muted/40"
+          aria-label={ariaLabel}
+          className={`${mapHeightClassName} w-full rounded-xl border border-border bg-muted/40`}
         />
         {hoveredLabel && (
           <div
