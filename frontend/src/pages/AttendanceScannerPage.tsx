@@ -1,0 +1,332 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, CheckCircle2, QrCode, ScanLine } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import type { EmployeeAttendance } from '@/api/client';
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  DataTable,
+  TextInput,
+  ThemeToggle,
+  type DataTableColumn,
+} from '@/components/ui';
+import { getDevelopmentMode } from '@/lib/authStorage';
+import { useAttendanceScannerResource } from '@/lib/choResources';
+
+function getTodayDateString(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function formatAttendanceTime(raw?: string | null): string {
+  if (!raw) {
+    return '-';
+  }
+
+  const parsed = new Date(raw);
+  if (!Number.isNaN(parsed.getTime())) {
+    const hours = String(parsed.getHours()).padStart(2, '0');
+    const minutes = String(parsed.getMinutes()).padStart(2, '0');
+    const seconds = String(parsed.getSeconds()).padStart(2, '0');
+    return `${hours}:${minutes}:${seconds}`;
+  }
+
+  const match = raw.match(/(\d{2}:\d{2}(?::\d{2})?)/);
+  return match ? match[1] : raw;
+}
+
+function resolveEmployeeTeamName(row: EmployeeAttendance): string {
+  if (row.employee?.team_name) {
+    return row.employee.team_name;
+  }
+
+  const firstAssignment = row.employee?.employee_team_assignments?.[0];
+  return firstAssignment?.employee_team?.name ?? '-';
+}
+
+export const AttendanceScannerPage: React.FC = () => {
+  const navigate = useNavigate();
+  const todayDate = useMemo(() => getTodayDateString(), []);
+  const {
+    attendances,
+    loading,
+    scanning,
+    lastScanResult,
+    error,
+    clearError,
+    scanCode,
+  } = useAttendanceScannerResource(true, todayDate);
+
+  const [qrInput, setQrInput] = useState('');
+  const [inputError, setInputError] = useState<string | null>(null);
+  const [tableSearch, setTableSearch] = useState('');
+
+  const focusScannerInput = () => {
+    const el = document.getElementById(
+      'attendance-qr-input'
+    ) as HTMLInputElement | null;
+    el?.focus();
+  };
+
+  useEffect(() => {
+    focusScannerInput();
+  }, []);
+
+  const filteredAttendances = useMemo(() => {
+    const q = tableSearch.trim().toLowerCase();
+    if (!q) {
+      return attendances;
+    }
+
+    return attendances.filter((row) => {
+      const employeeName = (row.employee?.name ?? '').toLowerCase();
+      const companyName = (row.company?.name ?? '').toLowerCase();
+      const teamName = resolveEmployeeTeamName(row).toLowerCase();
+      return (
+        employeeName.includes(q) ||
+        companyName.includes(q) ||
+        teamName.includes(q)
+      );
+    });
+  }, [attendances, tableSearch]);
+
+  const columns = useMemo<DataTableColumn<EmployeeAttendance>[]>(
+    () => [
+      {
+        key: 'employee_name',
+        header: 'Nama Pegawai',
+        render: (row) => (
+          <div>
+            <span className="block font-medium text-foreground">
+              {row.employee?.name ?? `Karyawan #${row.employee_id}`}
+            </span>
+            {row.employee?.employee_attendance_code && (
+              <span className="block text-xs text-muted-foreground">
+                {row.employee.employee_attendance_code}
+              </span>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: 'company_name',
+        header: 'Nama Perusahaan',
+        render: (row) => row.company?.name ?? '-',
+      },
+      {
+        key: 'team_name',
+        header: 'Nama Team',
+        render: (row) => {
+          const teamName = resolveEmployeeTeamName(row);
+          return teamName === '-' ? (
+            <span className="text-muted-foreground">-</span>
+          ) : (
+            <Badge variant="neutral">{teamName}</Badge>
+          );
+        },
+      },
+      {
+        key: 'clock_in_at',
+        header: 'Jam Absen Masuk',
+        render: (row) => (
+          <span className="font-mono text-sm text-foreground">
+            {formatAttendanceTime(row.clock_in_at)}
+          </span>
+        ),
+      },
+      {
+        key: 'clock_out_at',
+        header: 'Jam Absen Keluar',
+        render: (row) => (
+          <span className="font-mono text-sm text-foreground">
+            {formatAttendanceTime(row.clock_out_at)}
+          </span>
+        ),
+      },
+    ],
+    []
+  );
+
+  const handleSubmitScan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = qrInput.trim();
+    if (!trimmed) {
+      setInputError('Scan QR atau masukkan Kode Absensi karyawan.');
+      focusScannerInput();
+      return;
+    }
+
+    setInputError(null);
+    clearError();
+    const result = await scanCode(trimmed);
+    if (result) {
+      setQrInput('');
+    }
+    focusScannerInput();
+  };
+
+  const backTarget = getDevelopmentMode()
+    ? '/dashboard-flow-simulator'
+    : '/dashboard';
+
+  return (
+    <div
+      data-testid="attendance-scanner-page"
+      className="mx-auto flex min-h-screen max-w-[1360px] flex-col gap-6 px-6 py-8"
+    >
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+        <div>
+          <span className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            CHO (SDM) • ABSENSI QR
+          </span>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
+            Scanner Absensi Karyawan
+          </h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Tanggal aktif: <strong className="text-foreground">{todayDate}</strong>
+          </p>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <ThemeToggle showLabel />
+          <Button
+            variant="secondary"
+            onClick={() => navigate(backTarget)}
+            data-testid="attendance-back-btn"
+          >
+            <ArrowLeft className="mr-1.5 h-4 w-4" />
+            Kembali
+          </Button>
+        </div>
+      </header>
+
+      <Card>
+        <CardHeader
+          eyebrow="INPUT QR SCANNER"
+          title="Scan Kode Absensi Karyawan"
+          subtitle="Arahkan kursor pada kolom input di bawah lalu scan QR Code karyawan untuk mencatat jam masuk atau jam keluar."
+        />
+        <form
+          onSubmit={handleSubmitScan}
+          data-testid="attendance-qr-scan-form"
+          className="flex flex-col gap-4 px-6 pb-6"
+        >
+          {(inputError || error) && (
+            <div
+              role="alert"
+              data-testid="attendance-scan-error"
+              className="rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+            >
+              {inputError ?? error}
+            </div>
+          )}
+
+          {lastScanResult && !inputError && !error && (
+            <div
+              role="status"
+              data-testid="attendance-scan-success"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-sm"
+            >
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <div>
+                  <p className="font-semibold text-foreground">
+                    {lastScanResult.meta?.action === 'clock_out'
+                      ? 'Absen Keluar Tercatat'
+                      : 'Absen Masuk Tercatat'}
+                    {' — '}
+                    {lastScanResult.data.employee?.name ??
+                      `Karyawan #${lastScanResult.data.employee_id}`}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {lastScanResult.data.company?.name ?? '-'}
+                    {' • Tim: '}
+                    {resolveEmployeeTeamName(lastScanResult.data)}
+                    {' • Masuk: '}
+                    {formatAttendanceTime(lastScanResult.data.clock_in_at)}
+                    {lastScanResult.data.clock_out_at
+                      ? ` • Keluar: ${formatAttendanceTime(lastScanResult.data.clock_out_at)}`
+                      : ''}
+                  </p>
+                </div>
+              </div>
+              <Badge variant="ok">
+                {lastScanResult.meta?.action === 'clock_out'
+                  ? 'Clock Out'
+                  : 'Clock In'}
+              </Badge>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="flex-1">
+              <TextInput
+                id="attendance-qr-input"
+                label="Kode Absensi (QR Scanner)"
+                placeholder="Scan QR atau ketik Kode Absensi karyawan..."
+                value={qrInput}
+                onChange={(e) => {
+                  setQrInput(e.target.value);
+                  if (inputError) {
+                    setInputError(null);
+                  }
+                }}
+                autoFocus
+                autoComplete="off"
+                data-testid="attendance-qr-input"
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={scanning}
+              data-testid="attendance-scan-submit-btn"
+            >
+              <ScanLine className="mr-1.5 h-4 w-4" />
+              {scanning ? 'Memproses...' : 'Catat Absensi'}
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      <Card>
+        <CardHeader
+          eyebrow="REKAP HARIAN"
+          title={`Daftar Absensi Hari Ini (${todayDate})`}
+          subtitle={`${attendances.length} karyawan tercatat hari ini.`}
+          actions={
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <QrCode className="h-4 w-4 text-primary" />
+              <span>Real-time Scan</span>
+            </div>
+          }
+        />
+        <div className="px-6 pb-6">
+          <DataTable
+            columns={columns}
+            data={filteredAttendances}
+            rowKey={(row) => row.id}
+            stickyHeader
+            searchValue={tableSearch}
+            onSearchChange={setTableSearch}
+            searchLabel="Cari absensi hari ini"
+            searchPlaceholder="Cari nama pegawai, perusahaan, atau team..."
+            searchTestId="attendance-today-search-input"
+            emptyMessage={
+              loading
+                ? 'Memuat data absensi hari ini...'
+                : 'Belum ada karyawan yang melakukan absensi hari ini.'
+            }
+            emptyTestId="attendance-today-empty"
+          />
+        </div>
+      </Card>
+    </div>
+  );
+};
+
+export default AttendanceScannerPage;

@@ -78,7 +78,11 @@ class EmployeeAttendanceController extends Controller implements HasMiddleware
     public function show(EmployeeAttendance $employeeAttendance): JsonResponse
     {
         return (new EmployeeAttendanceResource(
-            $employeeAttendance->load(['company', 'employee', 'employeeShift'])
+            $employeeAttendance->load([
+                'company',
+                'employee.employeeTeamAssignments.employeeTeam',
+                'employeeShift',
+            ])
         ))->response();
     }
 

@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "5967f0c9-2409-4d93-9430-00b79a162bda",
     "name": "Slaras Nusa Foodlab API",
-    "description": "# Slaras Nusa Foodlab API\n\nLaravel 11 REST API for the Slaras Nusa Foodlab ERP. All endpoints are served under `/api`.\n\n## Base URL\n`{{baseURL}}` defaults to `http://localhost:8080` — the docker nginx port follows\n`BACKEND_HTTP_PORT`. Every request path already includes `/api`.\n\n## Authentication\nSanctum personal access tokens (`Authorization: Bearer {{bearerToken}}`).\n\n1. Run **Auth > Login** (`admin@foodlab.test` / `password` with the default seeder).\n2. The test script saves `data.token` into `bearerToken`.\n3. Every other request inherits the collection auth.\n\nPublic endpoints: `POST /api/v1/auth/login`, `GET /api/health`, `GET /api/metrics`, `GET/POST /api/v1/public/contracts/*` and `POST /api/v1/webhooks/midtrans`.\n\nEvery `/api` response is forced to JSON (`ForceJsonResponse`), so `Accept` headers are optional;\nthe collection still sends `Accept: application/json` on every request.\n\n## Active company\n`GET/POST /api/v1/active-company` selects the global company. The selection can be overridden\nper request with the `X-Active-Company-Id` header (available as a disabled header on list\nrequests) and is used by `?active_company=1` list scoping.\n\n## Roles & permissions (CHO RBAC)\nSpatie `laravel-permission` (guard `web`) with the fixed `MenuPermission` enum (`menu.<module>.<menu>`).\n\n- `GET /api/v1/modules/cho/permissions` — permission catalogue `{ name, label, module_code, menu_code, route }`.\n- `/api/v1/modules/cho/roles` — role CRUD with `permissions[]` sync. Read requires `menu.cho.kelola_role` or\n  `menu.cho.kelola_user`; writes require `menu.cho.kelola_role`.\n- `/api/v1/modules/cho/users` (+ `PUT /users/{user}/password`) — login users. Requires `menu.cho.kelola_user`;\n  the password endpoint is restricted to the `superadmin` role instead.\n- Seeded roles: `superadmin` (all permissions, protected name/deletion), `cfo`, `cho`, `cpo`, `cdo`, `cmo`, `staff`.\n- Missing permission → `403`; unauthenticated → `401`. Login and `GET /auth/me` return `roles`, `permissions` and\n  `is_superadmin` for the current user.\n\n## List convention\nEvery index endpoint supports:\n\n- `filter[<field>]=value` — flat aliases such as `?search=` / `?company_id=` still work\n- exact filters accept **multiple values** only as repeated arrays\n  (`filter[status][]=draft&filter[status][]=approved`, OR-ed); a comma-separated value such as\n  `filter[status]=draft,approved` is matched literally as one string\n- **full-text search** (`search` / `filter[search]`) accepts **multiple keywords** on the\n  Scout + Meilisearch resources (expense items, employees, items, packets, lab samples);\n  other text filters (`name`, `code`) take a single keyword/phrase matched with `LIKE`\n- blank/whitespace-only search terms are ignored\n- **multi-column sort**: one comma-separated `sort` parameter — `sort=name,-created_at`\n  (applied left to right; `-` = descending). Default sorts apply only when `sort` is absent.\n  Do not repeat the key: `?sort=a&sort=b` keeps only the last value.\n- **multiple includes**: comma-separated relations in one `include` parameter —\n  `include=company,employee` (camelCase; `...Count` / `...Exists` variants are available too)\n- date ranges on expense items: `filter[date_from]`, `filter[date_to]` or\n  `filter[daterange]=2026-11-01..2026-11-30` (applied to `purchased_on`; malformed dates return `422`)\n- HR attendance dates: `filter[attendance_date]` (exact) or the inclusive range\n  `filter[date-start]` / `filter[date-end]` (`YYYY-MM-DD`; malformed dates return `422`)\n- `active_company=1` on company-scoped lists\n- `page` + `per_page` — without them the full filtered list is returned (cached 60 s);\n  `per_page` is capped at **100**\n\n## Search (Laravel Scout + Meilisearch)\n`search` / `filter[search]` runs through Laravel Scout on:\n\n| Resource | Indexed fields |\n| --- | --- |\n| Expense items | `name`, `detail`, expense category name, expense type name |\n| Employees | `name`, `nickname`, `nik_ktp`, attendance code, `email`, `phone` |\n| Items | `code`, `name`, `type` |\n| Packets | `name` |\n| Lab samples | `batch_code`, `product_name`, `category`, `status` |\n\n- Multiple space-separated keywords are supported (`filter[search]=teh botol`); Meilisearch\n  tokenises them, tolerates typos and prefix-matches the last term.\n- Results are automatically scoped to the request's company (`X-Active-Company-Id`,\n  `?active_company=1`, or `filter[company_id]`) where the model is company-scoped.\n- If Scout is disabled (driver `null`) or the term contains `%`/`_`, the API falls back to SQL\n  `LIKE` with the whole value escaped.\n- All other text filters (`name`, `code`, `brand_name`, ...) remain single-keyword `LIKE`\n  searches; \"Full-text search (multiple keywords)\" examples are attached to the five Scout lists.\n\n## CPO tenant scope\nEvery CPO record (items, packets, packet vendors/categories, item packets, default packages,\ningredients) carries a `company_owner_id`:\n\n- It defaults server-side to the active company (`X-Active-Company-Id` header or saved\n  selection), falling back to `company_id` on create. The header must reference a **live**\n  company; if it resolves to none, lists are unscoped unless `active_company=1`.\n- CPO list endpoints are **automatically filtered by the active company** and their cache is\n  owner-scoped (`meta.cache_key` still shows the base key).\n- `?active_company=1` returns no rows instead of an unscoped list when no active company is set.\n- `company_id` / `packet_vendor_id` remain the operational owner on items, item packets and\n  default packages (exactly one, used for uniqueness).\n\n## CMO payment flow\nPayment packets (`/api/v1/modules/cmo/payment-packets`) are the customer orders behind invoices and contracts:\n\n- Tenant scope: payment packets, invoices and contracts carry `company_owner_id` (line items and contract documents are scoped through the packet). It defaults to the active company, then `company_id`. Lists are auto-filtered by the active company; `?active_company=1` returns no rows when none is selected.\n- Items: `payment-packet-items` hold one row per `item_id` + `is_addition` with `total = quantity * price` computed server-side.\n- Invoices: `payment-packet-invoices` snapshot package price, additions and delivery fee into `gross_amount`. Manual creation requires a unique `order_id`; `generate-invoice` auto-generates `INV-<prov>-<kab>-<6 digits>` when a new order id is needed and accepts `force_regenerate`. `POST /payment-packet-invoices/{id}/sync-midtrans` pulls the gateway status.\n- Paid invoice: marking an invoice `paid` (or receiving a `settlement`/`capture` webhook) creates the packet contract and emails the public signing link.\n- Contracts: one active contract per packet; signing requires an active contract document. Contract documents are typed (`akad_kredit`, `surat_perjanjian`, `ktp`, `berita_acara`, `other`) and unique per contract.\n- Codes: contracts use `contract_code` = `KTR-<prov>-<kab>-<6 digits>` (custom codes allowed, uppercased, unique among active contracts); invoices use `order_id` = `INV-<prov>-<kab>-<6 digits>`. `<prov>`/`<kab>` are short region codes (e.g. `JB` / `BDG`).\n- Delivery fees: `expedition-delivery-fees` stores rates per expedition + province/regency + weight bracket. `GET /expedition-delivery-fees/quote` returns per-expedition quotes for a destination and weight. Invoices resolve the fee by exact kabupaten match → province-only match → deprecated `expeditions.delivery_fee` fallback.\n- Public signing: `GET/POST /api/v1/public/contracts/{contract}` with the contract `token` (request-level No Auth); the Midtrans webhook is also public and verifies its SHA-512 signature.\n\nCMO list caches and the CMO overview cache are invalidated after every CMO write.\n\n## Writes\n- `POST` / `PUT` / `PATCH` / `DELETE` run in DB transactions; deletes are soft deletes.\n- `PATCH` is a real partial update (`sometimes` rules): send only the changed fields.\n- Optional `Idempotency-Key` header on POST: the same key + payload within 300 s replays the\n  cached 2xx response (`X-Idempotency-Replayed: true`); a different payload returns `422`.\n- Duplicate active records (DB-level race) surface as `422` with `errors.duplicate`.\n\n## Payroll workspace\nThe payroll input flow lives under `/api/v1/modules/cho/payroll`:\n\n- `GET /workspace` — computed grid for a `company_id` + `period` (`YYYY-MM`). Attendance is\n  counted in the cutoff window **22nd of the previous month → 21st of the period month**\n  (`period_start_day` 22, `cutoff_day` 21). `effective_work_days` counts Monday–Saturday days\n  in the window; `public_holiday_days` counts active non-Sunday holidays. Nothing is persisted;\n  `payroll_item_id` stays `null` for unsaved rows.\n- Rows carry row-level `effective_work_days` (from the employee's active shift `work_days`),\n  `attendance_days`, `public_holiday_days`, `holiday_overtime_days` and `is_full_attendance`.\n  `base_salary` = grade `total_gross` ÷ scheduled days × attendance days; BPJS is calculated\n  from that base (Kesehatan 4% / 1%, Ketenagakerjaan 3.94% / 2%) and applied when the employee\n  has the matching BPJS number.\n- `POST /save-row` — persists one employee row as a `draft` payroll item and creates a draft\n  payroll run for the period when needed (server-calculated salary, BPJS, PPh 21, total net).\n- `POST /finalize-row` — locks the row (`status: finalized`, `finalized_by`, `finalized_at`);\n  finalized rows are no longer recalculated.\n\n## Wilayah master data\n`GET /api/v1/wilayah/provinsi`, `/kabupaten-kotas`, `/kecamatans`, `/kelurahans` provide the region chain used by payment packets.\n\n- Supports `filter[code]`, `filter[search]` (LIKE over name + code), `sort` (`id`, `code`, `name`; default `name,id`) and `page`/`per_page`.\n- `provinsi` is cached for 3600 s when unfiltered; the child endpoints return the full list only when the parent id is supplied and paginate otherwise (default `per_page=10`).\n\n## Public endpoints (no token)\n- `GET /api/v1/public/contracts/{paymentPacketContract}?token=...` — contract view for the signing page; invalid/expired `token` returns `403`.\n- `POST /api/v1/public/contracts/{paymentPacketContract}/sign` — body `{ \"token\": \"...\", \"signature_data_url\": \"data:image/png;base64,...\" }`; stores the signature as a `surat_perjanjian` document and marks the contract signed.\n- `POST /api/v1/webhooks/midtrans` — Midtrans notification; `signature_key` = SHA-512 of `order_id + status_code + gross_amount + serverKey`; invalid signatures return `403`, unknown orders `404`.\n\nThese requests set **No Auth** at request level and must not send the collection bearer token.\n\n## Responses\n- Single resource: `{ \"data\": { ... } }`\n- List: `{ \"data\": [ ... ], \"meta\": { \"count\", \"total\", \"page\", \"per_page\", \"last_page\", ... } }`\n- Delete: `{ \"message\": \"...\" }`\n- Validation failure: `422` with `{ \"message\", \"errors\": { field: [...] } }`\n- Missing/invalid token: `401` with `{ \"message\": \"Unauthenticated.\" }`\n- Missing permission/role: `403` with `{ \"message\": \"...\" }`\n\n## Modules\n| Module | Overview | Resources |\n| --- | --- | --- |\n| CFO (Keuangan) | `GET /api/v1/modules/cfo` (+ `/enums`) | companies, capital-companies, company-assets, expense-categories, expense-types, expense-items |\n| CHO (SDM) | `GET /api/v1/modules/cho` (+ `/enums`, `/permissions`) | employee-positions, employment-statuses, payroll-grades, tax-statuses, employees, payroll-runs, payroll-items, payroll (workspace, save-row, finalize-row), roles, users (+ password) |\n| CPO (Persediaan) | `GET /api/v1/modules/cpo` (+ `/enums`) | items, packets, packet-vendors, packet-categories, item-packets, default-packages (+ `/wizard`), ingredients |\n| CDO | `GET /api/v1/modules/cdo` | overview only |\n| CMO (Pemasaran) | `GET /api/v1/modules/cmo` (+ `/enums`) | payment-packets (+ `sync-items`, `generate-invoice`), payment-packet-items, payment-packet-invoices (+ `sync-midtrans`), payment-packet-contracts, payment-packet-contract-documents, expeditions, expedition-delivery-fees (+ `quote`) |\n| HR | — (no overview) | employee-shifts, employee-shift-assignments, employee-attendances (+ `/scan`), holidays (+ `/sync`) |\n\n`GET /api/v1/modules` aggregates the five launcher modules (HR is not included).\n\nOther endpoints: `GET/POST /api/v1/samples`, `GET /api/v1/samples/{id}`,\n`POST /api/v1/documents`, `POST /api/v1/modules/cho/employees/upload-document`,\n`GET /api/v1/wilayah/{provinsi,kabupaten-kotas,kecamatans,kelurahans}`,\npublic `GET/POST /api/v1/public/contracts/{id}` (+ `/sign`) and `POST /api/v1/webhooks/midtrans`.\n\n## Notes\n- CHO master dictionaries (positions, employment statuses, payroll grades, tax statuses) are\n  global; employees, payroll, attendance and CFO data are company-scoped by `company_id`.\n- All CPO records — including packets and the packet dictionaries — are tenant-scoped by\n  `company_owner_id` (see \"CPO tenant scope\").\n- CPO inventory uses an **exclusive owner**: items, item packets and default packages belong to\n  either a company (`company_id`) or a packet vendor (`packet_vendor_id`) — exactly one.\n- Companies carry a `type` (`CompanyType`: Utama, Packing, Kelengkapan, Sarpras, Bahan).\n- Holidays feed attendance and payroll: a non-Sunday public holiday or a non-scheduled shift day\n  classifies the scan/attendance as `overtime` and counts toward payroll `holiday_overtime_days`;\n  scheduled non-Sunday holidays add `public_holiday_days` to the attendance credit.\n- Employees automatically get a linked login user (default password `123456789`); employee name/email updates\n  sync to that user, and soft-deleting the employee revokes its tokens. Role/user writes invalidate the authz cache.\n- All writes invalidate the related list caches (and the active-company cache where relevant).\n- Interactive OpenAPI docs are generated by Scramble at `/docs/api` (`/docs/api.json`).",
+    "description": "# Slaras Nusa Foodlab API\n\nLaravel 11 REST API for the Slaras Nusa Foodlab ERP. All endpoints are served under `/api`.\n\n## Base URL\n`{{baseURL}}` defaults to `http://localhost:8080` — the docker nginx port follows\n`BACKEND_HTTP_PORT`. Every request path already includes `/api`.\n\n## Authentication\nSanctum personal access tokens (`Authorization: Bearer {{bearerToken}}`).\n\n1. Run **Auth > Login** (`admin@foodlab.test` / `password` with the default seeder).\n2. The test script saves `data.token` into `bearerToken`.\n3. Every other request inherits the collection auth.\n\nPublic endpoints: `POST /api/v1/auth/login`, `GET /api/health`, `GET /api/metrics`, `GET/POST /api/v1/public/contracts/*`, `POST /api/v1/webhooks/midtrans` and `GET/POST /api/v1/webhooks/whatsapp`.\n\nEvery `/api` response is forced to JSON (`ForceJsonResponse`), so `Accept` headers are optional;\nthe collection still sends `Accept: application/json` on every request.\n\n## Active company\n`GET/POST /api/v1/active-company` selects the global company. The selection can be overridden\nper request with the `X-Active-Company-Id` header (available as a disabled header on list\nrequests) and is used by `?active_company=1` list scoping.\n\n## Roles & permissions (CHO RBAC)\nSpatie `laravel-permission` (guard `web`) with the fixed `MenuPermission` enum (`menu.<module>.<menu>`).\n\n- `GET /api/v1/modules/cho/permissions` — permission catalogue `{ name, label, module_code, menu_code, route }`.\n- `/api/v1/modules/cho/roles` — role CRUD with `permissions[]` sync. Read requires `menu.cho.kelola_role` or\n  `menu.cho.kelola_user`; writes require `menu.cho.kelola_role`.\n- `/api/v1/modules/cho/users` (+ `PUT /users/{user}/password`) — login users. Requires `menu.cho.kelola_user`;\n  the password endpoint is restricted to the `superadmin` role instead.\n- Seeded roles: `superadmin` (all permissions, protected name/deletion), `cfo`, `cho`, `cpo`, `cdo`, `cmo`, `staff`.\n- Missing permission → `403`; unauthenticated → `401`. Login and `GET /auth/me` return `roles`, `permissions` and\n  `is_superadmin` for the current user.\n\n## List convention\nEvery index endpoint supports:\n\n- `filter[<field>]=value` — flat aliases such as `?search=` / `?company_id=` still work\n- exact filters accept **multiple values** only as repeated arrays\n  (`filter[status][]=draft&filter[status][]=approved`, OR-ed); a comma-separated value such as\n  `filter[status]=draft,approved` is matched literally as one string\n- **full-text search** (`search` / `filter[search]`) accepts **multiple keywords** on the\n  Scout + Meilisearch resources (expense items, employees, items, packets, lab samples);\n  other text filters (`name`, `code`) take a single keyword/phrase matched with `LIKE`\n- blank/whitespace-only search terms are ignored\n- **multi-column sort**: one comma-separated `sort` parameter — `sort=name,-created_at`\n  (applied left to right; `-` = descending). Default sorts apply only when `sort` is absent.\n  Do not repeat the key: `?sort=a&sort=b` keeps only the last value.\n- **multiple includes**: comma-separated relations in one `include` parameter —\n  `include=company,employee` (camelCase; `...Count` / `...Exists` variants are available too)\n- date ranges on expense items: `filter[date_from]`, `filter[date_to]` or\n  `filter[daterange]=2026-11-01..2026-11-30` (applied to `purchased_on`; malformed dates return `422`)\n- HR attendance dates: `filter[attendance_date]` (exact) or the inclusive range\n  `filter[date-start]` / `filter[date-end]` (`YYYY-MM-DD`; malformed dates return `422`)\n- `active_company=1` on company-scoped lists\n- `page` + `per_page` — without them the full filtered list is returned (cached 60 s);\n  `per_page` is capped at **100**\n\n## Search (Laravel Scout + Meilisearch)\n`search` / `filter[search]` runs through Laravel Scout on:\n\n| Resource | Indexed fields |\n| --- | --- |\n| Expense items | `name`, `detail`, expense category name, expense type name |\n| Employees | `name`, `nickname`, `nik_ktp`, attendance code, `email`, `phone` |\n| Items | `code`, `name`, `type` |\n| Packets | `name` |\n| Lab samples | `batch_code`, `product_name`, `category`, `status` |\n\n- Multiple space-separated keywords are supported (`filter[search]=teh botol`); Meilisearch\n  tokenises them, tolerates typos and prefix-matches the last term.\n- Results are automatically scoped to the request's company (`X-Active-Company-Id`,\n  `?active_company=1`, or `filter[company_id]`) where the model is company-scoped.\n- If Scout is disabled (driver `null`) or the term contains `%`/`_`, the API falls back to SQL\n  `LIKE` with the whole value escaped.\n- All other text filters (`name`, `code`, `brand_name`, ...) remain single-keyword `LIKE`\n  searches; \"Full-text search (multiple keywords)\" examples are attached to the five Scout lists.\n\n## CPO tenant scope\nEvery CPO record (items, packets, packet vendors/categories, item packets, default packages,\ningredients) carries a `company_owner_id`:\n\n- It defaults server-side to the active company (`X-Active-Company-Id` header or saved\n  selection), falling back to `company_id` on create. The header must reference a **live**\n  company; if it resolves to none, lists are unscoped unless `active_company=1`.\n- CPO list endpoints are **automatically filtered by the active company** and their cache is\n  owner-scoped (`meta.cache_key` still shows the base key).\n- `?active_company=1` returns no rows instead of an unscoped list when no active company is set.\n- `company_id` / `packet_vendor_id` remain the operational owner on items, item packets and\n  default packages (exactly one, used for uniqueness).\n\n## CMO payment flow\nPayment packets (`/api/v1/modules/cmo/payment-packets`) are the customer orders behind invoices and contracts:\n\n- Tenant scope: payment packets, invoices and contracts carry `company_owner_id` (line items and contract documents are scoped through the packet). It defaults to the active company, then `company_id`. Lists are auto-filtered by the active company; `?active_company=1` returns no rows when none is selected.\n- Items: `payment-packet-items` hold one row per `item_id` + `is_addition` with `total = quantity * price` computed server-side.\n- Invoices: `payment-packet-invoices` snapshot package price, additions and delivery fee into `gross_amount`. Manual creation requires a unique `order_id`; `generate-invoice` auto-generates `INV-<prov>-<kab>-<6 digits>` when a new order id is needed and accepts `force_regenerate`. `POST /payment-packet-invoices/{id}/sync-midtrans` pulls the gateway status.\n- Paid invoice: marking an invoice `paid` (or receiving a `settlement`/`capture` webhook) creates the packet contract and emails the public signing link.\n- Contracts: one active contract per packet; signing requires an active contract document. Contract documents are typed (`akad_kredit`, `surat_perjanjian`, `ktp`, `berita_acara`, `other`) and unique per contract.\n- Codes: contracts use `contract_code` = `KTR-<prov>-<kab>-<6 digits>` (custom codes allowed, uppercased, unique among active contracts); invoices use `order_id` = `INV-<prov>-<kab>-<6 digits>`. `<prov>`/`<kab>` are short region codes (e.g. `JB` / `BDG`).\n- Delivery fees: `expedition-delivery-fees` stores rates per expedition + province/regency + weight bracket. `GET /expedition-delivery-fees/quote` returns per-expedition quotes for a destination and weight. Invoices resolve the fee by exact kabupaten match → province-only match → deprecated `expeditions.delivery_fee` fallback.\n- Public signing: `GET/POST /api/v1/public/contracts/{contract}` with the contract `token` (request-level No Auth); the Midtrans webhook is also public and verifies its SHA-512 signature.\n\nCMO list caches and the CMO overview cache are invalidated after every CMO write.\n\n## Writes\n- `POST` / `PUT` / `PATCH` / `DELETE` run in DB transactions; deletes are soft deletes.\n- `PATCH` is a real partial update (`sometimes` rules): send only the changed fields.\n- Optional `Idempotency-Key` header on POST: the same key + payload within 300 s replays the\n  cached 2xx response (`X-Idempotency-Replayed: true`); a different payload returns `422`.\n- Duplicate active records (DB-level race) surface as `422` with `errors.duplicate`.\n\n## Payroll workspace\nThe payroll input flow lives under `/api/v1/modules/cho/payroll`:\n\n- `GET /workspace` — computed grid for a `company_id` + `period` (`YYYY-MM`). Attendance is\n  counted in the cutoff window **22nd of the previous month → 21st of the period month**\n  (`period_start_day` 22, `cutoff_day` 21). `effective_work_days` counts Monday–Saturday days\n  in the window; `public_holiday_days` counts active non-Sunday holidays. Nothing is persisted;\n  `payroll_item_id` stays `null` for unsaved rows.\n- Rows carry row-level `effective_work_days` (from the employee's active shift `work_days`),\n  `attendance_days`, `public_holiday_days`, `holiday_overtime_days` and `is_full_attendance`.\n  `base_salary` = grade `total_gross` ÷ scheduled days × attendance days; BPJS is calculated\n  from that base (Kesehatan 4% / 1%, Ketenagakerjaan 3.94% / 2%) and applied when the employee\n  has the matching BPJS number.\n- `POST /save-row` — persists one employee row as a `draft` payroll item and creates a draft\n  payroll run for the period when needed (server-calculated salary, BPJS, PPh 21, total net).\n- `POST /finalize-row` — locks the row (`status: finalized`, `finalized_by`, `finalized_at`);\n  finalized rows are no longer recalculated.\n\n## Wilayah master data\n`GET /api/v1/wilayah/provinsi`, `/kabupaten-kotas`, `/kecamatans`, `/kelurahans` provide the region chain used by payment packets.\n\n- Supports `filter[code]`, `filter[search]` (LIKE over name + code), `sort` (`id`, `code`, `name`; default `name,id`) and `page`/`per_page`.\n- `provinsi` is cached for 3600 s when unfiltered; the child endpoints return the full list only when the parent id is supplied and paginate otherwise (default `per_page=10`).\n\n## WhatsApp (Meta Cloud API)\nIntegration under `/api/v1/whatsapp` (authenticated) and `/api/v1/webhooks/whatsapp` (public).\n\n- `GET /status` — non-sensitive readiness flags; `GET /enums` — direction/type/status options; `GET /templates?name=&status=` — proxy of the approved Meta template catalogue (`422` `errors.whatsapp` on Graph failures).\n- `GET /messages` — audit log with exact filters (`company_id`, `direction`, `message_type`, `status`, `recipient_phone`, `wamid`, `template_name`), `date_from`/`date_to`/`daterange`, LIKE `search`, multi-sort and `include=company`; `active_company=1` scopes to the active company.\n- Sends: `POST /messages/text|template|media` normalise `to` to E.164 digits and log `queued`/`sent`/`failed` with `wamid`, timestamps and error metadata. They support `queue=true` and `Idempotency-Key`; when WhatsApp is disabled/unconfigured a dry-run log is kept without calling Meta. Graph failures return `422` with `errors.whatsapp`.\n- `POST /messages/{id}/read` marks inbound messages read (outbound/no-wamid → `422`); `DELETE /messages/{id}` soft-deletes the log.\n- Webhooks: `GET /webhooks/whatsapp` verifies `hub.mode` + `hub.verify_token` and echoes `hub.challenge` (`403` on mismatch). `POST /webhooks/whatsapp` requires `X-Hub-Signature-256` = HMAC-SHA256 of the raw body with `WHATSAPP_APP_SECRET` (`403` invalid) and ingests statuses/inbound messages idempotently; status rank prevents downgrades.\n\n## Public endpoints (no token)\n- `GET /api/v1/public/contracts/{paymentPacketContract}?token=...` — contract view for the signing page; invalid/expired `token` returns `403`.\n- `POST /api/v1/public/contracts/{paymentPacketContract}/sign` — body `{ \"token\": \"...\", \"signature_data_url\": \"data:image/png;base64,...\" }`; stores the signature as a `surat_perjanjian` document and marks the contract signed.\n- `POST /api/v1/webhooks/midtrans` — Midtrans notification; `signature_key` = SHA-512 of `order_id + status_code + gross_amount + serverKey`; invalid signatures return `403`, unknown orders `404`.\n\nThese requests set **No Auth** at request level and must not send the collection bearer token.\n\n## Responses\n- Single resource: `{ \"data\": { ... } }`\n- List: `{ \"data\": [ ... ], \"meta\": { \"count\", \"total\", \"page\", \"per_page\", \"last_page\", ... } }`\n- Delete: `{ \"message\": \"...\" }`\n- Validation failure: `422` with `{ \"message\", \"errors\": { field: [...] } }`\n- Missing/invalid token: `401` with `{ \"message\": \"Unauthenticated.\" }`\n- Missing permission/role: `403` with `{ \"message\": \"...\" }`\n\n## Modules\n| Module | Overview | Resources |\n| --- | --- | --- |\n| CFO (Keuangan) | `GET /api/v1/modules/cfo` (+ `/enums`) | companies, capital-companies, company-assets, expense-categories, expense-types, expense-items |\n| CHO (SDM) | `GET /api/v1/modules/cho` (+ `/enums`, `/permissions`) | employee-positions, employee-teams, employee-team-assignments, employment-statuses, payroll-grades, tax-statuses, employees, payroll-runs, payroll-items, payroll (workspace, save-row, finalize-row), roles, users (+ password) |\n| CPO (Persediaan) | `GET /api/v1/modules/cpo` (+ `/enums`) | items, packets, packet-vendors, packet-categories, item-packets, default-packages (+ `/wizard`), ingredients |\n| CDO | `GET /api/v1/modules/cdo` | overview only |\n| CMO (Pemasaran) | `GET /api/v1/modules/cmo` (+ `/enums`) | payment-packets (+ `sync-items`, `generate-invoice`), payment-packet-items, payment-packet-invoices (+ `sync-midtrans`), payment-packet-contracts, payment-packet-contract-documents, expeditions, expedition-delivery-fees (+ `quote`) |\n| HR | — (no overview) | employee-shifts, employee-shift-assignments, employee-attendances (+ `/scan`), holidays (+ `/sync`) |\n\n`GET /api/v1/modules` aggregates the five launcher modules (HR is not included).\n\nOther endpoints: `GET/POST /api/v1/samples`, `GET /api/v1/samples/{id}`,\n`POST /api/v1/documents`, `POST /api/v1/modules/cho/employees/upload-document`,\n`GET /api/v1/wilayah/{provinsi,kabupaten-kotas,kecamatans,kelurahans}`,\nWhatsApp `/api/v1/whatsapp/*` (+ public `GET/POST /api/v1/webhooks/whatsapp`),\npublic `GET/POST /api/v1/public/contracts/{id}` (+ `/sign`) and `POST /api/v1/webhooks/midtrans`.\n\n## Notes\n- CHO master dictionaries (positions, employment statuses, payroll grades, tax statuses) are\n  global; employees, payroll, attendance and CFO data are company-scoped by `company_id`.\n- All CPO records — including packets and the packet dictionaries — are tenant-scoped by\n  `company_owner_id` (see \"CPO tenant scope\").\n- CPO inventory uses an **exclusive owner**: items, item packets and default packages belong to\n  either a company (`company_id`) or a packet vendor (`packet_vendor_id`) — exactly one.\n- Companies carry a `type` (`CompanyType`: Utama, Packing, Kelengkapan, Sarpras, Bahan).\n- Holidays feed attendance and payroll: a non-Sunday public holiday or a non-scheduled shift day\n  classifies the scan/attendance as `overtime` and counts toward payroll `holiday_overtime_days`;\n  scheduled non-Sunday holidays add `public_holiday_days` to the attendance credit.\n- Employees automatically get a linked login user (default password `123456789`); employee name/email updates\n  sync to that user, and soft-deleting the employee revokes its tokens. Role/user writes invalidate the authz cache.\n- All writes invalidate the related list caches (and the active-company cache where relevant).\n- Interactive OpenAPI docs are generated by Scramble at `/docs/api` (`/docs/api.json`).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "25520070"
   },
@@ -11716,6 +11716,608 @@
           "description": "Global job-position dictionary (company-agnostic). `code` is optional; `name` and `code` are unique among active rows. Deleting is rejected while active employees or payroll items reference it."
         },
         {
+          "name": "Employee Teams",
+          "description": "Employee teams (`employee_teams`) and their membership assignments.\n\n- Read (`index`, `show` of both resources): requires `menu.cho.tim_karyawan`, `menu.cho.input_karyawan` **or** `menu.cho.view_karyawan`.\n- Write: requires `menu.cho.tim_karyawan`.\n- Team names are unique per company (case-insensitive). An employee can belong to at most one team per company; team and employee must both belong to the assignment company.\n- Deleting a team soft-deletes its active assignments.",
+          "item": [
+            {
+              "name": "List teams",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/employee-teams",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "employee-teams"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Page number (1-based). Sending `page` or `per_page` enables pagination.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "per_page",
+                      "value": "10",
+                      "description": "Rows per page (default 10). Capped at 100 by the API.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "active_company",
+                      "value": "1",
+                      "description": "Scope the list to the active company (`company_id`). Without an active company selected, `active_company=1` returns no rows.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[company_id]",
+                      "value": "1",
+                      "description": "Exact match. Repeat the key for multiple values: `filter[company_id][]=a&filter[company_id][]=b` (OR-ed); `filter[company_id]=a,b` is matched literally.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[search]",
+                      "value": "Produksi",
+                      "description": "LIKE search over `name` (single phrase; `%`/`_` escaped). Not a Scout resource.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "sort",
+                      "value": "name,-id",
+                      "description": "Allowed sorts: id, name, created_at. Default: name,-id. Multi-column: pass one comma-separated `sort` value (`sort=name,-id`; applied left to right, `-` = descending).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "include",
+                      "value": "company,assignments,assignments.employee",
+                      "description": "Comma-separated relations (multiple allowed). Allowed: company, assignments, assignments.employee. Loaded by default: company.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/employee-teams` — Employee teams list.\n\n- Filters: `company_id` (exact), `search` (LIKE over `name`)\n- Sorts: `id`, `name`, `created_at` (default `name,-id`)\n- Includes: `company`, `assignments`, `assignments.employee` (default loaded: company)\n- Pagination: send `page`/`per_page`; without them the full list is returned and cached for 60 s.\n- Company scope: `active_company=1` filters to the active company.\n\nEach team returns `id`, `company_id`, `name`, `assignments_count`, the loaded relations and timestamps."
+              }
+            },
+            {
+              "name": "Create team",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const response = pm.response.json();",
+                      "",
+                      "if (response.data && response.data.id) {",
+                      "    pm.collectionVariables.set('employeeTeamID', String(response.data.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}",
+                    "description": "Optional. Same key + payload within 300s replays the cached 2xx response (header `X-Idempotency-Replayed: true`); reuse with a different payload returns 422.",
+                    "disabled": true
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"company_id\": {{companyID}},\n    \"name\": \"Tim Produksi\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/employee-teams",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "employee-teams"
+                  ]
+                },
+                "description": "`POST /api/v1/modules/cho/employee-teams` — creates a team.\n\nRequired: `company_id` (live company) and `name` (max 150, trimmed/whitespace-collapsed). `name` is unique per company, case-insensitively — duplicates (including padded/differently-cased names) return `422`.\n\nReturns `201` with the team (`assignments_count: 0`); stores the id in `employeeTeamID`. Requires `menu.cho.tim_karyawan`."
+              }
+            },
+            {
+              "name": "Show team",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/employee-teams/:employeeTeam",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "employee-teams",
+                    ":employeeTeam"
+                  ],
+                  "variable": [
+                    {
+                      "key": "employeeTeam",
+                      "value": "{{employeeTeamID}}",
+                      "description": "Employee team primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/employee-teams/{employeeTeam}` — returns one team with `company`, `assignments.employee.employeePosition` and `assignments_count` loaded."
+              }
+            },
+            {
+              "name": "Update team (PUT)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"company_id\": {{companyID}},\n    \"name\": \"Tim Produksi Utama\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/employee-teams/:employeeTeam",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "employee-teams",
+                    ":employeeTeam"
+                  ],
+                  "variable": [
+                    {
+                      "key": "employeeTeam",
+                      "value": "{{employeeTeamID}}",
+                      "description": "Employee team primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PUT /api/v1/modules/cho/employee-teams/{employeeTeam}` — full update.\n\nBoth `company_id` and `name` are required. The name stays unique per company; moving the team to another company is rejected (`422`) while it still has active employee assignments."
+              }
+            },
+            {
+              "name": "Patch team",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"name\": \"Tim Produksi Shift Pagi\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/employee-teams/:employeeTeam",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "employee-teams",
+                    ":employeeTeam"
+                  ],
+                  "variable": [
+                    {
+                      "key": "employeeTeam",
+                      "value": "{{employeeTeamID}}",
+                      "description": "Employee team primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PATCH /api/v1/modules/cho/employee-teams/{employeeTeam}` — partial update (`sometimes` rules); this example changes only `name`."
+              }
+            },
+            {
+              "name": "Delete team",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/employee-teams/:employeeTeam",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "employee-teams",
+                    ":employeeTeam"
+                  ],
+                  "variable": [
+                    {
+                      "key": "employeeTeam",
+                      "value": "{{employeeTeamID}}",
+                      "description": "Employee team primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`DELETE /api/v1/modules/cho/employee-teams/{employeeTeam}` — soft delete.\n\nActive employee assignments in the team are soft-deleted with it; the team/assignment/employee/attendance caches are invalidated."
+              }
+            },
+            {
+              "name": "List team assignments",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/employee-team-assignments",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "employee-team-assignments"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Page number (1-based). Sending `page` or `per_page` enables pagination.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "per_page",
+                      "value": "10",
+                      "description": "Rows per page (default 10). Capped at 100 by the API.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "active_company",
+                      "value": "1",
+                      "description": "Scope the list to the active company (`company_id`). Without an active company selected, `active_company=1` returns no rows.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[company_id]",
+                      "value": "1",
+                      "description": "Exact match. Repeat the key for multiple values: `filter[company_id][]=a&filter[company_id][]=b` (OR-ed).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[employee_team_id]",
+                      "value": "1",
+                      "description": "Exact match. Repeat the key for multiple values: `filter[employee_team_id][]=a&filter[employee_team_id][]=b` (OR-ed).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[employee_id]",
+                      "value": "1",
+                      "description": "Exact match. Repeat the key for multiple values: `filter[employee_id][]=a&filter[employee_id][]=b` (OR-ed).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[search]",
+                      "value": "Nadia",
+                      "description": "LIKE search over the employee `name` and the team `name` (single phrase).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "sort",
+                      "value": "employee_team_id,-id",
+                      "description": "Allowed sorts: id, employee_team_id, employee_id, created_at. Default: -id. Multi-column: pass one comma-separated `sort` value (`sort=employee_team_id,-id`; applied left to right, `-` = descending).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "include",
+                      "value": "company,employeeTeam,employee,employee.employeePosition",
+                      "description": "Comma-separated relations (multiple allowed). Allowed: company, employeeTeam, employee, employee.employeePosition. Loaded by default: all four.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/employee-team-assignments` — team membership rows.\n\n- Filters: exact `company_id`, `employee_team_id`, `employee_id`; `search` over employee/team names\n- Sorts: `id`, `employee_team_id`, `employee_id`, `created_at` (default `-id`)\n- Includes: `company`, `employeeTeam`, `employee`, `employee.employeePosition` (all loaded by default)\n- Pagination: `page`/`per_page`; without them the full list is returned and cached for 60 s.\n- Company scope: `active_company=1` filters to the active company.\n\nAn employee can be assigned to at most one team per company; all referenced records must belong to the same company."
+              }
+            },
+            {
+              "name": "Create team assignment",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const response = pm.response.json();",
+                      "",
+                      "if (response.data && response.data.id) {",
+                      "    pm.collectionVariables.set('employeeTeamAssignmentID', String(response.data.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}",
+                    "description": "Optional. Same key + payload within 300s replays the cached 2xx response (header `X-Idempotency-Replayed: true`); reuse with a different payload returns 422.",
+                    "disabled": true
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"company_id\": {{companyID}},\n    \"employee_team_id\": {{employeeTeamID}},\n    \"employee_id\": {{employeeID}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/employee-team-assignments",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "employee-team-assignments"
+                  ]
+                },
+                "description": "`POST /api/v1/modules/cho/employee-team-assignments` — assigns an employee to a team.\n\nRequired: `company_id`, `employee_team_id` and `employee_id`. Both the team and the employee must be live records of that company; the employee must not already belong to another team in the same company (`422`).\n\nReturns `201` with the assignment and stores the id in `employeeTeamAssignmentID`. Requires `menu.cho.tim_karyawan`."
+              }
+            },
+            {
+              "name": "Show team assignment",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/employee-team-assignments/:employeeTeamAssignment",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "employee-team-assignments",
+                    ":employeeTeamAssignment"
+                  ],
+                  "variable": [
+                    {
+                      "key": "employeeTeamAssignment",
+                      "value": "{{employeeTeamAssignmentID}}",
+                      "description": "Team assignment primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/employee-team-assignments/{employeeTeamAssignment}` — returns one assignment with `company`, `employeeTeam` and `employee.employeePosition` loaded."
+              }
+            },
+            {
+              "name": "Update team assignment (PUT)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"company_id\": {{companyID}},\n    \"employee_team_id\": {{employeeTeamID}},\n    \"employee_id\": {{employeeID}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/employee-team-assignments/:employeeTeamAssignment",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "employee-team-assignments",
+                    ":employeeTeamAssignment"
+                  ],
+                  "variable": [
+                    {
+                      "key": "employeeTeamAssignment",
+                      "value": "{{employeeTeamAssignmentID}}",
+                      "description": "Team assignment primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PUT /api/v1/modules/cho/employee-team-assignments/{employeeTeamAssignment}` — full update.\n\nAll three keys are required. The same company consistency and \"one team per employee per company\" checks run; duplicates return `422`."
+              }
+            },
+            {
+              "name": "Patch team assignment",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"employee_team_id\": {{employeeTeamID}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/employee-team-assignments/:employeeTeamAssignment",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "employee-team-assignments",
+                    ":employeeTeamAssignment"
+                  ],
+                  "variable": [
+                    {
+                      "key": "employeeTeamAssignment",
+                      "value": "{{employeeTeamAssignmentID}}",
+                      "description": "Team assignment primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PATCH /api/v1/modules/cho/employee-team-assignments/{employeeTeamAssignment}` — partial update (`sometimes` rules); this example moves the assignment to another team."
+              }
+            },
+            {
+              "name": "Delete team assignment",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/employee-team-assignments/:employeeTeamAssignment",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "employee-team-assignments",
+                    ":employeeTeamAssignment"
+                  ],
+                  "variable": [
+                    {
+                      "key": "employeeTeamAssignment",
+                      "value": "{{employeeTeamAssignmentID}}",
+                      "description": "Team assignment primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`DELETE /api/v1/modules/cho/employee-team-assignments/{employeeTeamAssignment}` — soft delete; team/employee/attendance caches are invalidated."
+              }
+            }
+          ]
+        },
+        {
           "name": "Employment Statuses",
           "item": [
             {
@@ -13714,7 +14316,7 @@
                     }
                   ]
                 },
-                "description": "`GET /api/v1/modules/cho/employees` — Employees list.\n\n- Filters: `company_id`, `employee_position_id`, `employment_status_id`, `payroll_grade_id`, `tax_status_id`, `employee_attendance_code`, `gender`, `religion`, `blood_type`, `search`\n- Sorts: `id`, `name`, `nik_ktp`, `employee_attendance_code`, `birth_date`, `created_at` (default `name,-id`)\n- Includes: `company`, `employeePosition`, `employmentStatus`, `payrollGrade`, `taxStatus`, `documents` (default loaded: company, employeePosition, employmentStatus, payrollGrade, taxStatus, documents)\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n- Full-text search: `filter[search]` / `?search=` accepts **multiple keywords** (Scout + Meilisearch, typo-tolerant, prefix on the last term). Exact filters take repeated arrays (`filter[x][]=a&filter[x][]=b`, OR-ed; comma-separated values are literal).\n- `active_company=1` scopes to the currently selected company.\n\nEach employee carries `is_full_attendance`, which switches payroll from counted attendance to the full scheduled work days.\n\n`nik_ktp` is unique per company (16 digits). `documents` is required on create (min 1 doc, `file_url` from Documents upload). Deleting is rejected while the employee has attendances, shift assignments, expense items or payroll items."
+                "description": "`GET /api/v1/modules/cho/employees` — Employees list.\n\n- Filters: `company_id`, `employee_position_id`, `employment_status_id`, `payroll_grade_id`, `tax_status_id`, `employee_attendance_code`, `gender`, `religion`, `blood_type`, `search`\n- Sorts: `id`, `name`, `nik_ktp`, `employee_attendance_code`, `birth_date`, `created_at` (default `name,-id`)\n- Includes: `company`, `employeePosition`, `employmentStatus`, `payrollGrade`, `taxStatus`, `documents` (default loaded: company, employeePosition, employmentStatus, payrollGrade, taxStatus, documents)\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n- Full-text search: `filter[search]` / `?search=` accepts **multiple keywords** (Scout + Meilisearch, typo-tolerant, prefix on the last term). Exact filters take repeated arrays (`filter[x][]=a&filter[x][]=b`, OR-ed; comma-separated values are literal).\n- `active_company=1` scopes to the currently selected company.\n\nEach employee carries `is_full_attendance`, which switches payroll from counted attendance to the full scheduled work days.\n\n`nik_ktp` is unique per company (16 digits). `documents` is required on create (min 1 doc, `file_url` from Documents upload). Deleting is rejected while the employee has attendances, shift assignments, team assignments, expense items or payroll items."
               },
               "response": [
                 {
@@ -13957,7 +14559,7 @@
                     "employees"
                   ]
                 },
-                "description": "`POST /api/v1/modules/cho/employees` — creates an employee.\n\nRequired: `company_id`, `employee_position_id`, `employment_status_id`, `payroll_grade_id`, `tax_status_id`, `name`, `email`, `phone`, `photo_url`, `nik_ktp`, `nickname`, `birth_place`, `birth_date`, `gender`, `religion`, `blood_type`, `mother_name`, `ktp_address`, `domicile_address`, `whatsapp_number`, `emergency_phone_number`, `instagram`, `tiktok`, `bpjs_ketenagakerjaan`, `bpjs_kesehatan`, `npwp_number`, `documents`.\nOptional: `is_full_attendance` (boolean, default `false`) — when true, payroll credits the full scheduled work days for this employee instead of counting attendance records.\n\n`nik_ktp` is unique per company (16 digits). `documents` is required on create (min 1 doc, `file_url` from Documents upload). Deleting is rejected while the employee has attendances, shift assignments, expense items or payroll items."
+                "description": "`POST /api/v1/modules/cho/employees` — creates an employee.\n\nRequired: `company_id`, `employee_position_id`, `employment_status_id`, `payroll_grade_id`, `tax_status_id`, `name`, `email`, `phone`, `photo_url`, `nik_ktp`, `nickname`, `birth_place`, `birth_date`, `gender`, `religion`, `blood_type`, `mother_name`, `ktp_address`, `domicile_address`, `whatsapp_number`, `emergency_phone_number`, `instagram`, `tiktok`, `bpjs_ketenagakerjaan`, `bpjs_kesehatan`, `npwp_number`, `documents`.\nOptional: `is_full_attendance` (boolean, default `false`) — when true, payroll credits the full scheduled work days for this employee instead of counting attendance records.\n\n`nik_ktp` is unique per company (16 digits). `documents` is required on create (min 1 doc, `file_url` from Documents upload). Deleting is rejected while the employee has attendances, shift assignments, team assignments, expense items or payroll items."
               },
               "response": [
                 {
@@ -14417,7 +15019,7 @@
                     }
                   ]
                 },
-                "description": "`DELETE /api/v1/modules/cho/employees/{employee}` — soft delete (the row keeps its `deleted_at`) and dependent caches are invalidated.\n\n`nik_ktp` is unique per company (16 digits). `documents` is required on create (min 1 doc, `file_url` from Documents upload). Deleting is rejected while the employee has attendances, shift assignments, expense items or payroll items."
+                "description": "`DELETE /api/v1/modules/cho/employees/{employee}` — soft delete (the row keeps its `deleted_at`) and dependent caches are invalidated.\n\n`nik_ktp` is unique per company (16 digits). `documents` is required on create (min 1 doc, `file_url` from Documents upload). Deleting is rejected while the employee has attendances, shift assignments, team assignments, expense items or payroll items."
               },
               "response": [
                 {
@@ -16281,7 +16883,7 @@
           ]
         }
       ],
-      "description": "CHO (SDM): employee masters, global dictionaries (positions, employment statuses, payroll grades, tax statuses), employees, payroll runs/items, the payroll workspace, and user/role management (Spatie permissions).\n\nMaster dictionaries are **company-agnostic**. Employees, payroll runs/items and employees are company-scoped and support `active_company=1` list scoping. Server-managed rollups (`total_*`, `total_net`, BPJS splits, PPh 21) are never accepted from clients.\n\nRoles/users/permissions follow the `MenuPermission` catalogue and are guarded by Spatie middleware (`403` when the actor lacks the permission)."
+      "description": "CHO (SDM): employee masters, global dictionaries (positions, employment statuses, payroll grades, tax statuses), employees, employee teams/assignments, payroll runs/items, the payroll workspace, and user/role management (Spatie permissions).\n\nMaster dictionaries are **company-agnostic**. Employees, teams, payroll runs/items and employees are company-scoped and support `active_company=1` list scoping. Server-managed rollups (`total_*`, `total_net`, BPJS splits, PPh 21) are never accepted from clients.\n\nRoles/users/permissions follow the `MenuPermission` catalogue and are guarded by Spatie middleware (`403` when the actor lacks the permission). Team management uses `menu.cho.tim_karyawan`."
     },
     {
       "name": "CMO",
@@ -21314,6 +21916,613 @@
       "description": "HR: shift templates (work_days + Saturday window), per-employee shift assignments, attendance (barcode scan workflow, shift- and holiday-aware overtime) and national holidays (manual CRUD + Google Calendar sync).\n\nHR lists do not implement `active_company`; filter with `company_id`."
     },
     {
+      "name": "WhatsApp",
+      "description": "Meta WhatsApp Cloud API integration (Graph API `v22.0` by default). Message logs live in `whatsapp_messages`; outbound sends are audited with `queued` → `sent`/`failed` (or `delivered`/`read` via webhooks).\n\nAuthenticated endpoints require any valid Sanctum token — there is no menu-level permission on `/api/v1/whatsapp/*`. The nested **Webhooks (public)** requests set No Auth.\n\nWhen `WHATSAPP_ENABLED=false` or credentials are missing, sends still record a `queued` dry-run log (`response_payload.mode = dry_run`) without calling Meta; live dispatch needs `WHATSAPP_ACCESS_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID`.",
+      "item": [
+        {
+          "name": "Messages",
+          "description": "Audit log and outbound sending. `to` accepts Indonesian/international formats and is normalised to E.164 digits (`0812…` → `62812…`); invalid numbers return `422`.\n\nSends are transactional POSTs supporting an optional `Idempotency-Key` and `queue=true` (dispatches a job instead of calling Meta inline). Statuses: `queued`, `sent`, `delivered`, `read`, `received` (inbound), `failed`. Logs are soft-deleted.",
+          "item": [
+            {
+              "name": "List messages",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/whatsapp/messages",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "whatsapp",
+                    "messages"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Page number (1-based). Sending `page` or `per_page` enables pagination.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "per_page",
+                      "value": "10",
+                      "description": "Rows per page (default 10). Capped at 100 by the API.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "active_company",
+                      "value": "1",
+                      "description": "Scope the list to the active company (`company_id`). Without it the log is unscoped; without an active company selected, `active_company=1` returns no rows.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[company_id]",
+                      "value": "1",
+                      "description": "Exact match. Repeat the key for multiple values: `filter[company_id][]=a&filter[company_id][]=b` (OR-ed); `filter[company_id]=a,b` is matched literally.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[direction]",
+                      "value": "outbound",
+                      "description": "Exact match. Values: outbound, inbound.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[message_type]",
+                      "value": "text",
+                      "description": "Exact match. Values: text, template, document, image, audio, video, interactive, unknown.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[status]",
+                      "value": "sent",
+                      "description": "Exact match. Values: queued, sent, delivered, read, received, failed.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[recipient_phone]",
+                      "value": "6281234567890",
+                      "description": "Exact match on the normalised E.164 recipient number.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[wamid]",
+                      "value": "wamid.HBgTEST1",
+                      "description": "Exact match on the Meta WhatsApp message id.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[template_name]",
+                      "value": "invoice_payment_reminder",
+                      "description": "Exact match on the template name.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[date_from]",
+                      "value": "2026-12-01",
+                      "description": "Lower bound for `created_at` (`YYYY-MM-DD`; malformed values return `422`).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[date_to]",
+                      "value": "2026-12-08",
+                      "description": "Upper bound for `created_at` (`YYYY-MM-DD`; malformed values return `422`).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[daterange]",
+                      "value": "2026-12-01..2026-12-08",
+                      "description": "Inclusive `created_at` range: `YYYY-MM-DD..YYYY-MM-DD` (also accepts `from`/`to` or `start`/`end` array keys; malformed values return `422`).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[search]",
+                      "value": "Budi",
+                      "description": "LIKE search over `recipient_phone`, `sender_phone`, `contact_name`, `body_text`, `template_name` and `wamid` (single phrase; `%`/`_` escaped). Not a Scout resource.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "sort",
+                      "value": "status,-created_at",
+                      "description": "Allowed sorts: id, status, direction, message_type, sent_at, delivered_at, read_at, created_at. Default: -id. Multi-column: pass one comma-separated `sort` value (`sort=status,-created_at`; applied left to right, `-` = descending).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "include",
+                      "value": "company",
+                      "description": "Comma-separated relations (multiple allowed). Allowed: company. Loaded by default: company.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/whatsapp/messages` — WhatsApp message log.\n\n- Filters: exact `company_id`, `direction`, `message_type`, `status`, `recipient_phone`, `wamid`, `template_name`; `date_from` / `date_to` / `daterange` on `created_at`; `search` across phones, contact name, body, template name and wamid\n- Sorts: `id`, `status`, `direction`, `message_type`, `sent_at`, `delivered_at`, `read_at`, `created_at` (default `-id`)\n- Includes: `company` (default loaded)\n- Pagination: send `page`/`per_page`; without them the full list is returned and cached for 60 s.\n- Company scope: `active_company=1` filters to the active company (`company_id`); otherwise the log is unscoped.\n\nEach row returns `wamid`, `direction`, `message_type`, `status`, `phone_number_id`, `recipient_phone`, `sender_phone`, `contact_name`, template fields, `body_text`, media fields, `context_type`/`context_id`, `payload`/`response_payload`, error fields, `sent_at`/`delivered_at`/`read_at`/`failed_at` and timestamps."
+              }
+            },
+            {
+              "name": "Show message",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/whatsapp/messages/:whatsappMessage",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "whatsapp",
+                    "messages",
+                    ":whatsappMessage"
+                  ],
+                  "variable": [
+                    {
+                      "key": "whatsappMessage",
+                      "value": "{{whatsappMessageID}}",
+                      "description": "WhatsApp message primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/whatsapp/messages/{whatsappMessage}` — returns one message log with `company` loaded."
+              }
+            },
+            {
+              "name": "Send text message",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const response = pm.response.json();",
+                      "",
+                      "if (response.data && response.data.id) {",
+                      "    pm.collectionVariables.set('whatsappMessageID', String(response.data.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}",
+                    "description": "Optional. Same key + payload within 300s replays the cached 2xx response (header `X-Idempotency-Replayed: true`); reuse with a different payload returns 422.",
+                    "disabled": true
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"company_id\": {{companyID}},\n    \"to\": \"081234567890\",\n    \"body\": \"Halo Mitra, invoice Anda sudah siap.\",\n    \"preview_url\": false,\n    \"contact_name\": \"Budi Santoso\",\n    \"context_type\": \"payment_packet_invoice\",\n    \"context_id\": 42\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/whatsapp/messages/text",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "whatsapp",
+                    "messages",
+                    "text"
+                  ]
+                },
+                "description": "`POST /api/v1/whatsapp/messages/text` — sends (or dry-runs) a free-form text message.\n\nRequired: `to` (max 32; normalised to E.164 digits) and `body` (max 4096). Optional: `company_id` (defaults to the active company), `preview_url` (boolean), `contact_name`, `context_type`, `context_id` (>= 1) and `phone_number_id` (defaults to config). `queue=true` dispatches the send job instead of calling Meta inline.\n\nReturns `201` with `status: queued` (dry-run/queue) or `sent` (live), the normalised `recipient_phone` and `wamid`. Meta/Graph failures return `422` with `errors.whatsapp` and persist the failure metadata. Stores the id in `whatsappMessageID`."
+              }
+            },
+            {
+              "name": "Send template message",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const response = pm.response.json();",
+                      "",
+                      "if (response.data && response.data.id) {",
+                      "    pm.collectionVariables.set('whatsappMessageID', String(response.data.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}",
+                    "description": "Optional. Same key + payload within 300s replays the cached 2xx response (header `X-Idempotency-Replayed: true`); reuse with a different payload returns 422.",
+                    "disabled": true
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"company_id\": {{companyID}},\n    \"to\": \"081234567890\",\n    \"template_name\": \"invoice_payment_reminder\",\n    \"language\": \"id\",\n    \"components\": [\n        {\n            \"type\": \"body\",\n            \"parameters\": [\n                {\n                    \"type\": \"text\",\n                    \"text\": \"INV-JB-BDG-482913\"\n                }\n            ]\n        }\n    ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/whatsapp/messages/template",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "whatsapp",
+                    "messages",
+                    "template"
+                  ]
+                },
+                "description": "`POST /api/v1/whatsapp/messages/template` — sends an approved Meta template message.\n\nRequired: `to` and `template_name` (max 150). Optional: `language` (default `id`), `components` (Meta component array), `body_text`, `contact_name`, `context_*`, `phone_number_id`, `queue` and `company_id`.\n\nReturns `201` with the message log; Graph failures return `422` with `errors.whatsapp`. Find template names/statuses via **List templates**."
+              }
+            },
+            {
+              "name": "Send media message",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const response = pm.response.json();",
+                      "",
+                      "if (response.data && response.data.id) {",
+                      "    pm.collectionVariables.set('whatsappMessageID', String(response.data.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}",
+                    "description": "Optional. Same key + payload within 300s replays the cached 2xx response (header `X-Idempotency-Replayed: true`); reuse with a different payload returns 422.",
+                    "disabled": true
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"company_id\": {{companyID}},\n    \"to\": \"081234567890\",\n    \"type\": \"document\",\n    \"media_url\": \"https://cdn.foodlab.test/contracts/kontrak-001.pdf\",\n    \"filename\": \"Surat_Kontrak_001.pdf\",\n    \"caption\": \"Berikut Surat Kontrak Anda.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/whatsapp/messages/media",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "whatsapp",
+                    "messages",
+                    "media"
+                  ]
+                },
+                "description": "`POST /api/v1/whatsapp/messages/media` — sends a document or image by public URL.\n\nRequired: `to`, `type` (`document` or `image`) and `media_url` (public URL, max 2048). Optional: `filename` (max 255), `caption` (max 1024, stored as `body_text`), plus `company_id`, `contact_*`, `phone_number_id`, `queue`.\n\nReturns `201`; invalid media types return `422` on `type`, Graph failures `422` on `whatsapp`."
+              }
+            },
+            {
+              "name": "Mark message read",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/whatsapp/messages/:whatsappMessage/read",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "whatsapp",
+                    "messages",
+                    ":whatsappMessage",
+                    "read"
+                  ],
+                  "variable": [
+                    {
+                      "key": "whatsappMessage",
+                      "value": "{{whatsappMessageID}}",
+                      "description": "WhatsApp message primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`POST /api/v1/whatsapp/messages/{whatsappMessage}/read` — marks an **inbound** message as read.\n\nRejected with `422` for outbound messages or messages without a `wamid`. When live dispatch is enabled the API also calls Meta to mark it read; the log becomes `status: read` with `read_at`."
+              }
+            },
+            {
+              "name": "Delete message",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/whatsapp/messages/:whatsappMessage",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "whatsapp",
+                    "messages",
+                    ":whatsappMessage"
+                  ],
+                  "variable": [
+                    {
+                      "key": "whatsappMessage",
+                      "value": "{{whatsappMessageID}}",
+                      "description": "WhatsApp message primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`DELETE /api/v1/whatsapp/messages/{whatsappMessage}` — soft-deletes the message log and invalidates the list cache."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Templates & status",
+          "description": "Readiness metadata, enum options and the Meta template catalogue proxy.\n\nTemplate listing requires valid Meta credentials; Graph failures surface as `422` with `errors.whatsapp`.",
+          "item": [
+            {
+              "name": "WhatsApp status",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/whatsapp/status",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "whatsapp",
+                    "status"
+                  ]
+                },
+                "description": "`GET /api/v1/whatsapp/status` — non-sensitive integration readiness.\n\nReturns `enabled`, `configured`, `live_dispatch_ready`, `graph_version`, boolean credential flags (`has_access_token`, `has_app_secret`, `has_webhook_verify_token`, `phone_number_id_configured`, `business_account_id_configured`) and `default_country_code` / `default_language`. Secrets are never returned."
+              }
+            },
+            {
+              "name": "WhatsApp enums",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/whatsapp/enums",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "whatsapp",
+                    "enums"
+                  ]
+                },
+                "description": "`GET /api/v1/whatsapp/enums` — enum options as `{ value, nama }` objects:\n\n- `direction`: `outbound`, `inbound`\n- `message_type`: `text`, `template`, `document`, `image`, `audio`, `video`, `interactive`, `unknown` (sends support text/template/document/image)\n- `status`: `queued`, `sent`, `delivered`, `read`, `received`, `failed`"
+              }
+            },
+            {
+              "name": "List templates",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/whatsapp/templates",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "whatsapp",
+                    "templates"
+                  ],
+                  "query": [
+                    {
+                      "key": "name",
+                      "value": "invoice",
+                      "description": "Optional template name filter passed to the Meta Graph API.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "status",
+                      "value": "APPROVED",
+                      "description": "Optional Meta status filter, e.g. `APPROVED`, `PENDING`, `REJECTED`.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/whatsapp/templates` — proxies the Meta message-template catalogue for the configured business account.\n\nOptional filters: `name` (max 150) and `status` (max 50, e.g. `APPROVED`). Returns `data` (template objects from Meta) and `paging` (Meta cursors, or null). Requires credentials; Graph errors return `422` with `errors.whatsapp`."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Webhooks (public)",
+          "description": "Public Meta WhatsApp Cloud API webhooks — these requests set **No Auth**.\n\n- `GET` verification: Meta calls with `hub.mode=subscribe`, your `hub.verify_token` and `hub.challenge`; the API echoes the challenge as `text/plain` (`403` on a wrong token).\n- `POST` events: verified via `X-Hub-Signature-256` (HMAC-SHA256 of the raw request body using `WHATSAPP_APP_SECRET`; `403` when invalid). Ingests delivery statuses and inbound messages idempotently.",
+          "item": [
+            {
+              "name": "Verify WhatsApp webhook",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/webhooks/whatsapp",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "webhooks",
+                    "whatsapp"
+                  ],
+                  "query": [
+                    {
+                      "key": "hub.mode",
+                      "value": "subscribe",
+                      "description": "Meta webhook mode (`subscribe`)."
+                    },
+                    {
+                      "key": "hub.verify_token",
+                      "value": "{{whatsappVerifyToken}}",
+                      "description": "Must match `WHATSAPP_WEBHOOK_VERIFY_TOKEN`; a mismatch returns `403`."
+                    },
+                    {
+                      "key": "hub.challenge",
+                      "value": "CHALLENGE_9988",
+                      "description": "Challenge string echoed back as `text/plain` on success."
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=...&hub.challenge=...` — Meta webhook verification handshake.\n\nReturns the `hub.challenge` value as `text/plain` when `hub.mode=subscribe` and the token matches `WHATSAPP_WEBHOOK_VERIFY_TOKEN`; otherwise `403` JSON `{ \"message\": \"Invalid WhatsApp webhook verification token.\" }`. Also accepts underscore keys (`hub_mode`, `hub_verify_token`, `hub_challenge`)."
+              }
+            },
+            {
+              "name": "WhatsApp webhook event",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Hub-Signature-256",
+                    "value": "sha256=<hmac-sha256-of-raw-body>",
+                    "description": "Required. `sha256=` + hex HMAC-SHA256 of the exact raw request body using `WHATSAPP_APP_SECRET`. Invalid signatures return `403`."
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"object\": \"whatsapp_business_account\",\n    \"entry\": [\n        {\n            \"id\": \"WABA_1\",\n            \"changes\": [\n                {\n                    \"field\": \"messages\",\n                    \"value\": {\n                        \"messaging_product\": \"whatsapp\",\n                        \"metadata\": {\n                            \"display_phone_number\": \"6281100000001\",\n                            \"phone_number_id\": \"555000111222\"\n                        },\n                        \"statuses\": [\n                            {\n                                \"id\": \"wamid.OUTBOUND_TRACK_1\",\n                                \"status\": \"read\",\n                                \"timestamp\": \"1764660000\"\n                            }\n                        ],\n                        \"contacts\": [\n                            {\n                                \"profile\": {\n                                    \"name\": \"Siti Mitra\"\n                                },\n                                \"wa_id\": \"6281277778888\"\n                            }\n                        ],\n                        \"messages\": [\n                            {\n                                \"from\": \"6281277778888\",\n                                \"id\": \"wamid.INBOUND_001\",\n                                \"timestamp\": \"1764660100\",\n                                \"type\": \"text\",\n                                \"text\": {\n                                    \"body\": \"Halo, bukti transfer sudah dikirim.\"\n                                }\n                            }\n                        ]\n                    }\n                }\n            ]\n        }\n    ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/webhooks/whatsapp",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "webhooks",
+                    "whatsapp"
+                  ]
+                },
+                "description": "`POST /api/v1/webhooks/whatsapp` — receives Meta status updates and inbound messages.\n\nRequires a valid `X-Hub-Signature-256` header (HMAC-SHA256 of the raw body with `WHATSAPP_APP_SECRET`; `403` when invalid). Body shape: `{ object, entry[].changes[].value }` where `value` may contain `statuses[]` (delivery updates) and `messages[]`/`contacts[]` (inbound).\n\nReturns `{ \"status\": \"ok\", \"data\": { \"processed_statuses\": n, \"processed_messages\": n } }`. Status updates only move forward (`queued` → `sent` → `delivered` → `read`), so out-of-order older events are ignored; inbound messages are deduplicated by `wamid` on replay and attached to the company matching the `phone_number_id` metadata."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Lab Samples",
       "item": [
         {
@@ -22606,6 +23815,30 @@
       "value": "1",
       "type": "string",
       "description": "Expedition delivery fee id used by paths; refreshed by **Create delivery fee**."
+    },
+    {
+      "key": "whatsappMessageID",
+      "value": "1",
+      "type": "string",
+      "description": "WhatsApp message log id used by paths; refreshed by the send requests."
+    },
+    {
+      "key": "whatsappVerifyToken",
+      "value": "",
+      "type": "string",
+      "description": "Value of `WHATSAPP_WEBHOOK_VERIFY_TOKEN` used by the public webhook verification handshake."
+    },
+    {
+      "key": "employeeTeamID",
+      "value": "1",
+      "type": "string",
+      "description": "Employee team id used by paths and assignment payloads; refreshed by **Create team**."
+    },
+    {
+      "key": "employeeTeamAssignmentID",
+      "value": "1",
+      "type": "string",
+      "description": "Team assignment id used by paths; refreshed by **Create team assignment**."
     }
   ]
 }

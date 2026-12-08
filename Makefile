@@ -30,10 +30,12 @@ ps: ## List running containers
 logs: ## Follow container logs
 	docker compose logs -f
 
-deploy: ## Production/staging deploy: build/start containers, migrate, ensure RBAC roles, sync/import Scout, optimize caches, restart queue
+deploy: ## Production/staging deploy: build/start containers, migrate, ensure RBAC roles, seed wilayah, sync/import Scout, optimize caches, restart queue
 	docker compose up -d --build --wait
 	docker compose exec -T app php artisan migrate --force
 	docker compose exec -T app php artisan db:seed --class=EnsureRbacSeeder --force
+	docker compose exec -T app php artisan db:seed --class=WilayahSeeder --force
+	docker compose exec -T app php artisan cache:forget erp_foodlab:wilayah:provinsi:list
 	$(MAKE) scout-sync
 	$(MAKE) scout-import
 	docker compose exec -T app php artisan optimize

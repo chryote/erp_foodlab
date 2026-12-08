@@ -20,6 +20,10 @@ import {
   type EmployeeShiftAssignment,
   type EmployeeShiftAssignmentPayload,
   type EmployeeShiftPayload,
+  type EmployeeTeam,
+  type EmployeeTeamAssignment,
+  type EmployeeTeamAssignmentPayload,
+  type EmployeeTeamPayload,
   type EmploymentStatus,
   type EmploymentStatusPayload,
   type Holiday,
@@ -28,6 +32,8 @@ import {
   type PayrollGradePayload,
   type PayrollWorkspaceData,
   type SaveEmployeePayrollPayload,
+  type ScanEmployeeAttendancePayload,
+  type ScanEmployeeAttendanceResponse,
   type TaxStatus,
   type TaxStatusPayload,
   createEmployee,
@@ -35,6 +41,8 @@ import {
   createEmployeePosition,
   createEmployeeShift,
   createEmployeeShiftAssignment,
+  createEmployeeTeam,
+  createEmployeeTeamAssignment,
   createEmploymentStatus,
   createHoliday,
   createPayrollGrade,
@@ -44,6 +52,8 @@ import {
   deleteEmployeePosition,
   deleteEmployeeShift,
   deleteEmployeeShiftAssignment,
+  deleteEmployeeTeam,
+  deleteEmployeeTeamAssignment,
   deleteEmploymentStatus,
   deleteHoliday,
   deletePayrollGrade,
@@ -54,6 +64,8 @@ import {
   fetchEmployeePositions,
   fetchEmployeeShiftAssignments,
   fetchEmployeeShifts,
+  fetchEmployeeTeamAssignments,
+  fetchEmployeeTeams,
   fetchEmployees,
   fetchEmploymentStatuses,
   fetchHolidays,
@@ -62,12 +74,15 @@ import {
   fetchTaxStatuses,
   finalizeEmployeePayrollRow,
   saveEmployeePayrollRow,
+  scanEmployeeAttendance,
   syncHolidays,
   updateEmployee,
   updateEmployeeAttendance,
   updateEmployeePosition,
   updateEmployeeShift,
   updateEmployeeShiftAssignment,
+  updateEmployeeTeam,
+  updateEmployeeTeamAssignment,
   updateEmploymentStatus,
   updateHoliday,
   updatePayrollGrade,
@@ -122,6 +137,8 @@ export const choQueryKeys = {
     ['cho', 'employees', 'active-company', companyId] as const,
   employeeShifts: ['cho', 'hr', 'employee-shifts'] as const,
   employeeShiftAssignments: ['cho', 'hr', 'employee-shift-assignments'] as const,
+  employeeTeams: ['cho', 'employee-teams'] as const,
+  employeeTeamAssignments: ['cho', 'employee-team-assignments'] as const,
   employeeAttendances: ['cho', 'hr', 'employee-attendances'] as const,
   holidays: ['cho', 'hr', 'holidays'] as const,
   payrollWorkspace: (companyId: number | null, period: string) =>
@@ -1789,5 +1806,339 @@ export function usePayrollWorkspaceResource(
     clearError,
     saveRow,
     finalizeRow,
+  };
+}
+
+export function useEmployeeTeamBoardResource(
+  enabled: boolean,
+  company: Company | null
+) {
+  const queryClient = useQueryClient();
+  const companyId = company?.id ?? null;
+  const [mutationError, setMutationError] = useState<string | null>(null);
+
+  const employeesResource = useActiveCompanyEmployeesResource(enabled, company);
+
+  const teamsQuery = useQuery<EmployeeTeam[]>({
+    queryKey: [...choQueryKeys.employeeTeams, companyId],
+    queryFn: async () => {
+      const res = await fetchEmployeeTeams(
+        companyId !== null ? { company_id: companyId } : undefined
+      );
+      return res?.data ?? [];
+    },
+    enabled: enabled && companyId !== null,
+  });
+
+  const assignmentsQuery = useQuery<EmployeeTeamAssignment[]>({
+    queryKey: [...choQueryKeys.employeeTeamAssignments, companyId],
+    queryFn: async () => {
+      const res = await fetchEmployeeTeamAssignments(
+        companyId !== null ? { company_id: companyId } : undefined
+      );
+      return res?.data ?? [];
+    },
+    enabled: enabled && companyId !== null,
+  });
+
+  const teams = useMemo(() => {
+    const rows = teamsQuery.data ?? [];
+    if (!company) {
+      return rows;
+    }
+    return rows.filter((item) => Number(item.company_id) === company.id);
+  }, [teamsQuery.data, company]);
+
+  const assignments = useMemo(() => {
+    const rows = assignmentsQuery.data ?? [];
+    if (!company) {
+      return rows;
+    }
+    return rows.filter((item) => Number(item.company_id) === company.id);
+  }, [assignmentsQuery.data, company]);
+
+  const availableEmployees = useMemo(() => {
+    const assignedEmployeeIds = new Set(
+      assignments.map((assignment) => Number(assignment.employee_id))
+    );
+    return employeesResource.employees.filter(
+      (employee) => !assignedEmployeeIds.has(Number(employee.id))
+    );
+  }, [assignments, employeesResource.employees]);
+
+  const invalidateBoard = useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: choQueryKeys.employeeTeams,
+    });
+    void queryClient.invalidateQueries({
+      queryKey: choQueryKeys.employeeTeamAssignments,
+    });
+  }, [queryClient]);
+
+  const createTeamMutation = useMutation({
+    mutationFn: async (payload: EmployeeTeamPayload) => {
+      const res = await createEmployeeTeam(payload);
+      return res.data;
+    },
+    onSuccess: invalidateBoard,
+  });
+
+  const updateTeamMutation = useMutation({
+    mutationFn: async ({
+      id,
+      payload,
+    }: {
+      id: number;
+      payload: Partial<EmployeeTeamPayload>;
+    }) => {
+      const res = await updateEmployeeTeam(id, payload);
+      return res.data;
+    },
+    onSuccess: invalidateBoard,
+  });
+
+  const deleteTeamMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await deleteEmployeeTeam(id);
+    },
+    onSuccess: invalidateBoard,
+  });
+
+  const createAssignmentMutation = useMutation({
+    mutationFn: async (payload: EmployeeTeamAssignmentPayload) => {
+      const res = await createEmployeeTeamAssignment(payload);
+      return res.data;
+    },
+    onSuccess: invalidateBoard,
+  });
+
+  const updateAssignmentMutation = useMutation({
+    mutationFn: async ({
+      id,
+      payload,
+    }: {
+      id: number;
+      payload: Partial<EmployeeTeamAssignmentPayload>;
+    }) => {
+      const res = await updateEmployeeTeamAssignment(id, payload);
+      return res.data;
+    },
+    onSuccess: invalidateBoard,
+  });
+
+  const deleteAssignmentMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await deleteEmployeeTeamAssignment(id);
+    },
+    onSuccess: invalidateBoard,
+  });
+
+  const runMutation = useCallback(
+    async <T>(fn: () => Promise<T>, fallbackError: string): Promise<T | null> => {
+      setMutationError(null);
+      try {
+        return await fn();
+      } catch (err) {
+        setMutationError(getErrorMessage(err, fallbackError));
+        return null;
+      }
+    },
+    []
+  );
+
+  const createTeam = useCallback(
+    (name: string) => {
+      if (companyId === null) {
+        setMutationError('Pilih perusahaan aktif terlebih dahulu.');
+        return Promise.resolve(null);
+      }
+      return runMutation(
+        () =>
+          createTeamMutation.mutateAsync({
+            company_id: companyId,
+            name,
+          }),
+        'Gagal menambahkan tim karyawan.'
+      );
+    },
+    [companyId, createTeamMutation, runMutation]
+  );
+
+  const updateTeam = useCallback(
+    (id: number, name: string) =>
+      runMutation(
+        () =>
+          updateTeamMutation.mutateAsync({
+            id,
+            payload: { name },
+          }),
+        'Gagal memperbarui nama tim karyawan.'
+      ),
+    [runMutation, updateTeamMutation]
+  );
+
+  const removeTeam = useCallback(
+    async (id: number) =>
+      (await runMutation(
+        () => deleteTeamMutation.mutateAsync(id),
+        'Gagal menghapus tim karyawan.'
+      )) !== null,
+    [deleteTeamMutation, runMutation]
+  );
+
+  const assignEmployee = useCallback(
+    (employeeTeamId: number, employeeId: number) => {
+      if (companyId === null) {
+        setMutationError('Pilih perusahaan aktif terlebih dahulu.');
+        return Promise.resolve(null);
+      }
+      return runMutation(
+        () =>
+          createAssignmentMutation.mutateAsync({
+            company_id: companyId,
+            employee_team_id: employeeTeamId,
+            employee_id: employeeId,
+          }),
+        'Gagal menugaskan karyawan ke tim.'
+      );
+    },
+    [companyId, createAssignmentMutation, runMutation]
+  );
+
+  const moveEmployee = useCallback(
+    (assignmentId: number, employeeTeamId: number) =>
+      runMutation(
+        () =>
+          updateAssignmentMutation.mutateAsync({
+            id: assignmentId,
+            payload: { employee_team_id: employeeTeamId },
+          }),
+        'Gagal memindahkan karyawan ke tim lain.'
+      ),
+    [runMutation, updateAssignmentMutation]
+  );
+
+  const unassignEmployee = useCallback(
+    async (assignmentId: number) =>
+      (await runMutation(
+        () => deleteAssignmentMutation.mutateAsync(assignmentId),
+        'Gagal mengeluarkan karyawan dari tim.'
+      )) !== null,
+    [deleteAssignmentMutation, runMutation]
+  );
+
+  const clearError = useCallback(() => setMutationError(null), []);
+
+  const mutating =
+    createTeamMutation.isPending ||
+    updateTeamMutation.isPending ||
+    deleteTeamMutation.isPending ||
+    createAssignmentMutation.isPending ||
+    updateAssignmentMutation.isPending ||
+    deleteAssignmentMutation.isPending;
+
+  const loading =
+    employeesResource.loading ||
+    teamsQuery.isLoading ||
+    assignmentsQuery.isLoading ||
+    mutating;
+
+  const queryError = teamsQuery.error ?? assignmentsQuery.error;
+
+  return {
+    teams,
+    assignments,
+    employees: employeesResource.employees,
+    availableEmployees,
+    loading,
+    mutating,
+    error:
+      mutationError ??
+      employeesResource.error ??
+      (queryError
+        ? getErrorMessage(queryError, 'Gagal memuat data tim karyawan.')
+        : null),
+    clearError,
+    createTeam,
+    updateTeam,
+    removeTeam,
+    assignEmployee,
+    moveEmployee,
+    unassignEmployee,
+  };
+}
+
+export function useAttendanceScannerResource(
+  enabled: boolean,
+  attendanceDate: string
+) {
+  const queryClient = useQueryClient();
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [lastScanResult, setLastScanResult] =
+    useState<ScanEmployeeAttendanceResponse | null>(null);
+
+  const attendancesQuery = useQuery<EmployeeAttendance[]>({
+    queryKey: [
+      ...choQueryKeys.employeeAttendances,
+      'scanner',
+      attendanceDate,
+    ],
+    queryFn: async () => {
+      const res = await fetchEmployeeAttendances({
+        attendance_date: attendanceDate,
+        sort: '-clock_in_at,-id',
+      });
+      return res?.data ?? [];
+    },
+    enabled: enabled && Boolean(attendanceDate),
+  });
+
+  const scanMutation = useMutation({
+    mutationFn: async (payload: ScanEmployeeAttendancePayload) =>
+      scanEmployeeAttendance(payload),
+    onSuccess: (response) => {
+      setLastScanResult(response);
+      void queryClient.invalidateQueries({
+        queryKey: choQueryKeys.employeeAttendances,
+      });
+    },
+  });
+
+  const scanCode = useCallback(
+    async (employeeAttendanceCode: string): Promise<ScanEmployeeAttendanceResponse | null> => {
+      setScanError(null);
+      try {
+        return await scanMutation.mutateAsync({
+          employee_attendance_code: employeeAttendanceCode,
+          attendance_date: attendanceDate,
+        });
+      } catch (err) {
+        setScanError(
+          getErrorMessage(err, 'Gagal mencatat absensi melalui kode QR.')
+        );
+        return null;
+      }
+    },
+    [attendanceDate, scanMutation]
+  );
+
+  const clearError = useCallback(() => setScanError(null), []);
+
+  return {
+    attendances: attendancesQuery.data ?? [],
+    loading: attendancesQuery.isLoading,
+    refreshing: attendancesQuery.isFetching,
+    scanning: scanMutation.isPending,
+    lastScanResult,
+    error:
+      scanError ??
+      (attendancesQuery.error
+        ? getErrorMessage(
+            attendancesQuery.error,
+            'Gagal memuat daftar absensi hari ini.'
+          )
+        : null),
+    clearError,
+    scanCode,
   };
 }

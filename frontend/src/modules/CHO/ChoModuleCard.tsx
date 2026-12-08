@@ -22,6 +22,11 @@ export const CHO_INPUT_SDM_ITEMS: HorizontalMenuItem[] = [
     title: 'View Karyawan',
     permission: 'menu.cho.view_karyawan',
   },
+  {
+    code: 'TIM_KARYAWAN',
+    title: 'Tim Karyawan',
+    permission: 'menu.cho.tim_karyawan',
+  },
 ];
 
 export const CHO_INPUT_PRESENSI_ITEMS: HorizontalMenuItem[] = [

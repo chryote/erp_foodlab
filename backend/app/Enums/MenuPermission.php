@@ -27,6 +27,7 @@ enum MenuPermission: string
     case CHO_MASTER_KARYAWAN = 'menu.cho.master_karyawan';
     case CHO_INPUT_KARYAWAN = 'menu.cho.input_karyawan';
     case CHO_VIEW_KARYAWAN = 'menu.cho.view_karyawan';
+    case CHO_TIM_KARYAWAN = 'menu.cho.tim_karyawan';
     case CHO_MASTER_PRESENSI = 'menu.cho.master_presensi';
     case CHO_INPUT_ABSENSI = 'menu.cho.input_absensi';
     case CHO_VIEW_PRESENSI = 'menu.cho.view_presensi';
@@ -64,6 +65,7 @@ enum MenuPermission: string
             self::CHO_MASTER_KARYAWAN => 'Master Karyawan',
             self::CHO_INPUT_KARYAWAN => 'Input Karyawan',
             self::CHO_VIEW_KARYAWAN => 'View Karyawan',
+            self::CHO_TIM_KARYAWAN => 'Tim Karyawan',
             self::CHO_MASTER_PRESENSI => 'Master Presensi',
             self::CHO_INPUT_ABSENSI => 'Input Absensi',
             self::CHO_VIEW_PRESENSI => 'Lihat Presensi',
@@ -97,6 +99,7 @@ enum MenuPermission: string
             self::CHO_MASTER_KARYAWAN,
             self::CHO_INPUT_KARYAWAN,
             self::CHO_VIEW_KARYAWAN,
+            self::CHO_TIM_KARYAWAN,
             self::CHO_MASTER_PRESENSI,
             self::CHO_INPUT_ABSENSI,
             self::CHO_VIEW_PRESENSI,
@@ -130,6 +133,7 @@ enum MenuPermission: string
             self::CHO_MASTER_KARYAWAN => 'MASTER_KARYAWAN',
             self::CHO_INPUT_KARYAWAN => 'INPUT_KARYAWAN',
             self::CHO_VIEW_KARYAWAN => 'VIEW_KARYAWAN',
+            self::CHO_TIM_KARYAWAN => 'TIM_KARYAWAN',
             self::CHO_MASTER_PRESENSI => 'MASTER_PRESENSI',
             self::CHO_INPUT_ABSENSI => 'INPUT_ABSENSI',
             self::CHO_VIEW_PRESENSI => 'VIEW_PRESENSI',
@@ -163,6 +167,7 @@ enum MenuPermission: string
             self::CHO_MASTER_KARYAWAN => '/api/v1/modules/cho/employee-positions, /employment-statuses, /payroll-grades, /tax-statuses',
             self::CHO_INPUT_KARYAWAN => '/api/v1/modules/cho/employees',
             self::CHO_VIEW_KARYAWAN => '/api/v1/modules/cho/employees (view)',
+            self::CHO_TIM_KARYAWAN => '/api/v1/modules/cho/employee-teams, /employee-team-assignments',
             self::CHO_MASTER_PRESENSI => '/api/v1/modules/hr/employee-shifts, /holidays',
             self::CHO_INPUT_ABSENSI => '/api/v1/modules/hr/employee-attendances, /employee-shift-assignments',
             self::CHO_VIEW_PRESENSI => '/api/v1/modules/hr/employee-attendances (view)',

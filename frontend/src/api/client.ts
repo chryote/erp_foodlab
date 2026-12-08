@@ -498,6 +498,8 @@ export interface Employee {
   payroll_grade?: PayrollGrade | null;
   tax_status?: TaxStatus | null;
   user?: AuthUser | null;
+  team_name?: string | null;
+  employee_team_assignments?: EmployeeTeamAssignment[];
   documents?: EmployeeDocument[];
   created_at?: string;
   updated_at?: string;
@@ -753,6 +755,66 @@ export interface EmployeeShiftAssignmentsListResponse {
   };
 }
 
+export interface EmployeeTeam {
+  id: number;
+  company_id: number;
+  name: string;
+  assignments_count?: number;
+  company?: Company | null;
+  assignments?: EmployeeTeamAssignment[];
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface EmployeeTeamPayload {
+  company_id: number;
+  name: string;
+}
+
+export interface EmployeeTeamsListResponse {
+  data: EmployeeTeam[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
+export interface EmployeeTeamAssignment {
+  id: number;
+  company_id: number;
+  employee_team_id: number;
+  employee_id: number;
+  company?: Company | null;
+  employee_team?: EmployeeTeam | null;
+  employee?: Employee | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface EmployeeTeamAssignmentPayload {
+  company_id: number;
+  employee_team_id: number;
+  employee_id: number;
+}
+
+export interface EmployeeTeamAssignmentsListResponse {
+  data: EmployeeTeamAssignment[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
 export type HolidaySource = 'manual' | 'google_calendar' | (string & {});
 
 export interface Holiday {
@@ -847,6 +909,23 @@ export interface EmployeeAttendancesListResponse {
     per_page?: number;
     last_page?: number;
     cache_key?: string;
+  };
+}
+
+export interface ScanEmployeeAttendancePayload {
+  employee_attendance_code: string;
+  company_id?: number | null;
+  employee_shift_id?: number | null;
+  attendance_date?: string | null;
+  scanned_at?: string | null;
+  status?: string;
+  notes?: string | null;
+}
+
+export interface ScanEmployeeAttendanceResponse {
+  data: EmployeeAttendance;
+  meta: {
+    action: 'clock_in' | 'clock_out' | (string & {});
   };
 }
 
@@ -1604,6 +1683,8 @@ interface ListRequestParams {
   include?: string;
   company_id?: number;
   employee_id?: number;
+  employee_team_id?: number;
+  attendance_date?: string;
   company_owner_id?: number;
   owner_type?: 'company' | 'vendor';
   series?: number;
@@ -1648,6 +1729,12 @@ function buildListQuery(params?: ListRequestParams): string {
   }
   if (params.employee_id !== undefined) {
     query.set('filter[employee_id]', String(params.employee_id));
+  }
+  if (params.employee_team_id !== undefined) {
+    query.set('filter[employee_team_id]', String(params.employee_team_id));
+  }
+  if (params.attendance_date) {
+    query.set('filter[attendance_date]', params.attendance_date);
   }
   if (params.company_owner_id !== undefined) {
     query.set('filter[company_owner_id]', String(params.company_owner_id));
@@ -2440,6 +2527,104 @@ export async function deleteEmployeeShiftAssignment(
   );
 }
 
+export async function fetchEmployeeTeams(
+  params?: ListRequestParams
+): Promise<EmployeeTeamsListResponse> {
+  return requestJson<EmployeeTeamsListResponse>(
+    `/v1/modules/cho/employee-teams${buildListQuery(params)}`,
+    {},
+    'Failed to fetch employee teams'
+  );
+}
+
+export async function createEmployeeTeam(
+  payload: EmployeeTeamPayload
+): Promise<{ data: EmployeeTeam }> {
+  return requestJson<{ data: EmployeeTeam }>(
+    '/v1/modules/cho/employee-teams',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create employee team'
+  );
+}
+
+export async function updateEmployeeTeam(
+  id: number,
+  payload: Partial<EmployeeTeamPayload>
+): Promise<{ data: EmployeeTeam }> {
+  return requestJson<{ data: EmployeeTeam }>(
+    `/v1/modules/cho/employee-teams/${id}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update employee team'
+  );
+}
+
+export async function deleteEmployeeTeam(
+  id: number
+): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cho/employee-teams/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete employee team'
+  );
+}
+
+export async function fetchEmployeeTeamAssignments(
+  params?: ListRequestParams
+): Promise<EmployeeTeamAssignmentsListResponse> {
+  return requestJson<EmployeeTeamAssignmentsListResponse>(
+    `/v1/modules/cho/employee-team-assignments${buildListQuery(params)}`,
+    {},
+    'Failed to fetch employee team assignments'
+  );
+}
+
+export async function createEmployeeTeamAssignment(
+  payload: EmployeeTeamAssignmentPayload
+): Promise<{ data: EmployeeTeamAssignment }> {
+  return requestJson<{ data: EmployeeTeamAssignment }>(
+    '/v1/modules/cho/employee-team-assignments',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create employee team assignment'
+  );
+}
+
+export async function updateEmployeeTeamAssignment(
+  id: number,
+  payload: Partial<EmployeeTeamAssignmentPayload>
+): Promise<{ data: EmployeeTeamAssignment }> {
+  return requestJson<{ data: EmployeeTeamAssignment }>(
+    `/v1/modules/cho/employee-team-assignments/${id}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update employee team assignment'
+  );
+}
+
+export async function deleteEmployeeTeamAssignment(
+  id: number
+): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cho/employee-team-assignments/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete employee team assignment'
+  );
+}
+
 export async function fetchHolidays(
   params?: ListRequestParams
 ): Promise<HolidaysListResponse> {
@@ -2522,6 +2707,20 @@ export async function createEmployeeAttendance(
       body: JSON.stringify(payload),
     },
     'Failed to create employee attendance'
+  );
+}
+
+export async function scanEmployeeAttendance(
+  payload: ScanEmployeeAttendancePayload
+): Promise<ScanEmployeeAttendanceResponse> {
+  return requestJson<ScanEmployeeAttendanceResponse>(
+    '/v1/modules/hr/employee-attendances/scan',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to scan employee attendance'
   );
 }
 

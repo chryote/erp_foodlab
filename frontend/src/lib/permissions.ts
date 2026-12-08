@@ -124,7 +124,7 @@ const SLUG_TO_PERMISSION: Record<string, string> = {
   'CPO/INPUT_PAKET/kelola-paket-awal': 'menu.cpo.master_paket',
   'CDO/OVERVIEW/direct': 'menu.cdo.overview',
   'CPO/MASTER_EKSPEDISI/direct': 'menu.cmo.input_ekspedisi',
-  'CPO/SIMULASI_ONGKIR/direct': 'menu.cmo.input_ekspedisi',
+  'CMO/SIMULASI_ONGKIR/direct': 'menu.cmo.input_ekspedisi',
   'CMO/PAKET_USAHA/direct': 'menu.cmo.paket_usaha',
   'CMO/LIHAT_PETA_PERSEBARAN/direct': 'menu.cmo.paket_usaha',
   'CMO/OVERVIEW/direct': 'menu.cmo.overview',
