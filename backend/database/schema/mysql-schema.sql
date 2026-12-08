@@ -892,6 +892,7 @@ CREATE TABLE `payment_packets` (
   `default_package_id` bigint unsigned NOT NULL,
   `expedition_id` bigint unsigned DEFAULT NULL,
   `payment_type` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `is_reorder` tinyint(1) NOT NULL DEFAULT '0',
   `nik` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `jenis_kelamin` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -1284,5 +1285,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (86,'2026_12_07_120
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (87,'2026_12_07_210000_ensure_default_rbac_roles_and_superadmin',64);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (88,'2026_12_08_100000_create_employee_teams_and_assignments_tables',64);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (89,'2026_12_08_100500_ensure_cho_tim_karyawan_permission',64);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (90,'2026_12_08_131500_add_is_reorder_to_payment_packets_table',65);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

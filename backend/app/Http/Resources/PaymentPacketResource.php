@@ -22,6 +22,7 @@ class PaymentPacketResource extends JsonResource
             'default_package_id' => (int) $this->default_package_id,
             'expedition_id' => $this->expedition_id !== null ? (int) $this->expedition_id : null,
             'payment_type' => $this->payment_type instanceof \BackedEnum ? $this->payment_type->value : $this->payment_type,
+            'is_reorder' => (bool) $this->is_reorder,
             'nik' => $this->nik,
             'name' => $this->name,
             'jenis_kelamin' => $this->jenis_kelamin,

@@ -338,14 +338,17 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     });
 
     vi.mocked(apiClient.patchPaymentPacket).mockImplementation(async (id, payload) => {
-      const matchedExp = expeditions.find((e) => e.id === payload.expedition_id) ?? null;
+      const hasExpeditionField = Object.prototype.hasOwnProperty.call(payload, 'expedition_id');
+      const matchedExp = hasExpeditionField
+        ? expeditions.find((e) => e.id === payload.expedition_id) ?? null
+        : undefined;
       packetsStore = packetsStore.map((p) =>
         p.id === id
           ? {
               ...p,
               ...payload,
               company_owner_id: payload.company_owner_id ?? p.company_owner_id,
-              expedition: matchedExp,
+              expedition: hasExpeditionField ? (matchedExp ?? null) : p.expedition,
             }
           : p
       );
@@ -1057,5 +1060,192 @@ describe('CMO PaymentPacketWizard CRUD', () => {
       within(invoiceModal).getByTestId('invoice-modal-status')
     ).toHaveTextContent('Pending');
     expect(invoiceModal).toHaveTextContent('INV-CMO-1-FRESH901');
+  });
+
+  it('filters Screen 3 additional items to item_type Bahan when "Pesanan ini adalah reorder" is checked and persists is_reorder', async () => {
+    const bahanItem: apiClient.Item = {
+      id: 201,
+      company_owner_id: 21,
+      company_id: 21,
+      code: 'BHN-01',
+      name: 'Tepung Premix',
+      type: 'Bahan',
+    };
+    const kelengkapanItem: apiClient.Item = {
+      id: 203,
+      company_owner_id: 21,
+      company_id: 21,
+      code: 'KLP-01',
+      name: 'Gerobak Booth',
+      type: 'Kelengkapan',
+    };
+    const sarprasItem: apiClient.Item = {
+      id: 204,
+      company_owner_id: 21,
+      company_id: 21,
+      code: 'SRP-01',
+      name: 'Kompor Portable',
+      type: 'Sarpras',
+    };
+
+    const mixedDefaultPackage: apiClient.DefaultPackage = {
+      ...defaultPackages[0],
+      ingredients: [
+        {
+          id: 1,
+          default_package_id: 101,
+          item_id: 201,
+          price: 150000,
+          item: bahanItem,
+        },
+        {
+          id: 3,
+          default_package_id: 101,
+          item_id: 203,
+          price: 1200000,
+          item: kelengkapanItem,
+        },
+        {
+          id: 4,
+          default_package_id: 101,
+          item_id: 204,
+          price: 350000,
+          item: sarprasItem,
+        },
+      ],
+    };
+
+    vi.mocked(apiClient.fetchDefaultPackages).mockResolvedValue({
+      data: [mixedDefaultPackage],
+      meta: { count: 1 },
+    });
+    vi.mocked(apiClient.fetchItems).mockResolvedValue({
+      data: [bahanItem, kelengkapanItem, sarprasItem],
+      meta: { count: 3 },
+    });
+    vi.mocked(apiClient.fetchIngredients).mockResolvedValue({
+      data: mixedDefaultPackage.ingredients ?? [],
+      meta: { count: 3 },
+    });
+
+    packetsStore = [
+      {
+        ...packetsStore[0],
+        is_reorder: true,
+        default_package: mixedDefaultPackage,
+      },
+    ];
+
+    renderPage();
+
+    // Edit existing packet with is_reorder=true and walk through Screen 1 -> 2 -> 3
+    expect(await screen.findByText('Budi Existing')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('edit-row-1'));
+
+    fireEvent.click(screen.getByTestId('payment-packet-wizard-next-1'));
+    expect(await screen.findByTestId('payment-packet-wizard-step-2')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('payment-packet-wizard-save-2'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ya, Simpan' }));
+
+    expect(await screen.findByTestId('payment-packet-wizard-step-3')).toBeInTheDocument();
+
+    // Checkbox is hydrated as checked when editing a reorder packet
+    const reorderCheckbox = screen.getByLabelText(
+      'Pesanan ini adalah reorder'
+    ) as HTMLInputElement;
+    expect(reorderCheckbox).toBeChecked();
+
+    // While checked, only Bahan items appear in Tambah Bahan Baku dropdown
+    const searchInput = screen.getByTestId('payment-packet-additional-item-search');
+    fireEvent.focus(searchInput);
+    expect(await screen.findByTestId('additional-item-option-201')).toBeInTheDocument();
+    expect(screen.queryByTestId('additional-item-option-203')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('additional-item-option-204')).not.toBeInTheDocument();
+
+    // Unchecking restores Kelengkapan & Sarpras items
+    fireEvent.click(reorderCheckbox);
+    expect(reorderCheckbox).not.toBeChecked();
+    fireEvent.focus(searchInput);
+    expect(await screen.findByTestId('additional-item-option-201')).toBeInTheDocument();
+    expect(screen.getByTestId('additional-item-option-203')).toBeInTheDocument();
+    expect(screen.getByTestId('additional-item-option-204')).toBeInTheDocument();
+
+    // Re-check, pick Bahan item, and submit Screen 3 -> persists is_reorder=true
+    fireEvent.click(reorderCheckbox);
+    expect(reorderCheckbox).toBeChecked();
+    fireEvent.focus(searchInput);
+    expect(screen.queryByTestId('additional-item-option-203')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('additional-item-option-204')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('additional-item-option-201'));
+
+    // Next without changing from hydrated true -> wait: first uncheck was local, re-checked is still true
+    // Let's also verify a fresh packet checking reorder triggers patchPaymentPacket with is_reorder: true
+    fireEvent.click(screen.getByTestId('payment-packet-wizard-next-3'));
+    expect(await screen.findByTestId('payment-packet-wizard-step-4')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('payment-packet-wizard-ok-4'));
+    expect(await screen.findByTestId('payment-packet-wizard-step-1')).toBeInTheDocument();
+
+    // Fresh packet flow: defaults is_reorder to false on Screen 1, then checks reorder on Screen 3
+    fireEvent.change(screen.getByTestId('payment-packet-nik-input'), {
+      target: { value: '3273010101990010' },
+    });
+    fireEvent.change(screen.getByTestId('payment-packet-name-input'), {
+      target: { value: 'Sari Reorder' },
+    });
+    fireEvent.change(screen.getByTestId('payment-packet-phone_number-input'), {
+      target: { value: '081999888111' },
+    });
+    fireEvent.change(screen.getByTestId('payment-packet-send_address-input'), {
+      target: { value: 'Jl. Asia Afrika No. 10' },
+    });
+
+    const provBox = screen.getByTestId('payment-packet-provinsi_id-select');
+    fireEvent.focus(provBox);
+    fireEvent.change(provBox, { target: { value: 'JAWA BARAT' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'JAWA BARAT' }));
+
+    const kabBox = await screen.findByTestId('payment-packet-kabupaten_kota_id-select');
+    fireEvent.focus(kabBox);
+    fireEvent.change(kabBox, { target: { value: 'KOTA BANDUNG' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'KOTA BANDUNG' }));
+
+    const kecBox = await screen.findByTestId('payment-packet-kecamatan_id-select');
+    fireEvent.focus(kecBox);
+    fireEvent.change(kecBox, { target: { value: 'SUKASARI' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'SUKASARI' }));
+
+    const kelBox = await screen.findByTestId('payment-packet-kelurahan_id-select');
+    fireEvent.focus(kelBox);
+    fireEvent.change(kelBox, { target: { value: 'GEGERKALONG' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'GEGERKALONG' }));
+
+    fireEvent.click(screen.getByTestId('payment-packet-wizard-next-1'));
+    await waitFor(() => {
+      expect(apiClient.createPaymentPacket).toHaveBeenCalledWith(
+        expect.objectContaining({ is_reorder: false })
+      );
+    });
+
+    expect(await screen.findByTestId('payment-packet-wizard-step-2')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('select-expedition-btn-301'));
+    fireEvent.click(screen.getByTestId('payment-packet-wizard-save-2'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ya, Simpan' }));
+
+    expect(await screen.findByTestId('payment-packet-wizard-step-3')).toBeInTheDocument();
+    const freshReorderCheckbox = screen.getByLabelText(
+      'Pesanan ini adalah reorder'
+    ) as HTMLInputElement;
+    expect(freshReorderCheckbox).not.toBeChecked();
+
+    fireEvent.click(freshReorderCheckbox);
+    expect(freshReorderCheckbox).toBeChecked();
+
+    fireEvent.click(screen.getByTestId('payment-packet-wizard-next-3'));
+    await waitFor(() => {
+      expect(apiClient.patchPaymentPacket).toHaveBeenCalledWith(2, {
+        is_reorder: true,
+      });
+    });
   });
 });
