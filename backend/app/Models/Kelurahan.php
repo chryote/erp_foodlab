@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Kelurahan extends Model
@@ -17,6 +18,7 @@ class Kelurahan extends Model
         'kecamatan_id',
         'code',
         'name',
+        'shorthand',
         'sum_population',
     ];
 
@@ -35,5 +37,10 @@ class Kelurahan extends Model
     public function kecamatan(): BelongsTo
     {
         return $this->belongsTo(Kecamatan::class);
+    }
+
+    public function paymentPackets(): HasMany
+    {
+        return $this->hasMany(PaymentPacket::class);
     }
 }

@@ -130,7 +130,11 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'ChoUserService.php',
             'EmployeePositionService.php',
             'EmploymentStatusService.php',
+            'KabupatenKotaService.php',
+            'KecamatanService.php',
+            'KelurahanService.php',
             'PayrollGradeService.php',
+            'ProvinsiService.php',
             'TaxStatusService.php',
         ];
 

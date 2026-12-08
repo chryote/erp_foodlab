@@ -5,6 +5,7 @@ use App\Models\KabupatenKota;
 use App\Models\Kecamatan;
 use App\Models\Kelurahan;
 use App\Models\Provinsi;
+use App\Support\WilayahShorthand;
 use Database\Seeders\WilayahSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -89,10 +90,12 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
             ->firstOrFail();
 
         expect($bandung->name)->toBe('Kota Bandung')
+            ->and($bandung->shorthand)->toBe('Kota Bandung')
             ->and($bandung->type)->toBe(KabupatenKotaType::Kota)
             ->and($bandung->sum_population)->toBe(2591763)
             ->and($bandung->provinsi->code)->toBe('32')
             ->and($bandung->provinsi->name)->toBe('Jawa Barat')
+            ->and($bandung->provinsi->shorthand)->toBe('JaBar')
             ->and($bandung->provinsi->sum_population)->toBeGreaterThan(0);
 
         $kelurahan = Kelurahan::query()
@@ -101,12 +104,24 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
             ->firstOrFail();
 
         expect($kelurahan->name)->toBe('Keude Bakongan')
+            ->and($kelurahan->shorthand)->not->toBeNull()
             ->and($kelurahan->sum_population)->toBeGreaterThan(0)
             ->and($kelurahan->kecamatan->name)->toBe('Bakongan')
+            ->and($kelurahan->kecamatan->shorthand)->toBe('Bakongan')
             ->and($kelurahan->kecamatan->sum_population)->toBe(5575)
             ->and($kelurahan->kecamatan->kabupatenKota->name)->toBe('Kabupaten Aceh Selatan')
+            ->and($kelurahan->kecamatan->kabupatenKota->shorthand)->toBe('Kab. AcSel')
             ->and($kelurahan->kecamatan->kabupatenKota->provinsi->name)->toBe('Aceh')
+            ->and($kelurahan->kecamatan->kabupatenKota->provinsi->shorthand)->toBe('Aceh')
             ->and($kelurahan->kecamatan->kabupatenKota->provinsi->sum_population)->toBe(5623479);
+
+        expect(WilayahShorthand::generate('Sulawesi Tenggara'))->toBe('SulTra')
+            ->and(WilayahShorthand::generate('Sulawesi Tengah'))->toBe('SulTeng')
+            ->and(WilayahShorthand::generate('Daerah Khusus Ibukota Jakarta'))->toBe('DKI Jakarta')
+            ->and(WilayahShorthand::generate('Daerah Istimewa Yogyakarta'))->toBe('DIY')
+            ->and(WilayahShorthand::generate('Kepulauan Bangka Belitung'))->toBe('Babel')
+            ->and(WilayahShorthand::generate('Nusa Tenggara Barat'))->toBe('NTB')
+            ->and(WilayahShorthand::generate('Kota Administrasi Jakarta Utara'))->toBe('Kota JakUt');
 
         expect(Kecamatan::query()->where('code', '21.02.13')->value('sum_population'))->toBe(4155);
         expect(Kecamatan::query()->where('code', '92.02.31')->value('sum_population'))->toBe(3137);
@@ -137,7 +152,7 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
 
         Provinsi::query()
             ->where('code', '32')
-            ->update(['name' => 'Jawa Barat Lama']);
+            ->update(['name' => 'Jawa Barat Lama', 'shorthand' => 'JBL']);
 
         Artisan::call('db:seed', ['--class' => WilayahSeeder::class]);
 
@@ -146,7 +161,8 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
 
         expect($bandung->name)->toBe('Kota Bandung')
             ->and($bandung->type)->toBe(KabupatenKotaType::Kota)
-            ->and($jabar->name)->toBe('Jawa Barat');
+            ->and($jabar->name)->toBe('Jawa Barat')
+            ->and($jabar->shorthand)->toBe('JBL');
     });
 
     it('serves single and collection GeoJSON boundaries across all 4 wilayah levels', function () {
