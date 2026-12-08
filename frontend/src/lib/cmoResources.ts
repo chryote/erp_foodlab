@@ -27,6 +27,9 @@ import {
   type Provinsi,
   type SyncPaymentPacketItemInput,
   type UpdatePaymentPacketInvoicePayload,
+  type WilayahBoundaryCollectionPayload,
+  type WilayahBoundaryPayload,
+  type WilayahLevel,
   createExpedition,
   createExpeditionDeliveryFee,
   createPaymentPacket,
@@ -48,6 +51,8 @@ import {
   fetchPaymentPacket,
   fetchPaymentPackets,
   fetchProvinsi,
+  fetchWilayahBoundaries,
+  fetchWilayahBoundary,
   generatePaymentPacketInvoice,
   patchPaymentPacket,
   syncPaymentPacketInvoiceMidtrans,
@@ -80,6 +85,8 @@ export const cmoQueryKeys = {
   wilayahKabupaten: ['wilayah', 'kabupaten-kotas'] as const,
   wilayahKecamatan: ['wilayah', 'kecamatans'] as const,
   wilayahKelurahan: ['wilayah', 'kelurahans'] as const,
+  wilayahBoundary: ['wilayah', 'boundary'] as const,
+  wilayahBoundaries: ['wilayah', 'boundaries'] as const,
 };
 
 export function getPaymentTypeMenuTitle(option: EnumOption): string {
@@ -609,6 +616,54 @@ export function useWilayahCascadingResource(
       getErrorMessage(kecamatanQuery.error, 'Gagal memuat kecamatan.') ??
       getErrorMessage(kelurahanQuery.error, 'Gagal memuat kelurahan.'),
   };
+}
+
+export function useWilayahBoundaryQuery(
+  level: WilayahLevel | null,
+  code: string | null,
+  enabled = true
+) {
+  return useQuery<WilayahBoundaryPayload | null>({
+    queryKey: [...cmoQueryKeys.wilayahBoundary, level, code],
+    queryFn: async () => {
+      if (!level || !code) {
+        return null;
+      }
+      const res = await fetchWilayahBoundary({ level, code });
+      return res?.data ?? null;
+    },
+    enabled: enabled && Boolean(level && code),
+    staleTime: 10 * 60 * 1000,
+    retry: false,
+  });
+}
+
+export function useWilayahBoundariesQuery(
+  level: WilayahLevel | null,
+  parentCode: string | null,
+  enabled = true
+) {
+  const canQuery =
+    enabled &&
+    level !== null &&
+    (level === 'provinsi' || Boolean(parentCode));
+
+  return useQuery<WilayahBoundaryCollectionPayload | null>({
+    queryKey: [...cmoQueryKeys.wilayahBoundaries, level, parentCode ?? 'all'],
+    queryFn: async () => {
+      if (!level) {
+        return null;
+      }
+      const res = await fetchWilayahBoundaries({
+        level,
+        ...(parentCode ? { parent_code: parentCode } : {}),
+      });
+      return res?.data ?? null;
+    },
+    enabled: canQuery,
+    staleTime: 10 * 60 * 1000,
+    retry: false,
+  });
 }
 
 export const PAYMENT_PACKET_INCLUDES =

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\RespondsWithApiList;
+use App\Http\Requests\WilayahBoundaryRequest;
 use App\Http\Resources\KabupatenKotaResource;
 use App\Http\Resources\KecamatanResource;
 use App\Http\Resources\KelurahanResource;
@@ -11,6 +12,7 @@ use App\Models\KabupatenKota;
 use App\Models\Kecamatan;
 use App\Models\Kelurahan;
 use App\Models\Provinsi;
+use App\Services\WilayahBoundaryService;
 use App\Support\IndexQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -121,6 +123,32 @@ class WilayahController extends Controller
         }
 
         return $this->respondWithList(KelurahanResource::class, $query->get());
+    }
+
+    public function boundary(WilayahBoundaryRequest $request, WilayahBoundaryService $service): JsonResponse
+    {
+        $level = $request->level();
+        $code = (string) $request->regionCode();
+        $boundary = $service->findBoundary($level, $code);
+
+        if ($boundary === null) {
+            return response()->json([
+                'message' => "Batas wilayah tidak ditemukan untuk {$level->label()} ({$code}).",
+            ], 404);
+        }
+
+        return response()->json([
+            'data' => $boundary,
+        ]);
+    }
+
+    public function boundaries(WilayahBoundaryRequest $request, WilayahBoundaryService $service): JsonResponse
+    {
+        $collection = $service->listBoundaries($request->level(), $request->parentCode());
+
+        return response()->json([
+            'data' => $collection,
+        ]);
     }
 
     /**

@@ -9,6 +9,25 @@ interface GoogleMapsLatLng {
   lng: () => number;
 }
 
+export interface GoogleMapsDataFeature {
+  getProperty: (name: string) => unknown;
+}
+
+export interface GoogleMapsDataLayer {
+  addGeoJson: (geoJson: Record<string, unknown>) => GoogleMapsDataFeature[];
+  forEach: (callback: (feature: GoogleMapsDataFeature) => void) => void;
+  remove: (feature: GoogleMapsDataFeature) => void;
+  setStyle: (
+    style:
+      | Record<string, unknown>
+      | ((feature: GoogleMapsDataFeature) => Record<string, unknown>)
+  ) => void;
+  addListener: (
+    event: string,
+    handler: (event: { feature?: GoogleMapsDataFeature }) => void
+  ) => { remove?: () => void };
+}
+
 export interface GoogleMapsMap {
   setCenter: (pos: { lat: number; lng: number }) => void;
   setZoom: (zoom: number) => void;
@@ -21,6 +40,7 @@ export interface GoogleMapsMap {
     event: string,
     handler: (e: { latLng?: GoogleMapsLatLng }) => void
   ) => { remove?: () => void };
+  data?: GoogleMapsDataLayer;
 }
 
 interface GoogleMapsLatLngBounds {
