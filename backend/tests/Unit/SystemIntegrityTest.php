@@ -208,8 +208,8 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
         $nadia = Employee::query()->with('employeePosition')->where('nik_ktp', '3273011504960001')->firstOrFail();
         $budi = Employee::query()->with('employeePosition')->where('nik_ktp', '3273012208920002')->firstOrFail();
 
-        expect($nadia->employee_attendance_code)->toBe('NadiaSTAFFA'.$nadia->id);
-        expect($budi->employee_attendance_code)->toBe('BudiSTAFFB'.$budi->id);
+        expect($nadia->employee_attendance_code)->toBe('NaSTAFFA'.str_pad((string) $nadia->id, 4, '0', STR_PAD_LEFT));
+        expect($budi->employee_attendance_code)->toBe('BuSTAFFB'.str_pad((string) $budi->id, 4, '0', STR_PAD_LEFT));
 
         $seededVendors = PacketVendor::query()->get();
         $vendorIds = $seededVendors->pluck('id')->all();

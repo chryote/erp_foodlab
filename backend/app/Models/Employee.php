@@ -35,25 +35,29 @@ class Employee extends Model
 
     /**
      * Build the barcode attendance payload:
-     * first token of employee.name before whitespace (alphanumeric only)
+     * first two alphanumeric characters of employee.name (Title-cased, e.g. "Budi Setiawan" -> "Bu")
      * + employee_position.name (alphanumeric only)
-     * + employee.id.
+     * + employee.id zero-padded to at least 4 digits (e.g. 1 -> "0001").
      */
     public static function formatAttendanceCode(int $id, string $name, ?string $positionName = null): string
     {
         $trimmedName = trim($name);
-        $firstToken = $trimmedName === ''
+        $cleanName = $trimmedName === ''
             ? ''
-            : (preg_split('/\s+/', $trimmedName)[0] ?? '');
+            : (preg_replace('/[^A-Za-z0-9]/', '', Str::ascii($trimmedName)) ?? '');
 
-        $cleanFirstName = preg_replace('/[^A-Za-z0-9]/', '', Str::ascii($firstToken)) ?? '';
+        $prefixLetters = substr($cleanName, 0, 2);
+        $cleanFirstTwo = $prefixLetters !== ''
+            ? ucfirst(strtolower($prefixLetters))
+            : '';
+
         $cleanPositionName = $positionName !== null
             ? (preg_replace('/[^A-Za-z0-9]/', '', Str::ascii($positionName)) ?? '')
             : '';
 
-        $idSuffix = (string) $id;
+        $idSuffix = str_pad((string) $id, 4, '0', STR_PAD_LEFT);
         $maxPrefixLength = max(0, 255 - strlen($idSuffix));
-        $prefix = substr($cleanFirstName.$cleanPositionName, 0, $maxPrefixLength);
+        $prefix = substr($cleanFirstTwo.$cleanPositionName, 0, $maxPrefixLength);
 
         return $prefix.$idSuffix;
     }
