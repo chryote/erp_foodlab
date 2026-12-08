@@ -32,6 +32,8 @@ import {
   type PayrollGradePayload,
   type PayrollWorkspaceData,
   type SaveEmployeePayrollPayload,
+  type ScanEmployeeAttendancePayload,
+  type ScanEmployeeAttendanceResponse,
   type TaxStatus,
   type TaxStatusPayload,
   createEmployee,
@@ -72,6 +74,7 @@ import {
   fetchTaxStatuses,
   finalizeEmployeePayrollRow,
   saveEmployeePayrollRow,
+  scanEmployeeAttendance,
   syncHolidays,
   updateEmployee,
   updateEmployeeAttendance,
@@ -2062,5 +2065,80 @@ export function useEmployeeTeamBoardResource(
     assignEmployee,
     moveEmployee,
     unassignEmployee,
+  };
+}
+
+export function useAttendanceScannerResource(
+  enabled: boolean,
+  attendanceDate: string
+) {
+  const queryClient = useQueryClient();
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [lastScanResult, setLastScanResult] =
+    useState<ScanEmployeeAttendanceResponse | null>(null);
+
+  const attendancesQuery = useQuery<EmployeeAttendance[]>({
+    queryKey: [
+      ...choQueryKeys.employeeAttendances,
+      'scanner',
+      attendanceDate,
+    ],
+    queryFn: async () => {
+      const res = await fetchEmployeeAttendances({
+        attendance_date: attendanceDate,
+        sort: '-clock_in_at,-id',
+      });
+      return res?.data ?? [];
+    },
+    enabled: enabled && Boolean(attendanceDate),
+  });
+
+  const scanMutation = useMutation({
+    mutationFn: async (payload: ScanEmployeeAttendancePayload) =>
+      scanEmployeeAttendance(payload),
+    onSuccess: (response) => {
+      setLastScanResult(response);
+      void queryClient.invalidateQueries({
+        queryKey: choQueryKeys.employeeAttendances,
+      });
+    },
+  });
+
+  const scanCode = useCallback(
+    async (employeeAttendanceCode: string): Promise<ScanEmployeeAttendanceResponse | null> => {
+      setScanError(null);
+      try {
+        return await scanMutation.mutateAsync({
+          employee_attendance_code: employeeAttendanceCode,
+          attendance_date: attendanceDate,
+        });
+      } catch (err) {
+        setScanError(
+          getErrorMessage(err, 'Gagal mencatat absensi melalui kode QR.')
+        );
+        return null;
+      }
+    },
+    [attendanceDate, scanMutation]
+  );
+
+  const clearError = useCallback(() => setScanError(null), []);
+
+  return {
+    attendances: attendancesQuery.data ?? [],
+    loading: attendancesQuery.isLoading,
+    refreshing: attendancesQuery.isFetching,
+    scanning: scanMutation.isPending,
+    lastScanResult,
+    error:
+      scanError ??
+      (attendancesQuery.error
+        ? getErrorMessage(
+            attendancesQuery.error,
+            'Gagal memuat daftar absensi hari ini.'
+          )
+        : null),
+    clearError,
+    scanCode,
   };
 }

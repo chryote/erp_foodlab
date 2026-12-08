@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   type Company,
   type ErpModuleOverview,
@@ -22,6 +23,7 @@ import {
   canAccessMenuItem,
   canAccessModule,
   filterMenuItemsByPermission,
+  hasPermission,
   isRbacEnforced,
 } from '@/lib/permissions';
 import {
@@ -73,6 +75,7 @@ export interface DashboardProps {
 export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
   onLogout,
 }) => {
+  const navigate = useNavigate();
   const { modulesMap } = useErpModulesQuery();
   const currentUserQuery = useCurrentUserQuery(true);
   const currentUser = currentUserQuery.data ?? null;
@@ -297,6 +300,16 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                     </Badge>
                   ))}
                 </div>
+              )}
+              {hasPermission(currentUser, 'menu.cho.input_absensi') && (
+                <Button
+                  variant="secondary"
+                  aria-label="Halaman Scanner Absensi"
+                  data-testid="open-attendance-scanner-btn"
+                  onClick={() => navigate('/attendance')}
+                >
+                  Scanner Absensi
+                </Button>
               )}
               {onLogout && (
                 <Button

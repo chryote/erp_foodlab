@@ -11,6 +11,7 @@ import {
 } from '@/lib/authStorage';
 import { createAppQueryClient } from '@/lib/cfoResources';
 import { Route, Routes, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import AttendanceScannerPage from './pages/AttendanceScannerPage';
 import DashboardFlowSimulator from './pages/DashboardFlowSimulator';
 import Dashboard from './pages/Dashboard';
 import PageNotFound from './pages/PageNotFound';
@@ -24,7 +25,7 @@ export interface AppProps {
 export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
   const [defaultClient] = useState(() => createAppQueryClient());
   const client = providedClient ?? defaultClient;
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const navigate = useNavigate();
   const [token, setToken] = useState<string | null>(() => getAuthToken());
   const [developmentMode, setDevelopmentMode] = useState(getDevelopmentMode);
@@ -54,12 +55,16 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
       }
       setToken(nextToken);
       setDevelopmentMode(useDevelopmentMode);
-      navigate(
-        useDevelopmentMode ? '/dashboard-flow-simulator' : '/',
-        { replace: true }
-      );
+      const fromPath = (state as { from?: string } | null)?.from;
+      const targetPath =
+        fromPath === '/attendance'
+          ? '/attendance'
+          : useDevelopmentMode
+            ? '/dashboard-flow-simulator'
+            : '/';
+      navigate(targetPath, { replace: true });
     },
-    [client, navigate]
+    [client, navigate, state]
   );
 
   const handleLogout = useCallback(async () => {
@@ -110,6 +115,12 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
             path="/dashboard-flow-simulator"
             element={
               <Navigate to="/login" state={{ from: '/dashboard-flow-simulator' }} replace />
+            }
+          />
+          <Route
+            path="/attendance"
+            element={
+              <Navigate to="/login" state={{ from: '/attendance' }} replace />
             }
           />
           <Route
@@ -169,6 +180,7 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
             }
           />
           <Route path="/dashboard-flow-simulator" element={<DashboardFlowSimulator onLogout={handleLogout} />} />
+          <Route path="/attendance" element={<AttendanceScannerPage />} />
           <Route
             path="/contracts/:contractId/sign"
             element={<PublicContractSignPage />}

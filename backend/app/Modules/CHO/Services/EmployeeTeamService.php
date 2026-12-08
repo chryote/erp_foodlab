@@ -164,5 +164,7 @@ class EmployeeTeamService
     {
         Cache::forget(self::CACHE_KEY_LIST);
         Cache::forget(EmployeeTeamAssignmentService::CACHE_KEY_LIST);
+        Cache::forget(EmployeeService::CACHE_KEY_LIST);
+        Cache::forget('erp_foodlab:hr:employee_attendances:list');
     }
 }

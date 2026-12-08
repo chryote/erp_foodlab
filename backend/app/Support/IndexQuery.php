@@ -91,6 +91,7 @@ final class IndexQuery
         'owner_type',
         'employee_id',
         'employee_team_id',
+        'attendance_date',
     ];
 
     /**

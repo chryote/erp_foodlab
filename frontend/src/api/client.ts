@@ -498,6 +498,8 @@ export interface Employee {
   payroll_grade?: PayrollGrade | null;
   tax_status?: TaxStatus | null;
   user?: AuthUser | null;
+  team_name?: string | null;
+  employee_team_assignments?: EmployeeTeamAssignment[];
   documents?: EmployeeDocument[];
   created_at?: string;
   updated_at?: string;
@@ -907,6 +909,23 @@ export interface EmployeeAttendancesListResponse {
     per_page?: number;
     last_page?: number;
     cache_key?: string;
+  };
+}
+
+export interface ScanEmployeeAttendancePayload {
+  employee_attendance_code: string;
+  company_id?: number | null;
+  employee_shift_id?: number | null;
+  attendance_date?: string | null;
+  scanned_at?: string | null;
+  status?: string;
+  notes?: string | null;
+}
+
+export interface ScanEmployeeAttendanceResponse {
+  data: EmployeeAttendance;
+  meta: {
+    action: 'clock_in' | 'clock_out' | (string & {});
   };
 }
 
@@ -1665,6 +1684,7 @@ interface ListRequestParams {
   company_id?: number;
   employee_id?: number;
   employee_team_id?: number;
+  attendance_date?: string;
   company_owner_id?: number;
   owner_type?: 'company' | 'vendor';
   series?: number;
@@ -1712,6 +1732,9 @@ function buildListQuery(params?: ListRequestParams): string {
   }
   if (params.employee_team_id !== undefined) {
     query.set('filter[employee_team_id]', String(params.employee_team_id));
+  }
+  if (params.attendance_date) {
+    query.set('filter[attendance_date]', params.attendance_date);
   }
   if (params.company_owner_id !== undefined) {
     query.set('filter[company_owner_id]', String(params.company_owner_id));
@@ -2684,6 +2707,20 @@ export async function createEmployeeAttendance(
       body: JSON.stringify(payload),
     },
     'Failed to create employee attendance'
+  );
+}
+
+export async function scanEmployeeAttendance(
+  payload: ScanEmployeeAttendancePayload
+): Promise<ScanEmployeeAttendanceResponse> {
+  return requestJson<ScanEmployeeAttendanceResponse>(
+    '/v1/modules/hr/employee-attendances/scan',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to scan employee attendance'
   );
 }
 

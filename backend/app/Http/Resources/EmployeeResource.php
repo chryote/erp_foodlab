@@ -68,6 +68,17 @@ class EmployeeResource extends JsonResource
                 'user',
                 fn ($user) => $user !== null ? new UserResource($user) : null
             ),
+            'team_name' => $this->whenLoaded('employeeTeamAssignments', function () {
+                $assignment = $this->employeeTeamAssignments->first();
+                if ($assignment === null || ! $assignment->relationLoaded('employeeTeam')) {
+                    return null;
+                }
+
+                return $assignment->employeeTeam?->name;
+            }),
+            'employee_team_assignments' => EmployeeTeamAssignmentResource::collection(
+                $this->whenLoaded('employeeTeamAssignments')
+            ),
             'documents' => EmployeeDocumentResource::collection($this->whenLoaded('documents')),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
