@@ -31,10 +31,10 @@ class WilayahController extends Controller
         $query = IndexQuery::make(Provinsi::class, $request)
             ->allowedFilters([
                 AllowedFilter::exact('code'),
-                $this->searchFilter(['name', 'code']),
+                $this->searchFilter(['name', 'shorthand', 'code']),
                 $this->sumPopulationMoreThanFilter(),
             ])
-            ->allowedSorts(['id', 'code', 'name'])
+            ->allowedSorts(['id', 'code', 'name', 'shorthand'])
             ->defaultSort('name', 'id');
 
         if (IndexQuery::isPaginated($request)) {
@@ -56,10 +56,10 @@ class WilayahController extends Controller
             ->allowedFilters([
                 AllowedFilter::exact('provinsi_id'),
                 AllowedFilter::exact('code'),
-                $this->searchFilter(['name', 'code']),
+                $this->searchFilter(['name', 'shorthand', 'code']),
                 $this->sumPopulationMoreThanFilter(),
             ])
-            ->allowedSorts(['id', 'code', 'name'])
+            ->allowedSorts(['id', 'code', 'name', 'shorthand'])
             ->defaultSort('name', 'id');
 
         $hasParentFilter = $request->filled('provinsi_id') || $request->filled('filter.provinsi_id');
@@ -86,10 +86,10 @@ class WilayahController extends Controller
                     });
                 }),
                 AllowedFilter::exact('code'),
-                $this->searchFilter(['name', 'code']),
+                $this->searchFilter(['name', 'shorthand', 'code']),
                 $this->sumPopulationMoreThanFilter(),
             ])
-            ->allowedSorts(['id', 'code', 'name'])
+            ->allowedSorts(['id', 'code', 'name', 'shorthand'])
             ->defaultSort('name', 'id');
 
         $hasParentFilter = $request->filled('kabupaten_kota_id')
@@ -110,10 +110,10 @@ class WilayahController extends Controller
             ->allowedFilters([
                 AllowedFilter::exact('kecamatan_id'),
                 AllowedFilter::exact('code'),
-                $this->searchFilter(['name', 'code']),
+                $this->searchFilter(['name', 'shorthand', 'code']),
                 $this->sumPopulationMoreThanFilter(),
             ])
-            ->allowedSorts(['id', 'code', 'name'])
+            ->allowedSorts(['id', 'code', 'name', 'shorthand'])
             ->defaultSort('name', 'id');
 
         $hasParentFilter = $request->filled('kecamatan_id') || $request->filled('filter.kecamatan_id');

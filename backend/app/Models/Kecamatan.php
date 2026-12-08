@@ -18,6 +18,7 @@ class Kecamatan extends Model
         'kabupaten_kota_id',
         'code',
         'name',
+        'shorthand',
         'sum_population',
     ];
 
@@ -41,5 +42,10 @@ class Kecamatan extends Model
     public function kelurahans(): HasMany
     {
         return $this->hasMany(Kelurahan::class);
+    }
+
+    public function paymentPackets(): HasMany
+    {
+        return $this->hasMany(PaymentPacket::class);
     }
 }

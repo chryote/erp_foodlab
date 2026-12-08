@@ -20,6 +20,7 @@ class ProvinsiResource extends JsonResource
             'id' => (int) $this->id,
             'code' => $this->code,
             'name' => $this->name,
+            'shorthand' => $this->shorthand,
             'sum_population' => $this->sum_population !== null ? (int) $this->sum_population : null,
             'kabupaten_kotas' => KabupatenKotaResource::collection($this->whenLoaded('kabupatenKotas')),
             'created_at' => $this->created_at?->toISOString(),
