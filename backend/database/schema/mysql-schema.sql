@@ -249,6 +249,47 @@ CREATE TABLE `employee_shifts` (
   CONSTRAINT `employee_shifts_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `employee_team_assignments`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `employee_team_assignments` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `company_id` bigint unsigned NOT NULL,
+  `employee_team_id` bigint unsigned NOT NULL,
+  `employee_id` bigint unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `eta_company_emp_active_unique` (`company_id`,`employee_id`,`active_flag`),
+  KEY `employee_team_assignments_employee_id_foreign` (`employee_id`),
+  KEY `eta_company_del_team_id_idx` (`company_id`,`deleted_at`,`employee_team_id`,`id`),
+  KEY `eta_team_del_id_idx` (`employee_team_id`,`deleted_at`,`id`),
+  KEY `eta_del_id_idx` (`deleted_at`,`id`),
+  CONSTRAINT `employee_team_assignments_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `employee_team_assignments_employee_id_foreign` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `employee_team_assignments_employee_team_id_foreign` FOREIGN KEY (`employee_team_id`) REFERENCES `employee_teams` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `employee_teams`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `employee_teams` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `company_id` bigint unsigned NOT NULL,
+  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `employee_teams_company_name_active_unique` (`company_id`,`name`,`active_flag`),
+  KEY `employee_teams_company_del_name_id_idx` (`company_id`,`deleted_at`,`name`,`id`),
+  KEY `employee_teams_del_name_id_idx` (`deleted_at`,`name`,`id`),
+  CONSTRAINT `employee_teams_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `employees`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -1240,5 +1281,8 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (83,'2026_12_04_030
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (84,'2026_12_07_100000_add_weight_to_default_packages_table',62);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (85,'2026_12_07_110000_create_expedition_delivery_fees_table',62);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (86,'2026_12_07_120000_add_contract_code_to_payment_packet_contracts_table',63);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (87,'2026_12_07_210000_ensure_default_rbac_roles_and_superadmin',64);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (88,'2026_12_08_100000_create_employee_teams_and_assignments_tables',64);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (89,'2026_12_08_100500_ensure_cho_tim_karyawan_permission',64);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

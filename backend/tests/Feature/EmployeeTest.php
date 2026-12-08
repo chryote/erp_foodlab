@@ -133,10 +133,11 @@ describe('Employee CHO module', function () {
             ->assertJsonCount(2, 'data.documents');
 
         $budiId = $createRes->json('data.id');
-        expect($createRes->json('data.employee_attendance_code'))->toBe('BudiAnalisKimia'.$budiId);
+        $expectedBudiCode = 'BuAnalisKimia'.str_pad((string) $budiId, 4, '0', STR_PAD_LEFT);
+        expect($createRes->json('data.employee_attendance_code'))->toBe($expectedBudiCode);
         $budiModel = Employee::query()->with('documents')->findOrFail($budiId);
         expect($budiModel->gender)->toBe(JenisKelamin::LAKI_LAKI)
-            ->and($budiModel->employee_attendance_code)->toBe('BudiAnalisKimia'.$budiId)
+            ->and($budiModel->employee_attendance_code)->toBe($expectedBudiCode)
             ->and($budiModel->religion)->toBe(Agama::ISLAM)
             ->and($budiModel->blood_type)->toBe(GolonganDarah::O)
             ->and($budiModel->documents)->toHaveCount(2)
@@ -205,13 +206,13 @@ describe('Employee CHO module', function () {
             ->assertOk()
             ->assertJsonCount(2, 'data');
 
-        $this->getJson('/api/v1/modules/cho/employees?filter[employee_attendance_code]='.urlencode('BudiAnalisKimia'.$budiId))
+        $this->getJson('/api/v1/modules/cho/employees?filter[employee_attendance_code]='.urlencode($expectedBudiCode))
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $budiId);
 
         // Search filter across name, nickname, nik_ktp, employee_attendance_code, email, phone
-        foreach (['Andi Wijaya', 'Budi Jr', '3201010101900001', 'BudiAnalisKimia'.$budiId, 'andi@foodlab.test', '081300001111'] as $term) {
+        foreach (['Andi Wijaya', 'Budi Jr', '3201010101900001', $expectedBudiCode, 'andi@foodlab.test', '081300001111'] as $term) {
             $this->getJson('/api/v1/modules/cho/employees?filter[search]='.urlencode($term))
                 ->assertOk()
                 ->assertJsonCount(1, 'data');
@@ -755,20 +756,21 @@ describe('Employee CHO module', function () {
         ])->assertCreated();
 
         $employeeId = $createRes->json('data.id');
+        $paddedId = str_pad((string) $employeeId, 4, '0', STR_PAD_LEFT);
         expect($createRes->json('data.employee_attendance_code'))
-            ->toBe('SitiNurhalizaQAQCLab1'.$employeeId);
+            ->toBe('SiQAQCLab1'.$paddedId);
 
         // PATCH updating employee name regenerates employee_attendance_code
         $this->patchJson("/api/v1/modules/cho/employees/{$employeeId}", [
             'name' => 'Rahmat Hidayat',
         ])->assertOk()
-            ->assertJsonPath('data.employee_attendance_code', 'RahmatQAQCLab1'.$employeeId);
+            ->assertJsonPath('data.employee_attendance_code', 'RaQAQCLab1'.$paddedId);
 
         // PATCH changing employee_position_id regenerates employee_attendance_code
         $this->patchJson("/api/v1/modules/cho/employees/{$employeeId}", [
             'employee_position_id' => $positionB->id,
         ])->assertOk()
-            ->assertJsonPath('data.employee_attendance_code', 'RahmatRDSenior'.$employeeId);
+            ->assertJsonPath('data.employee_attendance_code', 'RaRDSenior'.$paddedId);
 
         // Renaming EmployeePosition updates linked employees' employee_attendance_code
         $this->putJson("/api/v1/modules/cho/employee-positions/{$positionB->id}", [
@@ -777,7 +779,7 @@ describe('Employee CHO module', function () {
 
         $this->getJson("/api/v1/modules/cho/employees/{$employeeId}")
             ->assertOk()
-            ->assertJsonPath('data.employee_attendance_code', 'RahmatLeadChem'.$employeeId);
+            ->assertJsonPath('data.employee_attendance_code', 'RaLeadChem'.$paddedId);
 
         // Employee without position omits position part cleanly
         $noPositionEmployee = Employee::factory()->create([
@@ -786,6 +788,6 @@ describe('Employee CHO module', function () {
             'name' => 'Andi.Pratama Wijaya',
         ]);
         expect($noPositionEmployee->employee_attendance_code)
-            ->toBe('AndiPratama'.$noPositionEmployee->id);
+            ->toBe('An'.str_pad((string) $noPositionEmployee->id, 4, '0', STR_PAD_LEFT));
     });
 });

@@ -29,12 +29,13 @@ class AssertEmployeeContextAction
             && (
                 $existing->employeeAttendances()->exists()
                 || $existing->employeeShiftAssignments()->exists()
+                || $existing->employeeTeamAssignments()->exists()
                 || $existing->expenseItems()->exists()
             )
         ) {
             throw ValidationException::withMessages([
                 'company_id' => [
-                    'Cannot change company for an employee that is still referenced by attendances, shift assignments, or expense items.',
+                    'Cannot change company for an employee that is still referenced by attendances, shift assignments, team assignments, or expense items.',
                 ],
             ]);
         }
