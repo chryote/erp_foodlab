@@ -11,4 +11,9 @@ export const CMO_PAGE_MENU_ITEMS: HorizontalMenuItem[] = [
     title: 'Lihat peta persebaran',
     permission: 'menu.cmo.paket_usaha',
   },
+  {
+    code: 'SIMULASI_ONGKIR',
+    title: 'Simulasi ongkir',
+    permission: 'menu.cmo.input_ekspedisi',
+  },
 ];
