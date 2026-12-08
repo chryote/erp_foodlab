@@ -10,7 +10,8 @@ use RuntimeException;
 
 /**
  * Loads pre-built Kemendagri-normalized GeoJSON boundaries from
- * storage/app/wilayah-boundaries/ (boundaries.sqlite or per-code GeoJSON files).
+ * database/seeders/data/wilayah-boundaries/ (sharded admin.sqlite + kelurahan_*.sqlite,
+ * single boundaries.sqlite, or per-code GeoJSON files).
  */
 class WilayahBoundaryService
 {
@@ -80,11 +81,10 @@ class WilayahBoundaryService
             }
         }
 
-        $features = $this->readBoundariesFromSqlite($baseDir, $level, $parentCode);
-
-        if ($features === [] && $this->sqlitePath($baseDir) === null) {
-            $features = $this->readBoundariesFromLooseDirectory($baseDir, $level, $parentCode);
-        }
+        $sqlitePaths = $this->resolveSqlitePaths($baseDir, $level, $parentCode);
+        $features = $sqlitePaths !== []
+            ? $this->readBoundariesFromSqlite($sqlitePaths, $level, $parentCode)
+            : $this->readBoundariesFromLooseDirectory($baseDir, $level, $parentCode);
 
         $payload = [
             'type' => 'FeatureCollection',
@@ -103,46 +103,16 @@ class WilayahBoundaryService
         return $payload;
     }
 
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function encodeCachedPayload(array $payload): ?string
-    {
-        try {
-            $json = json_encode($payload, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            return null;
-        }
-
-        $gz = gzencode($json, 6);
-
-        return $gz !== false ? $gz : null;
-    }
-
-    /**
-     * @return array<string, mixed>|null
-     */
-    private function decodeCachedPayload(string $compressed): ?array
-    {
-        $json = gzdecode($compressed);
-        if ($json === false) {
-            return null;
-        }
-
-        try {
-            $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            return null;
-        }
-
-        return is_array($decoded) ? $decoded : null;
-    }
-
     private function resolveBaseDir(): string
     {
         $configured = config('wilayah.boundaries_path');
         if (is_string($configured) && $configured !== '') {
             return rtrim($configured, DIRECTORY_SEPARATOR.'/\\');
+        }
+
+        $seederDataDir = database_path('seeders/data/wilayah-boundaries');
+        if (is_dir($seederDataDir)) {
+            return $seederDataDir;
         }
 
         return storage_path('app/wilayah-boundaries');
@@ -153,11 +123,67 @@ class WilayahBoundaryService
         return 'erp_foodlab:wilayah:'.md5($baseDir).':'.$suffix;
     }
 
-    private function sqlitePath(string $baseDir): ?string
+    /**
+     * Resolves matching SQLite shard file(s) for a level and optional code/parent_code.
+     *
+     * @return list<string>
+     */
+    private function resolveSqlitePaths(string $baseDir, WilayahLevel $level, ?string $codeOrParent = null): array
     {
-        $path = $baseDir.DIRECTORY_SEPARATOR.'boundaries.sqlite';
+        $single = $baseDir.DIRECTORY_SEPARATOR.'boundaries.sqlite';
+        if (is_file($single)) {
+            return [$single];
+        }
 
-        return is_file($path) ? $path : null;
+        if ($level !== WilayahLevel::Kelurahan) {
+            $admin = $baseDir.DIRECTORY_SEPARATOR.'admin.sqlite';
+
+            return is_file($admin) ? [$admin] : [];
+        }
+
+        if (is_string($codeOrParent) && $codeOrParent !== '') {
+            $provCode = str_contains($codeOrParent, '.')
+                ? substr($codeOrParent, 0, (int) strpos($codeOrParent, '.'))
+                : $codeOrParent;
+            $manifestShard = $this->resolveKelurahanShardFromManifest($baseDir, $provCode);
+            if ($manifestShard !== null) {
+                return [$manifestShard];
+            }
+        }
+
+        $shards = glob($baseDir.DIRECTORY_SEPARATOR.'kelurahan_*.sqlite') ?: [];
+        sort($shards);
+
+        return array_values(array_filter($shards, 'is_file'));
+    }
+
+    private function resolveKelurahanShardFromManifest(string $baseDir, string $provCode): ?string
+    {
+        $manifestPath = $baseDir.DIRECTORY_SEPARATOR.'manifest.json';
+        if (! is_file($manifestPath)) {
+            return null;
+        }
+
+        $raw = file_get_contents($manifestPath);
+        if ($raw === false) {
+            return null;
+        }
+
+        try {
+            $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            return null;
+        }
+
+        $shardName = $decoded['kelurahan_shards'][$provCode] ?? null;
+        if (! is_string($shardName) || $shardName === '') {
+            return null;
+        }
+
+        $safeName = basename($shardName);
+        $shardPath = $baseDir.DIRECTORY_SEPARATOR.$safeName;
+
+        return is_file($shardPath) ? $shardPath : null;
     }
 
     private function openSqlite(string $sqlitePath): PDO
@@ -181,70 +207,71 @@ class WilayahBoundaryService
      */
     private function readBoundaryFromSqlite(string $baseDir, WilayahLevel $level, string $code): ?array
     {
-        $sqlitePath = $this->sqlitePath($baseDir);
-        if ($sqlitePath === null) {
+        $sqlitePaths = $this->resolveSqlitePaths($baseDir, $level, $code);
+        if ($sqlitePaths === []) {
             return null;
         }
 
-        $pdo = $this->openSqlite($sqlitePath);
-        $stmt = $pdo->prepare(
-            'SELECT level, code, parent_code, name, min_lng, min_lat, max_lng, max_lat, geojson_gz
-             FROM boundaries
-             WHERE level = :level AND code = :code
-             LIMIT 1'
-        );
-        $stmt->execute([
-            ':level' => $level->value,
-            ':code' => $code,
-        ]);
-
-        $row = $stmt->fetch();
-        if (! is_array($row)) {
-            return null;
-        }
-
-        return $this->hydrateSingleBoundary($row);
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function readBoundariesFromSqlite(string $baseDir, WilayahLevel $level, ?string $parentCode): array
-    {
-        $sqlitePath = $this->sqlitePath($baseDir);
-        if ($sqlitePath === null) {
-            return [];
-        }
-
-        $pdo = $this->openSqlite($sqlitePath);
-        if ($level === WilayahLevel::Provinsi) {
+        foreach ($sqlitePaths as $sqlitePath) {
+            $pdo = $this->openSqlite($sqlitePath);
             $stmt = $pdo->prepare(
                 'SELECT level, code, parent_code, name, min_lng, min_lat, max_lng, max_lat, geojson_gz
                  FROM boundaries
-                 WHERE level = :level
-                 ORDER BY code ASC'
-            );
-            $stmt->execute([':level' => $level->value]);
-        } else {
-            $stmt = $pdo->prepare(
-                'SELECT level, code, parent_code, name, min_lng, min_lat, max_lng, max_lat, geojson_gz
-                 FROM boundaries
-                 WHERE level = :level AND parent_code = :parent_code
-                 ORDER BY code ASC'
+                 WHERE level = :level AND code = :code
+                 LIMIT 1'
             );
             $stmt->execute([
                 ':level' => $level->value,
-                ':parent_code' => (string) $parentCode,
+                ':code' => $code,
             ]);
+
+            $row = $stmt->fetch();
+            if (is_array($row)) {
+                return $this->hydrateSingleBoundary($row);
+            }
         }
 
+        return null;
+    }
+
+    /**
+     * @param  list<string>  $sqlitePaths
+     * @return list<array<string, mixed>>
+     */
+    private function readBoundariesFromSqlite(array $sqlitePaths, WilayahLevel $level, ?string $parentCode): array
+    {
         $features = [];
-        while ($row = $stmt->fetch()) {
-            if (! is_array($row)) {
-                continue;
+
+        foreach ($sqlitePaths as $sqlitePath) {
+            $pdo = $this->openSqlite($sqlitePath);
+            if ($level === WilayahLevel::Provinsi) {
+                $stmt = $pdo->prepare(
+                    'SELECT level, code, parent_code, name, min_lng, min_lat, max_lng, max_lat, geojson_gz
+                     FROM boundaries
+                     WHERE level = :level
+                     ORDER BY code ASC'
+                );
+                $stmt->execute([':level' => $level->value]);
+            } else {
+                $stmt = $pdo->prepare(
+                    'SELECT level, code, parent_code, name, min_lng, min_lat, max_lng, max_lat, geojson_gz
+                     FROM boundaries
+                     WHERE level = :level AND parent_code = :parent_code
+                     ORDER BY code ASC'
+                );
+                $stmt->execute([
+                    ':level' => $level->value,
+                    ':parent_code' => (string) $parentCode,
+                ]);
             }
-            $hydrated = $this->hydrateSingleBoundary($row);
-            $features[] = $hydrated['feature'];
+
+            while ($row = $stmt->fetch()) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $hydrated = $this->hydrateSingleBoundary($row);
+                $features[] = $hydrated['feature'];
+            }
         }
 
         return $features;
@@ -438,6 +465,41 @@ class WilayahBoundaryService
                 'geometry' => $geometry,
             ],
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function encodeCachedPayload(array $payload): ?string
+    {
+        try {
+            $json = json_encode($payload, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            return null;
+        }
+
+        $gz = gzencode($json, 6);
+
+        return $gz !== false ? $gz : null;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function decodeCachedPayload(string $compressed): ?array
+    {
+        $json = gzdecode($compressed);
+        if ($json === false) {
+            return null;
+        }
+
+        try {
+            $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            return null;
+        }
+
+        return is_array($decoded) ? $decoded : null;
     }
 
     /**
