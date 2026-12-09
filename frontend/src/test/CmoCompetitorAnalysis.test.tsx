@@ -5,14 +5,51 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Provinsi } from '@/api/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  Competitor,
+  CompetitorPlaceRecord,
+  Provinsi,
+  SyncCompetitorPlacesPayload,
+} from '@/api/client';
 import { CompetitorAnalysis } from '@/modules/CMO/CompetitorAnalysis';
 import {
   searchCompetitorPlacesByProvince,
   summarizeCompetitorPlaces,
   type CompetitorPlace,
 } from '@/modules/CMO/competitorAnalysisUtils';
+
+const apiMocks = vi.hoisted(() => ({
+  competitors: [] as Competitor[],
+  savedPlacesByCompetitor: new Map<number, CompetitorPlaceRecord[]>(),
+  fetchCompetitors: vi.fn(),
+  fetchCompetitorPlaces: vi.fn(),
+  syncCompetitorPlaces: vi.fn(),
+}));
+
+vi.mock('@/api/client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/client')>();
+  return {
+    ...actual,
+    fetchCompetitors: (...args: unknown[]) => apiMocks.fetchCompetitors(...args),
+    fetchCompetitorPlaces: (...args: unknown[]) =>
+      apiMocks.fetchCompetitorPlaces(...args),
+    syncCompetitorPlaces: (...args: unknown[]) =>
+      apiMocks.syncCompetitorPlaces(...args),
+  };
+});
+
+function renderWithQuery(ui: React.ReactElement) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+    },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
+  );
+}
 
 const province = (
   id: number,
@@ -81,6 +118,88 @@ function googlePlace(id: string, provinceName: string, districtName: string) {
 }
 
 describe('competitor analysis', () => {
+  beforeEach(() => {
+    apiMocks.competitors = [{ id: 1, name: 'Cafe Rival', places_count: 0 }];
+    apiMocks.savedPlacesByCompetitor = new Map();
+    apiMocks.fetchCompetitors.mockReset().mockImplementation(async () => ({
+      data: apiMocks.competitors,
+      meta: { count: apiMocks.competitors.length },
+    }));
+    apiMocks.fetchCompetitorPlaces
+      .mockReset()
+      .mockImplementation(async (params?: { competitor_id?: number }) => {
+        const list = params?.competitor_id
+          ? (apiMocks.savedPlacesByCompetitor.get(params.competitor_id) ?? [])
+          : [];
+        return { data: list, meta: { count: list.length } };
+      });
+    apiMocks.syncCompetitorPlaces
+      .mockReset()
+      .mockImplementation(async (payload: SyncCompetitorPlacesPayload) => {
+        const competitorId = payload.competitor_id ?? 1;
+        const existing =
+          apiMocks.savedPlacesByCompetitor.get(competitorId) ?? [];
+        const byGoogleId = new Map(
+          existing.map((item) => [item.google_place_id, item])
+        );
+        let created = 0;
+        let updated = 0;
+        let skipped = 0;
+        let nextId = existing.length + 100;
+
+        for (const item of payload.places) {
+          const prev = byGoogleId.get(item.google_place_id);
+          if (prev) {
+            if (payload.update_existing ?? true) {
+              byGoogleId.set(item.google_place_id, {
+                ...prev,
+                ...item,
+                provinsi_name: item.provinsi_name ?? prev.provinsi_name,
+                kabupaten_name: item.kabupaten_name ?? prev.kabupaten_name,
+                kecamatan_name: item.kecamatan_name ?? prev.kecamatan_name,
+                kelurahan_name: item.kelurahan_name ?? prev.kelurahan_name,
+              });
+              updated += 1;
+            } else {
+              skipped += 1;
+            }
+          } else {
+            byGoogleId.set(item.google_place_id, {
+              id: nextId++,
+              competitor_id: competitorId,
+              google_place_id: item.google_place_id,
+              name: item.name,
+              address: item.address ?? null,
+              latitude: item.latitude ?? null,
+              longitude: item.longitude ?? null,
+              rating: item.rating ?? null,
+              user_ratings_total: item.user_ratings_total ?? null,
+              business_status: item.business_status ?? null,
+              price_level: item.price_level ?? null,
+              open_now: item.open_now ?? null,
+              weekday_hours: item.weekday_hours ?? [],
+              plus_code: item.plus_code ?? null,
+              types: item.types ?? [],
+              maps_url: item.maps_url ?? null,
+              provinsi_name: item.provinsi_name ?? 'Belum diketahui',
+              kabupaten_name: item.kabupaten_name ?? 'Belum diketahui',
+              kecamatan_name: item.kecamatan_name ?? 'Belum diketahui',
+              kelurahan_name: item.kelurahan_name ?? 'Belum diketahui',
+            });
+            created += 1;
+          }
+        }
+
+        const merged = [...byGoogleId.values()];
+        apiMocks.savedPlacesByCompetitor.set(competitorId, merged);
+        return {
+          data: merged,
+          competitor: { id: competitorId, name: 'Cafe Rival', places_count: merged.length },
+          meta: { created, updated, skipped, total: merged.length },
+        };
+      });
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
@@ -133,7 +252,7 @@ describe('competitor analysis', () => {
     );
     vi.stubGlobal('fetch', fetchApi);
 
-    render(
+    renderWithQuery(
       <CompetitorAnalysis
         provinces={[
           province(1, '32', 'Jawa Barat', 'Jawa'),
@@ -141,9 +260,10 @@ describe('competitor analysis', () => {
         ]}
       />
     );
-    fireEvent.change(screen.getByLabelText('Nama kompetitor'), {
-      target: { value: 'Cafe Rival' },
-    });
+    const input = screen.getByLabelText('Nama kompetitor');
+    fireEvent.focus(input);
+    const option = await screen.findByRole('option', { name: /Cafe Rival/ });
+    fireEvent.click(option);
     fireEvent.click(screen.getByRole('button', { name: 'Cari kompetitor' }));
 
     expect(
@@ -367,5 +487,194 @@ describe('competitor analysis', () => {
     ]);
     expect(summaries.kecamatan).toHaveLength(2);
     expect(summaries.kelurahan).toHaveLength(3);
+  });
+
+  it('handles Nescafe/NESCAFE case-insensitively, reuses saved CompetitorPlace data, and updates on Refresh Kompetitor without duplicates', async () => {
+    vi.stubEnv('VITE_GOOGLE_MAP_API_KEY', 'test-google-key');
+    apiMocks.competitors = [{ id: 7, name: 'Nescafe', places_count: 1 }];
+    apiMocks.savedPlacesByCompetitor.set(7, [
+      {
+        id: 501,
+        competitor_id: 7,
+        google_place_id: 'nescafe-1',
+        name: 'Nescafe Jakarta',
+        address: 'Jl. Thamrin, Jakarta',
+        latitude: -6.2,
+        longitude: 106.8,
+        rating: 4.4,
+        user_ratings_total: 20,
+        business_status: 'OPERATIONAL',
+        price_level: null,
+        open_now: true,
+        weekday_hours: [],
+        plus_code: null,
+        types: ['cafe'],
+        maps_url: 'https://maps.google.com/?query_place_id=nescafe-1',
+        provinsi_name: 'DKI Jakarta',
+        kabupaten_name: 'Jakarta Pusat',
+        kecamatan_name: 'Menteng',
+        kelurahan_name: 'Gondangdia',
+      },
+    ]);
+
+    const fetchApi = vi.fn(async () => {
+      const updatedExisting = googlePlace(
+        'nescafe-1',
+        'DKI Jakarta',
+        'Jakarta Pusat'
+      );
+      updatedExisting.rating = 4.9;
+      const newOutlet = googlePlace(
+        'nescafe-2',
+        'DKI Jakarta',
+        'Jakarta Selatan'
+      );
+      return new Response(
+        JSON.stringify({ places: [updatedExisting, newOutlet] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+    vi.stubGlobal('fetch', fetchApi);
+
+    renderWithQuery(
+      <CompetitorAnalysis
+        provinces={[province(1, '31', 'DKI Jakarta', 'Jawa')]}
+      />
+    );
+
+    const input = screen.getByLabelText('Nama kompetitor');
+    await waitFor(() => expect(apiMocks.fetchCompetitors).toHaveBeenCalled());
+    // User types uppercase NESCAFE -> resolves to Master Competitor "Nescafe"
+    fireEvent.change(input, { target: { value: 'NESCAFE' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cari kompetitor' }));
+
+    // Existing CompetitorPlace data is used without calling Google Maps API
+    expect(
+      await screen.findByText(/1 hasil ditemukan untuk "Nescafe" dari data tersimpan/)
+    ).toBeInTheDocument();
+    expect(fetchApi).not.toHaveBeenCalled();
+
+    // Clicking Refresh Kompetitor hits Google Maps API and syncs without duplicating nescafe-1
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Refresh Kompetitor' })
+    );
+
+    expect(
+      await screen.findByText(/2 hasil ditemukan untuk "Nescafe" di 1 provinsi/)
+    ).toBeInTheDocument();
+    expect(fetchApi).toHaveBeenCalledTimes(1);
+    expect(apiMocks.syncCompetitorPlaces).toHaveBeenCalledWith(
+      expect.objectContaining({
+        competitor_id: 7,
+        update_existing: true,
+        places: expect.arrayContaining([
+          expect.objectContaining({ google_place_id: 'nescafe-1' }),
+          expect.objectContaining({ google_place_id: 'nescafe-2' }),
+        ]),
+      })
+    );
+    expect(apiMocks.savedPlacesByCompetitor.get(7)).toHaveLength(2);
+  });
+
+  it('consolidates English and variant province names (Lainnya) into canonical database province rows', async () => {
+    apiMocks.competitors = [{ id: 8, name: 'Nescafe', places_count: 4 }];
+    apiMocks.savedPlacesByCompetitor.set(8, [
+      {
+        id: 1,
+        competitor_id: 8,
+        google_place_id: 'en-sulut',
+        name: 'Nescafe Manado',
+        provinsi_name: 'North Sulawesi',
+        kabupaten_name: 'Kota Manado',
+        kecamatan_name: 'Wenang',
+        kelurahan_name: 'Pinaesaan',
+      },
+      {
+        id: 2,
+        competitor_id: 8,
+        google_place_id: 'en-papua-tengah',
+        name: 'Nescafe Timika',
+        provinsi_name: 'Central Papua',
+        kabupaten_name: 'Kabupaten Mimika',
+        kecamatan_name: 'Mimika Baru',
+        kelurahan_name: 'Timika Jaya',
+      },
+      {
+        id: 3,
+        competitor_id: 8,
+        google_place_id: 'en-jakarta',
+        name: 'Nescafe Jakarta',
+        provinsi_name: 'Jakarta',
+        kabupaten_name: 'Jakarta Selatan',
+        kecamatan_name: 'Setiabudi',
+        kelurahan_name: 'Karet',
+      },
+      {
+        id: 4,
+        competitor_id: 8,
+        google_place_id: 'en-west-java',
+        name: 'Nescafe Bekasi',
+        provinsi_name: 'West Java',
+        kabupaten_name: 'Kota Bekasi',
+        kecamatan_name: 'Bekasi Selatan',
+        kelurahan_name: 'Pekayon Jaya',
+      },
+    ]);
+
+    renderWithQuery(
+      <CompetitorAnalysis
+        provinces={[
+          province(1, '71', 'Sulawesi Utara', 'Sulawesi'),
+          province(2, '94', 'Papua Tengah', 'Papua'),
+          province(3, '31', 'Daerah Khusus Ibukota Jakarta', 'Jawa'),
+          province(4, '32', 'Jawa Barat', 'Jawa'),
+        ]}
+      />
+    );
+
+    const input = screen.getByLabelText('Nama kompetitor');
+    await waitFor(() => expect(apiMocks.fetchCompetitors).toHaveBeenCalled());
+    fireEvent.change(input, { target: { value: 'Nescafe' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cari kompetitor' }));
+
+    const provinceTable = await screen.findByTestId('competitor-provinsi-scroll');
+    expect(
+      within(provinceTable).queryByText('Lainnya')
+    ).not.toBeInTheDocument();
+    expect(
+      within(provinceTable).queryByText('North Sulawesi')
+    ).not.toBeInTheDocument();
+    expect(
+      within(provinceTable).queryByText('Central Papua')
+    ).not.toBeInTheDocument();
+    expect(
+      within(provinceTable).queryByText('West Java')
+    ).not.toBeInTheDocument();
+
+    expect(
+      within(provinceTable).getByRole('row', { name: /Sulawesi Utara/ })
+    ).toHaveTextContent('1');
+    expect(
+      within(provinceTable).getByRole('row', { name: /Papua Tengah/ })
+    ).toHaveTextContent('1');
+    expect(
+      within(provinceTable).getByRole('row', {
+        name: /Daerah Khusus Ibukota Jakarta/,
+      })
+    ).toHaveTextContent('1');
+    expect(
+      within(provinceTable).getByRole('row', { name: /Jawa Barat/ })
+    ).toHaveTextContent('1');
+
+    // Clicking canonical province drills down to the consolidated place's district
+    fireEvent.click(
+      within(provinceTable).getByRole('row', { name: /Sulawesi Utara/ })
+    );
+    expect(
+      within(screen.getByTestId('competitor-kabupaten-scroll')).getByRole(
+        'row',
+        { name: /Kota Manado/ }
+      )
+    ).toHaveTextContent('1');
   });
 });

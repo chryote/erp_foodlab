@@ -1,10 +1,17 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Provinsi } from '@/api/client';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import type { Competitor, Provinsi } from '@/api/client';
 import { Button, DataTable, type DataTableColumn } from '@/components/ui';
-import { MapPinned } from 'lucide-react';
+import {
+  useCompetitorPlacesFetcher,
+  useCompetitorsQuery,
+} from '@/lib/cmoResources';
+import { MapPinned, RefreshCw } from 'lucide-react';
 import { CompetitorMapDialog } from './CompetitorMapDialog';
 import {
+  normalizeProvinceKey,
   searchCompetitorPlacesByProvince,
+  toCompetitorPlaceFromRecord,
+  toSyncCompetitorPlaceInput,
   type CompetitorPlace,
   type CompetitorRegionLevel,
   type CompetitorSearchProgress,
@@ -42,31 +49,17 @@ const REGION_LEVELS: CompetitorRegionLevel[] = [
 ];
 
 function normalizeRegionName(name: string): string {
-  const normalized = name
+  return name
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
     .toLocaleLowerCase('id-ID')
     .replace(
-      /^(provinsi|kabupaten administrasi|kabupaten|kota administrasi|kota|kecamatan|kelurahan|desa)\s+/,
+      /^(provinsi|province of|prov\.?|kabupaten administrasi|kabupaten|kota administrasi|kota|kecamatan|kelurahan|desa)\s+/,
       ''
     )
+    .replace(/\s+province$/, '')
     .replace(/\s+/g, ' ');
-
-  if (
-    normalized === 'daerah khusus ibukota jakarta' ||
-    normalized === 'dki jakarta'
-  ) {
-    return 'dki jakarta';
-  }
-  if (
-    normalized === 'daerah istimewa yogyakarta' ||
-    normalized === 'd.i. yogyakarta' ||
-    normalized === 'diy'
-  ) {
-    return 'diy';
-  }
-  return normalized;
 }
 
 function getProvinceRows(
@@ -75,13 +68,13 @@ function getProvinceRows(
 ): CompetitorRegionRow[] {
   const mappedPlaces = new Set<string>();
   const knownProvinceNames = new Set(
-    provinces.map((province) => normalizeRegionName(province.name))
+    provinces.map((province) => normalizeProvinceKey(province.name))
   );
   const rows: CompetitorRegionRow[] = provinces.map((province) => {
-    const regionName = normalizeRegionName(province.name);
+    const regionName = normalizeProvinceKey(province.name);
     const matches = places.filter(
       (place) =>
-        normalizeRegionName(place.regions.provinsi) === regionName
+        normalizeProvinceKey(place.regions.provinsi) === regionName
     );
     matches.forEach((place) => mappedPlaces.add(place.id));
     return {
@@ -96,7 +89,7 @@ function getProvinceRows(
       return;
     }
     const name = place.regions.provinsi.trim() || 'Belum diketahui';
-    const key = normalizeRegionName(name);
+    const key = normalizeProvinceKey(name);
     if (!knownProvinceNames.has(key)) {
       unmatchedCounts.set(name, (unmatchedCounts.get(name) ?? 0) + 1);
     }
@@ -122,9 +115,16 @@ function getRegionRows(
     .sort((first, second) => first.name.localeCompare(second.name, 'id-ID'));
 }
 
-function matchesRegion(placeName: string, selectedName: string): boolean {
+function matchesRegion(
+  placeName: string,
+  selectedName: string,
+  level: CompetitorRegionLevel
+): boolean {
   if (selectedName === 'Belum diketahui') {
     return placeName === selectedName;
+  }
+  if (level === 'provinsi') {
+    return normalizeProvinceKey(placeName) === normalizeProvinceKey(selectedName);
   }
   return normalizeRegionName(placeName) === normalizeRegionName(selectedName);
 }
@@ -229,15 +229,43 @@ function RegionResultsTable({
   );
 }
 
+function normalizeBrandName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('id-ID');
+}
+
 export function CompetitorAnalysis({
   provinces,
 }: CompetitorAnalysisProps) {
+  const competitorsQuery = useCompetitorsQuery(true);
+  const { loadPlacesForCompetitor, syncPlaces, isSyncing } =
+    useCompetitorPlacesFetcher();
+  const competitors = useMemo(
+    () => competitorsQuery.data ?? [],
+    [competitorsQuery.data]
+  );
+
   const [competitorName, setCompetitorName] = useState('');
+  const [selectedCompetitor, setSelectedCompetitor] =
+    useState<Competitor | null>(null);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [submittedName, setSubmittedName] = useState('');
   const [places, setPlaces] = useState<CompetitorPlace[]>([]);
   const [progress, setProgress] = useState<CompetitorSearchProgress | null>(
     null
   );
+  const [checkingSaved, setCheckingSaved] = useState(false);
+  const [activeAction, setActiveAction] = useState<'search' | 'refresh' | null>(
+    null
+  );
+  const [dataSource, setDataSource] = useState<
+    'database' | 'google_saved' | 'google_refreshed' | null
+  >(null);
+  const [syncSummary, setSyncSummary] = useState<{
+    created: number;
+    updated: number;
+    skipped: number;
+    total: number;
+  } | null>(null);
   const [failedRegions, setFailedRegions] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [selectedProvince, setSelectedProvince] = useState<string | null>(null);
@@ -250,7 +278,39 @@ export function CompetitorAnalysis({
     places: CompetitorPlace[];
   } | null>(null);
   const searchController = useRef<AbortController | null>(null);
-  const isLoading = progress !== null;
+  const comboboxRef = useRef<HTMLDivElement | null>(null);
+  const isLoading = checkingSaved || progress !== null || isSyncing;
+
+  const normalizedQuery = normalizeBrandName(competitorName);
+  const filteredCompetitors = useMemo(() => {
+    if (!normalizedQuery) {
+      return competitors;
+    }
+    return competitors.filter((item) =>
+      normalizeBrandName(item.name).includes(normalizedQuery)
+    );
+  }, [competitors, normalizedQuery]);
+
+  const matchedCompetitor = useMemo(() => {
+    if (!normalizedQuery) {
+      return null;
+    }
+    return (
+      competitors.find(
+        (item) => normalizeBrandName(item.name) === normalizedQuery
+      ) ?? null
+    );
+  }, [competitors, normalizedQuery]);
+
+  const effectiveCompetitor = useMemo(() => {
+    if (
+      selectedCompetitor &&
+      normalizeBrandName(selectedCompetitor.name) === normalizedQuery
+    ) {
+      return selectedCompetitor;
+    }
+    return matchedCompetitor;
+  }, [matchedCompetitor, normalizedQuery, selectedCompetitor]);
 
   useEffect(
     () => () => {
@@ -259,29 +319,87 @@ export function CompetitorAnalysis({
     []
   );
 
-  const handleSearch = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError(null);
-    setFailedRegions([]);
-    setPlaces([]);
-    setSubmittedName(competitorName.trim());
-    setSelectedProvince(null);
-    setSelectedDistrict(null);
-    setSelectedSubdistrict(null);
+  const runCompetitorSearch = async (forceRefresh: boolean) => {
+    const targetCompetitor = effectiveCompetitor;
+    if (!targetCompetitor) {
+      setError(
+        competitorName.trim()
+          ? 'Kompetitor tidak ditemukan di Master Kompetitor. Pilih dari daftar atau tambahkan di tab Master Kompetitor.'
+          : 'Pilih atau ketik nama kompetitor dari Master Kompetitor terlebih dahulu.'
+      );
+      return;
+    }
+
+    searchController.current?.abort();
     const controller = new AbortController();
     searchController.current = controller;
 
+    setError(null);
+    setFailedRegions([]);
+    setPlaces([]);
+    setDataSource(null);
+    setSyncSummary(null);
+    setSelectedCompetitor(targetCompetitor);
+    setCompetitorName(targetCompetitor.name);
+    setDropdownOpen(false);
+    setSubmittedName(targetCompetitor.name);
+    setSelectedProvince(null);
+    setSelectedDistrict(null);
+    setSelectedSubdistrict(null);
+    setActiveAction(forceRefresh ? 'refresh' : 'search');
+
     try {
+      if (!forceRefresh) {
+        setCheckingSaved(true);
+        const savedRecords = await loadPlacesForCompetitor(targetCompetitor.id);
+        if (controller.signal.aborted) {
+          return;
+        }
+        setCheckingSaved(false);
+
+        if (savedRecords.length > 0) {
+          setPlaces(
+            savedRecords.map((record) =>
+              toCompetitorPlaceFromRecord(record, provinces)
+            )
+          );
+          setDataSource('database');
+          return;
+        }
+      }
+
       const apiKey = import.meta.env.VITE_GOOGLE_MAP_API_KEY ?? '';
       const result = await searchCompetitorPlacesByProvince(
-        competitorName,
+        targetCompetitor.name,
         provinces,
         apiKey,
         setProgress,
         setPlaces,
         controller.signal
       );
+      if (controller.signal.aborted) {
+        return;
+      }
       setFailedRegions(result.failedRegions);
+      setProgress(null);
+
+      const synced = await syncPlaces({
+        competitor_id: targetCompetitor.id,
+        update_existing: true,
+        places: result.places.map((place) =>
+          toSyncCompetitorPlaceInput(place, provinces)
+        ),
+      });
+      if (controller.signal.aborted) {
+        return;
+      }
+      setPlaces(
+        synced.data.map((record) =>
+          toCompetitorPlaceFromRecord(record, provinces)
+        )
+      );
+      setSyncSummary(synced.meta);
+      setDataSource(forceRefresh ? 'google_refreshed' : 'google_saved');
     } catch (searchError) {
       if (controller.signal.aborted) {
         return;
@@ -293,7 +411,9 @@ export function CompetitorAnalysis({
       );
     } finally {
       if (!controller.signal.aborted) {
+        setCheckingSaved(false);
         setProgress(null);
+        setActiveAction(null);
       }
       if (searchController.current === controller) {
         searchController.current = null;
@@ -301,12 +421,17 @@ export function CompetitorAnalysis({
     }
   };
 
+  const handleSearch = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    await runCompetitorSearch(false);
+  };
+
   const provinceRows = submittedName
     ? getProvinceRows(places, provinces)
     : [];
   const provincePlaces = selectedProvince
     ? places.filter((place) =>
-        matchesRegion(place.regions.provinsi, selectedProvince)
+        matchesRegion(place.regions.provinsi, selectedProvince, 'provinsi')
       )
     : [];
   const districtRows = selectedProvince
@@ -314,7 +439,7 @@ export function CompetitorAnalysis({
     : [];
   const districtPlaces = selectedDistrict
     ? provincePlaces.filter((place) =>
-        matchesRegion(place.regions.kabupaten, selectedDistrict)
+        matchesRegion(place.regions.kabupaten, selectedDistrict, 'kabupaten')
       )
     : [];
   const subdistrictRows = selectedDistrict
@@ -322,7 +447,7 @@ export function CompetitorAnalysis({
     : [];
   const subdistrictPlaces = selectedSubdistrict
     ? districtPlaces.filter((place) =>
-        matchesRegion(place.regions.kecamatan, selectedSubdistrict)
+        matchesRegion(place.regions.kecamatan, selectedSubdistrict, 'kecamatan')
       )
     : [];
   const villageRows = selectedSubdistrict
@@ -344,7 +469,7 @@ export function CompetitorAnalysis({
     setMapSelection({
       locationPath: [...locationPath, row.name],
       places: sourcePlaces.filter((place) =>
-        matchesRegion(place.regions[level], row.name)
+        matchesRegion(place.regions[level], row.name, level)
       ),
     });
   };
@@ -352,23 +477,123 @@ export function CompetitorAnalysis({
   return (
     <section role="tabpanel" aria-label="Potensi Kompetitor" className="space-y-4">
       <form className="flex flex-wrap items-end gap-3" onSubmit={handleSearch}>
-        <label className="flex min-w-[16rem] flex-1 flex-col gap-1 text-sm font-medium">
-          Nama kompetitor
+        <div
+          ref={comboboxRef}
+          className="relative flex min-w-[16rem] flex-1 flex-col gap-1"
+        >
+          <label
+            htmlFor="competitor-search-input"
+            className="text-sm font-medium"
+          >
+            Nama kompetitor
+          </label>
           <input
+            id="competitor-search-input"
             type="text"
-            value={competitorName}
-            onChange={(event) => setCompetitorName(event.target.value)}
+            role="combobox"
             aria-label="Nama kompetitor"
-            placeholder="Contoh: Kopi Kenangan"
+            aria-expanded={dropdownOpen}
+            aria-controls="competitor-options-listbox"
+            aria-autocomplete="list"
+            autoComplete="off"
+            value={competitorName}
+            onFocus={() => setDropdownOpen(true)}
+            onBlur={() => {
+              window.setTimeout(() => setDropdownOpen(false), 120);
+            }}
+            onChange={(event) => {
+              const nextValue = event.target.value;
+              setCompetitorName(nextValue);
+              setDropdownOpen(true);
+              if (
+                selectedCompetitor &&
+                normalizeBrandName(selectedCompetitor.name) !==
+                  normalizeBrandName(nextValue)
+              ) {
+                setSelectedCompetitor(null);
+              }
+            }}
+            placeholder="Ketik & pilih kompetitor (contoh: Nescafe)"
             className="h-10 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
-        </label>
+          {dropdownOpen && !isLoading && (
+            <ul
+              id="competitor-options-listbox"
+              role="listbox"
+              aria-label="Daftar Master Kompetitor"
+              className="absolute left-0 right-0 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-background p-1 shadow-lg"
+            >
+              {competitorsQuery.isLoading ? (
+                <li className="px-3 py-2 text-xs text-muted-foreground">
+                  Memuat daftar kompetitor...
+                </li>
+              ) : filteredCompetitors.length === 0 ? (
+                <li className="px-3 py-2 text-xs text-muted-foreground">
+                  {competitors.length === 0
+                    ? 'Belum ada kompetitor di Master Kompetitor.'
+                    : 'Tidak ada kompetitor yang cocok di Master Kompetitor.'}
+                </li>
+              ) : (
+                filteredCompetitors.map((comp) => {
+                  const isSelected = effectiveCompetitor?.id === comp.id;
+                  return (
+                    <li key={comp.id} role="presentation">
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setSelectedCompetitor(comp);
+                          setCompetitorName(comp.name);
+                          setDropdownOpen(false);
+                          setError(null);
+                        }}
+                        className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-muted ${
+                          isSelected ? 'bg-muted font-semibold' : ''
+                        }`}
+                      >
+                        <span>{comp.name}</span>
+                        {comp.places_count !== undefined && (
+                          <span className="text-xs text-muted-foreground">
+                            {comp.places_count.toLocaleString('id-ID')} lokasi
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })
+              )}
+            </ul>
+          )}
+        </div>
+        <Button type="submit" className="h-10" disabled={isLoading}>
+          {activeAction === 'search' && isLoading
+            ? checkingSaved
+              ? 'Memeriksa data...'
+              : isSyncing
+                ? 'Menyimpan...'
+                : 'Mencari...'
+            : 'Cari kompetitor'}
+        </Button>
         <Button
-          type="submit"
-          className="h-10"
-          disabled={isLoading}
+          type="button"
+          variant="secondary"
+          className="h-10 gap-1.5"
+          disabled={isLoading || !effectiveCompetitor}
+          onClick={() => void runCompetitorSearch(true)}
         >
-          {isLoading ? 'Mencari...' : 'Cari kompetitor'}
+          <RefreshCw
+            className={`h-4 w-4 ${
+              activeAction === 'refresh' && isLoading ? 'animate-spin' : ''
+            }`}
+            aria-hidden="true"
+          />
+          {activeAction === 'refresh' && isLoading
+            ? isSyncing
+              ? 'Menyimpan...'
+              : 'Menyegarkan...'
+            : 'Refresh Kompetitor'}
         </Button>
       </form>
 
@@ -403,16 +628,37 @@ export function CompetitorAnalysis({
       {submittedName && !isLoading && !error && (
         <p className="text-sm text-muted-foreground">
           {places.length.toLocaleString('id-ID')} hasil ditemukan untuk "
-          {submittedName}" di {provinces.length} provinsi.
+          {submittedName}"
+          {dataSource === 'database'
+            ? ' dari data tersimpan.'
+            : ` di ${provinces.length} provinsi.`}
         </p>
       )}
-      {submittedName && (
+      {submittedName && !isLoading && dataSource === 'database' && (
         <p className="text-xs text-muted-foreground">
-          Semua halaman Google Places dimuat hingga batas 60 hasil per
-          pencarian provinsi; total dihitung dari hasil yang diterima dan
-          dideduplikasi.
+          Menampilkan data lokasi tersimpan dari database. Klik Refresh
+          Kompetitor untuk memperbarui dari Google Maps Places API.
         </p>
       )}
+      {submittedName &&
+        !isLoading &&
+        (dataSource === 'google_saved' || dataSource === 'google_refreshed') &&
+        syncSummary && (
+          <p className="text-xs text-muted-foreground">
+            Disinkronkan ke database: {syncSummary.created} lokasi baru
+            ditambahkan, {syncSummary.updated} diperbarui,{' '}
+            {syncSummary.skipped} tidak berubah (total {syncSummary.total}{' '}
+            lokasi tersimpan tanpa duplikasi).
+          </p>
+        )}
+      {submittedName &&
+        (dataSource === null || dataSource !== 'database') && (
+          <p className="text-xs text-muted-foreground">
+            Semua halaman Google Places dimuat hingga batas 60 hasil per
+            pencarian provinsi; total dihitung dari hasil yang diterima dan
+            dideduplikasi.
+          </p>
+        )}
       {failedRegions.length > 0 && (
         <div role="alert" className="space-y-1 text-sm text-destructive">
           <p>

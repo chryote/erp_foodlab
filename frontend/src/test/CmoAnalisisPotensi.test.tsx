@@ -123,6 +123,26 @@ vi.mock('@/lib/cmoResources', () => ({
     queryMocks.boundaryCalls.push(args);
     return queryMocks.boundaryQuery;
   },
+  useCompetitorsQuery: () => ({
+    data: [{ id: 10, name: 'Nescafe', places_count: 0 }],
+    isLoading: false,
+    error: null,
+  }),
+  useCompetitorCrudResource: () => ({
+    competitors: [{ id: 10, name: 'Nescafe', places_count: 0 }],
+    pageQuery: queryMocks.emptyQuery,
+    loading: false,
+    error: null,
+    clearError: vi.fn(),
+    createCompetitor: vi.fn(),
+    updateCompetitor: vi.fn(),
+    removeCompetitor: vi.fn(),
+  }),
+  useCompetitorPlacesFetcher: () => ({
+    loadPlacesForCompetitor: vi.fn(async () => []),
+    syncPlaces: vi.fn(),
+    isSyncing: false,
+  }),
 }));
 
 vi.mock('@/modules/CMO/WilayahBoundaryMap', () => ({
@@ -339,13 +359,16 @@ describe('CMO potential analysis', () => {
     ).toHaveClass('p-0');
   });
 
-  it('provides a competitor search form instead of the unavailable-data placeholder', () => {
+  it('provides a competitor search form and Master Kompetitor CRUD tab', () => {
     render(<CmoAnalisisPotensiPage />);
     fireEvent.click(screen.getByTestId('potential-tab-kompetitor'));
 
     expect(screen.getByLabelText('Nama kompetitor')).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Cari kompetitor' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Refresh Kompetitor' })
     ).toBeInTheDocument();
     expect(
       screen.queryByText(/Data outlet kompetitor dan rating belum tersedia/)
@@ -355,5 +378,11 @@ describe('CMO potential analysis', () => {
     expect(
       within(competitorGrid).getByTestId('competitor-provinsi-empty')
     ).toHaveTextContent('Cari kompetitor');
+
+    fireEvent.click(screen.getByTestId('potential-tab-master-kompetitor'));
+    expect(
+      screen.getByTestId('master-competitor-crud-page')
+    ).toBeInTheDocument();
+    expect(screen.getByText('Nescafe')).toBeInTheDocument();
   });
 });

@@ -1301,6 +1301,109 @@ export interface ExpeditionsListResponse {
   };
 }
 
+export interface Competitor {
+  id: number;
+  name: string;
+  places_count?: number;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface CompetitorPayload {
+  name: string;
+}
+
+export interface CompetitorsListResponse {
+  data: Competitor[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
+export interface CompetitorPlaceRecord {
+  id: number;
+  competitor_id: number;
+  google_place_id: string;
+  name: string;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  rating?: number | null;
+  user_ratings_total?: number | null;
+  business_status?: string | null;
+  price_level?: string | null;
+  open_now?: boolean | null;
+  weekday_hours?: string[];
+  plus_code?: string | null;
+  types?: string[];
+  maps_url?: string | null;
+  provinsi_name: string;
+  kabupaten_name: string;
+  kecamatan_name: string;
+  kelurahan_name: string;
+  competitor?: Competitor | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface CompetitorPlacesListResponse {
+  data: CompetitorPlaceRecord[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
+export interface SyncCompetitorPlaceInput {
+  google_place_id: string;
+  name: string;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  rating?: number | null;
+  user_ratings_total?: number | null;
+  business_status?: string | null;
+  price_level?: string | null;
+  open_now?: boolean | null;
+  weekday_hours?: string[];
+  plus_code?: string | null;
+  types?: string[];
+  maps_url?: string | null;
+  provinsi_name?: string;
+  kabupaten_name?: string;
+  kecamatan_name?: string;
+  kelurahan_name?: string;
+}
+
+export interface SyncCompetitorPlacesPayload {
+  competitor_id?: number;
+  competitor_name?: string;
+  update_existing?: boolean;
+  places: SyncCompetitorPlaceInput[];
+}
+
+export interface SyncCompetitorPlacesResponse {
+  data: CompetitorPlaceRecord[];
+  competitor: Competitor;
+  meta: {
+    created: number;
+    updated: number;
+    skipped: number;
+    total: number;
+  };
+}
+
 export type IslandGroup =
   | 'sumatera'
   | 'jawa'
@@ -1797,6 +1900,8 @@ interface ListRequestParams {
   month?: number;
   source?: string;
   island_group?: IslandGroup | string;
+  competitor_id?: number;
+  google_place_id?: string;
 }
 
 
@@ -1874,6 +1979,12 @@ function buildListQuery(params?: ListRequestParams): string {
   }
   if (params.island_group) {
     query.set('filter[island_group]', params.island_group);
+  }
+  if (params.competitor_id !== undefined) {
+    query.set('filter[competitor_id]', String(params.competitor_id));
+  }
+  if (params.google_place_id) {
+    query.set('filter[google_place_id]', params.google_place_id);
   }
 
   const queryString = query.toString();
@@ -3319,6 +3430,82 @@ export async function deleteExpedition(
     `/v1/modules/cmo/expeditions/${id}`,
     { method: 'DELETE' },
     'Failed to delete expedition'
+  );
+}
+
+export async function fetchCompetitors(
+  params?: ListRequestParams
+): Promise<CompetitorsListResponse> {
+  return requestJson<CompetitorsListResponse>(
+    `/v1/modules/cmo/competitors${buildListQuery(params)}`,
+    {},
+    'Failed to fetch competitors'
+  );
+}
+
+export async function createCompetitor(
+  payload: CompetitorPayload
+): Promise<{ data: Competitor }> {
+  return requestJson<{ data: Competitor }>(
+    '/v1/modules/cmo/competitors',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create competitor'
+  );
+}
+
+export async function updateCompetitor(
+  id: number,
+  payload: CompetitorPayload
+): Promise<{ data: Competitor }> {
+  return requestJson<{ data: Competitor }>(
+    `/v1/modules/cmo/competitors/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update competitor'
+  );
+}
+
+export async function deleteCompetitor(
+  id: number
+): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cmo/competitors/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete competitor'
+  );
+}
+
+export async function fetchCompetitorPlaces(
+  params?: ListRequestParams & {
+    competitor_id?: number;
+    google_place_id?: string;
+  }
+): Promise<CompetitorPlacesListResponse> {
+  return requestJson<CompetitorPlacesListResponse>(
+    `/v1/modules/cmo/competitor-places${buildListQuery(params)}`,
+    {},
+    'Failed to fetch competitor places'
+  );
+}
+
+export async function syncCompetitorPlaces(
+  payload: SyncCompetitorPlacesPayload
+): Promise<SyncCompetitorPlacesResponse> {
+  return requestJson<SyncCompetitorPlacesResponse>(
+    '/v1/modules/cmo/competitor-places/sync',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to sync competitor places'
   );
 }
 

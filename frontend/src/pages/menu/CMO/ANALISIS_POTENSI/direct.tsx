@@ -27,8 +27,9 @@ import {
 import { formatCapitalInput, formatWilayahShorthand } from '@/lib/utils';
 import { MarketPotentialMap } from '@/modules/CMO/MarketPotentialMap';
 import { CompetitorAnalysis } from '@/modules/CMO/CompetitorAnalysis';
+import { MasterCompetitorTab } from '@/modules/CMO/MasterCompetitorTab';
 
-type PotentialTab = 'wilayah' | 'kompetitor';
+type PotentialTab = 'wilayah' | 'kompetitor' | 'master-kompetitor';
 type RegionRecord = Provinsi | KabupatenKota | Kecamatan | Kelurahan;
 type RegionLevel = 'provinsi' | 'kabupaten' | 'kecamatan' | 'kelurahan';
 type MapSelection = {
@@ -471,6 +472,7 @@ export default function CmoAnalisisPotensiPage() {
         {([
           ['wilayah', 'Potensi Wilayah'],
           ['kompetitor', 'Potensi Kompetitor'],
+          ['master-kompetitor', 'Master Kompetitor'],
         ] as const).map(([tab, title]) => (
           <button
             key={tab}
@@ -580,8 +582,10 @@ export default function CmoAnalisisPotensiPage() {
             />
           </div>
         </section>
-      ) : (
+      ) : activeTab === 'kompetitor' ? (
         <CompetitorAnalysis provinces={provinsiRows} />
+      ) : (
+        <MasterCompetitorTab />
       )}
 
       <Modal

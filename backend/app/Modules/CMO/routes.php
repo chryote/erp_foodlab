@@ -1,6 +1,8 @@
 <?php
 
 use App\Modules\CMO\Controllers\CmoController;
+use App\Modules\CMO\Controllers\CompetitorController;
+use App\Modules\CMO\Controllers\CompetitorPlaceController;
 use App\Modules\CMO\Controllers\ExpeditionController;
 use App\Modules\CMO\Controllers\ExpeditionDeliveryFeeController;
 use App\Modules\CMO\Controllers\PaymentPacketContractController;
@@ -66,4 +68,20 @@ Route::prefix('cmo')->group(function () {
     Route::put('/payment-packet-contract-documents/{paymentPacketContractDocument}', [PaymentPacketContractDocumentController::class, 'update'])->name('api.modules.cmo.payment-packet-contract-documents.update');
     Route::patch('/payment-packet-contract-documents/{paymentPacketContractDocument}', [PaymentPacketContractDocumentController::class, 'update'])->name('api.modules.cmo.payment-packet-contract-documents.patch');
     Route::delete('/payment-packet-contract-documents/{paymentPacketContractDocument}', [PaymentPacketContractDocumentController::class, 'destroy'])->name('api.modules.cmo.payment-packet-contract-documents.destroy');
+
+    Route::get('/competitors', [CompetitorController::class, 'index'])->name('api.modules.cmo.competitors.index');
+    Route::post('/competitors', [CompetitorController::class, 'store'])->name('api.modules.cmo.competitors.store');
+    Route::get('/competitors/{competitor}', [CompetitorController::class, 'show'])->name('api.modules.cmo.competitors.show');
+    Route::put('/competitors/{competitor}', [CompetitorController::class, 'update'])->name('api.modules.cmo.competitors.update');
+    Route::patch('/competitors/{competitor}', [CompetitorController::class, 'update'])->name('api.modules.cmo.competitors.patch');
+    Route::delete('/competitors/{competitor}', [CompetitorController::class, 'destroy'])->name('api.modules.cmo.competitors.destroy');
+
+    Route::post('/competitor-places/sync', [CompetitorPlaceController::class, 'sync'])->name('api.modules.cmo.competitor-places.sync');
+    Route::post('/competitor-places/consolidate-provinces', [CompetitorPlaceController::class, 'consolidateProvinces'])->name('api.modules.cmo.competitor-places.consolidate-provinces');
+    Route::get('/competitor-places', [CompetitorPlaceController::class, 'index'])->name('api.modules.cmo.competitor-places.index');
+    Route::post('/competitor-places', [CompetitorPlaceController::class, 'store'])->name('api.modules.cmo.competitor-places.store');
+    Route::get('/competitor-places/{competitorPlace}', [CompetitorPlaceController::class, 'show'])->name('api.modules.cmo.competitor-places.show');
+    Route::put('/competitor-places/{competitorPlace}', [CompetitorPlaceController::class, 'update'])->name('api.modules.cmo.competitor-places.update');
+    Route::patch('/competitor-places/{competitorPlace}', [CompetitorPlaceController::class, 'update'])->name('api.modules.cmo.competitor-places.patch');
+    Route::delete('/competitor-places/{competitorPlace}', [CompetitorPlaceController::class, 'destroy'])->name('api.modules.cmo.competitor-places.destroy');
 });
