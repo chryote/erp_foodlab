@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\IslandGroup;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Http\Requests\WilayahBoundaryRequest;
 use App\Http\Resources\KabupatenKotaResource;
@@ -36,10 +37,11 @@ class WilayahController extends Controller
         $query = IndexQuery::make(Provinsi::class, $request)
             ->allowedFilters([
                 AllowedFilter::exact('code'),
+                AllowedFilter::exact('island_group'),
                 $this->searchFilter(['name', 'shorthand', 'code']),
                 $this->sumPopulationMoreThanFilter(),
             ])
-            ->allowedSorts(self::ALLOWED_SORTS)
+            ->allowedSorts([...self::ALLOWED_SORTS, 'island_group'])
             ->defaultSort('name', 'id');
 
         if (IndexQuery::isPaginated($request)) {
@@ -153,6 +155,15 @@ class WilayahController extends Controller
 
         return response()->json([
             'data' => $collection,
+        ]);
+    }
+
+    public function enums(): JsonResponse
+    {
+        return response()->json([
+            'data' => [
+                'island_group' => IslandGroup::options(),
+            ],
         ]);
     }
 

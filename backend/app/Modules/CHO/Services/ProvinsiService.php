@@ -137,6 +137,7 @@ class ProvinsiService
         return IndexQuery::make(Provinsi::class, $request)
             ->allowedFilters([
                 AllowedFilter::exact('code'),
+                AllowedFilter::exact('island_group'),
                 AllowedFilter::callback('search', function (Builder $query, mixed $value): void {
                     $escaped = IndexQuery::escapeLike($value);
                     if ($escaped === null) {
@@ -150,7 +151,7 @@ class ProvinsiService
                     });
                 }),
             ])
-            ->allowedSorts(['id', 'code', 'name', 'shorthand', 'sum_population', 'created_at'])
+            ->allowedSorts(['id', 'code', 'name', 'shorthand', 'island_group', 'sum_population', 'created_at'])
             ->allowedIncludes(['kabupatenKotas'])
             ->defaultSort('name', 'id');
     }

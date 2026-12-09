@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\IslandGroup;
 use App\Enums\KabupatenKotaType;
 use App\Models\KabupatenKota;
 use App\Models\Kecamatan;
@@ -73,6 +74,15 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
 
         expect(Provinsi::query()->count())->toBe(38)
             ->and(Provinsi::query()->whereNotNull('sum_population')->count())->toBe(38)
+            ->and(Provinsi::query()->whereNotNull('island_group')->count())->toBe(38)
+            ->and(Provinsi::query()->where('island_group', IslandGroup::SUMATERA)->count())->toBe(10)
+            ->and(Provinsi::query()->where('island_group', IslandGroup::JAWA)->count())->toBe(6)
+            ->and(Provinsi::query()->where('island_group', IslandGroup::BALI)->count())->toBe(1)
+            ->and(Provinsi::query()->where('island_group', IslandGroup::LOMBOK)->count())->toBe(2)
+            ->and(Provinsi::query()->where('island_group', IslandGroup::KALIMANTAN)->count())->toBe(5)
+            ->and(Provinsi::query()->where('island_group', IslandGroup::SULAWESI)->count())->toBe(6)
+            ->and(Provinsi::query()->where('island_group', IslandGroup::MALUKU)->count())->toBe(2)
+            ->and(Provinsi::query()->where('island_group', IslandGroup::PAPUA)->count())->toBe(6)
             ->and(KabupatenKota::query()->count())->toBe(514)
             ->and(KabupatenKota::query()->whereNotNull('sum_population')->count())->toBe(514)
             ->and(KabupatenKota::query()->where('type', KabupatenKotaType::Kabupaten)->count())->toBe(416)
@@ -96,7 +106,14 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
             ->and($bandung->provinsi->code)->toBe('32')
             ->and($bandung->provinsi->name)->toBe('Jawa Barat')
             ->and($bandung->provinsi->shorthand)->toBe('JaBar')
+            ->and($bandung->provinsi->island_group)->toBe(IslandGroup::JAWA)
             ->and($bandung->provinsi->sum_population)->toBeGreaterThan(0);
+
+        expect(Provinsi::query()->where('code', '51')->value('island_group'))->toBe(IslandGroup::BALI)
+            ->and(Provinsi::query()->where('code', '52')->value('island_group'))->toBe(IslandGroup::LOMBOK)
+            ->and(Provinsi::query()->where('code', '53')->value('island_group'))->toBe(IslandGroup::LOMBOK)
+            ->and(Provinsi::query()->where('code', '81')->value('island_group'))->toBe(IslandGroup::MALUKU)
+            ->and(Provinsi::query()->where('code', '91')->value('island_group'))->toBe(IslandGroup::PAPUA);
 
         $kelurahan = Kelurahan::query()
             ->with('kecamatan.kabupatenKota.provinsi')
@@ -411,6 +428,54 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
             ->assertJsonPath('data.0.id', $kelLarge->id)
             ->assertJsonPath('data.1.id', $kelMid->id)
             ->assertJsonPath('data.2.id', $kelSmall->id);
+    });
+
+    it('exposes island_group enum and filters and sorts provinsi by island_group', function () {
+        actingAsErpUser();
+        Cache::flush();
+
+        $this->getJson('/api/v1/wilayah/enums')
+            ->assertOk()
+            ->assertJsonCount(8, 'data.island_group')
+            ->assertJsonPath('data.island_group.0.value', 'sumatera')
+            ->assertJsonPath('data.island_group.2.value', 'bali')
+            ->assertJsonPath('data.island_group.3.value', 'lombok')
+            ->assertJsonPath('data.island_group.6.value', 'maluku');
+
+        $provSumatera = Provinsi::factory()->create(['name' => 'Aceh Test', 'island_group' => IslandGroup::SUMATERA]);
+        $provBali = Provinsi::factory()->create(['name' => 'Bali Test', 'island_group' => IslandGroup::BALI]);
+        $provLombok = Provinsi::factory()->create(['name' => 'NTB Test', 'island_group' => IslandGroup::LOMBOK]);
+
+        // Warm unfiltered cache first
+        $this->getJson('/api/v1/wilayah/provinsi')
+            ->assertOk()
+            ->assertJsonCount(3, 'data')
+            ->assertJsonPath('data.0.island_group', 'sumatera')
+            ->assertJsonPath('data.0.island_group_label', 'Sumatera');
+
+        // Filter via Spatie filter[island_group] and flat alias
+        $this->getJson('/api/v1/wilayah/provinsi?filter[island_group]=lombok')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $provLombok->id);
+
+        $this->getJson('/api/v1/wilayah/provinsi?island_group=bali')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $provBali->id);
+
+        // Sort by island_group (alphabetical: bali, lombok, sumatera)
+        $this->getJson('/api/v1/wilayah/provinsi?sort=island_group')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $provBali->id)
+            ->assertJsonPath('data.1.id', $provLombok->id)
+            ->assertJsonPath('data.2.id', $provSumatera->id);
+
+        $this->getJson('/api/v1/wilayah/provinsi?sort=-island_group')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $provSumatera->id)
+            ->assertJsonPath('data.1.id', $provLombok->id)
+            ->assertJsonPath('data.2.id', $provBali->id);
     });
 
     it('reads compressed GeoJSON boundaries from boundaries.sqlite', function () {

@@ -52,10 +52,13 @@ describe('CHO Manajemen Wilayah CRUD API', function () {
         // 1. Provinsi CRUD (code stays null, shorthand auto-generated when omitted)
         $provCreate = $this->postJson('/api/v1/modules/cho/wilayah/provinsi', [
             'name' => '  Jawa   Barat  ',
+            'island_group' => 'jawa',
             'sum_population' => 49565200,
         ])->assertCreated()
             ->assertJsonPath('data.name', 'Jawa Barat')
             ->assertJsonPath('data.shorthand', 'JaBar')
+            ->assertJsonPath('data.island_group', 'jawa')
+            ->assertJsonPath('data.island_group_label', 'Jawa')
             ->assertJsonPath('data.code', null)
             ->assertJsonPath('data.sum_population', 49565200);
 
@@ -63,28 +66,42 @@ describe('CHO Manajemen Wilayah CRUD API', function () {
         expect(Cache::has(ProvinsiService::CACHE_KEY_LIST))->toBeFalse();
         $this->getJson('/api/v1/wilayah/provinsi')->assertOk()->assertJsonCount(1, 'data');
 
+        // Filter by island_group and check CHO enums include island_group
+        $this->getJson('/api/v1/modules/cho/wilayah/provinsi?filter[island_group]=jawa')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $provId);
+
+        $this->getJson('/api/v1/modules/cho/enums')
+            ->assertOk()
+            ->assertJsonCount(8, 'data.island_group');
+
         // Search by shorthand works
         $this->getJson('/api/v1/modules/cho/wilayah/provinsi?filter[search]=JaBar')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $provId);
 
-        // Partial PATCH updates only sum_population while keeping name and shorthand
+        // Partial PATCH updates only sum_population while keeping name, shorthand, and island_group
         $this->patchJson("/api/v1/modules/cho/wilayah/provinsi/{$provId}", [
             'sum_population' => 50000000,
         ])->assertOk()
             ->assertJsonPath('data.name', 'Jawa Barat')
             ->assertJsonPath('data.shorthand', 'JaBar')
+            ->assertJsonPath('data.island_group', 'jawa')
             ->assertJsonPath('data.sum_population', 50000000);
 
-        // PUT updates name, custom shorthand, and allows clearing sum_population to null
+        // PUT updates name, custom shorthand, and allows clearing island_group and sum_population to null
         $this->putJson("/api/v1/modules/cho/wilayah/provinsi/{$provId}", [
             'name' => 'Jawa Barat Updated',
             'shorthand' => '  JBR  ',
+            'island_group' => '',
             'sum_population' => '',
         ])->assertOk()
             ->assertJsonPath('data.name', 'Jawa Barat Updated')
             ->assertJsonPath('data.shorthand', 'JBR')
+            ->assertJsonPath('data.island_group', null)
+            ->assertJsonPath('data.island_group_label', null)
             ->assertJsonPath('data.sum_population', null);
 
         // 2. Kabupaten/Kota CRUD (code & type stay null, shorthand auto-generated)
@@ -195,11 +212,16 @@ describe('CHO Manajemen Wilayah CRUD API', function () {
             'name' => '  100%   JAWA TIMUR ',
         ])->assertUnprocessable()->assertJsonValidationErrors(['name']);
 
-        // Negative sum_population rejected with 422
+        // Negative sum_population and invalid island_group rejected with 422
         $this->postJson('/api/v1/modules/cho/wilayah/provinsi', [
             'name' => 'Kalimantan Barat',
             'sum_population' => -5,
         ])->assertUnprocessable()->assertJsonValidationErrors(['sum_population']);
+
+        $this->postJson('/api/v1/modules/cho/wilayah/provinsi', [
+            'name' => 'Kalimantan Barat',
+            'island_group' => 'atlantis',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['island_group']);
 
         // LIKE escaping on search
         $this->getJson('/api/v1/modules/cho/wilayah/provinsi?filter[search]='.urlencode('100%'))

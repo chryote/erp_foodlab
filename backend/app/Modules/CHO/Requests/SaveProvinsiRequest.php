@@ -2,10 +2,12 @@
 
 namespace App\Modules\CHO\Requests;
 
+use App\Enums\IslandGroup;
 use App\Models\Provinsi;
 use App\Support\InputNormalizer;
 use App\Support\WriteGuard;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class SaveProvinsiRequest extends FormRequest
@@ -29,6 +31,12 @@ class SaveProvinsiRequest extends FormRequest
                 : null;
         }
 
+        if ($this->has('island_group') && ($this->input('island_group') === null || is_string($this->input('island_group')))) {
+            $rawIsland = $this->input('island_group');
+            $trimmedIsland = $rawIsland !== null ? trim($rawIsland) : '';
+            $normalized['island_group'] = $trimmedIsland === '' ? null : mb_strtolower($trimmedIsland);
+        }
+
         if ($this->has('sum_population') && $this->input('sum_population') === '') {
             $normalized['sum_population'] = null;
         }
@@ -48,6 +56,7 @@ class SaveProvinsiRequest extends FormRequest
         return [
             'name' => [...$presence, 'string', 'max:100'],
             'shorthand' => ['sometimes', 'nullable', 'string', 'max:50'],
+            'island_group' => ['sometimes', 'nullable', Rule::enum(IslandGroup::class)],
             'sum_population' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:999999999999'],
         ];
     }
@@ -100,6 +109,12 @@ class SaveProvinsiRequest extends FormRequest
         if (array_key_exists('shorthand', $validated)) {
             $validated['shorthand'] = $validated['shorthand'] !== null
                 ? InputNormalizer::nullableText((string) $validated['shorthand'])
+                : null;
+        }
+
+        if (array_key_exists('island_group', $validated)) {
+            $validated['island_group'] = $validated['island_group'] !== null
+                ? (string) $validated['island_group']
                 : null;
         }
 

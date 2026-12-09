@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Enums\IslandGroup;
 use App\Enums\KabupatenKotaType;
 use App\Http\Controllers\WilayahController;
 use App\Support\WilayahShorthand;
@@ -57,18 +58,25 @@ class WilayahSeeder extends Seeder
             $provinsiIds = $this->seedAndNormalizeLevel(
                 table: 'provinsi',
                 rows: $provinsi,
-                selectColumns: ['id', 'code', 'name', 'shorthand'],
+                selectColumns: ['id', 'code', 'name', 'shorthand', 'island_group'],
                 mapInsertRow: fn (array $row): array => [
                     'code' => $row['code'],
                     'name' => $row['name'],
                     'shorthand' => WilayahShorthand::generate($row['name']),
+                    'island_group' => IslandGroup::fromProvinsiCode($row['code'])?->value,
                     'sum_population' => $populationByCode[$row['code']] ?? null,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ],
-                mapExpectedAttributes: fn (array $row): array => [
-                    'name' => $row['name'],
-                ],
+                mapExpectedAttributes: function (array $row): array {
+                    $expected = ['name' => $row['name']];
+                    $islandGroup = IslandGroup::fromProvinsiCode($row['code'])?->value;
+                    if ($islandGroup !== null) {
+                        $expected['island_group'] = $islandGroup;
+                    }
+
+                    return $expected;
+                },
                 loadIds: true,
                 now: $now,
             );

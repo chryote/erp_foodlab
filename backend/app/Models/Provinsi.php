@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\IslandGroup;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -17,6 +18,7 @@ class Provinsi extends Model
         'code',
         'name',
         'shorthand',
+        'island_group',
         'sum_population',
     ];
 
@@ -27,6 +29,7 @@ class Provinsi extends Model
     protected function casts(): array
     {
         return [
+            'island_group' => IslandGroup::class,
             'sum_population' => 'integer',
         ];
     }
