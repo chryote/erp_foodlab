@@ -28,6 +28,7 @@ import {
   type EmploymentStatusPayload,
   type Holiday,
   type HolidayPayload,
+  type IslandGroup,
   type KabupatenKota,
   type KabupatenKotaPayload,
   type Kecamatan,
@@ -147,6 +148,16 @@ export const DEFAULT_CHO_ENUMS: ChoEnums = {
     { value: 'transkrip', nama: 'Transkrip Nilai', allowed_formats: ['.pdf', '.jpg', '.jpeg', '.png'] },
     { value: 'kontrak_kerja', nama: 'Kontrak Kerja', allowed_formats: ['.pdf'] },
     { value: 'sertifikat', nama: 'Sertifikat', allowed_formats: ['.pdf', '.jpg', '.jpeg', '.png'] },
+  ],
+  island_group: [
+    { value: 'sumatera', nama: 'Sumatera' },
+    { value: 'jawa', nama: 'Jawa' },
+    { value: 'bali', nama: 'Bali' },
+    { value: 'lombok', nama: 'Lombok' },
+    { value: 'kalimantan', nama: 'Kalimantan' },
+    { value: 'sulawesi', nama: 'Sulawesi' },
+    { value: 'maluku', nama: 'Maluku' },
+    { value: 'papua', nama: 'Papua' },
   ],
 };
 
@@ -2181,6 +2192,7 @@ export function useManajemenWilayahCrudResource(
   enabled: boolean,
   options: {
     activeTab: ManajemenWilayahLevel;
+    islandGroup?: IslandGroup | null;
     provinsiId: number | null;
     kabupatenKotaId: number | null;
     kecamatanId: number | null;
@@ -2190,6 +2202,7 @@ export function useManajemenWilayahCrudResource(
   const queryClient = useQueryClient();
   const [mutationError, setMutationError] = useState<string | null>(null);
   const searchTrimmed = options.search?.trim() ?? '';
+  const enumsResource = useChoEnumsResource(enabled);
 
   const provinsiQuery = useQuery<Provinsi[]>({
     queryKey: choQueryKeys.wilayahProvinsi,
@@ -2414,17 +2427,24 @@ export function useManajemenWilayahCrudResource(
 
   const allProvinsi = provinsiQuery.data ?? [];
   const filteredProvinsi = useMemo(() => {
-    if (!searchTrimmed) {
-      return allProvinsi;
-    }
+    const islandFilter = options.islandGroup ?? null;
     const needle = searchTrimmed.toLowerCase();
-    return allProvinsi.filter(
-      (item) =>
+
+    return allProvinsi.filter((item) => {
+      if (islandFilter && item.island_group !== islandFilter) {
+        return false;
+      }
+      if (!needle) {
+        return true;
+      }
+      return (
         item.name.toLowerCase().includes(needle) ||
         (item.shorthand ?? '').toLowerCase().includes(needle) ||
-        (item.code ?? '').toLowerCase().includes(needle)
-    );
-  }, [allProvinsi, searchTrimmed]);
+        (item.code ?? '').toLowerCase().includes(needle) ||
+        (item.island_group_label ?? '').toLowerCase().includes(needle)
+      );
+    });
+  }, [allProvinsi, options.islandGroup, searchTrimmed]);
 
   const loading =
     provinsiQuery.isLoading ||
@@ -2452,6 +2472,8 @@ export function useManajemenWilayahCrudResource(
 
   return {
     allProvinsi,
+    islandGroupOptions:
+      enumsResource.enums.island_group ?? DEFAULT_CHO_ENUMS.island_group ?? [],
     provinsiList: filteredProvinsi,
     kabupatenList: kabupatenQuery.data ?? [],
     kecamatanList: kecamatanQuery.data ?? [],

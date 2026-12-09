@@ -1084,6 +1084,7 @@ CREATE TABLE `provinsi` (
   `code` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `shorthand` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `island_group` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -1092,7 +1093,8 @@ CREATE TABLE `provinsi` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `provinsi_code_active_unique` (`code`,`active_flag`),
   KEY `provinsi_del_name_id_idx` (`deleted_at`,`name`,`id`),
-  KEY `provinsi_del_code_id_idx` (`deleted_at`,`code`,`id`)
+  KEY `provinsi_del_code_id_idx` (`deleted_at`,`code`,`id`),
+  KEY `provinsi_del_island_name_id_idx` (`deleted_at`,`island_group`,`name`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `role_has_permissions`;
@@ -1292,5 +1294,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (89,'2026_12_08_100
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (90,'2026_12_08_131500_add_is_reorder_to_payment_packets_table',65);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (91,'2026_12_08_100000_make_wilayah_code_and_type_nullable',66);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (92,'2026_12_08_110000_add_shorthand_to_wilayah_tables',67);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (93,'2026_12_09_100000_add_island_group_to_provinsi_table',68);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

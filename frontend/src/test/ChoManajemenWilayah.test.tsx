@@ -98,6 +98,8 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
         code: '32',
         name: 'Jawa Barat',
         shorthand: 'JaBar',
+        island_group: 'jawa',
+        island_group_label: 'Jawa',
         sum_population: 49000000,
       },
     ];
@@ -152,6 +154,8 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
         code: null,
         name: payload.name,
         shorthand: payload.shorthand ?? 'JaTim',
+        island_group: payload.island_group ?? null,
+        island_group_label: payload.island_group === 'jawa' ? 'Jawa' : null,
         sum_population: payload.sum_population ?? null,
       };
       provinsiStore = [...provinsiStore, created];
@@ -168,6 +172,16 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
                   payload.shorthand !== undefined
                     ? payload.shorthand
                     : item.shorthand,
+                island_group:
+                  payload.island_group !== undefined
+                    ? payload.island_group
+                    : item.island_group,
+                island_group_label:
+                  payload.island_group !== undefined
+                    ? payload.island_group === 'jawa'
+                      ? 'Jawa'
+                      : null
+                    : item.island_group_label,
                 sum_population:
                   payload.sum_population !== undefined
                     ? payload.sum_population
@@ -297,9 +311,9 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
     expect(modal).toBeInTheDocument();
     expect(await within(modal).findByText('Jawa Barat')).toBeInTheDocument();
 
-    // Form exposes name, shorthand (Singkatan), and sum_population inputs
+    // Form exposes name, shorthand (Singkatan), sum_population, and island_group (Gugus Pulau) inputs
     const form = within(modal).getByTestId('manajemen-wilayah-crud-modal-form');
-    expect(form.querySelectorAll('input, select, textarea')).toHaveLength(3);
+    expect(form.querySelectorAll('input, select, textarea')).toHaveLength(4);
     expect(
       within(form).getByLabelText('Nama Provinsi')
     ).toBeInTheDocument();
@@ -309,14 +323,20 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
     expect(
       within(form).getByLabelText('Jumlah Penduduk')
     ).toBeInTheDocument();
+    expect(
+      within(form).getByLabelText('Gugus Pulau')
+    ).toBeInTheDocument();
     expect(within(modal).getByText('JaBar')).toBeInTheDocument();
 
-    // Create Provinsi (leave Singkatan blank -> backend auto-generates)
+    // Create Provinsi (leave Singkatan blank -> backend auto-generates, select Gugus Pulau = jawa)
     fireEvent.change(within(form).getByLabelText('Nama Provinsi'), {
       target: { value: 'Jawa Timur' },
     });
     fireEvent.change(within(form).getByLabelText('Jumlah Penduduk'), {
       target: { value: '41000000' },
+    });
+    fireEvent.change(within(form).getByLabelText('Gugus Pulau'), {
+      target: { value: 'jawa' },
     });
     fireEvent.click(within(form).getByRole('button', { name: 'Tambah' }));
     fireEvent.click(
@@ -326,19 +346,35 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
     await waitFor(() => {
       expect(apiClient.createChoProvinsi).toHaveBeenCalledWith({
         name: 'Jawa Timur',
+        island_group: 'jawa',
         sum_population: 41000000,
       });
     });
     expect(await within(modal).findByText('Jawa Timur')).toBeInTheDocument();
     expect(within(modal).getByText('JaTim')).toBeInTheDocument();
 
-    // Edit Provinsi and customize Singkatan
+    // Filter Provinsi by Gugus Pulau
+    fireEvent.change(
+      within(modal).getByTestId('manajemen-wilayah-filter-island-group'),
+      { target: { value: 'bali' } }
+    );
+    expect(within(modal).queryByText('Jawa Timur')).not.toBeInTheDocument();
+    fireEvent.change(
+      within(modal).getByTestId('manajemen-wilayah-filter-island-group'),
+      { target: { value: '' } }
+    );
+    expect(await within(modal).findByText('Jawa Timur')).toBeInTheDocument();
+
+    // Edit Provinsi and customize Singkatan + clear Gugus Pulau
     fireEvent.click(within(modal).getByTestId('edit-row-2'));
     fireEvent.change(within(form).getByLabelText('Nama Provinsi'), {
       target: { value: 'Jawa Timur Baru' },
     });
     fireEvent.change(within(form).getByLabelText('Singkatan'), {
       target: { value: 'JTB' },
+    });
+    fireEvent.change(within(form).getByLabelText('Gugus Pulau'), {
+      target: { value: '' },
     });
     fireEvent.click(within(form).getByRole('button', { name: 'Perbarui' }));
     fireEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
@@ -347,6 +383,7 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
       expect(apiClient.updateChoProvinsi).toHaveBeenCalledWith(2, {
         name: 'Jawa Timur Baru',
         shorthand: 'JTB',
+        island_group: null,
         sum_population: 41000000,
       });
     });

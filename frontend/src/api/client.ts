@@ -321,6 +321,7 @@ export interface ChoEnums {
   golongan_darah: EnumOption[];
   jenis_kelamin: EnumOption[];
   jenis_dokumen: DocumentTypeOption[];
+  island_group?: EnumOption[];
 }
 
 export interface EmployeePosition {
@@ -1300,11 +1301,27 @@ export interface ExpeditionsListResponse {
   };
 }
 
+export type IslandGroup =
+  | 'sumatera'
+  | 'jawa'
+  | 'bali'
+  | 'lombok'
+  | 'kalimantan'
+  | 'sulawesi'
+  | 'maluku'
+  | 'papua';
+
+export interface WilayahEnums {
+  island_group: EnumOption[];
+}
+
 export interface Provinsi {
   id: number;
   code: string | null;
   name: string;
   shorthand?: string | null;
+  island_group?: IslandGroup | null;
+  island_group_label?: string | null;
   sum_population?: number | null;
   created_at?: string;
   updated_at?: string;
@@ -1350,6 +1367,7 @@ export interface Kelurahan {
 export interface ProvinsiPayload {
   name: string;
   shorthand?: string | null;
+  island_group?: IslandGroup | null;
   sum_population?: number | null;
 }
 
@@ -1778,6 +1796,7 @@ interface ListRequestParams {
   year?: number;
   month?: number;
   source?: string;
+  island_group?: IslandGroup | string;
 }
 
 
@@ -1852,6 +1871,9 @@ function buildListQuery(params?: ListRequestParams): string {
   }
   if (params.source) {
     query.set('filter[source]', params.source);
+  }
+  if (params.island_group) {
+    query.set('filter[island_group]', params.island_group);
   }
 
   const queryString = query.toString();
@@ -3400,6 +3422,14 @@ export async function fetchCmoEnums(): Promise<{ data: CmoEnums }> {
     '/v1/modules/cmo/enums',
     {},
     'Failed to fetch CMO enums'
+  );
+}
+
+export async function fetchWilayahEnums(): Promise<{ data: WilayahEnums }> {
+  return requestJson<{ data: WilayahEnums }>(
+    '/v1/wilayah/enums',
+    {},
+    'Failed to fetch wilayah enums'
   );
 }
 
