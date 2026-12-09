@@ -1,10 +1,14 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CmoAnalisisPotensiPage from '@/pages/menu/CMO/ANALISIS_POTENSI/direct';
+import { formatWilayahShorthand } from '@/lib/utils';
+import { setTheme } from '@/lib/theme';
 
 const queryMocks = vi.hoisted(() => ({
-  provinceCalls: 0,
+  provinceCalls: [] as unknown[][],
   kabupatenCalls: [] as unknown[][],
+  kecamatanCalls: [] as unknown[][],
+  kelurahanCalls: [] as unknown[][],
   boundaryCalls: [] as unknown[][],
   emptyQuery: {
     data: { pages: [{ data: [], meta: { last_page: 1 } }] },
@@ -26,7 +30,17 @@ const queryMocks = vi.hoisted(() => ({
               id: 1,
               code: '32',
               name: 'Jawa Barat',
+              shorthand: 'JaBar',
+              island_group_label: 'Jawa',
               sum_population: 4_000,
+            },
+            {
+              id: 2,
+              code: '11',
+              name: 'Aceh',
+              shorthand: 'Aceh',
+              island_group_label: 'Sumatera',
+              sum_population: 1_000,
             },
           ],
           meta: { last_page: 1 },
@@ -52,6 +66,7 @@ const queryMocks = vi.hoisted(() => ({
               provinsi_id: 1,
               code: '32.73',
               name: 'Kota Bandung',
+              shorthand: 'Kota Bandung',
               sum_population: 2500,
             },
           ],
@@ -88,16 +103,22 @@ const queryMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/cmoResources', () => ({
-  useInfiniteProvinsiQuery: () => {
-    queryMocks.provinceCalls += 1;
+  useInfiniteProvinsiQuery: (...args: unknown[]) => {
+    queryMocks.provinceCalls.push(args);
     return queryMocks.provinceQuery;
   },
   useInfiniteKabupatenKotasQuery: (...args: unknown[]) => {
     queryMocks.kabupatenCalls.push(args);
     return args[0] === null ? queryMocks.emptyQuery : queryMocks.kabupatenQuery;
   },
-  useInfiniteKecamatansQuery: () => queryMocks.emptyQuery,
-  useInfiniteKelurahansQuery: () => queryMocks.emptyQuery,
+  useInfiniteKecamatansQuery: (...args: unknown[]) => {
+    queryMocks.kecamatanCalls.push(args);
+    return queryMocks.emptyQuery;
+  },
+  useInfiniteKelurahansQuery: (...args: unknown[]) => {
+    queryMocks.kelurahanCalls.push(args);
+    return queryMocks.emptyQuery;
+  },
   useWilayahBoundaryQuery: (...args: unknown[]) => {
     queryMocks.boundaryCalls.push(args);
     return queryMocks.boundaryQuery;
@@ -118,48 +139,166 @@ vi.mock('@/modules/CMO/WilayahBoundaryMap', () => ({
 }));
 
 describe('CMO potential analysis', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(() => {
-    queryMocks.provinceCalls = 0;
+    window.localStorage.setItem('erp_foodlab.theme', 'light');
+    queryMocks.provinceCalls = [];
     queryMocks.kabupatenCalls = [];
+    queryMocks.kecamatanCalls = [];
+    queryMocks.kelurahanCalls = [];
     queryMocks.boundaryCalls = [];
+  });
+
+  it('formats shorthand consistently while preserving DKI and DIY', () => {
+    expect(formatWilayahShorthand('JaBar')).toBe('Jabar');
+    expect(formatWilayahShorthand('PapSel')).toBe('Papsel');
+    expect(formatWilayahShorthand('DKI Jakarta')).toBe('DKI Jakarta');
+    expect(formatWilayahShorthand('DIY')).toBe('DIY');
+    expect(formatWilayahShorthand('NTT')).toBe('NTT');
+    expect(formatWilayahShorthand('NTB')).toBe('NTB');
+    expect(formatWilayahShorthand('Kota Bandung')).toBe('Kt. Bandung');
+    expect(formatWilayahShorthand('KOTA BANDUNG')).toBe('Kt. Bandung');
   });
 
   it('calculates potential from the entered population divisor', () => {
     render(<CmoAnalisisPotensiPage />);
 
     const sectionsGrid = screen.getByTestId('potential-sections-grid');
-    expect(sectionsGrid).toHaveClass('lg:grid-cols-4', 'gap-2');
+    expect(sectionsGrid).toHaveClass('md:grid-cols-4', 'gap-2');
     expect(within(sectionsGrid).getAllByRole('region')).toHaveLength(4);
     expect(within(sectionsGrid).queryByRole('heading')).not.toBeInTheDocument();
+    expect(queryMocks.provinceCalls[0]).toEqual([
+      '',
+      true,
+      'shorthand',
+      true,
+    ]);
+    expect(queryMocks.kabupatenCalls[0]).toEqual([
+      null,
+      '',
+      false,
+      'shorthand',
+      true,
+    ]);
+    expect(queryMocks.kecamatanCalls[0]).toEqual([
+      null,
+      '',
+      false,
+      'shorthand',
+      true,
+    ]);
+    expect(queryMocks.kelurahanCalls[0]).toEqual([
+      null,
+      '',
+      false,
+      'shorthand',
+      true,
+    ]);
     const provinceTable = screen.getByTestId('potential-provinsi-scroll');
+    expect(provinceTable).toHaveClass(
+      '[&_td]:border',
+      '[&_td:first-child]:bg-muted/40',
+      '[&_table]:table-auto',
+      '[&_th]:w-max',
+      '[&_td]:w-max',
+      '[&_th]:max-w-[12rem]',
+      '[&_td]:max-w-[12rem]',
+      'max-md:[&_table]:w-full',
+      'max-md:[&_td]:max-w-[8rem]',
+      '[&_th]:bg-muted',
+      '[&_th]:font-semibold',
+      '[&_th]:text-foreground',
+      '[&_th]:text-left',
+      '[&_td:nth-child(2)]:text-right',
+      '[&_th:last-child]:pl-1'
+    );
     const provinceRow = within(provinceTable).getByRole('row', {
-      name: /Jawa Barat/,
+      name: /Jabar/,
     });
+    const totalRow = within(provinceTable).getByRole('row', { name: /Total/ });
+    expect(totalRow).toHaveTextContent('5.000');
+    expect(totalRow).toHaveTextContent('0');
+    const provinceGroups = within(provinceTable).getAllByTestId(
+      'data-table-group-row'
+    );
+    expect(provinceGroups).toHaveLength(2);
+    expect(provinceGroups[0]).toHaveTextContent('Jawa');
+    expect(provinceGroups[1]).toHaveTextContent('Sumatera');
+    expect(within(provinceRow).getByText('Jabar')).toHaveClass(
+      'font-semibold'
+    );
+    expect(within(provinceRow).getByText('Jawa')).toHaveClass(
+      'font-normal',
+      'text-muted-foreground'
+    );
+    within(totalRow)
+      .getAllByRole('columnheader')
+      .forEach((header) =>
+        expect(header).toHaveClass('!bg-lime-100')
+      );
+    const totalHeaders = within(totalRow).getAllByRole('columnheader');
+    act(() => setTheme('dark'));
+    totalHeaders.forEach((header) =>
+      expect(header).toHaveClass('!bg-lime-900', '!text-lime-100')
+    );
+    act(() => setTheme('light'));
+    const actionsHeader = within(provinceTable).getByRole('columnheader', {
+      name: 'Aksi',
+    });
+    expect(
+      actionsHeader
+    ).toHaveAttribute('rowspan', '2');
+    expect(actionsHeader).toHaveClass('align-middle');
+    expect(actionsHeader).not.toHaveClass('align-top');
     const getPotentialCell = () =>
       within(provinceRow).getAllByRole('cell')[2];
-    expect(getPotentialCell()).toHaveTextContent('4.000');
+    expect(screen.getByTestId('population-divisor')).toHaveValue('10.000');
+    expect(getPotentialCell()).toHaveTextContent('0');
 
-    fireEvent.change(screen.getByTestId('population-divisor'), {
+    const divisorInput = screen.getByTestId('population-divisor');
+    expect(divisorInput).toHaveClass('text-right');
+    fireEvent.change(divisorInput, {
       target: { value: '1000' },
     });
 
+    expect(divisorInput).toHaveValue('1.000');
     expect(getPotentialCell()).toHaveTextContent('4');
+    expect(totalRow).toHaveTextContent('5');
+  });
+
+  it('shows the original API name in a tooltip when touched', async () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    render(<CmoAnalisisPotensiPage />);
+
+    fireEvent.touchStart(screen.getByText('Jabar'));
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Jawa Barat');
   });
 
   it('loads the next region level when a province row is selected', () => {
     render(<CmoAnalisisPotensiPage />);
 
-    const provinceRow = screen.getByRole('row', { name: /Jawa Barat/ });
+    const provinceRow = screen.getByRole('row', { name: /Jabar/ });
     fireEvent.click(provinceRow);
 
     expect(
       queryMocks.kabupatenCalls[queryMocks.kabupatenCalls.length - 1]
-    ).toEqual([1, '', true]);
+    ).toEqual([1, '', true, 'shorthand', true]);
     expect(provinceRow).toHaveAttribute('aria-selected', 'true');
     expect(provinceRow).toHaveClass('data-table-selected-row');
     expect(provinceRow).not.toHaveClass('dark:bg-gray-800');
     expect(screen.getByTestId('potential-provinsi-scroll')).toHaveClass(
-      '[&_th:last-child]:w-6',
+      '[&_th:last-child]:w-8',
       '[&_td:last-child]:p-0',
       '[&_td:last-child]:m-0'
     );
@@ -171,10 +310,13 @@ describe('CMO potential analysis', () => {
   it('requests the selected region boundary using the API level and code', () => {
     render(<CmoAnalisisPotensiPage />);
 
-    const provinceRow = screen.getByRole('row', { name: /Jawa Barat/ });
+    const provinceRow = screen.getByRole('row', { name: /Jabar/ });
     fireEvent.click(provinceRow);
 
-    const cityRow = screen.getByRole('row', { name: /Kota Bandung/ });
+    const cityRow = screen.getByRole('row', { name: /Kt\. Bandung/ });
+    expect(
+      screen.getByRole('columnheader', { name: /Kabupaten\/\s+Kota/ })
+    ).toBeInTheDocument();
     fireEvent.click(
       within(cityRow).getByRole('button', {
         name: 'Tampilkan peta Kota Bandung',
@@ -197,19 +339,21 @@ describe('CMO potential analysis', () => {
     ).toHaveClass('p-0');
   });
 
-  it('explains unavailable competitor and rating data', () => {
+  it('provides a competitor search form instead of the unavailable-data placeholder', () => {
     render(<CmoAnalisisPotensiPage />);
     fireEvent.click(screen.getByTestId('potential-tab-kompetitor'));
 
-    const sectionsGrid = screen.getByTestId('competitor-sections-grid');
-    expect(sectionsGrid).toHaveClass('lg:grid-cols-4', 'gap-2');
-    expect(within(sectionsGrid).getAllByRole('region')).toHaveLength(4);
-    expect(within(sectionsGrid).queryByRole('heading')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Nama kompetitor')).toBeInTheDocument();
     expect(
-      screen.getByText(/Data outlet kompetitor dan rating belum tersedia/)
+      screen.getByRole('button', { name: 'Cari kompetitor' })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('columnheader', { name: 'Jumlah outlet' })
-    ).toBeInTheDocument();
+      screen.queryByText(/Data outlet kompetitor dan rating belum tersedia/)
+    ).not.toBeInTheDocument();
+    const competitorGrid = screen.getByTestId('competitor-sections-grid');
+    expect(within(competitorGrid).getAllByRole('region')).toHaveLength(4);
+    expect(
+      within(competitorGrid).getByTestId('competitor-provinsi-empty')
+    ).toHaveTextContent('Cari kompetitor');
   });
 });

@@ -167,24 +167,41 @@ function getErrorMessage(err: unknown, fallback: string): string | null {
   return err instanceof Error ? err.message : fallback;
 }
 
-export function useInfiniteProvinsiQuery(search = '', enabled = false) {
+export function useInfiniteProvinsiQuery(
+  search = '',
+  enabled = false,
+  sortField: 'name' | 'shorthand' = 'name',
+  fetchAll = false
+) {
   const searchTerm = search.trim();
   return useInfiniteQuery({
-    queryKey: [...cmoQueryKeys.wilayahProvinsi, 'infinite', searchTerm],
+    queryKey: [
+      ...cmoQueryKeys.wilayahProvinsi,
+      'infinite',
+      searchTerm,
+      ...(fetchAll
+        ? [sortField, true]
+        : sortField === 'name'
+          ? []
+          : [sortField]),
+    ],
     queryFn: ({ pageParam }) =>
       fetchProvinsi({
-        page: pageParam,
-        per_page: WILAYAH_LIST_PAGE_SIZE,
+        ...(fetchAll
+          ? {}
+          : { page: pageParam, per_page: WILAYAH_LIST_PAGE_SIZE }),
         search: searchTerm || undefined,
-        sort: 'name,id',
+        sort: `${sortField},id`,
       }),
     initialPageParam: 1,
-    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
-      getNextCmoListPage(
-        lastPage,
-        lastPageParam,
-        WILAYAH_LIST_PAGE_SIZE
-      ),
+    getNextPageParam: fetchAll
+      ? () => undefined
+      : (lastPage, _allPages, lastPageParam) =>
+          getNextCmoListPage(
+            lastPage,
+            lastPageParam,
+            WILAYAH_LIST_PAGE_SIZE
+          ),
     enabled,
     staleTime: 5 * 60 * 1000,
   });
@@ -193,7 +210,9 @@ export function useInfiniteProvinsiQuery(search = '', enabled = false) {
 export function useInfiniteKabupatenKotasQuery(
   provinsiId: number | null,
   search = '',
-  enabled = false
+  enabled = false,
+  sortField: 'name' | 'shorthand' = 'name',
+  fetchAll = false
 ) {
   const searchTerm = search.trim();
   return useInfiniteQuery({
@@ -202,22 +221,30 @@ export function useInfiniteKabupatenKotasQuery(
       'infinite',
       provinsiId,
       searchTerm,
+      ...(fetchAll
+        ? [sortField, true]
+        : sortField === 'name'
+          ? []
+          : [sortField]),
     ],
     queryFn: ({ pageParam }) =>
       fetchKabupatenKotas({
         ...(provinsiId !== null ? { provinsi_id: provinsiId } : {}),
-        page: pageParam,
-        per_page: WILAYAH_LIST_PAGE_SIZE,
+        ...(fetchAll
+          ? {}
+          : { page: pageParam, per_page: WILAYAH_LIST_PAGE_SIZE }),
         search: searchTerm || undefined,
-        sort: 'name,id',
+        sort: `${sortField},id`,
       }),
     initialPageParam: 1,
-    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
-      getNextCmoListPage(
-        lastPage,
-        lastPageParam,
-        WILAYAH_LIST_PAGE_SIZE
-      ),
+    getNextPageParam: fetchAll
+      ? () => undefined
+      : (lastPage, _allPages, lastPageParam) =>
+          getNextCmoListPage(
+            lastPage,
+            lastPageParam,
+            WILAYAH_LIST_PAGE_SIZE
+          ),
     enabled,
     staleTime: 5 * 60 * 1000,
   });
@@ -226,7 +253,9 @@ export function useInfiniteKabupatenKotasQuery(
 export function useInfiniteKecamatansQuery(
   kabupatenKotaId: number | null,
   search = '',
-  enabled = false
+  enabled = false,
+  sortField: 'name' | 'shorthand' = 'name',
+  fetchAll = false
 ) {
   const searchTerm = search.trim();
   return useInfiniteQuery({
@@ -235,6 +264,11 @@ export function useInfiniteKecamatansQuery(
       'infinite',
       kabupatenKotaId,
       searchTerm,
+      ...(fetchAll
+        ? [sortField, true]
+        : sortField === 'name'
+          ? []
+          : [sortField]),
     ],
     queryFn: ({ pageParam }) => {
       if (kabupatenKotaId === null) {
@@ -242,19 +276,22 @@ export function useInfiniteKecamatansQuery(
       }
       return fetchKecamatans({
         kabupaten_kota_id: kabupatenKotaId,
-        page: pageParam,
-        per_page: WILAYAH_LIST_PAGE_SIZE,
+        ...(fetchAll
+          ? {}
+          : { page: pageParam, per_page: WILAYAH_LIST_PAGE_SIZE }),
         search: searchTerm || undefined,
-        sort: 'name,id',
+        sort: `${sortField},id`,
       });
     },
     initialPageParam: 1,
-    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
-      getNextCmoListPage(
-        lastPage,
-        lastPageParam,
-        WILAYAH_LIST_PAGE_SIZE
-      ),
+    getNextPageParam: fetchAll
+      ? () => undefined
+      : (lastPage, _allPages, lastPageParam) =>
+          getNextCmoListPage(
+            lastPage,
+            lastPageParam,
+            WILAYAH_LIST_PAGE_SIZE
+          ),
     enabled: enabled && kabupatenKotaId !== null,
     staleTime: 5 * 60 * 1000,
   });
@@ -263,7 +300,9 @@ export function useInfiniteKecamatansQuery(
 export function useInfiniteKelurahansQuery(
   kecamatanId: number | null,
   search = '',
-  enabled = false
+  enabled = false,
+  sortField: 'name' | 'shorthand' = 'name',
+  fetchAll = false
 ) {
   const searchTerm = search.trim();
   return useInfiniteQuery({
@@ -272,6 +311,11 @@ export function useInfiniteKelurahansQuery(
       'infinite',
       kecamatanId,
       searchTerm,
+      ...(fetchAll
+        ? [sortField, true]
+        : sortField === 'name'
+          ? []
+          : [sortField]),
     ],
     queryFn: ({ pageParam }) => {
       if (kecamatanId === null) {
@@ -279,19 +323,22 @@ export function useInfiniteKelurahansQuery(
       }
       return fetchKelurahans({
         kecamatan_id: kecamatanId,
-        page: pageParam,
-        per_page: WILAYAH_LIST_PAGE_SIZE,
+        ...(fetchAll
+          ? {}
+          : { page: pageParam, per_page: WILAYAH_LIST_PAGE_SIZE }),
         search: searchTerm || undefined,
-        sort: 'name,id',
+        sort: `${sortField},id`,
       });
     },
     initialPageParam: 1,
-    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
-      getNextCmoListPage(
-        lastPage,
-        lastPageParam,
-        WILAYAH_LIST_PAGE_SIZE
-      ),
+    getNextPageParam: fetchAll
+      ? () => undefined
+      : (lastPage, _allPages, lastPageParam) =>
+          getNextCmoListPage(
+            lastPage,
+            lastPageParam,
+            WILAYAH_LIST_PAGE_SIZE
+          ),
     enabled: enabled && kecamatanId !== null,
     staleTime: 5 * 60 * 1000,
   });
