@@ -58,11 +58,6 @@ export function MarketPotentialMap({
         ariaLabel={`Peta wilayah ${regionAddress}`}
         mapHeightClassName="h-full min-h-0 flex-1"
       />
-      {boundaryQuery.data && (
-        <p className="text-xs text-muted-foreground">
-          Menampilkan poligon batas administrasi {regionAddress}.
-        </p>
-      )}
     </div>
   )
 }

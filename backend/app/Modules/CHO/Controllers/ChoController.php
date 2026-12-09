@@ -5,6 +5,7 @@ namespace App\Modules\CHO\Controllers;
 use App\Enums\Agama;
 use App\Enums\AttendanceStatusEnum;
 use App\Enums\GolonganDarah;
+use App\Enums\IslandGroup;
 use App\Enums\JenisDokumen;
 use App\Enums\JenisKelamin;
 use App\Enums\PayrollGroup;
@@ -39,6 +40,7 @@ class ChoController extends Controller
                 'payroll_group' => PayrollGroup::options(),
                 'payroll_item_status' => PayrollItemStatus::options(),
                 'attendance_status' => AttendanceStatusEnum::options(),
+                'island_group' => IslandGroup::options(),
             ],
         ]);
     }

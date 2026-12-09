@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type {
+  IslandGroup,
   KabupatenKota,
   Kecamatan,
   Kelurahan,
@@ -117,6 +118,8 @@ export const ManajemenWilayahCrudModal: React.FC<
 > = ({ isOpen, onClose }) => {
   const [activeTab, setActiveTab] =
     useState<ManajemenWilayahLevel>('provinsi');
+  const [selectedIslandGroup, setSelectedIslandGroup] =
+    useState<IslandGroup | null>(null);
   const [selectedProvinsiId, setSelectedProvinsiId] = useState<number | null>(
     null
   );
@@ -131,6 +134,7 @@ export const ManajemenWilayahCrudModal: React.FC<
 
   const {
     allProvinsi,
+    islandGroupOptions,
     provinsiList,
     kabupatenList,
     kecamatanList,
@@ -153,6 +157,7 @@ export const ManajemenWilayahCrudModal: React.FC<
     removeKelurahan,
   } = useManajemenWilayahCrudResource(isOpen, {
     activeTab,
+    islandGroup: selectedIslandGroup,
     provinsiId: selectedProvinsiId,
     kabupatenKotaId: selectedKabupatenId,
     kecamatanId: selectedKecamatanId,
@@ -162,6 +167,7 @@ export const ManajemenWilayahCrudModal: React.FC<
   useEffect(() => {
     if (!isOpen) {
       setActiveTab('provinsi');
+      setSelectedIslandGroup(null);
       setSelectedProvinsiId(null);
       setSelectedKabupatenId(null);
       setSelectedKecamatanId(null);
@@ -170,9 +176,37 @@ export const ManajemenWilayahCrudModal: React.FC<
     }
   }, [isOpen, clearError]);
 
-  const provinsiFields = useMemo(
-    () => createWilayahFields<Provinsi>('Nama Provinsi', 'Contoh: Jawa Barat'),
-    []
+  const islandGroupSelectOptions = useMemo(
+    () =>
+      islandGroupOptions.map((opt) => ({
+        value: opt.value,
+        label: opt.nama,
+      })),
+    [islandGroupOptions]
+  );
+
+  const islandGroupLabelByValue = useMemo(
+    () => new Map(islandGroupOptions.map((opt) => [opt.value, opt.nama])),
+    [islandGroupOptions]
+  );
+
+  const provinsiFields = useMemo<CrudFieldConfig<Provinsi>[]>(
+    () => [
+      ...createWilayahFields<Provinsi>('Nama Provinsi', 'Contoh: Jawa Barat'),
+      {
+        key: 'island_group',
+        label: 'Gugus Pulau',
+        type: 'select',
+        optional: true,
+        placeholder: 'Pilih Gugus Pulau...',
+        options: islandGroupSelectOptions,
+        renderValue: (row) =>
+          row.island_group_label ??
+          islandGroupLabelByValue.get(row.island_group ?? '') ??
+          '-',
+      },
+    ],
+    [islandGroupSelectOptions, islandGroupLabelByValue]
   );
 
   const kabupatenFields = useMemo(
@@ -310,6 +344,23 @@ export const ManajemenWilayahCrudModal: React.FC<
       className="flex flex-col gap-2 rounded-lg border border-border bg-muted/20 p-3"
     >
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        {activeTab === 'provinsi' && (
+          <SelectInput
+            id="manajemen-wilayah-filter-island-group"
+            data-testid="manajemen-wilayah-filter-island-group"
+            label="Gugus Pulau"
+            placeholder="Semua Gugus Pulau..."
+            options={islandGroupSelectOptions}
+            value={selectedIslandGroup ?? ''}
+            onChange={(e) => {
+              clearError();
+              setSelectedIslandGroup(
+                e.target.value ? (e.target.value as IslandGroup) : null
+              );
+            }}
+          />
+        )}
+
         {activeTab !== 'provinsi' && (
           <SelectInput
             id="manajemen-wilayah-filter-provinsi"
@@ -590,7 +641,12 @@ export const ManajemenWilayahCrudModal: React.FC<
           handleInvalidPopulation();
           return;
         }
-        await createProvinsi(parsed);
+        const rawIsland = (values.island_group ?? '').trim();
+        await createProvinsi(
+          rawIsland
+            ? { ...parsed, island_group: rawIsland as IslandGroup }
+            : parsed
+        );
       }}
       onUpdate={async (id, values) => {
         const parsed = parseWilayahFormValues(values, 'update');
@@ -598,7 +654,11 @@ export const ManajemenWilayahCrudModal: React.FC<
           handleInvalidPopulation();
           return;
         }
-        await updateProvinsi(id, parsed);
+        const rawIsland = (values.island_group ?? '').trim();
+        await updateProvinsi(id, {
+          ...parsed,
+          island_group: rawIsland ? (rawIsland as IslandGroup) : null,
+        });
       }}
       onDelete={async (id) => {
         await removeProvinsi(id);

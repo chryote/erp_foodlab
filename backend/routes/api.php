@@ -83,6 +83,7 @@ Route::prefix('v1')->group(function () {
 
         // Wilayah Master Lookup (Provinsi, Kabupaten/Kota, Kecamatan, Kelurahan)
         Route::prefix('wilayah')->group(function () {
+            Route::get('/enums', [WilayahController::class, 'enums'])->name('api.wilayah.enums');
             Route::get('/provinsi', [WilayahController::class, 'provinsi'])->name('api.wilayah.provinsi');
             Route::get('/kabupaten-kotas', [WilayahController::class, 'kabupatenKotas'])->name('api.wilayah.kabupaten-kotas');
             Route::get('/kecamatans', [WilayahController::class, 'kecamatans'])->name('api.wilayah.kecamatans');
