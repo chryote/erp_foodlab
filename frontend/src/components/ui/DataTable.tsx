@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { ArrowDown, ArrowDownUp, ArrowUp, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useTheme } from '@/lib/theme';
 import {
   ShadcnTable,
   ShadcnTableBody,
@@ -178,6 +179,11 @@ export function DataTable<T>({
 }: DataTableProps<T>): React.ReactElement {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
+  const theme = useTheme();
+  const summaryHeaderThemeClass =
+    theme === 'dark'
+      ? '!bg-lime-900 !text-lime-100'
+      : '!bg-lime-100';
 
   useEffect(() => {
     if (stickyHeader && scrollContainerRef.current) {
@@ -360,7 +366,7 @@ export function DataTable<T>({
                       .map((column) => (
                         <th
                           key={`${column.key}-summary`}
-                          className="sticky top-10 z-10 h-10 !bg-lime-200 px-2 text-left align-middle font-medium text-muted-foreground"
+                          className={`sticky top-10 z-10 h-10 px-2 text-left align-middle font-medium text-muted-foreground ${summaryHeaderThemeClass}`}
                         >
                           {column.summary}
                         </th>

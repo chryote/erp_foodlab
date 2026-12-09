@@ -11,6 +11,8 @@ vi.mock('@/api/client');
 
 function installGoogleMapsMock() {
   const addedGeoJson: Array<Record<string, unknown>> = [];
+  const createdPolylines: Array<Record<string, unknown>> = [];
+  const styleCalls: unknown[] = [];
   const storedFeatures: Array<{
     props: Record<string, unknown>;
     getProperty: (name: string) => unknown;
@@ -51,7 +53,7 @@ function installGoogleMapsMock() {
           storedFeatures.splice(idx, 1);
         }
       },
-      setStyle: vi.fn(),
+      setStyle: (style: unknown) => styleCalls.push(style),
       addListener: (
         event: string,
         handler: (e: { feature?: { getProperty: (name: string) => unknown } }) => void
@@ -80,6 +82,14 @@ function installGoogleMapsMock() {
     extend() {}
   }
 
+  class MockPolyline {
+    constructor(options: Record<string, unknown>) {
+      createdPolylines.push(options);
+    }
+
+    setMap() {}
+  }
+
   (
     window as unknown as {
       google?: { maps?: unknown };
@@ -88,6 +98,8 @@ function installGoogleMapsMock() {
     maps: {
       Map: MockMap,
       Marker: class {},
+      Polyline: MockPolyline,
+      SymbolPath: { CIRCLE: 'CIRCLE' },
       LatLngBounds: MockLatLngBounds,
       Geocoder: class {},
     },
@@ -95,7 +107,22 @@ function installGoogleMapsMock() {
 
   return {
     addedGeoJson,
+    createdPolylines,
     storedFeatures,
+    getActiveFeatureStyle: () => {
+      const style = styleCalls[styleCalls.length - 1];
+      if (typeof style !== 'function') {
+        return null;
+      }
+
+      return (
+        style as (feature: {
+          getProperty: (name: string) => unknown;
+        }) => Record<string, unknown>
+      )({
+        getProperty: (name) => (name === '__role' ? 'active' : undefined),
+      });
+    },
     getFitBoundsCalls: () => fitBoundsCalls,
     triggerPolygonClick: (props: Record<string, unknown>) => {
       (listeners.click ?? []).forEach((handler) =>
@@ -287,6 +314,83 @@ describe('CMO Batas Wilayah page', () => {
         level: 'kabupaten_kota',
         parent_code: '32',
       });
+    });
+    await waitFor(() => {
+      expect(mapMock.createdPolylines.length).toBeGreaterThan(0);
+    });
+    expect(mapMock.createdPolylines[0]).toMatchObject({
+      clickable: false,
+      strokeWeight: 1,
+      strokeOpacity: 1,
+      icons: undefined,
+    });
+    expect(
+      screen.getByTestId('wilayah-outline-style-solid')
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(mapMock.getActiveFeatureStyle()).toMatchObject({
+      fillOpacity: 0,
+      strokeOpacity: 0,
+      strokeWeight: 0,
+    });
+
+    const initialSolidCount = mapMock.createdPolylines.length;
+    fireEvent.click(screen.getByTestId('wilayah-outline-style-dot'));
+    await waitFor(() => {
+      expect(mapMock.createdPolylines.length).toBeGreaterThan(
+        initialSolidCount
+      );
+    });
+    expect(
+      mapMock.createdPolylines[mapMock.createdPolylines.length - 1]
+    ).toMatchObject({
+      strokeWeight: 1,
+      strokeOpacity: 0,
+      icons: [
+        {
+          repeat: '5px',
+          icon: { path: 'CIRCLE', scale: 0.65 },
+        },
+      ],
+    });
+
+    const dotCount = mapMock.createdPolylines.length;
+    fireEvent.click(screen.getByTestId('wilayah-outline-style-solid'));
+    await waitFor(() => {
+      expect(mapMock.createdPolylines.length).toBeGreaterThan(dotCount);
+    });
+    expect(
+      mapMock.createdPolylines[mapMock.createdPolylines.length - 1]
+    ).toMatchObject({
+      strokeWeight: 1,
+      strokeOpacity: 1,
+      icons: undefined,
+    });
+
+    const widthControl = screen.getByTestId('wilayah-outline-width');
+    expect(widthControl).toHaveValue('1');
+    const solidCount = mapMock.createdPolylines.length;
+    fireEvent.change(widthControl, { target: { value: '3' } });
+    await waitFor(() => {
+      expect(mapMock.createdPolylines.length).toBeGreaterThan(solidCount);
+    });
+    expect(
+      mapMock.createdPolylines[mapMock.createdPolylines.length - 1]
+    ).toMatchObject({ strokeWeight: 3, strokeOpacity: 1 });
+    expect(
+      screen.getByTestId('wilayah-outline-width-value')
+    ).toHaveTextContent('3px');
+
+    const thickerSolidCount = mapMock.createdPolylines.length;
+    fireEvent.click(screen.getByTestId('wilayah-outline-style-dash'));
+    await waitFor(() => {
+      expect(mapMock.createdPolylines.length).toBeGreaterThan(thickerSolidCount);
+    });
+    expect(
+      mapMock.createdPolylines[mapMock.createdPolylines.length - 1]
+    ).toMatchObject({
+      strokeWeight: 3,
+      strokeOpacity: 0,
+      icons: [{ icon: { strokeWeight: 3 } }],
     });
 
     // Select Kabupaten -> Kecamatan -> Kelurahan
