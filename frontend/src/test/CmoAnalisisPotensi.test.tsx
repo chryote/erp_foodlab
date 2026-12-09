@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CmoAnalisisPotensiPage from '@/pages/menu/CMO/ANALISIS_POTENSI/direct';
 import { formatWilayahShorthand } from '@/lib/utils';
 import { setTheme } from '@/lib/theme';
+import { compareIslandGroupLabels } from '@/modules/CMO/islandGroupUtils';
 
 const queryMocks = vi.hoisted(() => ({
   provinceCalls: [] as unknown[][],
@@ -27,20 +28,20 @@ const queryMocks = vi.hoisted(() => ({
         {
           data: [
             {
-              id: 1,
-              code: '32',
-              name: 'Jawa Barat',
-              shorthand: 'JaBar',
-              island_group_label: 'Jawa',
-              sum_population: 4_000,
-            },
-            {
               id: 2,
               code: '11',
               name: 'Aceh',
               shorthand: 'Aceh',
               island_group_label: 'Sumatera',
               sum_population: 1_000,
+            },
+            {
+              id: 1,
+              code: '32',
+              name: 'Jawa Barat',
+              shorthand: 'JaBar',
+              island_group_label: 'Jawa',
+              sum_population: 4_000,
             },
           ],
           meta: { last_page: 1 },
@@ -123,6 +124,26 @@ vi.mock('@/lib/cmoResources', () => ({
     queryMocks.boundaryCalls.push(args);
     return queryMocks.boundaryQuery;
   },
+  useCompetitorsQuery: () => ({
+    data: [{ id: 10, name: 'Nescafe', places_count: 0 }],
+    isLoading: false,
+    error: null,
+  }),
+  useCompetitorCrudResource: () => ({
+    competitors: [{ id: 10, name: 'Nescafe', places_count: 0 }],
+    pageQuery: queryMocks.emptyQuery,
+    loading: false,
+    error: null,
+    clearError: vi.fn(),
+    createCompetitor: vi.fn(),
+    updateCompetitor: vi.fn(),
+    removeCompetitor: vi.fn(),
+  }),
+  useCompetitorPlacesFetcher: () => ({
+    loadPlacesForCompetitor: vi.fn(async () => []),
+    syncPlaces: vi.fn(),
+    isSyncing: false,
+  }),
 }));
 
 vi.mock('@/modules/CMO/WilayahBoundaryMap', () => ({
@@ -227,13 +248,29 @@ describe('CMO potential analysis', () => {
     expect(provinceGroups).toHaveLength(2);
     expect(provinceGroups[0]).toHaveTextContent('Jawa');
     expect(provinceGroups[1]).toHaveTextContent('Sumatera');
+    expect(provinceGroups[0].children[0]).toHaveClass('!text-left');
+    expect(provinceGroups[0].children[1]).toHaveTextContent('4.000');
+    expect(provinceGroups[0].children[1]).toHaveClass('!text-left');
+    expect(provinceGroups[0].children[1].querySelector('span')).toHaveClass(
+      'text-center'
+    );
+    expect(provinceGroups[0].children[2]).toHaveTextContent('0');
+    expect(provinceGroups[0].children[2]).toHaveClass('!text-left');
+    expect(provinceGroups[1].children[1]).toHaveTextContent('1.000');
+    expect(provinceGroups[1].children[1].querySelector('span')).toHaveClass(
+      'text-center'
+    );
+    expect(
+      within(totalRow).getAllByRole('columnheader')[1].querySelector('span')
+    ).toHaveClass('text-center');
+    expect(
+      within(provinceRow).getAllByRole('cell')[1].querySelector('span')
+    ).toHaveClass('text-center');
     expect(within(provinceRow).getByText('Jabar')).toHaveClass(
-      'font-semibold'
+      'pl-2',
+      'font-normal'
     );
-    expect(within(provinceRow).getByText('Jawa')).toHaveClass(
-      'font-normal',
-      'text-muted-foreground'
-    );
+    expect(within(provinceRow).queryByText('Jawa')).not.toBeInTheDocument();
     within(totalRow)
       .getAllByRole('columnheader')
       .forEach((header) =>
@@ -248,6 +285,7 @@ describe('CMO potential analysis', () => {
     const actionsHeader = within(provinceTable).getByRole('columnheader', {
       name: 'Aksi',
     });
+
     expect(
       actionsHeader
     ).toHaveAttribute('rowspan', '2');
@@ -255,6 +293,9 @@ describe('CMO potential analysis', () => {
     expect(actionsHeader).not.toHaveClass('align-top');
     const getPotentialCell = () =>
       within(provinceRow).getAllByRole('cell')[2];
+    expect(getPotentialCell().querySelector('span')).toHaveClass(
+      'text-center'
+    );
     expect(screen.getByTestId('population-divisor')).toHaveValue('10.000');
     expect(getPotentialCell()).toHaveTextContent('0');
 
@@ -267,6 +308,31 @@ describe('CMO potential analysis', () => {
     expect(divisorInput).toHaveValue('1.000');
     expect(getPotentialCell()).toHaveTextContent('4');
     expect(totalRow).toHaveTextContent('5');
+    expect(provinceGroups[0].children[2]).toHaveTextContent('4');
+  });
+
+  it('orders island groups from Jawa through Papua as specified', () => {
+    const groups = [
+      'Papua',
+      'Maluku',
+      'Sulawesi',
+      'Kalimantan',
+      'Sumatera',
+      'Lombok',
+      'Bali',
+      'Jawa',
+    ];
+
+    expect(groups.sort(compareIslandGroupLabels)).toEqual([
+      'Jawa',
+      'Bali',
+      'Lombok',
+      'Sumatera',
+      'Kalimantan',
+      'Sulawesi',
+      'Maluku',
+      'Papua',
+    ]);
   });
 
   it('shows the original API name in a tooltip when touched', async () => {
@@ -339,7 +405,7 @@ describe('CMO potential analysis', () => {
     ).toHaveClass('p-0');
   });
 
-  it('provides a competitor search form instead of the unavailable-data placeholder', () => {
+  it('provides a competitor search form and Master Kompetitor CRUD tab', () => {
     render(<CmoAnalisisPotensiPage />);
     fireEvent.click(screen.getByTestId('potential-tab-kompetitor'));
 
@@ -348,12 +414,22 @@ describe('CMO potential analysis', () => {
       screen.getByRole('button', { name: 'Cari kompetitor' })
     ).toBeInTheDocument();
     expect(
+      screen.getByRole('button', { name: 'Refresh Kompetitor' })
+    ).toBeInTheDocument();
+    expect(
       screen.queryByText(/Data outlet kompetitor dan rating belum tersedia/)
     ).not.toBeInTheDocument();
-    const competitorGrid = screen.getByTestId('competitor-sections-grid');
-    expect(within(competitorGrid).getAllByRole('region')).toHaveLength(4);
     expect(
-      within(competitorGrid).getByTestId('competitor-provinsi-empty')
-    ).toHaveTextContent('Cari kompetitor');
+      screen.getAllByText('Cari kompetitor untuk menampilkan hasil')
+    ).toHaveLength(1);
+    expect(
+      screen.queryByTestId('competitor-sections-grid')
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('potential-tab-master-kompetitor'));
+    expect(
+      screen.getByTestId('master-competitor-crud-page')
+    ).toBeInTheDocument();
+    expect(screen.getByText('Nescafe')).toBeInTheDocument();
   });
 });
