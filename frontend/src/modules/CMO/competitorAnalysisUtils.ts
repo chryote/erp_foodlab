@@ -127,6 +127,27 @@ function toCompetitorPlace(
   };
 }
 
+export function normalizeBrandMatchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLocaleLowerCase('id-ID')
+    .replace(/\s+/g, ' ');
+}
+
+export function matchesCompetitorBrandName(
+  placeName: string,
+  competitorName: string
+): boolean {
+  const normalizedPlace = normalizeBrandMatchText(placeName);
+  const normalizedCompetitor = normalizeBrandMatchText(competitorName);
+  if (!normalizedPlace || !normalizedCompetitor) {
+    return false;
+  }
+  return normalizedPlace.includes(normalizedCompetitor);
+}
+
 export async function searchCompetitorPlacesByProvince(
   name: string,
   provinces: Pick<Provinsi, 'id' | 'name'>[],
@@ -174,7 +195,11 @@ export async function searchCompetitorPlacesByProvince(
       }
       matches.forEach((place) => {
         const competitorPlace = toCompetitorPlace(place, province.name);
-        if (competitorPlace && !placesById.has(competitorPlace.id)) {
+        if (
+          competitorPlace &&
+          matchesCompetitorBrandName(competitorPlace.name, query) &&
+          !placesById.has(competitorPlace.id)
+        ) {
           placesById.set(competitorPlace.id, competitorPlace);
         }
       });

@@ -8,6 +8,7 @@ import {
 import { MapPinned, RefreshCw } from 'lucide-react';
 import { CompetitorMapDialog } from './CompetitorMapDialog';
 import {
+  matchesCompetitorBrandName,
   normalizeProvinceKey,
   searchCompetitorPlacesByProvince,
   toCompetitorPlaceFromRecord,
@@ -358,13 +359,17 @@ export function CompetitorAnalysis({
         setCheckingSaved(false);
 
         if (savedRecords.length > 0) {
-          setPlaces(
-            savedRecords.map((record) =>
-              toCompetitorPlaceFromRecord(record, provinces)
+          const matchingSavedPlaces = savedRecords
+            .filter((record) =>
+              matchesCompetitorBrandName(record.name, targetCompetitor.name)
             )
-          );
-          setDataSource('database');
-          return;
+            .map((record) => toCompetitorPlaceFromRecord(record, provinces));
+
+          if (matchingSavedPlaces.length > 0) {
+            setPlaces(matchingSavedPlaces);
+            setDataSource('database');
+            return;
+          }
         }
       }
 
@@ -394,9 +399,11 @@ export function CompetitorAnalysis({
         return;
       }
       setPlaces(
-        synced.data.map((record) =>
-          toCompetitorPlaceFromRecord(record, provinces)
-        )
+        synced.data
+          .filter((record) =>
+            matchesCompetitorBrandName(record.name, targetCompetitor.name)
+          )
+          .map((record) => toCompetitorPlaceFromRecord(record, provinces))
       );
       setSyncSummary(synced.meta);
       setDataSource(forceRefresh ? 'google_refreshed' : 'google_saved');

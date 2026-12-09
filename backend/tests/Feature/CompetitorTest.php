@@ -315,4 +315,53 @@ describe('Competitor & CompetitorPlace CMO module', function () {
             CompetitorPlace::query()->where('google_place_id', 'new-west-java')->value('provinsi_name')
         )->toBe('Jawa Barat');
     });
+
+    it('filters CompetitorPlace results by Competitor master name across Nescafe, NESCAFE, and Nescafé (é) variants', function () {
+        $competitor = Competitor::factory()->create(['name' => 'Nescafe']);
+
+        // Legacy non-matching & accented rows already in DB
+        CompetitorPlace::factory()->create([
+            'competitor_id' => $competitor->id,
+            'google_place_id' => 'keep-accent',
+            'name' => 'Nescafé Corner Bali',
+            'provinsi_name' => 'Bali',
+        ]);
+        $noise = CompetitorPlace::factory()->create([
+            'competitor_id' => $competitor->id,
+            'google_place_id' => 'drop-noise',
+            'name' => 'N.A.C Coffee',
+            'provinsi_name' => 'Aceh',
+        ]);
+
+        // Filtered query for competitor_id excludes N.A.C Coffee while keeping Nescafé
+        $this->getJson("/api/v1/modules/cmo/competitor-places?competitor_id={$competitor->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.google_place_id', 'keep-accent');
+
+        // Sync skips unrelated places and stores Nescafe / NESCAFE / Nescafé variants
+        $syncRes = $this->postJson('/api/v1/modules/cmo/competitor-places/sync', [
+            'competitor_id' => $competitor->id,
+            'places' => [
+                ['google_place_id' => 'ok-1', 'name' => 'Nescafe', 'provinsi_name' => 'Jawa Barat'],
+                ['google_place_id' => 'ok-2', 'name' => 'NESCAFE RENON', 'provinsi_name' => 'Bali'],
+                ['google_place_id' => 'ok-3', 'name' => 'Kedai Nescafé', 'provinsi_name' => 'DKI Jakarta'],
+                ['google_place_id' => 'bad-1', 'name' => 'Nespresso Plaza Indonesia', 'provinsi_name' => 'DKI Jakarta'],
+                ['google_place_id' => 'bad-2', 'name' => 'TOMORO COFFEE', 'provinsi_name' => 'DKI Jakarta'],
+            ],
+        ]);
+
+        $syncRes->assertOk()
+            ->assertJsonPath('meta.created', 3)
+            ->assertJsonPath('meta.filtered_out', 2)
+            ->assertJsonPath('meta.total', 4);
+
+        expect(CompetitorPlace::query()->where('google_place_id', 'bad-1')->exists())->toBeFalse();
+        expect(CompetitorPlace::query()->where('google_place_id', 'bad-2')->exists())->toBeFalse();
+
+        // Prune cleans up legacy non-matching row
+        $pruned = app(CompetitorPlaceService::class)->pruneNonMatchingPlaces($competitor->id);
+        expect($pruned['pruned'])->toBe(1);
+        $this->assertSoftDeleted('competitor_places', ['id' => $noise->id]);
+    });
 });

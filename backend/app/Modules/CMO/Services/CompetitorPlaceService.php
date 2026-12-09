@@ -4,6 +4,7 @@ namespace App\Modules\CMO\Services;
 
 use App\Models\Competitor;
 use App\Models\CompetitorPlace;
+use App\Support\CompetitorNameMatcher;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
 use App\Support\ProvinceNameNormalizer;
@@ -41,7 +42,22 @@ class CompetitorPlaceService
             return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
         }
 
-        return $query->get();
+        $results = $query->get();
+
+        if ($request->input('filter.competitor_id') !== null || $request->query('competitor_id') !== null) {
+            return $results
+                ->filter(function (CompetitorPlace $place): bool {
+                    $competitorName = $place->competitor?->name;
+                    if (! is_string($competitorName) || trim($competitorName) === '') {
+                        return true;
+                    }
+
+                    return CompetitorNameMatcher::matches($place->name, $competitorName);
+                })
+                ->values();
+        }
+
+        return $results;
     }
 
     /**
@@ -135,9 +151,15 @@ class CompetitorPlaceService
 
             /** @var array<string, array<string, mixed>> $uniqueIncoming */
             $uniqueIncoming = [];
+            $filteredOut = 0;
             foreach ($places as $place) {
                 $googlePlaceId = InputNormalizer::text((string) ($place['google_place_id'] ?? '')) ?? '';
-                if ($googlePlaceId === '' || isset($uniqueIncoming[$googlePlaceId])) {
+                $placeName = InputNormalizer::text((string) ($place['name'] ?? '')) ?? '';
+                if ($googlePlaceId === '' || $placeName === '' || isset($uniqueIncoming[$googlePlaceId])) {
+                    continue;
+                }
+                if (! CompetitorNameMatcher::matches($placeName, $competitor->name)) {
+                    $filteredOut++;
                     continue;
                 }
                 $place['provinsi_name'] = ProvinceNameNormalizer::canonicalize(
@@ -191,7 +213,9 @@ class CompetitorPlaceService
                 ->orderByDesc('user_ratings_total')
                 ->orderBy('name')
                 ->orderBy('id')
-                ->get();
+                ->get()
+                ->filter(fn (CompetitorPlace $place): bool => CompetitorNameMatcher::matches($place->name, $competitor->name))
+                ->values();
 
             return [
                 'competitor' => $competitor->loadCount('places'),
@@ -200,6 +224,7 @@ class CompetitorPlaceService
                     'created' => $created,
                     'updated' => $updated,
                     'skipped' => $skipped,
+                    'filtered_out' => $filteredOut,
                     'total' => $allPlaces->count(),
                 ],
             ];
@@ -241,6 +266,50 @@ class CompetitorPlaceService
             return [
                 'scanned' => $rows->count(),
                 'updated' => $updated,
+            ];
+        });
+
+        $this->forgetDependentCaches();
+
+        return $stats;
+    }
+
+    /**
+     * Soft-delete stored CompetitorPlace records whose name does not match
+     * their parent Competitor master name (after case/diacritic normalization).
+     *
+     * @return array{scanned: int, pruned: int}
+     */
+    public function pruneNonMatchingPlaces(?int $competitorId = null): array
+    {
+        $stats = DB::transaction(function () use ($competitorId): array {
+            $query = CompetitorPlace::query()
+                ->with('competitor')
+                ->whereNull('deleted_at')
+                ->lockForUpdate();
+
+            if ($competitorId !== null) {
+                $query->where('competitor_id', $competitorId);
+            }
+
+            $rows = $query->get();
+            $pruned = 0;
+
+            foreach ($rows as $row) {
+                $competitorName = $row->competitor?->name;
+                if (! is_string($competitorName) || trim($competitorName) === '') {
+                    continue;
+                }
+
+                if (! CompetitorNameMatcher::matches($row->name, $competitorName)) {
+                    $row->delete();
+                    $pruned++;
+                }
+            }
+
+            return [
+                'scanned' => $rows->count(),
+                'pruned' => $pruned,
             ];
         });
 

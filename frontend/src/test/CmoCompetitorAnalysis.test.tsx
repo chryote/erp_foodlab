@@ -86,10 +86,15 @@ const place = (
   },
 });
 
-function googlePlace(id: string, provinceName: string, districtName: string) {
+function googlePlace(
+  id: string,
+  provinceName: string,
+  districtName: string,
+  displayName = `Cafe Rival ${id}`
+) {
   return {
     id,
-    displayName: { text: `Outlet ${id}` },
+    displayName: { text: displayName },
     formattedAddress: `${districtName}, ${provinceName}, Indonesia`,
     addressComponents: [
       {
@@ -358,8 +363,8 @@ describe('competitor analysis', () => {
       'competitor-map-mobile-results'
     );
     const sortedItems = within(mobileResults).getAllByRole('button');
-    expect(sortedItems[0]).toHaveAccessibleName('Pilih Outlet west-java-outlet-2');
-    expect(sortedItems[1]).toHaveAccessibleName('Pilih Outlet west-java-outlet');
+    expect(sortedItems[0]).toHaveAccessibleName('Pilih Cafe Rival west-java-outlet-2');
+    expect(sortedItems[1]).toHaveAccessibleName('Pilih Cafe Rival west-java-outlet');
 
     fireEvent.click(
       within(districtTable).getByRole('row', { name: /Kota Bandung/ })
@@ -434,7 +439,8 @@ describe('competitor analysis', () => {
     const duplicatePlace = googlePlace(
       'same-outlet',
       'Jawa Barat',
-      'Kota Bandung'
+      'Kota Bandung',
+      'Outlet One same-outlet'
     );
     const fetchApi = vi
       .fn()
@@ -676,5 +682,52 @@ describe('competitor analysis', () => {
         { name: /Kota Manado/ }
       )
     ).toHaveTextContent('1');
+  });
+
+  it('filters search results and saved CompetitorPlace data to match Competitor master name including Nescafe, NESCAFE, and Nescafé (é)', async () => {
+    vi.stubEnv('VITE_GOOGLE_MAP_API_KEY', 'test-google-key');
+    apiMocks.competitors = [{ id: 9, name: 'Nescafe', places_count: 0 }];
+
+    const fetchApi = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          places: [
+            googlePlace('ok-1', 'Jawa Barat', 'Kota Bandung', 'Nescafe'),
+            googlePlace('ok-2', 'Jawa Barat', 'Kota Bandung', 'NESCAFE RENON'),
+            googlePlace('ok-3', 'Jawa Barat', 'Kota Bandung', 'Kedai Nescafé'),
+            googlePlace('noise-1', 'Jawa Barat', 'Kota Bandung', 'N.A.C Coffee'),
+            googlePlace('noise-2', 'Jawa Barat', 'Kota Bandung', 'Nespresso Plaza'),
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+    vi.stubGlobal('fetch', fetchApi);
+
+    renderWithQuery(
+      <CompetitorAnalysis
+        provinces={[province(1, '32', 'Jawa Barat', 'Jawa')]}
+      />
+    );
+
+    const input = screen.getByLabelText('Nama kompetitor');
+    await waitFor(() => expect(apiMocks.fetchCompetitors).toHaveBeenCalled());
+    fireEvent.change(input, { target: { value: 'Nescafe' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cari kompetitor' }));
+
+    expect(
+      await screen.findByText(/3 hasil ditemukan untuk "Nescafe" di 1 provinsi/)
+    ).toBeInTheDocument();
+
+    expect(apiMocks.syncCompetitorPlaces).toHaveBeenCalledWith(
+      expect.objectContaining({
+        competitor_id: 9,
+        places: [
+          expect.objectContaining({ google_place_id: 'ok-1', name: 'Nescafe' }),
+          expect.objectContaining({ google_place_id: 'ok-2', name: 'NESCAFE RENON' }),
+          expect.objectContaining({ google_place_id: 'ok-3', name: 'Kedai Nescafé' }),
+        ],
+      })
+    );
   });
 });
