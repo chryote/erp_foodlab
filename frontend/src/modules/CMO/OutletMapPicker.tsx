@@ -61,6 +61,10 @@ export interface GoogleMapsMarker {
   getPosition: () => GoogleMapsLatLng | null;
 }
 
+export interface GoogleMapsPolyline {
+  setMap: (map: GoogleMapsMap | null) => void;
+}
+
 interface GoogleGeocoderResult {
   geometry?: {
     location?: GoogleMapsLatLng;
@@ -99,6 +103,31 @@ export interface GoogleMapsNamespace {
     fillColor?: string;
     fillOpacity?: number;
   }) => GoogleMapsRectangle;
+  Polyline: new (opts: {
+    map?: GoogleMapsMap | null;
+    path: Array<{ lat: number; lng: number }>;
+    clickable?: boolean;
+    strokeColor?: string;
+    strokeOpacity?: number;
+    strokeWeight?: number;
+    zIndex?: number;
+    icons?: Array<{
+      icon: {
+        path: string;
+        scale: number;
+        fillColor?: string;
+        fillOpacity?: number;
+        strokeColor?: string;
+        strokeOpacity?: number;
+        strokeWeight?: number;
+      };
+      offset?: string;
+      repeat?: string;
+    }>;
+  }) => GoogleMapsPolyline;
+  SymbolPath: {
+    CIRCLE: string;
+  };
   LatLngBounds: new () => GoogleMapsLatLngBounds;
   Geocoder: new () => {
     geocode: (
