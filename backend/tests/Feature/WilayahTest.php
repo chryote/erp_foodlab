@@ -351,6 +351,68 @@ describe('Indonesian Administrative Regions (Wilayah)', function () {
         expect($kelSmall->id)->not->toBe($kelLarge->id);
     });
 
+    it('sorts provinsi, kabupaten_kotas, kecamatans, and kelurahans by sum_population', function () {
+        actingAsErpUser();
+        Cache::flush();
+
+        // 1. Provinsi (including cache-bypass check after warming unfiltered cache)
+        $provMid = Provinsi::factory()->create(['name' => 'Alpha Prov', 'sum_population' => 2000]);
+        $provLarge = Provinsi::factory()->create(['name' => 'Beta Prov', 'sum_population' => 5000]);
+        $provSmall = Provinsi::factory()->create(['name' => 'Gamma Prov', 'sum_population' => 500]);
+
+        // Warm unfiltered cache (sorted by name ASC: Alpha, Beta, Gamma)
+        $this->getJson('/api/v1/wilayah/provinsi')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $provMid->id)
+            ->assertJsonPath('data.1.id', $provLarge->id)
+            ->assertJsonPath('data.2.id', $provSmall->id);
+
+        $this->getJson('/api/v1/wilayah/provinsi?sort=sum_population')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $provSmall->id)
+            ->assertJsonPath('data.1.id', $provMid->id)
+            ->assertJsonPath('data.2.id', $provLarge->id);
+
+        $this->getJson('/api/v1/wilayah/provinsi?sort=-sum_population')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $provLarge->id)
+            ->assertJsonPath('data.1.id', $provMid->id)
+            ->assertJsonPath('data.2.id', $provSmall->id);
+
+        // 2. KabupatenKota
+        $kabMid = KabupatenKota::factory()->create(['provinsi_id' => $provLarge->id, 'name' => 'Alpha Kab', 'sum_population' => 1200]);
+        $kabLarge = KabupatenKota::factory()->create(['provinsi_id' => $provLarge->id, 'name' => 'Beta Kab', 'sum_population' => 3000]);
+        $kabSmall = KabupatenKota::factory()->create(['provinsi_id' => $provLarge->id, 'name' => 'Gamma Kab', 'sum_population' => 300]);
+
+        $this->getJson("/api/v1/wilayah/kabupaten-kotas?provinsi_id={$provLarge->id}&sort=-sum_population")
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $kabLarge->id)
+            ->assertJsonPath('data.1.id', $kabMid->id)
+            ->assertJsonPath('data.2.id', $kabSmall->id);
+
+        // 3. Kecamatan
+        $kecMid = Kecamatan::factory()->create(['kabupaten_kota_id' => $kabLarge->id, 'name' => 'Alpha Kec', 'sum_population' => 450]);
+        $kecLarge = Kecamatan::factory()->create(['kabupaten_kota_id' => $kabLarge->id, 'name' => 'Beta Kec', 'sum_population' => 900]);
+        $kecSmall = Kecamatan::factory()->create(['kabupaten_kota_id' => $kabLarge->id, 'name' => 'Gamma Kec', 'sum_population' => 150]);
+
+        $this->getJson("/api/v1/wilayah/kecamatans?kabupaten_kota_id={$kabLarge->id}&sort=sum_population")
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $kecSmall->id)
+            ->assertJsonPath('data.1.id', $kecMid->id)
+            ->assertJsonPath('data.2.id', $kecLarge->id);
+
+        // 4. Kelurahan
+        $kelMid = Kelurahan::factory()->create(['kecamatan_id' => $kecLarge->id, 'name' => 'Alpha Kel', 'sum_population' => 250]);
+        $kelLarge = Kelurahan::factory()->create(['kecamatan_id' => $kecLarge->id, 'name' => 'Beta Kel', 'sum_population' => 600]);
+        $kelSmall = Kelurahan::factory()->create(['kecamatan_id' => $kecLarge->id, 'name' => 'Gamma Kel', 'sum_population' => 80]);
+
+        $this->getJson("/api/v1/wilayah/kelurahans?kecamatan_id={$kecLarge->id}&sort=-sum_population")
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $kelLarge->id)
+            ->assertJsonPath('data.1.id', $kelMid->id)
+            ->assertJsonPath('data.2.id', $kelSmall->id);
+    });
+
     it('reads compressed GeoJSON boundaries from boundaries.sqlite', function () {
         actingAsErpUser();
         Cache::flush();

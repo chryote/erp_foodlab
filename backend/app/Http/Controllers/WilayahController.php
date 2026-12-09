@@ -26,6 +26,11 @@ class WilayahController extends Controller
 
     public const CACHE_KEY_PROVINSI = 'erp_foodlab:wilayah:provinsi:list';
 
+    /**
+     * @var array<int, string>
+     */
+    private const ALLOWED_SORTS = ['id', 'code', 'name', 'shorthand', 'sum_population'];
+
     public function provinsi(Request $request): JsonResponse
     {
         $query = IndexQuery::make(Provinsi::class, $request)
@@ -34,7 +39,7 @@ class WilayahController extends Controller
                 $this->searchFilter(['name', 'shorthand', 'code']),
                 $this->sumPopulationMoreThanFilter(),
             ])
-            ->allowedSorts(['id', 'code', 'name', 'shorthand'])
+            ->allowedSorts(self::ALLOWED_SORTS)
             ->defaultSort('name', 'id');
 
         if (IndexQuery::isPaginated($request)) {
@@ -59,7 +64,7 @@ class WilayahController extends Controller
                 $this->searchFilter(['name', 'shorthand', 'code']),
                 $this->sumPopulationMoreThanFilter(),
             ])
-            ->allowedSorts(['id', 'code', 'name', 'shorthand'])
+            ->allowedSorts(self::ALLOWED_SORTS)
             ->defaultSort('name', 'id');
 
         $hasParentFilter = $request->filled('provinsi_id') || $request->filled('filter.provinsi_id');
@@ -89,7 +94,7 @@ class WilayahController extends Controller
                 $this->searchFilter(['name', 'shorthand', 'code']),
                 $this->sumPopulationMoreThanFilter(),
             ])
-            ->allowedSorts(['id', 'code', 'name', 'shorthand'])
+            ->allowedSorts(self::ALLOWED_SORTS)
             ->defaultSort('name', 'id');
 
         $hasParentFilter = $request->filled('kabupaten_kota_id')
@@ -113,7 +118,7 @@ class WilayahController extends Controller
                 $this->searchFilter(['name', 'shorthand', 'code']),
                 $this->sumPopulationMoreThanFilter(),
             ])
-            ->allowedSorts(['id', 'code', 'name', 'shorthand'])
+            ->allowedSorts(self::ALLOWED_SORTS)
             ->defaultSort('name', 'id');
 
         $hasParentFilter = $request->filled('kecamatan_id') || $request->filled('filter.kecamatan_id');
