@@ -41,6 +41,7 @@ import {
   createPaymentPacket,
   createPaymentPacketContract,
   deleteCompetitor,
+  deleteCompetitorPlace,
   deleteExpedition,
   deleteExpeditionDeliveryFee,
   deletePaymentPacket,
@@ -1590,9 +1591,27 @@ export function useCompetitorPlacesFetcher() {
     },
   });
 
+  const deletePlaceMutation = useMutation({
+    mutationFn: deleteCompetitorPlace,
+    onSuccess: (_response, deletedId) => {
+      queryClient.setQueriesData<CompetitorPlaceRecord[]>(
+        { queryKey: cmoQueryKeys.competitorPlaces },
+        (records) => records?.filter((record) => record.id !== deletedId)
+      );
+      void queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.competitorPlaces,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.competitors,
+      });
+    },
+  });
+
   return {
     loadPlacesForCompetitor,
     syncPlaces: syncMutation.mutateAsync,
     isSyncing: syncMutation.isPending,
+    removePlace: deletePlaceMutation.mutateAsync,
+    isDeletingPlace: deletePlaceMutation.isPending,
   };
 }

@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type {
   KabupatenKota,
   Kecamatan,
@@ -28,6 +34,7 @@ import { formatCapitalInput, formatWilayahShorthand } from '@/lib/utils';
 import { MarketPotentialMap } from '@/modules/CMO/MarketPotentialMap';
 import { CompetitorAnalysis } from '@/modules/CMO/CompetitorAnalysis';
 import { MasterCompetitorTab } from '@/modules/CMO/MasterCompetitorTab';
+import { compareIslandGroupLabels } from '@/modules/CMO/islandGroupUtils';
 
 type PotentialTab = 'wilayah' | 'kompetitor' | 'master-kompetitor';
 type RegionRecord = Provinsi | KabupatenKota | Kecamatan | Kelurahan;
@@ -74,11 +81,11 @@ function formatNumber(value: number): string {
 function RegionNameTooltip({
   name,
   shorthand,
-  islandGroupLabel,
+  indented = false,
 }: {
   name: string;
   shorthand: string | null | undefined;
-  islandGroupLabel?: string | null;
+  indented?: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const touchTimeout = useRef<number | null>(null);
@@ -112,14 +119,13 @@ function RegionNameTooltip({
           className="block w-max max-w-[12rem]"
           onTouchStart={handleTouchStart}
         >
-          <span className="block truncate font-semibold">
+          <span
+            className={`block truncate ${
+              indented ? 'pl-2 font-normal' : 'font-semibold'
+            }`}
+          >
             {formatWilayahShorthand(shorthand ?? name)}
           </span>
-          {islandGroupLabel && (
-            <span className="block truncate text-[9px] font-normal text-muted-foreground">
-              {islandGroupLabel}
-            </span>
-          )}
         </span>
       </TooltipTrigger>
       <TooltipContent>{name}</TooltipContent>
@@ -136,6 +142,7 @@ function AreaTable<T extends RegionRecord>({
   testId,
   emptyMessage,
   groupBy,
+  groupSummary,
 }: {
   columns: DataTableColumn<T>[];
   data: T[];
@@ -145,6 +152,7 @@ function AreaTable<T extends RegionRecord>({
   testId: string;
   emptyMessage: string;
   groupBy?: (row: T) => string;
+  groupSummary?: (groupLabel: string, rows: T[]) => ReactNode[];
 }) {
   if (query.isLoading) {
     return (
@@ -184,6 +192,7 @@ function AreaTable<T extends RegionRecord>({
             columns={columns}
             data={data}
             groupBy={groupBy}
+            groupSummary={groupSummary}
             rowKey={(row) => row.id}
             selectedRowKey={selectedRowKey}
             onRowClick={onRowClick}
@@ -227,6 +236,7 @@ function RegionSection<T extends RegionRecord>({
   testId,
   emptyMessage,
   groupBy,
+  groupSummary,
 }: {
   areaLevel: RegionLevel;
   columns: DataTableColumn<T>[];
@@ -237,6 +247,7 @@ function RegionSection<T extends RegionRecord>({
   testId: string;
   emptyMessage: string;
   groupBy?: (row: T) => string;
+  groupSummary?: (groupLabel: string, rows: T[]) => ReactNode[];
 }) {
   return (
     <section aria-label={REGION_LABELS[areaLevel]} className="min-w-0">
@@ -244,6 +255,7 @@ function RegionSection<T extends RegionRecord>({
         columns={columns}
         data={data}
         groupBy={groupBy}
+        groupSummary={groupSummary}
         onRowClick={onRowClick}
         query={query}
         selectedRowKey={selectedRowKey}
@@ -310,10 +322,8 @@ export default function CmoAnalisisPotensiPage() {
       [...provinsiRows].sort((first, second) => {
         const firstGroup = first.island_group_label?.trim() ?? '';
         const secondGroup = second.island_group_label?.trim() ?? '';
-        if (!firstGroup) return secondGroup ? 1 : 0;
-        if (!secondGroup) return -1;
         return (
-          firstGroup.localeCompare(secondGroup, 'id-ID') ||
+          compareIslandGroupLabels(firstGroup, secondGroup) ||
           (first.shorthand ?? first.name).localeCompare(
             second.shorthand ?? second.name,
             'id-ID'
@@ -381,9 +391,7 @@ export default function CmoAnalisisPotensiPage() {
           <RegionNameTooltip
             name={row.name}
             shorthand={row.shorthand}
-            islandGroupLabel={
-              'island_group_label' in row ? row.island_group_label : undefined
-            }
+            indented={level === 'provinsi'}
           />
         ),
       },
@@ -391,12 +399,17 @@ export default function CmoAnalisisPotensiPage() {
         key: 'population',
         header: 'Jumlah\npopulasi',
         summary: (
-          <span className="block text-right">
+          <span className="block text-center">
             {formatNumber(totalPopulation)}
           </span>
         ),
-        render: (row: T) =>
-          row.sum_population == null ? '—' : formatNumber(row.sum_population),
+        render: (row: T) => (
+          <span className="block text-center">
+            {row.sum_population == null
+              ? '—'
+              : formatNumber(row.sum_population)}
+          </span>
+        ),
       },
       {
         key: 'potential',
@@ -408,12 +421,15 @@ export default function CmoAnalisisPotensiPage() {
               : '—'}
           </span>
         ),
-        render: (row: T) =>
-          row.sum_population == null ||
-          !Number.isFinite(divisor) ||
-          divisor <= 0
-            ? '—'
-            : formatNumber(row.sum_population / divisor),
+        render: (row: T) => (
+          <span className="block text-center">
+            {row.sum_population == null ||
+            !Number.isFinite(divisor) ||
+            divisor <= 0
+              ? '—'
+              : formatNumber(row.sum_population / divisor)}
+          </span>
+        ),
       },
       {
         key: 'actions',
@@ -524,6 +540,25 @@ export default function CmoAnalisisPotensiPage() {
               columns={areaColumns('provinsi', [], provinsiRows)}
               data={groupedProvinsiRows}
               groupBy={(row) => row.island_group_label?.trim() || 'Lainnya'}
+              groupSummary={(groupLabel, groupRows) => {
+                const groupPopulation = groupRows.reduce(
+                  (total, row) => total + (row.sum_population ?? 0),
+                  0
+                );
+                const groupPotential =
+                  Number.isFinite(divisor) && divisor > 0
+                    ? formatNumber(groupPopulation / divisor)
+                    : '—';
+
+                return [
+                  groupLabel,
+                  <span className="block text-center">
+                    {formatNumber(groupPopulation)}
+                  </span>,
+                  <span className="block text-left">{groupPotential}</span>,
+                  null,
+                ];
+              }}
               onRowClick={(row) => selectRegion(row, 'provinsi')}
               query={provinsiQuery}
               selectedRowKey={selectedProvinsiId}

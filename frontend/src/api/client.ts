@@ -3495,6 +3495,16 @@ export async function fetchCompetitorPlaces(
   );
 }
 
+export async function deleteCompetitorPlace(
+  id: number
+): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cmo/competitor-places/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete competitor place'
+  );
+}
+
 export async function syncCompetitorPlaces(
   payload: SyncCompetitorPlacesPayload
 ): Promise<SyncCompetitorPlacesResponse> {

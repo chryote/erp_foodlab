@@ -17,6 +17,7 @@ export type CompetitorRegionLevel =
 
 export interface CompetitorPlace {
   id: string;
+  recordId?: number;
   name: string;
   address: string;
   coordinates: { lat: number; lng: number } | null;
@@ -491,6 +492,7 @@ export function toCompetitorPlaceFromRecord(
 ): CompetitorPlace {
   return {
     id: record.google_place_id,
+    recordId: record.id,
     name: record.name,
     address: record.address ?? '',
     coordinates:

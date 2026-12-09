@@ -42,6 +42,7 @@ export interface DataTableProps<T> extends DataTableSearchProps {
   data: T[];
   rowKey: (row: T) => string | number;
   groupBy?: (row: T) => string;
+  groupSummary?: (groupLabel: string, rows: T[]) => React.ReactNode[];
   selectedRowKey?: string | number | null;
   onRowClick?: (row: T) => void;
   sortKey?: string | null;
@@ -149,6 +150,7 @@ export function DataTable<T>({
   data,
   rowKey,
   groupBy,
+  groupSummary,
   selectedRowKey,
   onRowClick,
   sortKey,
@@ -265,13 +267,31 @@ export function DataTable<T>({
     (column) => column.summary !== undefined
   );
   const rowsWithGroupLabels = (() => {
+    const entries: {
+      row: T;
+      index: number;
+      groupLabel: string | null;
+      groupRows: T[];
+    }[] = [];
     let previousGroup: string | null = null;
-    return data.map((row, index) => {
+    let currentGroup: (typeof entries)[number] | null = null;
+
+    data.forEach((row, index) => {
       const group = groupBy?.(row) ?? null;
       const groupLabel = group !== null && group !== previousGroup ? group : null;
       previousGroup = group;
-      return { row, index, groupLabel };
+      const entry = { row, index, groupLabel, groupRows: [] as T[] };
+      entries.push(entry);
+
+      if (groupLabel !== null) {
+        currentGroup = entry;
+      } else if (group === null) {
+        currentGroup = null;
+      }
+      currentGroup?.groupRows.push(row);
     });
+
+    return entries;
   })();
   const isSelectedRow = (row: T) =>
     selectedRowKey !== undefined &&
@@ -375,63 +395,97 @@ export function DataTable<T>({
                 )}
               </thead>
               <tbody>
-                {rowsWithGroupLabels.map(({ row, index, groupLabel }) => {
-                  const selected = isSelectedRow(row);
-                  return (
-                    <React.Fragment key={rowKey(row)}>
-                      {groupLabel && (
-                        <tr
-                          className="border-b border-input bg-muted/50"
-                          data-testid="data-table-group-row"
-                        >
-                          <th
-                            colSpan={columns.length}
-                            scope="rowgroup"
-                            className="px-2 py-1 text-left font-semibold text-foreground"
+                {rowsWithGroupLabels.map(
+                  ({ row, index, groupLabel, groupRows }) => {
+                    const selected = isSelectedRow(row);
+                    const groupSummaryCells =
+                      groupLabel !== null
+                        ? groupSummary?.(groupLabel, groupRows)
+                        : undefined;
+                    return (
+                      <React.Fragment key={rowKey(row)}>
+                        {groupLabel && (
+                          <tr
+                            className="border-b border-input bg-muted/50"
+                            data-testid="data-table-group-row"
                           >
-                            {groupLabel}
-                          </th>
-                        </tr>
-                      )}
-                      <tr
-                        className={cn(
-                          'border-b border-input transition-colors hover:bg-muted/50',
-                          onRowClick &&
-                            'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                          selected && 'data-table-selected-row'
-                        )}
-                        tabIndex={onRowClick ? 0 : undefined}
-                        aria-selected={
-                          selectedRowKey === undefined ? undefined : selected
-                        }
-                        onClick={
-                          onRowClick ? () => onRowClick(row) : undefined
-                        }
-                        onKeyDown={
-                          onRowClick
-                            ? (event) => handleRowKeyDown(event, row)
-                            : undefined
-                        }
-                      >
-                        {columns.map((column) => (
-                          <td
-                            key={column.key}
-                            className={cn(
-                              'whitespace-nowrap p-2 align-middle',
-                              column.sticky && 'sticky right-0 z-10',
-                              column.sticky &&
-                                (selected
-                                  ? 'bg-card data-table-selected-cell'
-                                  : 'bg-card')
+                            {groupSummaryCells ? (
+                              columns.map((column, cellIndex) => {
+                                const cellContent =
+                                  groupSummaryCells[cellIndex] ??
+                                  (cellIndex === 0 ? groupLabel : null);
+                                return cellIndex === 0 ? (
+                                  <th
+                                    key={`group-${column.key}`}
+                                    scope="rowgroup"
+                                    className="px-2 py-1 !text-left font-semibold text-foreground"
+                                  >
+                                    <span className="block text-left">
+                                      {cellContent}
+                                    </span>
+                                  </th>
+                                ) : (
+                                  <td
+                                    key={`group-${column.key}`}
+                                    className="px-2 py-1 !text-left font-semibold text-foreground"
+                                  >
+                                    {cellContent}
+                                  </td>
+                                );
+                              })
+                            ) : (
+                              <th
+                                colSpan={columns.length}
+                                scope="rowgroup"
+                                className="px-2 py-1 !text-left font-semibold text-foreground"
+                              >
+                                <span className="block text-left">
+                                  {groupLabel}
+                                </span>
+                              </th>
                             )}
-                          >
-                            {column.render(row, index)}
-                          </td>
-                        ))}
-                      </tr>
-                    </React.Fragment>
-                  );
-                })}
+                          </tr>
+                        )}
+                        <tr
+                          className={cn(
+                            'border-b border-input transition-colors hover:bg-muted/50',
+                            onRowClick &&
+                              'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                            selected && 'data-table-selected-row'
+                          )}
+                          tabIndex={onRowClick ? 0 : undefined}
+                          aria-selected={
+                            selectedRowKey === undefined ? undefined : selected
+                          }
+                          onClick={
+                            onRowClick ? () => onRowClick(row) : undefined
+                          }
+                          onKeyDown={
+                            onRowClick
+                              ? (event) => handleRowKeyDown(event, row)
+                              : undefined
+                          }
+                        >
+                          {columns.map((column) => (
+                            <td
+                              key={column.key}
+                              className={cn(
+                                'whitespace-nowrap p-2 align-middle',
+                                column.sticky && 'sticky right-0 z-10',
+                                column.sticky &&
+                                  (selected
+                                    ? 'bg-card data-table-selected-cell'
+                                    : 'bg-card')
+                              )}
+                            >
+                              {column.render(row, index)}
+                            </td>
+                          ))}
+                        </tr>
+                      </React.Fragment>
+                    );
+                  }
+                )}
               </tbody>
             </table>
           )}
@@ -478,48 +532,82 @@ export function DataTable<T>({
           </ShadcnTableRow>
         </ShadcnTableHeader>
         <ShadcnTableBody>
-          {rowsWithGroupLabels.map(({ row, index, groupLabel }) => {
-            const selected = isSelectedRow(row);
-            return (
-              <React.Fragment key={rowKey(row)}>
-                {groupLabel && (
-                  <ShadcnTableRow
-                    className="bg-muted/50"
-                    data-testid="data-table-group-row"
-                  >
-                    <ShadcnTableCell
-                      colSpan={columns.length}
-                      className="font-semibold text-foreground"
+          {rowsWithGroupLabels.map(
+            ({ row, index, groupLabel, groupRows }) => {
+              const selected = isSelectedRow(row);
+              const groupSummaryCells =
+                groupLabel !== null
+                  ? groupSummary?.(groupLabel, groupRows)
+                  : undefined;
+              return (
+                <React.Fragment key={rowKey(row)}>
+                  {groupLabel && (
+                    <ShadcnTableRow
+                      className="bg-muted/50"
+                      data-testid="data-table-group-row"
                     >
-                      {groupLabel}
-                    </ShadcnTableCell>
-                  </ShadcnTableRow>
-                )}
-                <ShadcnTableRow
-                  className={cn(
-                    onRowClick && 'cursor-pointer',
-                    selected && 'data-table-selected-row'
+                      {groupSummaryCells ? (
+                        columns.map((column, cellIndex) => {
+                          const cellContent =
+                            groupSummaryCells[cellIndex] ??
+                            (cellIndex === 0 ? groupLabel : null);
+                          return (
+                            <ShadcnTableCell
+                              key={`group-${column.key}`}
+                              className={
+                                cellIndex === 0
+                                  ? '!text-left font-semibold text-foreground'
+                                  : '!text-left font-semibold text-foreground'
+                              }
+                            >
+                              {cellIndex === 0 ? (
+                                <span className="block text-left">
+                                  {cellContent}
+                                </span>
+                              ) : (
+                                cellContent
+                              )}
+                            </ShadcnTableCell>
+                          );
+                        })
+                      ) : (
+                        <ShadcnTableCell
+                          colSpan={columns.length}
+                          className="!text-left font-semibold text-foreground"
+                        >
+                          <span className="block text-left">
+                            {groupLabel}
+                          </span>
+                        </ShadcnTableCell>
+                      )}
+                    </ShadcnTableRow>
                   )}
-                  tabIndex={onRowClick ? 0 : undefined}
-                  aria-selected={
-                    selectedRowKey === undefined ? undefined : selected
-                  }
-                  onClick={onRowClick ? () => onRowClick(row) : undefined}
-                  onKeyDown={
-                    onRowClick
-                      ? (event) => handleRowKeyDown(event, row)
-                      : undefined
-                  }
-                >
-                  {columns.map((col) => (
-                    <ShadcnTableCell key={col.key}>
-                      {col.render(row, index)}
-                    </ShadcnTableCell>
-                  ))}
-                </ShadcnTableRow>
-              </React.Fragment>
-            );
-          })}
+                  <ShadcnTableRow
+                    className={cn(
+                      onRowClick && 'cursor-pointer',
+                      selected && 'data-table-selected-row'
+                    )}
+                    tabIndex={onRowClick ? 0 : undefined}
+                    aria-selected={
+                      selectedRowKey === undefined ? undefined : selected
+                    }
+                    onClick={onRowClick ? () => onRowClick(row) : undefined}
+                    onKeyDown={
+                      onRowClick
+                        ? (event) => handleRowKeyDown(event, row)
+                        : undefined
+                    }
+                  >
+                    {columns.map((col) => (
+                      <ShadcnTableCell key={col.key}>
+                        {col.render(row, index)}
+                      </ShadcnTableCell>
+                    ))}
+                  </ShadcnTableRow>
+                </React.Fragment>
+              );
+            }
+          )}
         </ShadcnTableBody>
       </ShadcnTable>
     </div>

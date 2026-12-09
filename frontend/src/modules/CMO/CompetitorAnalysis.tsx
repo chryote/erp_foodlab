@@ -17,6 +17,7 @@ import {
   type CompetitorRegionLevel,
   type CompetitorSearchProgress,
 } from './competitorAnalysisUtils';
+import { compareIslandGroupLabels } from './islandGroupUtils';
 
 interface CompetitorAnalysisProps {
   provinces: Provinsi[];
@@ -98,7 +99,14 @@ function getProvinceRows(
   unmatchedCounts.forEach((total, name) => {
     rows.push({ name, total });
   });
-  return rows;
+  return rows.sort((first, second) => {
+    const firstGroup = first.islandGroupLabel?.trim() ?? '';
+    const secondGroup = second.islandGroupLabel?.trim() ?? '';
+    return (
+      compareIslandGroupLabels(firstGroup, secondGroup) ||
+      first.name.localeCompare(second.name, 'id-ID')
+    );
+  });
 }
 
 function getRegionRows(
@@ -156,13 +164,13 @@ function RegionResultsTable({
       header: REGION_HEADERS[level],
       summary: 'Total',
       render: (row) => (
-        <span className="block truncate font-semibold" title={row.name}>
+        <span
+          className={`block truncate ${
+            level === 'provinsi' ? 'pl-2 font-normal' : 'font-semibold'
+          }`}
+          title={row.name}
+        >
           {row.name}
-          {row.islandGroupLabel && (
-            <span className="block text-[9px] font-normal text-muted-foreground">
-              {row.islandGroupLabel}
-            </span>
-          )}
         </span>
       ),
     },
@@ -172,7 +180,9 @@ function RegionResultsTable({
       summary: (
         <span className="block text-right">{formatNumber(total)}</span>
       ),
-      render: (row) => formatNumber(row.total),
+      render: (row) => (
+        <span className="block text-center">{formatNumber(row.total)}</span>
+      ),
     },
     {
       key: 'actions',
@@ -217,6 +227,19 @@ function RegionResultsTable({
             ? (row) => row.islandGroupLabel?.trim() || 'Lainnya'
             : undefined
         }
+        groupSummary={
+          level === 'provinsi'
+            ? (groupLabel, groupRows) => [
+                groupLabel,
+                <span className="block text-left">
+                  {formatNumber(
+                    groupRows.reduce((sum, row) => sum + row.total, 0)
+                  )}
+                </span>,
+                null,
+              ]
+            : undefined
+        }
         selectedRowKey={selectedName}
         onRowClick={onRowClick}
         stickyHeader
@@ -238,8 +261,13 @@ export function CompetitorAnalysis({
   provinces,
 }: CompetitorAnalysisProps) {
   const competitorsQuery = useCompetitorsQuery(true);
-  const { loadPlacesForCompetitor, syncPlaces, isSyncing } =
-    useCompetitorPlacesFetcher();
+  const {
+    loadPlacesForCompetitor,
+    syncPlaces,
+    isSyncing,
+    removePlace,
+    isDeletingPlace,
+  } = useCompetitorPlacesFetcher();
   const competitors = useMemo(
     () => competitorsQuery.data ?? [],
     [competitorsQuery.data]
@@ -280,7 +308,8 @@ export function CompetitorAnalysis({
   } | null>(null);
   const searchController = useRef<AbortController | null>(null);
   const comboboxRef = useRef<HTMLDivElement | null>(null);
-  const isLoading = checkingSaved || progress !== null || isSyncing;
+  const isLoading =
+    checkingSaved || progress !== null || isSyncing || isDeletingPlace;
 
   const normalizedQuery = normalizeBrandName(competitorName);
   const filteredCompetitors = useMemo(() => {
@@ -312,6 +341,12 @@ export function CompetitorAnalysis({
     }
     return matchedCompetitor;
   }, [matchedCompetitor, normalizedQuery, selectedCompetitor]);
+  const hasCurrentSearchSelection = Boolean(
+    submittedName &&
+      effectiveCompetitor &&
+      normalizeBrandName(submittedName) ===
+        normalizeBrandName(effectiveCompetitor.name)
+  );
 
   useEffect(
     () => () => {
@@ -480,6 +515,26 @@ export function CompetitorAnalysis({
       ),
     });
   };
+  const handleDeletePlace = async (place: CompetitorPlace) => {
+    if (typeof place.recordId !== 'number') {
+      throw new Error('Lokasi kompetitor belum tersimpan di database.');
+    }
+
+    await removePlace(place.recordId);
+    setPlaces((currentPlaces) =>
+      currentPlaces.filter((currentPlace) => currentPlace.id !== place.id)
+    );
+    setMapSelection((currentSelection) =>
+      currentSelection
+        ? {
+            ...currentSelection,
+            places: currentSelection.places.filter(
+              (currentPlace) => currentPlace.id !== place.id
+            ),
+          }
+        : currentSelection
+    );
+  };
 
   return (
     <section role="tabpanel" aria-label="Potensi Kompetitor" className="space-y-4">
@@ -632,7 +687,7 @@ export function CompetitorAnalysis({
           </div>
         </div>
       )}
-      {submittedName && !isLoading && !error && (
+      {hasCurrentSearchSelection && !isLoading && !error && (
         <p className="text-sm text-muted-foreground">
           {places.length.toLocaleString('id-ID')} hasil ditemukan untuk "
           {submittedName}"
@@ -641,13 +696,13 @@ export function CompetitorAnalysis({
             : ` di ${provinces.length} provinsi.`}
         </p>
       )}
-      {submittedName && !isLoading && dataSource === 'database' && (
+      {hasCurrentSearchSelection && !isLoading && dataSource === 'database' && (
         <p className="text-xs text-muted-foreground">
           Menampilkan data lokasi tersimpan dari database. Klik Refresh
           Kompetitor untuk memperbarui dari Google Maps Places API.
         </p>
       )}
-      {submittedName &&
+      {hasCurrentSearchSelection &&
         !isLoading &&
         (dataSource === 'google_saved' || dataSource === 'google_refreshed') &&
         syncSummary && (
@@ -658,7 +713,7 @@ export function CompetitorAnalysis({
             lokasi tersimpan tanpa duplikasi).
           </p>
         )}
-      {submittedName &&
+      {hasCurrentSearchSelection &&
         (dataSource === null || dataSource !== 'database') && (
           <p className="text-xs text-muted-foreground">
             Semua halaman Google Places dimuat hingga batas 60 hasil per
@@ -666,7 +721,7 @@ export function CompetitorAnalysis({
             dideduplikasi.
           </p>
         )}
-      {failedRegions.length > 0 && (
+      {hasCurrentSearchSelection && failedRegions.length > 0 && (
         <div role="alert" className="space-y-1 text-sm text-destructive">
           <p>
             Sebagian pencarian wilayah gagal; hasil dari wilayah lain tetap
@@ -680,31 +735,40 @@ export function CompetitorAnalysis({
         </div>
       )}
 
-      <div
-        data-testid="competitor-sections-grid"
-        className="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-4"
-      >
-        {REGION_LEVELS.map((level) => {
-          const levelRows =
-            level === 'provinsi'
-              ? provinceRows
-              : level === 'kabupaten'
-                ? districtRows
-                : level === 'kecamatan'
-                  ? subdistrictRows
-                  : villageRows;
-          const selectedName =
-            level === 'provinsi'
-              ? selectedProvince
-              : level === 'kabupaten'
-                ? selectedDistrict
-                : level === 'kecamatan'
-                  ? selectedSubdistrict
-                  : null;
-          const locationPath =
-            level === 'provinsi'
-              ? []
-              : level === 'kabupaten'
+      {!hasCurrentSearchSelection ? (
+        <section
+          aria-label="Hasil kompetitor"
+          data-testid="competitor-empty-state"
+          className="rounded-md px-4 py-8 text-center text-sm text-muted-foreground"
+        >
+          Cari kompetitor untuk menampilkan hasil
+        </section>
+      ) : (
+        <div
+          data-testid="competitor-sections-grid"
+          className="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-4"
+        >
+          {REGION_LEVELS.map((level) => {
+            const levelRows =
+              level === 'provinsi'
+                ? provinceRows
+                : level === 'kabupaten'
+                  ? districtRows
+                  : level === 'kecamatan'
+                    ? subdistrictRows
+                    : villageRows;
+            const selectedName =
+              level === 'provinsi'
+                ? selectedProvince
+                : level === 'kabupaten'
+                  ? selectedDistrict
+                  : level === 'kecamatan'
+                    ? selectedSubdistrict
+                    : null;
+            const locationPath =
+              level === 'provinsi'
+                ? []
+                : level === 'kabupaten'
                   ? selectedProvince
                     ? [selectedProvince]
                     : []
@@ -717,10 +781,8 @@ export function CompetitorAnalysis({
                         selectedDistrict,
                         selectedSubdistrict,
                       ].filter((name): name is string => Boolean(name));
-          const emptyMessage =
-            !submittedName
-              ? 'Cari kompetitor untuk menampilkan hasil.'
-              : level === 'kabupaten' && !selectedProvince
+            const emptyMessage =
+              level === 'kabupaten' && !selectedProvince
                 ? 'Pilih provinsi untuk membuka daftar.'
                 : level === 'kecamatan' && !selectedDistrict
                   ? 'Pilih kabupaten/kota untuk membuka daftar.'
@@ -728,35 +790,38 @@ export function CompetitorAnalysis({
                     ? 'Pilih kecamatan untuk membuka daftar.'
                     : `Belum ada hasil untuk ${REGION_LABELS[level].toLocaleLowerCase('id-ID')}.`;
 
-          return (
-            <RegionResultsTable
-              key={level}
-              level={level}
-              rows={levelRows}
-              selectedName={selectedName}
-              emptyMessage={emptyMessage}
-              onShowMap={(row) => handleShowMap(level, row, locationPath)}
-              onRowClick={(row) => {
-                if (level === 'provinsi') {
-                  setSelectedProvince(row.name);
-                  setSelectedDistrict(null);
-                  setSelectedSubdistrict(null);
-                } else if (level === 'kabupaten') {
-                  setSelectedDistrict(row.name);
-                  setSelectedSubdistrict(null);
-                } else if (level === 'kecamatan') {
-                  setSelectedSubdistrict(row.name);
-                }
-              }}
-            />
-          );
-        })}
-      </div>
+            return (
+              <RegionResultsTable
+                key={level}
+                level={level}
+                rows={levelRows}
+                selectedName={selectedName}
+                emptyMessage={emptyMessage}
+                onShowMap={(row) => handleShowMap(level, row, locationPath)}
+                onRowClick={(row) => {
+                  if (level === 'provinsi') {
+                    setSelectedProvince(row.name);
+                    setSelectedDistrict(null);
+                    setSelectedSubdistrict(null);
+                  } else if (level === 'kabupaten') {
+                    setSelectedDistrict(row.name);
+                    setSelectedSubdistrict(null);
+                  } else if (level === 'kecamatan') {
+                    setSelectedSubdistrict(row.name);
+                  }
+                }}
+              />
+            );
+          })}
+        </div>
+      )}
       <CompetitorMapDialog
         isOpen={mapSelection !== null}
         competitorName={submittedName}
         locationPath={mapSelection?.locationPath ?? []}
         places={mapSelection?.places ?? []}
+        isDeleting={isDeletingPlace}
+        onDeletePlace={handleDeletePlace}
         onClose={() => setMapSelection(null)}
       />
     </section>
