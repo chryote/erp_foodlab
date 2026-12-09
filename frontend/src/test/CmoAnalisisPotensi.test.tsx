@@ -234,7 +234,10 @@ describe('CMO potential analysis', () => {
       '[&_th]:text-foreground',
       '[&_th]:text-left',
       '[&_td:nth-child(2)]:text-right',
-      '[&_th:last-child]:pl-1'
+      '[&_th:last-child]:pl-1',
+      '[&_thead_tr:nth-child(2)_th:last-child]:sticky',
+      '[&_thead_tr:nth-child(2)_th:last-child]:right-0',
+      '[&_thead_tr:nth-child(2)_th:last-child]:z-30'
     );
     const provinceRow = within(provinceTable).getByRole('row', {
       name: /Jabar/,
@@ -249,34 +252,56 @@ describe('CMO potential analysis', () => {
     expect(provinceGroups[0]).toHaveTextContent('Jawa');
     expect(provinceGroups[1]).toHaveTextContent('Sumatera');
     expect(provinceGroups[0].children[0]).toHaveClass('!text-left');
+    expect(
+      provinceGroups[0].children[0].querySelector('span span')
+    ).toHaveClass('text-left');
     expect(provinceGroups[0].children[1]).toHaveTextContent('4.000');
     expect(provinceGroups[0].children[1]).toHaveClass('!text-left');
     expect(provinceGroups[0].children[1].querySelector('span')).toHaveClass(
-      'text-center'
+      'text-left'
     );
     expect(provinceGroups[0].children[2]).toHaveTextContent('0');
     expect(provinceGroups[0].children[2]).toHaveClass('!text-left');
+    expect(provinceGroups[0].children[2].querySelector('span')).toHaveClass(
+      'text-left'
+    );
     expect(provinceGroups[1].children[1]).toHaveTextContent('1.000');
     expect(provinceGroups[1].children[1].querySelector('span')).toHaveClass(
-      'text-center'
+      'text-left'
     );
     expect(
       within(totalRow).getAllByRole('columnheader')[1].querySelector('span')
     ).toHaveClass('text-center');
     expect(
-      within(provinceRow).getAllByRole('cell')[1].querySelector('span')
+      within(totalRow).getAllByRole('columnheader')[2].querySelector('span')
     ).toHaveClass('text-center');
+    expect(
+      within(totalRow).getAllByRole('columnheader')[0].querySelector('span')
+    ).toHaveClass('text-center');
+    expect(
+      within(provinceRow).getAllByRole('cell')[1].querySelector('span')
+    ).toHaveClass('pl-2', 'text-left');
+    expect(
+      within(provinceRow).getAllByRole('cell')[2].querySelector('span')
+    ).toHaveClass('pl-2', 'text-left');
     expect(within(provinceRow).getByText('Jabar')).toHaveClass(
       'pl-2',
-      'font-normal'
+      'font-normal',
+      'text-left'
     );
+    expect(
+      within(provinceRow)
+        .getAllByRole('cell')[3]
+        .querySelector('button')
+        ?.parentElement
+    ).toHaveClass('pl-2', 'justify-start');
     expect(within(provinceRow).queryByText('Jawa')).not.toBeInTheDocument();
-    within(totalRow)
-      .getAllByRole('columnheader')
-      .forEach((header) =>
-        expect(header).toHaveClass('!bg-lime-100')
-      );
     const totalHeaders = within(totalRow).getAllByRole('columnheader');
+    expect(totalHeaders).toHaveLength(4);
+    totalHeaders.forEach((header) => {
+      expect(header).toHaveClass('!bg-lime-100');
+      expect(header.querySelector('span')).toHaveClass('text-center');
+    });
     act(() => setTheme('dark'));
     totalHeaders.forEach((header) =>
       expect(header).toHaveClass('!bg-lime-900', '!text-lime-100')
@@ -288,13 +313,14 @@ describe('CMO potential analysis', () => {
 
     expect(
       actionsHeader
-    ).toHaveAttribute('rowspan', '2');
+    ).toHaveAttribute('rowspan', '1');
     expect(actionsHeader).toHaveClass('align-middle');
     expect(actionsHeader).not.toHaveClass('align-top');
     const getPotentialCell = () =>
       within(provinceRow).getAllByRole('cell')[2];
     expect(getPotentialCell().querySelector('span')).toHaveClass(
-      'text-center'
+      'pl-2',
+      'text-left'
     );
     expect(screen.getByTestId('population-divisor')).toHaveValue('10.000');
     expect(getPotentialCell()).toHaveTextContent('0');
