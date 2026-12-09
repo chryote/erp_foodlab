@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "5967f0c9-2409-4d93-9430-00b79a162bda",
     "name": "Slaras Nusa Foodlab API",
-    "description": "# Slaras Nusa Foodlab API\n\nLaravel 11 REST API for the Slaras Nusa Foodlab ERP. All endpoints are served under `/api`.\n\n## Base URL\n`{{baseURL}}` defaults to `http://localhost:8080` — the docker nginx port follows\n`BACKEND_HTTP_PORT`. Every request path already includes `/api`.\n\n## Authentication\nSanctum personal access tokens (`Authorization: Bearer {{bearerToken}}`).\n\n1. Run **Auth > Login** (`admin@foodlab.test` / `password` with the default seeder).\n2. The test script saves `data.token` into `bearerToken`.\n3. Every other request inherits the collection auth.\n\nPublic endpoints: `POST /api/v1/auth/login`, `GET /api/health`, `GET /api/metrics`, `GET/POST /api/v1/public/contracts/*`, `POST /api/v1/webhooks/midtrans` and `GET/POST /api/v1/webhooks/whatsapp`.\n\nEvery `/api` response is forced to JSON (`ForceJsonResponse`), so `Accept` headers are optional;\nthe collection still sends `Accept: application/json` on every request.\n\n## Active company\n`GET/POST /api/v1/active-company` selects the global company. The selection can be overridden\nper request with the `X-Active-Company-Id` header (available as a disabled header on list\nrequests) and is used by `?active_company=1` list scoping.\n\n## Roles & permissions (CHO RBAC)\nSpatie `laravel-permission` (guard `web`) with the fixed `MenuPermission` enum (`menu.<module>.<menu>`).\n\n- `GET /api/v1/modules/cho/permissions` — permission catalogue `{ name, label, module_code, menu_code, route }`.\n- `/api/v1/modules/cho/roles` — role CRUD with `permissions[]` sync. Read requires `menu.cho.kelola_role` or\n  `menu.cho.kelola_user`; writes require `menu.cho.kelola_role`.\n- `/api/v1/modules/cho/users` (+ `PUT /users/{user}/password`) — login users. Requires `menu.cho.kelola_user`;\n  the password endpoint is restricted to the `superadmin` role instead.\n- Seeded roles: `superadmin` (all permissions, protected name/deletion), `cfo`, `cho`, `cpo`, `cdo`, `cmo`, `staff`.\n- Missing permission → `403`; unauthenticated → `401`. Login and `GET /auth/me` return `roles`, `permissions` and\n  `is_superadmin` for the current user.\n\n## List convention\nEvery index endpoint supports:\n\n- `filter[<field>]=value` — flat aliases such as `?search=` / `?company_id=` still work\n- exact filters accept **multiple values** only as repeated arrays\n  (`filter[status][]=draft&filter[status][]=approved`, OR-ed); a comma-separated value such as\n  `filter[status]=draft,approved` is matched literally as one string\n- **full-text search** (`search` / `filter[search]`) accepts **multiple keywords** on the\n  Scout + Meilisearch resources (expense items, employees, items, packets, lab samples);\n  other text filters (`name`, `code`) take a single keyword/phrase matched with `LIKE`\n- blank/whitespace-only search terms are ignored\n- **multi-column sort**: one comma-separated `sort` parameter — `sort=name,-created_at`\n  (applied left to right; `-` = descending). Default sorts apply only when `sort` is absent.\n  Do not repeat the key: `?sort=a&sort=b` keeps only the last value.\n- **multiple includes**: comma-separated relations in one `include` parameter —\n  `include=company,employee` (camelCase; `...Count` / `...Exists` variants are available too)\n- date ranges on expense items: `filter[date_from]`, `filter[date_to]` or\n  `filter[daterange]=2026-11-01..2026-11-30` (applied to `purchased_on`; malformed dates return `422`)\n- HR attendance dates: `filter[attendance_date]` (exact) or the inclusive range\n  `filter[date-start]` / `filter[date-end]` (`YYYY-MM-DD`; malformed dates return `422`)\n- `active_company=1` on company-scoped lists\n- `page` + `per_page` — without them the full filtered list is returned (cached 60 s);\n  `per_page` is capped at **100**\n\n## Search (Laravel Scout + Meilisearch)\n`search` / `filter[search]` runs through Laravel Scout on:\n\n| Resource | Indexed fields |\n| --- | --- |\n| Expense items | `name`, `detail`, expense category name, expense type name |\n| Employees | `name`, `nickname`, `nik_ktp`, attendance code, `email`, `phone` |\n| Items | `code`, `name`, `type` |\n| Packets | `name` |\n| Lab samples | `batch_code`, `product_name`, `category`, `status` |\n\n- Multiple space-separated keywords are supported (`filter[search]=teh botol`); Meilisearch\n  tokenises them, tolerates typos and prefix-matches the last term.\n- Results are automatically scoped to the request's company (`X-Active-Company-Id`,\n  `?active_company=1`, or `filter[company_id]`) where the model is company-scoped.\n- If Scout is disabled (driver `null`) or the term contains `%`/`_`, the API falls back to SQL\n  `LIKE` with the whole value escaped.\n- All other text filters (`name`, `code`, `brand_name`, ...) remain single-keyword `LIKE`\n  searches; \"Full-text search (multiple keywords)\" examples are attached to the five Scout lists.\n\n## CPO tenant scope\nEvery CPO record (items, packets, packet vendors/categories, item packets, default packages,\ningredients) carries a `company_owner_id`:\n\n- It defaults server-side to the active company (`X-Active-Company-Id` header or saved\n  selection), falling back to `company_id` on create. The header must reference a **live**\n  company; if it resolves to none, lists are unscoped unless `active_company=1`.\n- CPO list endpoints are **automatically filtered by the active company** and their cache is\n  owner-scoped (`meta.cache_key` still shows the base key).\n- `?active_company=1` returns no rows instead of an unscoped list when no active company is set.\n- `company_id` / `packet_vendor_id` remain the operational owner on items, item packets and\n  default packages (exactly one, used for uniqueness).\n\n## CMO payment flow\nPayment packets (`/api/v1/modules/cmo/payment-packets`) are the customer orders behind invoices and contracts:\n\n- Tenant scope: payment packets, invoices and contracts carry `company_owner_id` (line items and contract documents are scoped through the packet). It defaults to the active company, then `company_id`. Lists are auto-filtered by the active company; `?active_company=1` returns no rows when none is selected.\n- Items: `payment-packet-items` hold one row per `item_id` + `is_addition` with `total = quantity * price` computed server-side.\n- Invoices: `payment-packet-invoices` snapshot package price, additions and delivery fee into `gross_amount`. Manual creation requires a unique `order_id`; `generate-invoice` auto-generates `INV-<prov>-<kab>-<6 digits>` when a new order id is needed and accepts `force_regenerate`. `POST /payment-packet-invoices/{id}/sync-midtrans` pulls the gateway status.\n- Paid invoice: marking an invoice `paid` (or receiving a `settlement`/`capture` webhook) creates the packet contract and emails the public signing link.\n- Contracts: one active contract per packet; signing requires an active contract document. Contract documents are typed (`akad_kredit`, `surat_perjanjian`, `ktp`, `berita_acara`, `other`) and unique per contract.\n- Codes: contracts use `contract_code` = `KTR-<prov>-<kab>-<6 digits>` (custom codes allowed, uppercased, unique among active contracts); invoices use `order_id` = `INV-<prov>-<kab>-<6 digits>`. `<prov>`/`<kab>` are short region codes (e.g. `JB` / `BDG`).\n- Delivery fees: `expedition-delivery-fees` stores rates per expedition + province/regency + weight bracket. `GET /expedition-delivery-fees/quote` returns per-expedition quotes for a destination and weight. Invoices resolve the fee by exact kabupaten match → province-only match → deprecated `expeditions.delivery_fee` fallback.\n- Public signing: `GET/POST /api/v1/public/contracts/{contract}` with the contract `token` (request-level No Auth); the Midtrans webhook is also public and verifies its SHA-512 signature.\n\nCMO list caches and the CMO overview cache are invalidated after every CMO write.\n\n## Writes\n- `POST` / `PUT` / `PATCH` / `DELETE` run in DB transactions; deletes are soft deletes.\n- `PATCH` is a real partial update (`sometimes` rules): send only the changed fields.\n- Optional `Idempotency-Key` header on POST: the same key + payload within 300 s replays the\n  cached 2xx response (`X-Idempotency-Replayed: true`); a different payload returns `422`.\n- Duplicate active records (DB-level race) surface as `422` with `errors.duplicate`.\n\n## Payroll workspace\nThe payroll input flow lives under `/api/v1/modules/cho/payroll`:\n\n- `GET /workspace` — computed grid for a `company_id` + `period` (`YYYY-MM`). Attendance is\n  counted in the cutoff window **22nd of the previous month → 21st of the period month**\n  (`period_start_day` 22, `cutoff_day` 21). `effective_work_days` counts Monday–Saturday days\n  in the window; `public_holiday_days` counts active non-Sunday holidays. Nothing is persisted;\n  `payroll_item_id` stays `null` for unsaved rows.\n- Rows carry row-level `effective_work_days` (from the employee's active shift `work_days`),\n  `attendance_days`, `public_holiday_days`, `holiday_overtime_days` and `is_full_attendance`.\n  `base_salary` = grade `total_gross` ÷ scheduled days × attendance days; BPJS is calculated\n  from that base (Kesehatan 4% / 1%, Ketenagakerjaan 3.94% / 2%) and applied when the employee\n  has the matching BPJS number.\n- `POST /save-row` — persists one employee row as a `draft` payroll item and creates a draft\n  payroll run for the period when needed (server-calculated salary, BPJS, PPh 21, total net).\n- `POST /finalize-row` — locks the row (`status: finalized`, `finalized_by`, `finalized_at`);\n  finalized rows are no longer recalculated.\n\n## Wilayah master data\n`GET /api/v1/wilayah/provinsi`, `/kabupaten-kotas`, `/kecamatans`, `/kelurahans` provide the region chain used by payment packets.\n\n- Read-only lookup: supports `filter[code]`, `filter[island_group]` (exact; `GET /api/v1/wilayah/enums` lists the options), `filter[search]` (LIKE over name, shorthand, code), `filter[sum_population_more_than]` (minimum population, decimals rounded up), `sort` (`id`, `code`, `name`, `shorthand`, `island_group`, `sum_population`; default `name,id`) and `page`/`per_page`.\n- CHO wilayah CRUD: `/api/v1/modules/cho/{provinsi,kabupaten-kotas,kecamatans,kelurahans}` (requires `menu.cho.manajemen_wilayah`) edits the same tables. `code`/`type` are not writable, `shorthand` auto-generates, and deletes are blocked while children, expedition fees or payment packets reference the row.\n- `provinsi` is cached for 3600 s when unfiltered; the child endpoints return the full list only when the parent id is supplied and paginate otherwise (default `per_page=10`).\n- `GET /api/v1/wilayah/boundary?level=&code=` returns one normalized GeoJSON boundary; `GET /api/v1/wilayah/boundaries?level=&parent_code=` returns a `FeatureCollection` (parent required below `provinsi`). Both cache for 3600 s and return `422` for invalid level/code formats.\n\n## WhatsApp (Meta Cloud API)\nIntegration under `/api/v1/whatsapp` (authenticated) and `/api/v1/webhooks/whatsapp` (public).\n\n- `GET /status` — non-sensitive readiness flags; `GET /enums` — direction/type/status options; `GET /templates?name=&status=` — proxy of the approved Meta template catalogue (`422` `errors.whatsapp` on Graph failures).\n- `GET /messages` — audit log with exact filters (`company_id`, `direction`, `message_type`, `status`, `recipient_phone`, `wamid`, `template_name`), `date_from`/`date_to`/`daterange`, LIKE `search`, multi-sort and `include=company`; `active_company=1` scopes to the active company.\n- Sends: `POST /messages/text|template|media` normalise `to` to E.164 digits and log `queued`/`sent`/`failed` with `wamid`, timestamps and error metadata. They support `queue=true` and `Idempotency-Key`; when WhatsApp is disabled/unconfigured a dry-run log is kept without calling Meta. Graph failures return `422` with `errors.whatsapp`.\n- `POST /messages/{id}/read` marks inbound messages read (outbound/no-wamid → `422`); `DELETE /messages/{id}` soft-deletes the log.\n- Webhooks: `GET /webhooks/whatsapp` verifies `hub.mode` + `hub.verify_token` and echoes `hub.challenge` (`403` on mismatch). `POST /webhooks/whatsapp` requires `X-Hub-Signature-256` = HMAC-SHA256 of the raw body with `WHATSAPP_APP_SECRET` (`403` invalid) and ingests statuses/inbound messages idempotently; status rank prevents downgrades.\n\n## Public endpoints (no token)\n- `GET /api/v1/public/contracts/{paymentPacketContract}?token=...` — contract view for the signing page; invalid/expired `token` returns `403`.\n- `POST /api/v1/public/contracts/{paymentPacketContract}/sign` — body `{ \"token\": \"...\", \"signature_data_url\": \"data:image/png;base64,...\" }`; stores the signature as a `surat_perjanjian` document and marks the contract signed.\n- `POST /api/v1/webhooks/midtrans` — Midtrans notification; `signature_key` = SHA-512 of `order_id + status_code + gross_amount + serverKey`; invalid signatures return `403`, unknown orders `404`.\n\nThese requests set **No Auth** at request level and must not send the collection bearer token.\n\n## Responses\n- Single resource: `{ \"data\": { ... } }`\n- List: `{ \"data\": [ ... ], \"meta\": { \"count\", \"total\", \"page\", \"per_page\", \"last_page\", ... } }`\n- Delete: `{ \"message\": \"...\" }`\n- Validation failure: `422` with `{ \"message\", \"errors\": { field: [...] } }`\n- Missing/invalid token: `401` with `{ \"message\": \"Unauthenticated.\" }`\n- Missing permission/role: `403` with `{ \"message\": \"...\" }`\n\n## Modules\n| Module | Overview | Resources |\n| --- | --- | --- |\n| CFO (Keuangan) | `GET /api/v1/modules/cfo` (+ `/enums`) | companies, capital-companies, company-assets, expense-categories, expense-types, expense-items |\n| CHO (SDM) | `GET /api/v1/modules/cho` (+ `/enums`, `/permissions`) | employee-positions, employee-teams, employee-team-assignments, employment-statuses, payroll-grades, tax-statuses, employees, payroll-runs, payroll-items, payroll (workspace, save-row, finalize-row), roles, users (+ password), wilayah (provinsi, kabupaten-kotas, kecamatans, kelurahans) |\n| CPO (Persediaan) | `GET /api/v1/modules/cpo` (+ `/enums`) | items, packets, packet-vendors, packet-categories, item-packets, default-packages (+ `/wizard`), ingredients |\n| CDO | `GET /api/v1/modules/cdo` | overview only |\n| CMO (Pemasaran) | `GET /api/v1/modules/cmo` (+ `/enums`) | payment-packets (+ `sync-items`, `generate-invoice`), payment-packet-items, payment-packet-invoices (+ `sync-midtrans`), payment-packet-contracts, payment-packet-contract-documents, expeditions, expedition-delivery-fees (+ `quote`) |\n| HR | — (no overview) | employee-shifts, employee-shift-assignments, employee-attendances (+ `/scan`), holidays (+ `/sync`) |\n\n`GET /api/v1/modules` aggregates the five launcher modules (HR is not included).\n\nOther endpoints: `GET/POST /api/v1/samples`, `GET /api/v1/samples/{id}`,\n`POST /api/v1/documents`, `POST /api/v1/modules/cho/employees/upload-document`,\n`GET /api/v1/wilayah/{provinsi,kabupaten-kotas,kecamatans,kelurahans}`,\nWhatsApp `/api/v1/whatsapp/*` (+ public `GET/POST /api/v1/webhooks/whatsapp`),\npublic `GET/POST /api/v1/public/contracts/{id}` (+ `/sign`) and `POST /api/v1/webhooks/midtrans`.\n\n## Notes\n- CHO master dictionaries (positions, employment statuses, payroll grades, tax statuses) are\n  global; employees, payroll, attendance and CFO data are company-scoped by `company_id`.\n- All CPO records — including packets and the packet dictionaries — are tenant-scoped by\n  `company_owner_id` (see \"CPO tenant scope\").\n- CPO inventory uses an **exclusive owner**: items, item packets and default packages belong to\n  either a company (`company_id`) or a packet vendor (`packet_vendor_id`) — exactly one.\n- Companies carry a `type` (`CompanyType`: Utama, Packing, Kelengkapan, Sarpras, Bahan).\n- Holidays feed attendance and payroll: a non-Sunday public holiday or a non-scheduled shift day\n  classifies the scan/attendance as `overtime` and counts toward payroll `holiday_overtime_days`;\n  scheduled non-Sunday holidays add `public_holiday_days` to the attendance credit.\n- Employees automatically get a linked login user (default password `123456789`); employee name/email updates\n  sync to that user, and soft-deleting the employee revokes its tokens. Role/user writes invalidate the authz cache.\n- All writes invalidate the related list caches (and the active-company cache where relevant).\n- Interactive OpenAPI docs are generated by Scramble at `/docs/api` (`/docs/api.json`).",
+    "description": "# Slaras Nusa Foodlab API\n\nLaravel 11 REST API for the Slaras Nusa Foodlab ERP. All endpoints are served under `/api`.\n\n## Base URL\n`{{baseURL}}` defaults to `http://localhost:8080` — the docker nginx port follows\n`BACKEND_HTTP_PORT`. Every request path already includes `/api`.\n\n## Authentication\nSanctum personal access tokens (`Authorization: Bearer {{bearerToken}}`).\n\n1. Run **Auth > Login** (`admin@foodlab.test` / `password` with the default seeder).\n2. The test script saves `data.token` into `bearerToken`.\n3. Every other request inherits the collection auth.\n\nPublic endpoints: `POST /api/v1/auth/login`, `GET /api/health`, `GET /api/metrics`, `GET/POST /api/v1/public/contracts/*`, `POST /api/v1/webhooks/midtrans` and `GET/POST /api/v1/webhooks/whatsapp`.\n\nEvery `/api` response is forced to JSON (`ForceJsonResponse`), so `Accept` headers are optional;\nthe collection still sends `Accept: application/json` on every request.\n\n## Active company\n`GET/POST /api/v1/active-company` selects the global company. The selection can be overridden\nper request with the `X-Active-Company-Id` header (available as a disabled header on list\nrequests) and is used by `?active_company=1` list scoping.\n\n## Roles & permissions (CHO RBAC)\nSpatie `laravel-permission` (guard `web`) with the fixed `MenuPermission` enum (`menu.<module>.<menu>`).\n\n- `GET /api/v1/modules/cho/permissions` — permission catalogue `{ name, label, module_code, menu_code, route }`.\n- `/api/v1/modules/cho/roles` — role CRUD with `permissions[]` sync. Read requires `menu.cho.kelola_role` or\n  `menu.cho.kelola_user`; writes require `menu.cho.kelola_role`.\n- `/api/v1/modules/cho/users` (+ `PUT /users/{user}/password`) — login users. Requires `menu.cho.kelola_user`;\n  the password endpoint is restricted to the `superadmin` role instead.\n- Seeded roles: `superadmin` (all permissions, protected name/deletion), `cfo`, `cho`, `cpo`, `cdo`, `cmo`, `staff`.\n- Missing permission → `403`; unauthenticated → `401`. Login and `GET /auth/me` return `roles`, `permissions` and\n  `is_superadmin` for the current user.\n\n## List convention\nEvery index endpoint supports:\n\n- `filter[<field>]=value` — flat aliases such as `?search=` / `?company_id=` still work\n- exact filters accept **multiple values** only as repeated arrays\n  (`filter[status][]=draft&filter[status][]=approved`, OR-ed); a comma-separated value such as\n  `filter[status]=draft,approved` is matched literally as one string\n- **full-text search** (`search` / `filter[search]`) accepts **multiple keywords** on the\n  Scout + Meilisearch resources (expense items, employees, items, packets, lab samples);\n  other text filters (`name`, `code`) take a single keyword/phrase matched with `LIKE`\n- blank/whitespace-only search terms are ignored\n- **multi-column sort**: one comma-separated `sort` parameter — `sort=name,-created_at`\n  (applied left to right; `-` = descending). Default sorts apply only when `sort` is absent.\n  Do not repeat the key: `?sort=a&sort=b` keeps only the last value.\n- **multiple includes**: comma-separated relations in one `include` parameter —\n  `include=company,employee` (camelCase; `...Count` / `...Exists` variants are available too)\n- date ranges on expense items: `filter[date_from]`, `filter[date_to]` or\n  `filter[daterange]=2026-11-01..2026-11-30` (applied to `purchased_on`; malformed dates return `422`)\n- HR attendance dates: `filter[attendance_date]` (exact) or the inclusive range\n  `filter[date-start]` / `filter[date-end]` (`YYYY-MM-DD`; malformed dates return `422`)\n- `active_company=1` on company-scoped lists\n- `page` + `per_page` — without them the full filtered list is returned (cached 60 s);\n  `per_page` is capped at **100**\n\n## Search (Laravel Scout + Meilisearch)\n`search` / `filter[search]` runs through Laravel Scout on:\n\n| Resource | Indexed fields |\n| --- | --- |\n| Expense items | `name`, `detail`, expense category name, expense type name |\n| Employees | `name`, `nickname`, `nik_ktp`, attendance code, `email`, `phone` |\n| Items | `code`, `name`, `type` |\n| Packets | `name` |\n| Lab samples | `batch_code`, `product_name`, `category`, `status` |\n\n- Multiple space-separated keywords are supported (`filter[search]=teh botol`); Meilisearch\n  tokenises them, tolerates typos and prefix-matches the last term.\n- Results are automatically scoped to the request's company (`X-Active-Company-Id`,\n  `?active_company=1`, or `filter[company_id]`) where the model is company-scoped.\n- If Scout is disabled (driver `null`) or the term contains `%`/`_`, the API falls back to SQL\n  `LIKE` with the whole value escaped.\n- All other text filters (`name`, `code`, `brand_name`, ...) remain single-keyword `LIKE`\n  searches; \"Full-text search (multiple keywords)\" examples are attached to the five Scout lists.\n\n## CPO tenant scope\nEvery CPO record (items, packets, packet vendors/categories, item packets, default packages,\ningredients) carries a `company_owner_id`:\n\n- It defaults server-side to the active company (`X-Active-Company-Id` header or saved\n  selection), falling back to `company_id` on create. The header must reference a **live**\n  company; if it resolves to none, lists are unscoped unless `active_company=1`.\n- CPO list endpoints are **automatically filtered by the active company** and their cache is\n  owner-scoped (`meta.cache_key` still shows the base key).\n- `?active_company=1` returns no rows instead of an unscoped list when no active company is set.\n- `company_id` / `packet_vendor_id` remain the operational owner on items, item packets and\n  default packages (exactly one, used for uniqueness).\n\n## CMO payment flow\nPayment packets (`/api/v1/modules/cmo/payment-packets`) are the customer orders behind invoices and contracts:\n\n- Tenant scope: payment packets, invoices and contracts carry `company_owner_id` (line items and contract documents are scoped through the packet). It defaults to the active company, then `company_id`. Lists are auto-filtered by the active company; `?active_company=1` returns no rows when none is selected.\n- Items: `payment-packet-items` hold one row per `item_id` + `is_addition` with `total = quantity * price` computed server-side.\n- Invoices: `payment-packet-invoices` snapshot package price, additions and delivery fee into `gross_amount`. Manual creation requires a unique `order_id`; `generate-invoice` auto-generates `INV-<prov>-<kab>-<6 digits>` when a new order id is needed and accepts `force_regenerate`. `POST /payment-packet-invoices/{id}/sync-midtrans` pulls the gateway status.\n- Paid invoice: marking an invoice `paid` (or receiving a `settlement`/`capture` webhook) creates the packet contract and emails the public signing link.\n- Contracts: one active contract per packet; signing requires an active contract document. Contract documents are typed (`akad_kredit`, `surat_perjanjian`, `ktp`, `berita_acara`, `other`) and unique per contract.\n- Codes: contracts use `contract_code` = `KTR-<prov>-<kab>-<6 digits>` (custom codes allowed, uppercased, unique among active contracts); invoices use `order_id` = `INV-<prov>-<kab>-<6 digits>`. `<prov>`/`<kab>` are short region codes (e.g. `JB` / `BDG`).\n- Delivery fees: `expedition-delivery-fees` stores rates per expedition + province/regency + weight bracket. `GET /expedition-delivery-fees/quote` returns per-expedition quotes for a destination and weight. Invoices resolve the fee by exact kabupaten match → province-only match → deprecated `expeditions.delivery_fee` fallback.\n- Public signing: `GET/POST /api/v1/public/contracts/{contract}` with the contract `token` (request-level No Auth); the Midtrans webhook is also public and verifies its SHA-512 signature.\n- Competitor analysis: `competitors` stores unique competitor brands; `competitor-places` stores their saved Google Places (unique `google_place_id` per competitor, canonical `provinsi_name`). `POST /competitor-places/sync` bulk-upserts a place batch (`meta.created/updated/skipped/total`) and `POST /competitor-places/consolidate-provinces` canonicalises legacy province names. Requires `menu.cmo.paket_usaha`.\n\nCMO list caches and the CMO overview cache are invalidated after every CMO write.\n\n## Writes\n- `POST` / `PUT` / `PATCH` / `DELETE` run in DB transactions; deletes are soft deletes.\n- `PATCH` is a real partial update (`sometimes` rules): send only the changed fields.\n- Optional `Idempotency-Key` header on POST: the same key + payload within 300 s replays the\n  cached 2xx response (`X-Idempotency-Replayed: true`); a different payload returns `422`.\n- Duplicate active records (DB-level race) surface as `422` with `errors.duplicate`.\n\n## Payroll workspace\nThe payroll input flow lives under `/api/v1/modules/cho/payroll`:\n\n- `GET /workspace` — computed grid for a `company_id` + `period` (`YYYY-MM`). Attendance is\n  counted in the cutoff window **22nd of the previous month → 21st of the period month**\n  (`period_start_day` 22, `cutoff_day` 21). `effective_work_days` counts Monday–Saturday days\n  in the window; `public_holiday_days` counts active non-Sunday holidays. Nothing is persisted;\n  `payroll_item_id` stays `null` for unsaved rows.\n- Rows carry row-level `effective_work_days` (from the employee's active shift `work_days`),\n  `attendance_days`, `public_holiday_days`, `holiday_overtime_days` and `is_full_attendance`.\n  `base_salary` = grade `total_gross` ÷ scheduled days × attendance days; BPJS is calculated\n  from that base (Kesehatan 4% / 1%, Ketenagakerjaan 3.94% / 2%) and applied when the employee\n  has the matching BPJS number.\n- `POST /save-row` — persists one employee row as a `draft` payroll item and creates a draft\n  payroll run for the period when needed (server-calculated salary, BPJS, PPh 21, total net).\n- `POST /finalize-row` — locks the row (`status: finalized`, `finalized_by`, `finalized_at`);\n  finalized rows are no longer recalculated.\n\n## Wilayah master data\n`GET /api/v1/wilayah/provinsi`, `/kabupaten-kotas`, `/kecamatans`, `/kelurahans` provide the region chain used by payment packets.\n\n- Read-only lookup: supports `filter[code]`, `filter[island_group]` (exact; `GET /api/v1/wilayah/enums` lists the options), `filter[search]` (LIKE over name, shorthand, code), `filter[sum_population_more_than]` (minimum population, decimals rounded up), `sort` (`id`, `code`, `name`, `shorthand`, `island_group`, `sum_population`; default `name,id`) and `page`/`per_page`.\n- CHO wilayah CRUD: `/api/v1/modules/cho/{provinsi,kabupaten-kotas,kecamatans,kelurahans}` (requires `menu.cho.manajemen_wilayah`) edits the same tables. `code`/`type` are not writable, `shorthand` auto-generates, and deletes are blocked while children, expedition fees or payment packets reference the row.\n- `provinsi` is cached for 3600 s when unfiltered; the child endpoints return the full list only when the parent id is supplied and paginate otherwise (default `per_page=10`).\n- `GET /api/v1/wilayah/boundary?level=&code=` returns one normalized GeoJSON boundary; `GET /api/v1/wilayah/boundaries?level=&parent_code=` returns a `FeatureCollection` (parent required below `provinsi`). Both cache for 3600 s and return `422` for invalid level/code formats.\n\n## WhatsApp (Meta Cloud API)\nIntegration under `/api/v1/whatsapp` (authenticated) and `/api/v1/webhooks/whatsapp` (public).\n\n- `GET /status` — non-sensitive readiness flags; `GET /enums` — direction/type/status options; `GET /templates?name=&status=` — proxy of the approved Meta template catalogue (`422` `errors.whatsapp` on Graph failures).\n- `GET /messages` — audit log with exact filters (`company_id`, `direction`, `message_type`, `status`, `recipient_phone`, `wamid`, `template_name`), `date_from`/`date_to`/`daterange`, LIKE `search`, multi-sort and `include=company`; `active_company=1` scopes to the active company.\n- Sends: `POST /messages/text|template|media` normalise `to` to E.164 digits and log `queued`/`sent`/`failed` with `wamid`, timestamps and error metadata. They support `queue=true` and `Idempotency-Key`; when WhatsApp is disabled/unconfigured a dry-run log is kept without calling Meta. Graph failures return `422` with `errors.whatsapp`.\n- `POST /messages/{id}/read` marks inbound messages read (outbound/no-wamid → `422`); `DELETE /messages/{id}` soft-deletes the log.\n- Webhooks: `GET /webhooks/whatsapp` verifies `hub.mode` + `hub.verify_token` and echoes `hub.challenge` (`403` on mismatch). `POST /webhooks/whatsapp` requires `X-Hub-Signature-256` = HMAC-SHA256 of the raw body with `WHATSAPP_APP_SECRET` (`403` invalid) and ingests statuses/inbound messages idempotently; status rank prevents downgrades.\n\n## Public endpoints (no token)\n- `GET /api/v1/public/contracts/{paymentPacketContract}?token=...` — contract view for the signing page; invalid/expired `token` returns `403`.\n- `POST /api/v1/public/contracts/{paymentPacketContract}/sign` — body `{ \"token\": \"...\", \"signature_data_url\": \"data:image/png;base64,...\" }`; stores the signature as a `surat_perjanjian` document and marks the contract signed.\n- `POST /api/v1/webhooks/midtrans` — Midtrans notification; `signature_key` = SHA-512 of `order_id + status_code + gross_amount + serverKey`; invalid signatures return `403`, unknown orders `404`.\n\nThese requests set **No Auth** at request level and must not send the collection bearer token.\n\n## Responses\n- Single resource: `{ \"data\": { ... } }`\n- List: `{ \"data\": [ ... ], \"meta\": { \"count\", \"total\", \"page\", \"per_page\", \"last_page\", ... } }`\n- Delete: `{ \"message\": \"...\" }`\n- Validation failure: `422` with `{ \"message\", \"errors\": { field: [...] } }`\n- Missing/invalid token: `401` with `{ \"message\": \"Unauthenticated.\" }`\n- Missing permission/role: `403` with `{ \"message\": \"...\" }`\n\n## Modules\n| Module | Overview | Resources |\n| --- | --- | --- |\n| CFO (Keuangan) | `GET /api/v1/modules/cfo` (+ `/enums`) | companies, capital-companies, company-assets, expense-categories, expense-types, expense-items |\n| CHO (SDM) | `GET /api/v1/modules/cho` (+ `/enums`, `/permissions`) | employee-positions, employee-teams, employee-team-assignments, employment-statuses, payroll-grades, tax-statuses, employees, payroll-runs, payroll-items, payroll (workspace, save-row, finalize-row), roles, users (+ password), wilayah (provinsi, kabupaten-kotas, kecamatans, kelurahans) |\n| CPO (Persediaan) | `GET /api/v1/modules/cpo` (+ `/enums`) | items, packets, packet-vendors, packet-categories, item-packets, default-packages (+ `/wizard`), ingredients |\n| CDO | `GET /api/v1/modules/cdo` | overview only |\n| CMO (Pemasaran) | `GET /api/v1/modules/cmo` (+ `/enums`) | payment-packets (+ `sync-items`, `generate-invoice`), payment-packet-items, payment-packet-invoices (+ `sync-midtrans`), payment-packet-contracts, payment-packet-contract-documents, expeditions, expedition-delivery-fees (+ `quote`), competitors, competitor-places (+ `sync`, `consolidate-provinces`) |\n| HR | — (no overview) | employee-shifts, employee-shift-assignments, employee-attendances (+ `/scan`), holidays (+ `/sync`) |\n\n`GET /api/v1/modules` aggregates the five launcher modules (HR is not included).\n\nOther endpoints: `GET/POST /api/v1/samples`, `GET /api/v1/samples/{id}`,\n`POST /api/v1/documents`, `POST /api/v1/modules/cho/employees/upload-document`,\n`GET /api/v1/wilayah/{provinsi,kabupaten-kotas,kecamatans,kelurahans}`,\nWhatsApp `/api/v1/whatsapp/*` (+ public `GET/POST /api/v1/webhooks/whatsapp`),\npublic `GET/POST /api/v1/public/contracts/{id}` (+ `/sign`) and `POST /api/v1/webhooks/midtrans`.\n\n## Notes\n- CHO master dictionaries (positions, employment statuses, payroll grades, tax statuses) are\n  global; employees, payroll, attendance and CFO data are company-scoped by `company_id`.\n- All CPO records — including packets and the packet dictionaries — are tenant-scoped by\n  `company_owner_id` (see \"CPO tenant scope\").\n- CPO inventory uses an **exclusive owner**: items, item packets and default packages belong to\n  either a company (`company_id`) or a packet vendor (`packet_vendor_id`) — exactly one.\n- Companies carry a `type` (`CompanyType`: Utama, Packing, Kelengkapan, Sarpras, Bahan).\n- Holidays feed attendance and payroll: a non-Sunday public holiday or a non-scheduled shift day\n  classifies the scan/attendance as `overtime` and counts toward payroll `holiday_overtime_days`;\n  scheduled non-Sunday holidays add `public_holiday_days` to the attendance credit.\n- Employees automatically get a linked login user (default password `123456789`); employee name/email updates\n  sync to that user, and soft-deleting the employee revokes its tokens. Role/user writes invalidate the authz cache.\n- All writes invalidate the related list caches (and the active-company cache where relevant).\n- Interactive OpenAPI docs are generated by Scramble at `/docs/api` (`/docs/api.json`).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "25520070"
   },
@@ -18067,7 +18067,7 @@
     },
     {
       "name": "CMO",
-      "description": "CMO (Pemasaran): payment packets (customer orders), their line items, invoices (Midtrans/VA), contracts and contract documents, expeditions and per-destination expedition delivery fees.\n\n**CMO data is tenant-scoped by `company_owner_id`** — set directly on payment packets, invoices and contracts, and reached through the packet for line items and contract documents. It defaults to the active company (`X-Active-Company-Id`, then the saved selection, then `company_id`). Lists are automatically filtered to the active company and their cache key is per owner; `?active_company=1` returns no rows instead of an unscoped list.\n\nDocument codes: contracts use `KTR-<prov>-<kab>-<6 digits>` (`contract_code`, custom values allowed), invoices use `INV-<prov>-<kab>-<6 digits>` (`order_id`, auto-generated when omitted).\n\nShared list conventions: `filter[...]`, `search`, `sort`, `include`, `page`/`per_page` (cap 100). Writes run in transactions; deletes are soft deletes and invalidate the related list + CMO overview caches.",
+      "description": "CMO (Pemasaran): payment packets (customer orders), their line items, invoices (Midtrans/VA), contracts and contract documents, expeditions, per-destination expedition delivery fees, and competitor analysis (competitor brands + saved Google Places).\n\n**CMO data is tenant-scoped by `company_owner_id`** — set directly on payment packets, invoices and contracts, and reached through the packet for line items and contract documents. It defaults to the active company (`X-Active-Company-Id`, then the saved selection, then `company_id`). Lists are automatically filtered to the active company and their cache key is per owner; `?active_company=1` returns no rows instead of an unscoped list.\n\nDocument codes: contracts use `KTR-<prov>-<kab>-<6 digits>` (`contract_code`, custom values allowed), invoices use `INV-<prov>-<kab>-<6 digits>` (`order_id`, auto-generated when omitted).\n\nCompetitors and competitor places are global market-analysis tables (no company_owner_id scoping).\n\nShared list conventions: `filter[...]`, `search`, `sort`, `include`, `page`/`per_page` (cap 100). Writes run in transactions; deletes are soft deletes and invalidate the related list + CMO overview caches.",
       "item": [
         {
           "name": "CMO enums",
@@ -20566,6 +20566,688 @@
                   ]
                 },
                 "description": "`DELETE /api/v1/modules/cmo/payment-packet-contract-documents/{paymentPacketContractDocument}` — soft delete; the CMO caches are invalidated."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Competitors",
+          "description": "Competitor master data for CMO market analysis (competitor brand + its Google Places).\n\nAll endpoints require `menu.cmo.paket_usaha`. Competitor names are unique among active rows (case-insensitive, whitespace-collapsed); deleting a competitor soft-deletes its saved places.",
+          "item": [
+            {
+              "name": "List competitors",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cmo/competitors",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cmo",
+                    "competitors"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Page number (1-based). Sending `page` or `per_page` enables pagination.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "per_page",
+                      "value": "10",
+                      "description": "Rows per page (default 10). Capped at 100 by the API.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[name]",
+                      "value": "Nescafe",
+                      "description": "LIKE match on `name` (single phrase; `%`/`_` escaped).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[search]",
+                      "value": "nescafe",
+                      "description": "LIKE search over `name` (not a Scout resource, so space-separated keywords are not tokenised).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "sort",
+                      "value": "name,-id",
+                      "description": "Allowed sorts: id, name, created_at, places_count. Default: name,id. Multi-column: pass one comma-separated `sort` value (`sort=name,-id`; applied left to right, `-` = descending).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "include",
+                      "value": "places",
+                      "description": "Comma-separated relations (multiple allowed). Allowed: places.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cmo/competitors` — competitor brands with their saved-place counts.\n\n- Filters: `name` (LIKE), `search` (LIKE over `name`)\n- Sorts: `id`, `name`, `created_at`, `places_count` (default `name,id`)\n- Includes: `places` (not loaded by default; `places_count` is always returned)\n- Pagination: `page`/`per_page`; without them the full list is returned and cached for 60 s.\n\nEach row returns `id`, `name`, `places_count`, optional `places[]` and timestamps. Requires `menu.cmo.paket_usaha`."
+              }
+            },
+            {
+              "name": "Create competitor",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const response = pm.response.json();",
+                      "",
+                      "if (response.data && response.data.id) {",
+                      "    pm.collectionVariables.set('competitorID', String(response.data.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}",
+                    "description": "Optional. Same key + payload within 300s replays the cached 2xx response (header `X-Idempotency-Replayed: true`); reuse with a different payload returns 422.",
+                    "disabled": true
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"name\": \"Nescafe\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cmo/competitors",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cmo",
+                    "competitors"
+                  ]
+                },
+                "description": "`POST /api/v1/modules/cmo/competitors` — creates a competitor brand.\n\nRequired: `name` (max 150, trimmed/whitespace-collapsed, unique among active competitors case-insensitively).\n\nReturns `201` with `places_count: 0`; stores the id in `competitorID`. Requires `menu.cmo.paket_usaha`."
+              }
+            },
+            {
+              "name": "Show competitor",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cmo/competitors/:competitor",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cmo",
+                    "competitors",
+                    ":competitor"
+                  ],
+                  "variable": [
+                    {
+                      "key": "competitor",
+                      "value": "{{competitorID}}",
+                      "description": "Competitor primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cmo/competitors/{competitor}` — returns one competitor with `places_count` loaded (use the list `include=places` to fetch the places)."
+              }
+            },
+            {
+              "name": "Update competitor (PUT)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"name\": \"Nescafe Indonesia\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cmo/competitors/:competitor",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cmo",
+                    "competitors",
+                    ":competitor"
+                  ],
+                  "variable": [
+                    {
+                      "key": "competitor",
+                      "value": "{{competitorID}}",
+                      "description": "Competitor primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PUT /api/v1/modules/cmo/competitors/{competitor}` — full update of `name` (unique among active competitors, case-insensitive)."
+              }
+            },
+            {
+              "name": "Patch competitor",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"name\": \"Nescafe Official\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cmo/competitors/:competitor",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cmo",
+                    "competitors",
+                    ":competitor"
+                  ],
+                  "variable": [
+                    {
+                      "key": "competitor",
+                      "value": "{{competitorID}}",
+                      "description": "Competitor primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PATCH /api/v1/modules/cmo/competitors/{competitor}` — partial update (`sometimes` rules); this example changes only `name`."
+              }
+            },
+            {
+              "name": "Delete competitor",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cmo/competitors/:competitor",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cmo",
+                    "competitors",
+                    ":competitor"
+                  ],
+                  "variable": [
+                    {
+                      "key": "competitor",
+                      "value": "{{competitorID}}",
+                      "description": "Competitor primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`DELETE /api/v1/modules/cmo/competitors/{competitor}` — soft deletes the competitor and its saved places, then invalidates the competitor/place/CMO caches."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Competitor Places",
+          "description": "Google Places saved for each competitor brand (outlet locations used by the CMO competitor map/analysis).\n\nAll endpoints require `menu.cmo.paket_usaha`. `google_place_id` is unique per competitor among active rows. `provinsi_name` is canonicalised to the database `provinsi.name` (e.g. `West Java` → `Jawa Barat`); missing region names default to `Belum diketahui`.\n\n`POST /competitor-places/sync` bulk-upserts a Google Places batch for one competitor and returns `{ data, competitor, meta }`; `POST /competitor-places/consolidate-provinces` fixes legacy/variant province names on stored rows.",
+          "item": [
+            {
+              "name": "List competitor places",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cmo/competitor-places",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cmo",
+                    "competitor-places"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Page number (1-based). Sending `page` or `per_page` enables pagination.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "per_page",
+                      "value": "10",
+                      "description": "Rows per page (default 10). Capped at 100 by the API.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[competitor_id]",
+                      "value": "1",
+                      "description": "Exact match on the owning competitor. Repeat the key for multiple values: `filter[competitor_id][]=a&filter[competitor_id][]=b` (OR-ed).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[google_place_id]",
+                      "value": "ChIJN1t_tDeuEmsRUsoyG83frY4",
+                      "description": "Exact match on the Google Place id. Repeat the key for multiple values: `filter[google_place_id][]=a&filter[google_place_id][]=b` (OR-ed).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[provinsi_name]",
+                      "value": "Jawa Barat",
+                      "description": "LIKE match on the canonical province name (single phrase).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[search]",
+                      "value": "Nescafe Bandung",
+                      "description": "LIKE search over `name`, `address`, `provinsi_name` and `kabupaten_name` (single phrase; not a Scout resource).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "sort",
+                      "value": "-rating,-user_ratings_total",
+                      "description": "Allowed sorts: id, name, rating, user_ratings_total, provinsi_name, created_at. Default: -rating,-user_ratings_total,name,id. Multi-column: pass one comma-separated `sort` value (`sort=-rating,-user_ratings_total`; applied left to right, `-` = descending).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "include",
+                      "value": "competitor",
+                      "description": "Comma-separated relations (multiple allowed). Allowed: competitor. Loaded by default: competitor.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cmo/competitor-places` — saved competitor places.\n\n- Filters: exact `competitor_id`, `google_place_id`; LIKE `provinsi_name`; `search` over name/address/province/regency\n- Sorts: `id`, `name`, `rating`, `user_ratings_total`, `provinsi_name`, `created_at` (default `-rating,-user_ratings_total,name,id`)\n- Includes: `competitor` (loaded by default)\n- Pagination: `page`/`per_page`; without them the full list is returned and cached for 60 s.\n\nEach place returns Google metadata (`google_place_id`, `name`, `address`, coordinates, `rating`, `user_ratings_total`, `business_status`, `price_level`, `open_now`, `weekday_hours`, `plus_code`, `types`, `maps_url`), the canonical region names (`provinsi_name`/`kabupaten_name`/`kecamatan_name`/`kelurahan_name`), its `competitor` and timestamps."
+              }
+            },
+            {
+              "name": "Create competitor place",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const response = pm.response.json();",
+                      "",
+                      "if (response.data && response.data.id) {",
+                      "    pm.collectionVariables.set('competitorPlaceID', String(response.data.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}",
+                    "description": "Optional. Same key + payload within 300s replays the cached 2xx response (header `X-Idempotency-Replayed: true`); reuse with a different payload returns 422.",
+                    "disabled": true
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"competitor_id\": {{competitorID}},\n    \"google_place_id\": \"ChIJN1t_tDeuEmsRUsoyG83frY4\",\n    \"name\": \"Nescafe Corner Bandung\",\n    \"address\": \"Jl. Braga No. 10, Bandung\",\n    \"latitude\": -6.917464,\n    \"longitude\": 107.619123,\n    \"rating\": 4.5,\n    \"user_ratings_total\": 120,\n    \"business_status\": \"OPERATIONAL\",\n    \"price_level\": \"MODERATE\",\n    \"open_now\": true,\n    \"weekday_hours\": [\n        \"Senin: 08.00–22.00\"\n    ],\n    \"plus_code\": \"6P58+XX Bandung\",\n    \"types\": [\n        \"cafe\",\n        \"food\"\n    ],\n    \"maps_url\": \"https://maps.google.com/?cid=123456789\",\n    \"provinsi_name\": \"Jawa Barat\",\n    \"kabupaten_name\": \"Kota Bandung\",\n    \"kecamatan_name\": \"Sumur Bandung\",\n    \"kelurahan_name\": \"Braga\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cmo/competitor-places",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cmo",
+                    "competitor-places"
+                  ]
+                },
+                "description": "`POST /api/v1/modules/cmo/competitor-places` — saves one Google Place for a competitor.\n\nRequired: `competitor_id` (live competitor), `google_place_id` (max 255) and `name` (max 255). Optional: `address`, `latitude` (−90..90), `longitude` (−180..180), `rating` (0..5), `user_ratings_total`, `business_status`, `price_level`, `open_now`, `weekday_hours[]`, `plus_code`, `types[]`, `maps_url`, and the region names (`provinsi_name`, `kabupaten_name`, `kecamatan_name`, `kelurahan_name`).\n\nRegion names fall back to `Belum diketahui`; `provinsi_name` is normalised to the canonical database province. `google_place_id` must be unique per competitor (`422` on duplicates). Returns `201` and stores the id in `competitorPlaceID`. Requires `menu.cmo.paket_usaha`."
+              }
+            },
+            {
+              "name": "Show competitor place",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cmo/competitor-places/:competitorPlace",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cmo",
+                    "competitor-places",
+                    ":competitorPlace"
+                  ],
+                  "variable": [
+                    {
+                      "key": "competitorPlace",
+                      "value": "{{competitorPlaceID}}",
+                      "description": "Competitor place primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cmo/competitor-places/{competitorPlace}` — returns one saved place with its `competitor` loaded."
+              }
+            },
+            {
+              "name": "Update competitor place (PUT)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"competitor_id\": {{competitorID}},\n    \"google_place_id\": \"ChIJN1t_tDeuEmsRUsoyG83frY4\",\n    \"name\": \"Nescafe Corner Bandung\",\n    \"address\": \"Jl. Braga No. 10, Bandung\",\n    \"latitude\": -6.917464,\n    \"longitude\": 107.619123,\n    \"rating\": 4.5,\n    \"user_ratings_total\": 120,\n    \"business_status\": \"OPERATIONAL\",\n    \"price_level\": \"MODERATE\",\n    \"open_now\": true,\n    \"weekday_hours\": [\n        \"Senin: 08.00–22.00\"\n    ],\n    \"plus_code\": \"6P58+XX Bandung\",\n    \"types\": [\n        \"cafe\",\n        \"food\"\n    ],\n    \"maps_url\": \"https://maps.google.com/?cid=123456789\",\n    \"provinsi_name\": \"Jawa Barat\",\n    \"kabupaten_name\": \"Kota Bandung\",\n    \"kecamatan_name\": \"Sumur Bandung\",\n    \"kelurahan_name\": \"Braga\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cmo/competitor-places/:competitorPlace",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cmo",
+                    "competitor-places",
+                    ":competitorPlace"
+                  ],
+                  "variable": [
+                    {
+                      "key": "competitorPlace",
+                      "value": "{{competitorPlaceID}}",
+                      "description": "Competitor place primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PUT /api/v1/modules/cmo/competitor-places/{competitorPlace}` — full update.\n\nSend `competitor_id`, `google_place_id` and `name` plus the optional Google/region fields. Uniqueness is enforced per competitor; `provinsi_name` is re-canonicalised."
+              }
+            },
+            {
+              "name": "Patch competitor place",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"rating\": 4.8,\n    \"user_ratings_total\": 150\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cmo/competitor-places/:competitorPlace",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cmo",
+                    "competitor-places",
+                    ":competitorPlace"
+                  ],
+                  "variable": [
+                    {
+                      "key": "competitorPlace",
+                      "value": "{{competitorPlaceID}}",
+                      "description": "Competitor place primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PATCH /api/v1/modules/cmo/competitor-places/{competitorPlace}` — partial update (`sometimes` rules); this example refreshes `rating` and `user_ratings_total`."
+              }
+            },
+            {
+              "name": "Delete competitor place",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cmo/competitor-places/:competitorPlace",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cmo",
+                    "competitor-places",
+                    ":competitorPlace"
+                  ],
+                  "variable": [
+                    {
+                      "key": "competitorPlace",
+                      "value": "{{competitorPlaceID}}",
+                      "description": "Competitor place primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`DELETE /api/v1/modules/cmo/competitor-places/{competitorPlace}` — soft delete; competitor/place/CMO caches are invalidated."
+              }
+            },
+            {
+              "name": "Sync competitor places",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}",
+                    "description": "Optional. Same key + payload within 300s replays the cached 2xx response (header `X-Idempotency-Replayed: true`); reuse with a different payload returns 422.",
+                    "disabled": true
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"competitor_id\": {{competitorID}},\n    \"update_existing\": true,\n    \"places\": [\n        {\n            \"google_place_id\": \"ChIJN1t_tDeuEmsRUsoyG83frY4\",\n            \"name\": \"Nescafe Corner Bandung\",\n            \"address\": \"Jl. Braga No. 10, Bandung\",\n            \"latitude\": -6.917464,\n            \"longitude\": 107.619123,\n            \"rating\": 4.5,\n            \"user_ratings_total\": 120,\n            \"business_status\": \"OPERATIONAL\",\n            \"weekday_hours\": [\n                \"Senin: 08.00–22.00\"\n            ],\n            \"types\": [\n                \"cafe\",\n                \"food\"\n            ],\n            \"maps_url\": \"https://maps.google.com/?cid=123456789\",\n            \"provinsi_name\": \"West Java\",\n            \"kabupaten_name\": \"Kota Bandung\"\n        },\n        {\n            \"google_place_id\": \"ChIJN2t_tDeuEmsRUsoyG83frY5\",\n            \"name\": \"Nescafe Corner Jakarta\",\n            \"rating\": 4.2,\n            \"user_ratings_total\": 80,\n            \"provinsi_name\": \"DKI Jakarta\",\n            \"kabupaten_name\": \"Jakarta Selatan\"\n        }\n    ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cmo/competitor-places/sync",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cmo",
+                    "competitor-places",
+                    "sync"
+                  ]
+                },
+                "description": "`POST /api/v1/modules/cmo/competitor-places/sync` — bulk-upserts Google Places for one competitor.\n\nOwner: send `competitor_id` **or** `competitor_name` (resolved case-insensitively against active competitors; an unknown name returns `422`). `places` is required (may be `[]`); each row requires `google_place_id` and `name` and accepts the same optional Google/region fields as create. `update_existing` (default `true`) controls whether existing rows are refreshed.\n\nDuplicate `google_place_id` values inside the payload are de-duplicated; existing places are updated only when data changed, otherwise skipped. `provinsi_name` is canonicalised (e.g. `West Java` → `Jawa Barat`).\n\nReturns `{ data: CompetitorPlace[], competitor: {...}, meta: { created, updated, skipped, total } }`; the returned places are ordered by rating, review count, name and id."
+              }
+            },
+            {
+              "name": "Consolidate competitor provinces",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"competitor_id\": {{competitorID}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cmo/competitor-places/consolidate-provinces",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cmo",
+                    "competitor-places",
+                    "consolidate-provinces"
+                  ]
+                },
+                "description": "`POST /api/v1/modules/cmo/competitor-places/consolidate-provinces` — canonicalises stored `provinsi_name` values.\n\nOptional: `competitor_id` (limits the scan to one competitor; omit to process all active places). English/variant names are mapped to the database `provinsi.name` (e.g. `North Sulawesi` → `Sulawesi Utara`, `Jakarta` → `Daerah Khusus Ibukota Jakarta`).\n\nReturns `{ message, meta: { scanned, updated } }`. Requires `menu.cmo.paket_usaha`."
               }
             }
           ]
@@ -25172,6 +25854,18 @@
       "value": "1",
       "type": "string",
       "description": "Kelurahan id used by CHO wilayah paths and child payloads; refreshed by **Create Kelurahan**."
+    },
+    {
+      "key": "competitorID",
+      "value": "1",
+      "type": "string",
+      "description": "Competitor id used by paths and place payloads; refreshed by **Create competitor**."
+    },
+    {
+      "key": "competitorPlaceID",
+      "value": "1",
+      "type": "string",
+      "description": "Competitor place id used by paths; refreshed by **Create competitor place**."
     }
   ]
 }
