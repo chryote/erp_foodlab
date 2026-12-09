@@ -165,7 +165,7 @@ function RegionResultsTable({
       summary: 'Total',
       render: (row) => (
         <span
-          className={`block truncate ${
+          className={`block truncate text-left ${
             level === 'provinsi' ? 'pl-2 font-normal' : 'font-semibold'
           }`}
           title={row.name}
@@ -181,17 +181,29 @@ function RegionResultsTable({
         <span className="block text-right">{formatNumber(total)}</span>
       ),
       render: (row) => (
-        <span className="block text-center">{formatNumber(row.total)}</span>
+        <span
+          className={`block ${
+            level === 'provinsi' ? 'pl-2 text-left' : 'text-center'
+          }`}
+        >
+          {formatNumber(row.total)}
+        </span>
       ),
     },
     {
       key: 'actions',
       header: 'Aksi',
-      headerRowSpan: 2,
+      summary: <span className="block text-center" />,
       sticky: true,
       render: (row) => {
         return (
-          <div className="flex items-center justify-center">
+          <div
+            className={`flex items-center ${
+              level === 'provinsi'
+                ? 'pl-2 justify-start'
+                : 'justify-center'
+            }`}
+          >
             <Button
               type="button"
               variant="secondary"
@@ -230,7 +242,7 @@ function RegionResultsTable({
         groupSummary={
           level === 'provinsi'
             ? (groupLabel, groupRows) => [
-                groupLabel,
+                <span className="block text-left">{groupLabel}</span>,
                 <span className="block text-left">
                   {formatNumber(
                     groupRows.reduce((sum, row) => sum + row.total, 0)
@@ -245,7 +257,7 @@ function RegionResultsTable({
         stickyHeader
         showSearch={false}
         scrollTestId={`competitor-${level}-scroll`}
-        scrollContainerClassName="max-h-[340px] [&_th]:whitespace-pre-line [&_td]:whitespace-normal [&_th]:text-[10px] [&_td]:text-[10px] [&_th]:px-1 [&_td]:px-1 [&_th]:border [&_td]:border [&_th]:border-border [&_td]:border-border [&_th]:bg-muted [&_th]:font-semibold [&_th]:text-foreground [&_th]:text-left [&_td:nth-child(2)]:text-right [&_td:first-child]:bg-muted/40 max-md:[&_table]:w-full max-md:[&_th]:w-auto max-md:[&_td]:w-auto max-md:[&_th]:max-w-[8rem] max-md:[&_td]:max-w-[8rem] [&_table]:table-auto [&_th]:w-max [&_td]:w-max [&_th]:max-w-[12rem] [&_td]:max-w-[12rem] [&_th:last-child]:w-8 [&_td:last-child]:w-6 [&_th:last-child]:p-0 [&_td:last-child]:p-0 [&_th:last-child]:m-0 [&_td:last-child]:m-0 [&_th:last-child]:pl-1"
+        scrollContainerClassName="max-h-[340px] [&_th]:whitespace-pre-line [&_td]:whitespace-normal [&_th]:text-[10px] [&_td]:text-[10px] [&_th]:px-1 [&_td]:px-1 [&_th]:border [&_td]:border [&_th]:border-border [&_td]:border-border [&_th]:bg-muted [&_th]:font-semibold [&_th]:text-foreground [&_th]:text-left [&_td:nth-child(2)]:text-right [&_td:first-child]:bg-muted/40 max-md:[&_table]:w-full max-md:[&_th]:w-auto max-md:[&_td]:w-auto max-md:[&_th]:max-w-[8rem] max-md:[&_td]:max-w-[8rem] [&_table]:table-auto [&_th]:w-max [&_td]:w-max [&_th]:max-w-[12rem] [&_td]:max-w-[12rem] [&_th:last-child]:w-8 [&_td:last-child]:w-6 [&_th:last-child]:p-0 [&_td:last-child]:p-0 [&_th:last-child]:m-0 [&_td:last-child]:m-0 [&_th:last-child]:pl-1 [&_thead_tr:nth-child(2)_th:last-child]:sticky [&_thead_tr:nth-child(2)_th:last-child]:right-0 [&_thead_tr:nth-child(2)_th:last-child]:z-30"
         emptyMessage={emptyMessage}
         emptyTestId={`competitor-${level}-empty`}
       />

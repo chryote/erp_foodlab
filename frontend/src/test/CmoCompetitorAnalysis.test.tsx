@@ -362,6 +362,11 @@ describe('competitor analysis', () => {
     ).toBeInTheDocument();
 
     const provinceTable = screen.getByTestId('competitor-provinsi-scroll');
+    expect(provinceTable).toHaveClass(
+      '[&_thead_tr:nth-child(2)_th:last-child]:sticky',
+      '[&_thead_tr:nth-child(2)_th:last-child]:right-0',
+      '[&_thead_tr:nth-child(2)_th:last-child]:z-30'
+    );
     const provinceTotal = within(provinceTable).getByRole('columnheader', {
       name: '3',
     });
@@ -372,19 +377,32 @@ describe('competitor analysis', () => {
     expect(westJavaRow).toHaveTextContent('2');
     expect(within(westJavaRow).getByText('Jawa Barat')).toHaveClass(
       'pl-2',
-      'font-normal'
+      'font-normal',
+      'text-left'
     );
     expect(
       within(westJavaRow).getAllByRole('cell')[1].querySelector('span')
-    ).toHaveClass('text-center');
+    ).toHaveClass('pl-2', 'text-left');
     const provinceGroups = within(provinceTable).getAllByTestId(
       'data-table-group-row'
     );
     expect(provinceGroups).toHaveLength(1);
     expect(provinceGroups[0]).toHaveTextContent('Jawa');
     expect(provinceGroups[0].children[0]).toHaveClass('!text-left');
+    expect(
+      provinceGroups[0].children[0].querySelector('span span')
+    ).toHaveClass('text-left');
     expect(provinceGroups[0].children[1]).toHaveTextContent('3');
     expect(provinceGroups[0].children[1]).toHaveClass('!text-left');
+    expect(provinceGroups[0].children[1].querySelector('span')).toHaveClass(
+      'text-left'
+    );
+    expect(
+      within(westJavaRow)
+        .getAllByRole('cell')[2]
+        .querySelector('button')
+        ?.parentElement
+    ).toHaveClass('pl-2', 'justify-start');
     expect(
       within(westJavaRow).queryByText('Jawa')
     ).not.toBeInTheDocument();
@@ -397,6 +415,20 @@ describe('competitor analysis', () => {
     expect(
       within(provinceTable).getByRole('columnheader', { name: 'Aksi' })
     ).toBeInTheDocument();
+    const actionsHeader = within(provinceTable).getByRole('columnheader', {
+      name: 'Aksi',
+    });
+    expect(actionsHeader).toHaveAttribute('rowspan', '1');
+    const headerRows = within(provinceTable).getAllByRole('row').slice(0, 2);
+    expect(within(headerRows[1]).getAllByRole('columnheader')).toHaveLength(3);
+    expect(
+      within(headerRows[1])
+        .getAllByRole('columnheader')[2]
+        .querySelector('span')
+    ).toHaveClass('text-center');
+    expect(
+      within(headerRows[1]).getAllByRole('columnheader')[2]
+    ).toHaveClass('!bg-lime-100');
 
     fireEvent.click(
       within(provinceTable).getByRole('row', { name: /Jawa Barat/ })
