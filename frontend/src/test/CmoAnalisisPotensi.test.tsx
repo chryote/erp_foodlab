@@ -339,19 +339,21 @@ describe('CMO potential analysis', () => {
     ).toHaveClass('p-0');
   });
 
-  it('explains unavailable competitor and rating data', () => {
+  it('provides a competitor search form instead of the unavailable-data placeholder', () => {
     render(<CmoAnalisisPotensiPage />);
     fireEvent.click(screen.getByTestId('potential-tab-kompetitor'));
 
-    const sectionsGrid = screen.getByTestId('competitor-sections-grid');
-    expect(sectionsGrid).toHaveClass('md:grid-cols-4', 'gap-2');
-    expect(within(sectionsGrid).getAllByRole('region')).toHaveLength(4);
-    expect(within(sectionsGrid).queryByRole('heading')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Nama kompetitor')).toBeInTheDocument();
     expect(
-      screen.getByText(/Data outlet kompetitor dan rating belum tersedia/)
+      screen.getByRole('button', { name: 'Cari kompetitor' })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('columnheader', { name: /Jumlah\s+outlet/ })
-    ).toBeInTheDocument();
+      screen.queryByText(/Data outlet kompetitor dan rating belum tersedia/)
+    ).not.toBeInTheDocument();
+    const competitorGrid = screen.getByTestId('competitor-sections-grid');
+    expect(within(competitorGrid).getAllByRole('region')).toHaveLength(4);
+    expect(
+      within(competitorGrid).getByTestId('competitor-provinsi-empty')
+    ).toHaveTextContent('Cari kompetitor');
   });
 });
