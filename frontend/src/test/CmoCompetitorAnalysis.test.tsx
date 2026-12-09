@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -26,6 +27,7 @@ const apiMocks = vi.hoisted(() => ({
   fetchCompetitors: vi.fn(),
   fetchCompetitorPlaces: vi.fn(),
   syncCompetitorPlaces: vi.fn(),
+  deleteCompetitorPlace: vi.fn(),
 }));
 
 vi.mock('@/api/client', async (importOriginal) => {
@@ -37,6 +39,8 @@ vi.mock('@/api/client', async (importOriginal) => {
       apiMocks.fetchCompetitorPlaces(...args),
     syncCompetitorPlaces: (...args: unknown[]) =>
       apiMocks.syncCompetitorPlaces(...args),
+    deleteCompetitorPlace: (...args: unknown[]) =>
+      apiMocks.deleteCompetitorPlace(...args),
   };
 });
 
@@ -203,12 +207,91 @@ describe('competitor analysis', () => {
           meta: { created, updated, skipped, total: merged.length },
         };
       });
+    apiMocks.deleteCompetitorPlace
+      .mockReset()
+      .mockImplementation(async (id: number) => {
+        for (const [competitorId, records] of apiMocks.savedPlacesByCompetitor) {
+          apiMocks.savedPlacesByCompetitor.set(
+            competitorId,
+            records.filter((record) => record.id !== id)
+          );
+        }
+        return { message: 'Lokasi kompetitor berhasil dihapus.' };
+      });
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     delete window.google;
+  });
+
+  it('shows one prompt when no competitor is selected', () => {
+    renderWithQuery(
+      <CompetitorAnalysis
+        provinces={[province(1, '32', 'Jawa Barat', 'Jawa')]}
+      />
+    );
+
+    expect(screen.getByTestId('competitor-empty-state')).toHaveTextContent(
+      'Cari kompetitor untuk menampilkan hasil'
+    );
+    expect(
+      screen.getAllByText('Cari kompetitor untuk menampilkan hasil')
+    ).toHaveLength(1);
+    expect(
+      screen.queryByTestId('competitor-sections-grid')
+    ).not.toBeInTheDocument();
+  });
+
+  it('replaces region sections with the prompt when the selection is cleared', async () => {
+    apiMocks.savedPlacesByCompetitor.set(1, [
+      {
+        id: 501,
+        competitor_id: 1,
+        google_place_id: 'cafe-rival-1',
+        name: 'Cafe Rival',
+        address: 'Bandung',
+        latitude: -6.9,
+        longitude: 107.6,
+        rating: 4.5,
+        user_ratings_total: 10,
+        business_status: 'OPERATIONAL',
+        price_level: null,
+        open_now: null,
+        weekday_hours: [],
+        plus_code: null,
+        types: ['cafe'],
+        maps_url: null,
+        provinsi_name: 'Jawa Barat',
+        kabupaten_name: 'Kota Bandung',
+        kecamatan_name: 'Coblong',
+        kelurahan_name: 'Dago',
+      },
+    ]);
+
+    renderWithQuery(
+      <CompetitorAnalysis
+        provinces={[province(1, '32', 'Jawa Barat', 'Jawa')]}
+      />
+    );
+    await waitFor(() => expect(apiMocks.fetchCompetitors).toHaveBeenCalled());
+
+    const input = screen.getByLabelText('Nama kompetitor');
+    fireEvent.change(input, { target: { value: 'Cafe Rival' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cari kompetitor' }));
+    expect(
+      await screen.findByTestId('competitor-sections-grid')
+    ).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: '' } });
+
+    expect(screen.getByTestId('competitor-empty-state')).toHaveTextContent(
+      'Cari kompetitor untuk menampilkan hasil'
+    );
+    expect(
+      screen.queryByTestId('competitor-sections-grid')
+    ).not.toBeInTheDocument();
   });
 
   it('iterates over provinces, shows progress, and counts outlets at each region level', async () => {
@@ -283,9 +366,28 @@ describe('competitor analysis', () => {
       name: '3',
     });
     expect(provinceTotal).toBeInTheDocument();
+    const westJavaRow = within(provinceTable).getByRole('row', {
+      name: /Jawa Barat/,
+    });
+    expect(westJavaRow).toHaveTextContent('2');
+    expect(within(westJavaRow).getByText('Jawa Barat')).toHaveClass(
+      'pl-2',
+      'font-normal'
+    );
     expect(
-      within(provinceTable).getByRole('row', { name: /Jawa Barat/ })
-    ).toHaveTextContent('2');
+      within(westJavaRow).getAllByRole('cell')[1].querySelector('span')
+    ).toHaveClass('text-center');
+    const provinceGroups = within(provinceTable).getAllByTestId(
+      'data-table-group-row'
+    );
+    expect(provinceGroups).toHaveLength(1);
+    expect(provinceGroups[0]).toHaveTextContent('Jawa');
+    expect(provinceGroups[0].children[0]).toHaveClass('!text-left');
+    expect(provinceGroups[0].children[1]).toHaveTextContent('3');
+    expect(provinceGroups[0].children[1]).toHaveClass('!text-left');
+    expect(
+      within(westJavaRow).queryByText('Jawa')
+    ).not.toBeInTheDocument();
     expect(
       within(provinceTable).getByRole('row', { name: /DKI Jakarta/ })
     ).toHaveTextContent('1');
@@ -317,7 +419,10 @@ describe('competitor analysis', () => {
     class TestMarker {
       static instances: TestMarker[] = [];
       setMap = vi.fn();
-      addListener = vi.fn();
+      listeners = new Map<string, () => void>();
+      addListener = vi.fn((event: string, callback: () => void) => {
+        this.listeners.set(event, callback);
+      });
 
       constructor(
         readonly options: {
@@ -326,6 +431,10 @@ describe('competitor analysis', () => {
         }
       ) {
         TestMarker.instances.push(this);
+      }
+
+      trigger(event: string) {
+        this.listeners.get(event)?.();
       }
     }
     TestMarker.instances = [];
@@ -362,7 +471,65 @@ describe('competitor analysis', () => {
     const mobileResults = within(mapLayout).getByTestId(
       'competitor-map-mobile-results'
     );
-    const sortedItems = within(mobileResults).getAllByRole('button');
+    const mobileHeader = within(mobileResults).getByRole('heading', {
+      name: 'Hasil kompetitor',
+    }).parentElement?.parentElement;
+    const mapSurface = mobileResults.parentElement;
+    if (!mobileHeader || !mapSurface) {
+      throw new Error('Mobile competitor map elements were not rendered.');
+    }
+    Object.defineProperty(mapSurface, 'clientWidth', {
+      configurable: true,
+      value: 360,
+    });
+    Object.defineProperty(mapSurface, 'clientHeight', {
+      configurable: true,
+      value: 640,
+    });
+    Object.defineProperty(mobileResults, 'offsetWidth', {
+      configurable: true,
+      value: 260,
+    });
+    Object.defineProperty(mobileResults, 'offsetHeight', {
+      configurable: true,
+      value: 320,
+    });
+    const capturePointer = vi.fn();
+    Object.defineProperty(mobileHeader, 'setPointerCapture', {
+      configurable: true,
+      value: capturePointer,
+    });
+    const dispatchPointerEvent = (
+      type: string,
+      properties: Record<string, number>
+    ) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.entries(properties).forEach(([key, value]) => {
+        Object.defineProperty(event, key, { value });
+      });
+      fireEvent(mobileHeader, event);
+    };
+    dispatchPointerEvent('pointerdown', {
+      pointerId: 7,
+      clientX: 20,
+      clientY: 20,
+    });
+    dispatchPointerEvent('pointermove', {
+      pointerId: 7,
+      clientX: 90,
+      clientY: 100,
+    });
+    expect(capturePointer).toHaveBeenCalledWith(7);
+    expect(mobileResults).toHaveStyle({ left: '82px', top: '92px' });
+    dispatchPointerEvent('pointerup', {
+      pointerId: 7,
+      clientX: 90,
+      clientY: 100,
+    });
+
+    const sortedItems = within(mobileResults).getAllByRole('button', {
+      name: /^Pilih /,
+    });
     expect(sortedItems[0]).toHaveAccessibleName('Pilih Cafe Rival west-java-outlet-2');
     expect(sortedItems[1]).toHaveAccessibleName('Pilih Cafe Rival west-java-outlet');
 
@@ -432,6 +599,135 @@ describe('competitor analysis', () => {
           pageSize: 20,
         }),
       })
+    );
+
+    fireEvent.click(
+      within(mobileResults).getByRole('button', {
+        name: 'Minimalkan daftar hasil',
+      })
+    );
+    expect(
+      within(mobileResults).getByRole('button', {
+        name: 'Tampilkan daftar hasil',
+      })
+    ).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      within(mobileResults).queryByRole('button', {
+        name: 'Pilih Cafe Rival west-java-outlet-2',
+      })
+    ).not.toBeInTheDocument();
+    act(() => TestMarker.instances[0].trigger('click'));
+    const minimizedPopover = await screen.findByTestId(
+      'competitor-place-popover'
+    );
+    expect(
+      within(mobileResults).getByRole('button', {
+        name: 'Tampilkan daftar hasil',
+      })
+    ).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(
+      within(minimizedPopover).getByRole('button', {
+        name: 'Tutup detail Cafe Rival west-java-outlet-2',
+      })
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId('competitor-place-popover')).not.toBeInTheDocument()
+    );
+    fireEvent.click(
+      within(mobileResults).getByRole('button', {
+        name: 'Tampilkan daftar hasil',
+      })
+    );
+
+    const selectedListItem = within(mobileResults)
+      .getByRole('button', { name: 'Pilih Cafe Rival west-java-outlet-2' })
+      .closest('li');
+    if (!selectedListItem) {
+      throw new Error('The selected competitor list item was not rendered.');
+    }
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(selectedListItem, 'scrollIntoView', {
+      configurable: true,
+      value: scrollIntoView,
+    });
+    act(() => TestMarker.instances[0].trigger('click'));
+    await waitFor(() =>
+      expect(scrollIntoView).toHaveBeenCalledWith({
+        block: 'start',
+        behavior: 'smooth',
+      })
+    );
+    const placePopover = await screen.findByTestId(
+      'competitor-place-popover'
+    );
+    expect(placePopover).toHaveTextContent('Cafe Rival west-java-outlet-2');
+    expect(placePopover).toHaveTextContent('Kota Bandung, Jawa Barat, Indonesia');
+    expect(placePopover).toHaveTextContent('4,9');
+    expect(
+      within(mobileResults).getByRole('button', {
+        name: 'Pilih Cafe Rival west-java-outlet-2',
+      })
+    ).toHaveClass(
+      'bg-[var(--competitor-place-selected-background)]',
+      'hover:bg-[var(--competitor-place-selected-background)]'
+    );
+    fireEvent.click(
+      within(placePopover).getByRole('button', {
+        name: 'Tutup detail Cafe Rival west-java-outlet-2',
+      })
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId('competitor-place-popover')).not.toBeInTheDocument()
+    );
+    act(() => TestMarker.instances[0].trigger('click'));
+    const reopenedPopover = await screen.findByTestId(
+      'competitor-place-popover'
+    );
+
+    apiMocks.deleteCompetitorPlace.mockRejectedValueOnce(
+      new Error('Server gagal menghapus lokasi.')
+    );
+    fireEvent.click(
+      within(reopenedPopover).getByRole('button', {
+        name: 'Hapus Cafe Rival west-java-outlet-2',
+      })
+    );
+    let deleteDialog = screen.getByRole('alertdialog');
+    fireEvent.click(
+      within(deleteDialog).getByRole('button', { name: 'Hapus lokasi' })
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Server gagal menghapus lokasi.'
+    );
+    expect(screen.getByTestId('competitor-map-modal')).toBeInTheDocument();
+
+    deleteDialog = screen.getByRole('alertdialog');
+    fireEvent.click(
+      within(deleteDialog).getByRole('button', { name: 'Hapus lokasi' })
+    );
+    await waitFor(() =>
+      expect(apiMocks.deleteCompetitorPlace).toHaveBeenCalledTimes(2)
+    );
+    await waitFor(() =>
+      expect(
+        within(mobileResults).queryByRole('button', {
+          name: 'Pilih Cafe Rival west-java-outlet-2',
+        })
+      ).not.toBeInTheDocument()
+    );
+    expect(screen.getByTestId('competitor-map-modal')).toBeInTheDocument();
+
+    fireEvent.click(
+      within(mobileResults).getByRole('button', {
+        name: 'Hapus Cafe Rival west-java-outlet',
+      })
+    );
+    deleteDialog = screen.getByRole('alertdialog');
+    fireEvent.click(
+      within(deleteDialog).getByRole('button', { name: 'Hapus lokasi' })
+    );
+    await waitFor(() =>
+      expect(apiMocks.deleteCompetitorPlace).toHaveBeenCalledTimes(3)
     );
   });
 
@@ -644,6 +940,11 @@ describe('competitor analysis', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cari kompetitor' }));
 
     const provinceTable = await screen.findByTestId('competitor-provinsi-scroll');
+    expect(
+      within(provinceTable)
+        .getAllByTestId('data-table-group-row')
+        .map((row) => row.children[0].textContent?.trim())
+    ).toEqual(['Jawa', 'Sulawesi', 'Papua']);
     expect(
       within(provinceTable).queryByText('Lainnya')
     ).not.toBeInTheDocument();
