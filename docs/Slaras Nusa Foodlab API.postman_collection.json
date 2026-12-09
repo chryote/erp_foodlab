@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "5967f0c9-2409-4d93-9430-00b79a162bda",
     "name": "Slaras Nusa Foodlab API",
-    "description": "# Slaras Nusa Foodlab API\n\nLaravel 11 REST API for the Slaras Nusa Foodlab ERP. All endpoints are served under `/api`.\n\n## Base URL\n`{{baseURL}}` defaults to `http://localhost:8080` — the docker nginx port follows\n`BACKEND_HTTP_PORT`. Every request path already includes `/api`.\n\n## Authentication\nSanctum personal access tokens (`Authorization: Bearer {{bearerToken}}`).\n\n1. Run **Auth > Login** (`admin@foodlab.test` / `password` with the default seeder).\n2. The test script saves `data.token` into `bearerToken`.\n3. Every other request inherits the collection auth.\n\nPublic endpoints: `POST /api/v1/auth/login`, `GET /api/health`, `GET /api/metrics`, `GET/POST /api/v1/public/contracts/*`, `POST /api/v1/webhooks/midtrans` and `GET/POST /api/v1/webhooks/whatsapp`.\n\nEvery `/api` response is forced to JSON (`ForceJsonResponse`), so `Accept` headers are optional;\nthe collection still sends `Accept: application/json` on every request.\n\n## Active company\n`GET/POST /api/v1/active-company` selects the global company. The selection can be overridden\nper request with the `X-Active-Company-Id` header (available as a disabled header on list\nrequests) and is used by `?active_company=1` list scoping.\n\n## Roles & permissions (CHO RBAC)\nSpatie `laravel-permission` (guard `web`) with the fixed `MenuPermission` enum (`menu.<module>.<menu>`).\n\n- `GET /api/v1/modules/cho/permissions` — permission catalogue `{ name, label, module_code, menu_code, route }`.\n- `/api/v1/modules/cho/roles` — role CRUD with `permissions[]` sync. Read requires `menu.cho.kelola_role` or\n  `menu.cho.kelola_user`; writes require `menu.cho.kelola_role`.\n- `/api/v1/modules/cho/users` (+ `PUT /users/{user}/password`) — login users. Requires `menu.cho.kelola_user`;\n  the password endpoint is restricted to the `superadmin` role instead.\n- Seeded roles: `superadmin` (all permissions, protected name/deletion), `cfo`, `cho`, `cpo`, `cdo`, `cmo`, `staff`.\n- Missing permission → `403`; unauthenticated → `401`. Login and `GET /auth/me` return `roles`, `permissions` and\n  `is_superadmin` for the current user.\n\n## List convention\nEvery index endpoint supports:\n\n- `filter[<field>]=value` — flat aliases such as `?search=` / `?company_id=` still work\n- exact filters accept **multiple values** only as repeated arrays\n  (`filter[status][]=draft&filter[status][]=approved`, OR-ed); a comma-separated value such as\n  `filter[status]=draft,approved` is matched literally as one string\n- **full-text search** (`search` / `filter[search]`) accepts **multiple keywords** on the\n  Scout + Meilisearch resources (expense items, employees, items, packets, lab samples);\n  other text filters (`name`, `code`) take a single keyword/phrase matched with `LIKE`\n- blank/whitespace-only search terms are ignored\n- **multi-column sort**: one comma-separated `sort` parameter — `sort=name,-created_at`\n  (applied left to right; `-` = descending). Default sorts apply only when `sort` is absent.\n  Do not repeat the key: `?sort=a&sort=b` keeps only the last value.\n- **multiple includes**: comma-separated relations in one `include` parameter —\n  `include=company,employee` (camelCase; `...Count` / `...Exists` variants are available too)\n- date ranges on expense items: `filter[date_from]`, `filter[date_to]` or\n  `filter[daterange]=2026-11-01..2026-11-30` (applied to `purchased_on`; malformed dates return `422`)\n- HR attendance dates: `filter[attendance_date]` (exact) or the inclusive range\n  `filter[date-start]` / `filter[date-end]` (`YYYY-MM-DD`; malformed dates return `422`)\n- `active_company=1` on company-scoped lists\n- `page` + `per_page` — without them the full filtered list is returned (cached 60 s);\n  `per_page` is capped at **100**\n\n## Search (Laravel Scout + Meilisearch)\n`search` / `filter[search]` runs through Laravel Scout on:\n\n| Resource | Indexed fields |\n| --- | --- |\n| Expense items | `name`, `detail`, expense category name, expense type name |\n| Employees | `name`, `nickname`, `nik_ktp`, attendance code, `email`, `phone` |\n| Items | `code`, `name`, `type` |\n| Packets | `name` |\n| Lab samples | `batch_code`, `product_name`, `category`, `status` |\n\n- Multiple space-separated keywords are supported (`filter[search]=teh botol`); Meilisearch\n  tokenises them, tolerates typos and prefix-matches the last term.\n- Results are automatically scoped to the request's company (`X-Active-Company-Id`,\n  `?active_company=1`, or `filter[company_id]`) where the model is company-scoped.\n- If Scout is disabled (driver `null`) or the term contains `%`/`_`, the API falls back to SQL\n  `LIKE` with the whole value escaped.\n- All other text filters (`name`, `code`, `brand_name`, ...) remain single-keyword `LIKE`\n  searches; \"Full-text search (multiple keywords)\" examples are attached to the five Scout lists.\n\n## CPO tenant scope\nEvery CPO record (items, packets, packet vendors/categories, item packets, default packages,\ningredients) carries a `company_owner_id`:\n\n- It defaults server-side to the active company (`X-Active-Company-Id` header or saved\n  selection), falling back to `company_id` on create. The header must reference a **live**\n  company; if it resolves to none, lists are unscoped unless `active_company=1`.\n- CPO list endpoints are **automatically filtered by the active company** and their cache is\n  owner-scoped (`meta.cache_key` still shows the base key).\n- `?active_company=1` returns no rows instead of an unscoped list when no active company is set.\n- `company_id` / `packet_vendor_id` remain the operational owner on items, item packets and\n  default packages (exactly one, used for uniqueness).\n\n## CMO payment flow\nPayment packets (`/api/v1/modules/cmo/payment-packets`) are the customer orders behind invoices and contracts:\n\n- Tenant scope: payment packets, invoices and contracts carry `company_owner_id` (line items and contract documents are scoped through the packet). It defaults to the active company, then `company_id`. Lists are auto-filtered by the active company; `?active_company=1` returns no rows when none is selected.\n- Items: `payment-packet-items` hold one row per `item_id` + `is_addition` with `total = quantity * price` computed server-side.\n- Invoices: `payment-packet-invoices` snapshot package price, additions and delivery fee into `gross_amount`. Manual creation requires a unique `order_id`; `generate-invoice` auto-generates `INV-<prov>-<kab>-<6 digits>` when a new order id is needed and accepts `force_regenerate`. `POST /payment-packet-invoices/{id}/sync-midtrans` pulls the gateway status.\n- Paid invoice: marking an invoice `paid` (or receiving a `settlement`/`capture` webhook) creates the packet contract and emails the public signing link.\n- Contracts: one active contract per packet; signing requires an active contract document. Contract documents are typed (`akad_kredit`, `surat_perjanjian`, `ktp`, `berita_acara`, `other`) and unique per contract.\n- Codes: contracts use `contract_code` = `KTR-<prov>-<kab>-<6 digits>` (custom codes allowed, uppercased, unique among active contracts); invoices use `order_id` = `INV-<prov>-<kab>-<6 digits>`. `<prov>`/`<kab>` are short region codes (e.g. `JB` / `BDG`).\n- Delivery fees: `expedition-delivery-fees` stores rates per expedition + province/regency + weight bracket. `GET /expedition-delivery-fees/quote` returns per-expedition quotes for a destination and weight. Invoices resolve the fee by exact kabupaten match → province-only match → deprecated `expeditions.delivery_fee` fallback.\n- Public signing: `GET/POST /api/v1/public/contracts/{contract}` with the contract `token` (request-level No Auth); the Midtrans webhook is also public and verifies its SHA-512 signature.\n\nCMO list caches and the CMO overview cache are invalidated after every CMO write.\n\n## Writes\n- `POST` / `PUT` / `PATCH` / `DELETE` run in DB transactions; deletes are soft deletes.\n- `PATCH` is a real partial update (`sometimes` rules): send only the changed fields.\n- Optional `Idempotency-Key` header on POST: the same key + payload within 300 s replays the\n  cached 2xx response (`X-Idempotency-Replayed: true`); a different payload returns `422`.\n- Duplicate active records (DB-level race) surface as `422` with `errors.duplicate`.\n\n## Payroll workspace\nThe payroll input flow lives under `/api/v1/modules/cho/payroll`:\n\n- `GET /workspace` — computed grid for a `company_id` + `period` (`YYYY-MM`). Attendance is\n  counted in the cutoff window **22nd of the previous month → 21st of the period month**\n  (`period_start_day` 22, `cutoff_day` 21). `effective_work_days` counts Monday–Saturday days\n  in the window; `public_holiday_days` counts active non-Sunday holidays. Nothing is persisted;\n  `payroll_item_id` stays `null` for unsaved rows.\n- Rows carry row-level `effective_work_days` (from the employee's active shift `work_days`),\n  `attendance_days`, `public_holiday_days`, `holiday_overtime_days` and `is_full_attendance`.\n  `base_salary` = grade `total_gross` ÷ scheduled days × attendance days; BPJS is calculated\n  from that base (Kesehatan 4% / 1%, Ketenagakerjaan 3.94% / 2%) and applied when the employee\n  has the matching BPJS number.\n- `POST /save-row` — persists one employee row as a `draft` payroll item and creates a draft\n  payroll run for the period when needed (server-calculated salary, BPJS, PPh 21, total net).\n- `POST /finalize-row` — locks the row (`status: finalized`, `finalized_by`, `finalized_at`);\n  finalized rows are no longer recalculated.\n\n## Wilayah master data\n`GET /api/v1/wilayah/provinsi`, `/kabupaten-kotas`, `/kecamatans`, `/kelurahans` provide the region chain used by payment packets.\n\n- Supports `filter[code]`, `filter[search]` (LIKE over name + code), `filter[sum_population_more_than]` (minimum population, decimals rounded up), `sort` (`id`, `code`, `name`; default `name,id`) and `page`/`per_page`.\n- `provinsi` is cached for 3600 s when unfiltered; the child endpoints return the full list only when the parent id is supplied and paginate otherwise (default `per_page=10`).\n- `GET /api/v1/wilayah/boundary?level=&code=` returns one normalized GeoJSON boundary; `GET /api/v1/wilayah/boundaries?level=&parent_code=` returns a `FeatureCollection` (parent required below `provinsi`). Both cache for 3600 s and return `422` for invalid level/code formats.\n\n## WhatsApp (Meta Cloud API)\nIntegration under `/api/v1/whatsapp` (authenticated) and `/api/v1/webhooks/whatsapp` (public).\n\n- `GET /status` — non-sensitive readiness flags; `GET /enums` — direction/type/status options; `GET /templates?name=&status=` — proxy of the approved Meta template catalogue (`422` `errors.whatsapp` on Graph failures).\n- `GET /messages` — audit log with exact filters (`company_id`, `direction`, `message_type`, `status`, `recipient_phone`, `wamid`, `template_name`), `date_from`/`date_to`/`daterange`, LIKE `search`, multi-sort and `include=company`; `active_company=1` scopes to the active company.\n- Sends: `POST /messages/text|template|media` normalise `to` to E.164 digits and log `queued`/`sent`/`failed` with `wamid`, timestamps and error metadata. They support `queue=true` and `Idempotency-Key`; when WhatsApp is disabled/unconfigured a dry-run log is kept without calling Meta. Graph failures return `422` with `errors.whatsapp`.\n- `POST /messages/{id}/read` marks inbound messages read (outbound/no-wamid → `422`); `DELETE /messages/{id}` soft-deletes the log.\n- Webhooks: `GET /webhooks/whatsapp` verifies `hub.mode` + `hub.verify_token` and echoes `hub.challenge` (`403` on mismatch). `POST /webhooks/whatsapp` requires `X-Hub-Signature-256` = HMAC-SHA256 of the raw body with `WHATSAPP_APP_SECRET` (`403` invalid) and ingests statuses/inbound messages idempotently; status rank prevents downgrades.\n\n## Public endpoints (no token)\n- `GET /api/v1/public/contracts/{paymentPacketContract}?token=...` — contract view for the signing page; invalid/expired `token` returns `403`.\n- `POST /api/v1/public/contracts/{paymentPacketContract}/sign` — body `{ \"token\": \"...\", \"signature_data_url\": \"data:image/png;base64,...\" }`; stores the signature as a `surat_perjanjian` document and marks the contract signed.\n- `POST /api/v1/webhooks/midtrans` — Midtrans notification; `signature_key` = SHA-512 of `order_id + status_code + gross_amount + serverKey`; invalid signatures return `403`, unknown orders `404`.\n\nThese requests set **No Auth** at request level and must not send the collection bearer token.\n\n## Responses\n- Single resource: `{ \"data\": { ... } }`\n- List: `{ \"data\": [ ... ], \"meta\": { \"count\", \"total\", \"page\", \"per_page\", \"last_page\", ... } }`\n- Delete: `{ \"message\": \"...\" }`\n- Validation failure: `422` with `{ \"message\", \"errors\": { field: [...] } }`\n- Missing/invalid token: `401` with `{ \"message\": \"Unauthenticated.\" }`\n- Missing permission/role: `403` with `{ \"message\": \"...\" }`\n\n## Modules\n| Module | Overview | Resources |\n| --- | --- | --- |\n| CFO (Keuangan) | `GET /api/v1/modules/cfo` (+ `/enums`) | companies, capital-companies, company-assets, expense-categories, expense-types, expense-items |\n| CHO (SDM) | `GET /api/v1/modules/cho` (+ `/enums`, `/permissions`) | employee-positions, employee-teams, employee-team-assignments, employment-statuses, payroll-grades, tax-statuses, employees, payroll-runs, payroll-items, payroll (workspace, save-row, finalize-row), roles, users (+ password) |\n| CPO (Persediaan) | `GET /api/v1/modules/cpo` (+ `/enums`) | items, packets, packet-vendors, packet-categories, item-packets, default-packages (+ `/wizard`), ingredients |\n| CDO | `GET /api/v1/modules/cdo` | overview only |\n| CMO (Pemasaran) | `GET /api/v1/modules/cmo` (+ `/enums`) | payment-packets (+ `sync-items`, `generate-invoice`), payment-packet-items, payment-packet-invoices (+ `sync-midtrans`), payment-packet-contracts, payment-packet-contract-documents, expeditions, expedition-delivery-fees (+ `quote`) |\n| HR | — (no overview) | employee-shifts, employee-shift-assignments, employee-attendances (+ `/scan`), holidays (+ `/sync`) |\n\n`GET /api/v1/modules` aggregates the five launcher modules (HR is not included).\n\nOther endpoints: `GET/POST /api/v1/samples`, `GET /api/v1/samples/{id}`,\n`POST /api/v1/documents`, `POST /api/v1/modules/cho/employees/upload-document`,\n`GET /api/v1/wilayah/{provinsi,kabupaten-kotas,kecamatans,kelurahans}`,\nWhatsApp `/api/v1/whatsapp/*` (+ public `GET/POST /api/v1/webhooks/whatsapp`),\npublic `GET/POST /api/v1/public/contracts/{id}` (+ `/sign`) and `POST /api/v1/webhooks/midtrans`.\n\n## Notes\n- CHO master dictionaries (positions, employment statuses, payroll grades, tax statuses) are\n  global; employees, payroll, attendance and CFO data are company-scoped by `company_id`.\n- All CPO records — including packets and the packet dictionaries — are tenant-scoped by\n  `company_owner_id` (see \"CPO tenant scope\").\n- CPO inventory uses an **exclusive owner**: items, item packets and default packages belong to\n  either a company (`company_id`) or a packet vendor (`packet_vendor_id`) — exactly one.\n- Companies carry a `type` (`CompanyType`: Utama, Packing, Kelengkapan, Sarpras, Bahan).\n- Holidays feed attendance and payroll: a non-Sunday public holiday or a non-scheduled shift day\n  classifies the scan/attendance as `overtime` and counts toward payroll `holiday_overtime_days`;\n  scheduled non-Sunday holidays add `public_holiday_days` to the attendance credit.\n- Employees automatically get a linked login user (default password `123456789`); employee name/email updates\n  sync to that user, and soft-deleting the employee revokes its tokens. Role/user writes invalidate the authz cache.\n- All writes invalidate the related list caches (and the active-company cache where relevant).\n- Interactive OpenAPI docs are generated by Scramble at `/docs/api` (`/docs/api.json`).",
+    "description": "# Slaras Nusa Foodlab API\n\nLaravel 11 REST API for the Slaras Nusa Foodlab ERP. All endpoints are served under `/api`.\n\n## Base URL\n`{{baseURL}}` defaults to `http://localhost:8080` — the docker nginx port follows\n`BACKEND_HTTP_PORT`. Every request path already includes `/api`.\n\n## Authentication\nSanctum personal access tokens (`Authorization: Bearer {{bearerToken}}`).\n\n1. Run **Auth > Login** (`admin@foodlab.test` / `password` with the default seeder).\n2. The test script saves `data.token` into `bearerToken`.\n3. Every other request inherits the collection auth.\n\nPublic endpoints: `POST /api/v1/auth/login`, `GET /api/health`, `GET /api/metrics`, `GET/POST /api/v1/public/contracts/*`, `POST /api/v1/webhooks/midtrans` and `GET/POST /api/v1/webhooks/whatsapp`.\n\nEvery `/api` response is forced to JSON (`ForceJsonResponse`), so `Accept` headers are optional;\nthe collection still sends `Accept: application/json` on every request.\n\n## Active company\n`GET/POST /api/v1/active-company` selects the global company. The selection can be overridden\nper request with the `X-Active-Company-Id` header (available as a disabled header on list\nrequests) and is used by `?active_company=1` list scoping.\n\n## Roles & permissions (CHO RBAC)\nSpatie `laravel-permission` (guard `web`) with the fixed `MenuPermission` enum (`menu.<module>.<menu>`).\n\n- `GET /api/v1/modules/cho/permissions` — permission catalogue `{ name, label, module_code, menu_code, route }`.\n- `/api/v1/modules/cho/roles` — role CRUD with `permissions[]` sync. Read requires `menu.cho.kelola_role` or\n  `menu.cho.kelola_user`; writes require `menu.cho.kelola_role`.\n- `/api/v1/modules/cho/users` (+ `PUT /users/{user}/password`) — login users. Requires `menu.cho.kelola_user`;\n  the password endpoint is restricted to the `superadmin` role instead.\n- Seeded roles: `superadmin` (all permissions, protected name/deletion), `cfo`, `cho`, `cpo`, `cdo`, `cmo`, `staff`.\n- Missing permission → `403`; unauthenticated → `401`. Login and `GET /auth/me` return `roles`, `permissions` and\n  `is_superadmin` for the current user.\n\n## List convention\nEvery index endpoint supports:\n\n- `filter[<field>]=value` — flat aliases such as `?search=` / `?company_id=` still work\n- exact filters accept **multiple values** only as repeated arrays\n  (`filter[status][]=draft&filter[status][]=approved`, OR-ed); a comma-separated value such as\n  `filter[status]=draft,approved` is matched literally as one string\n- **full-text search** (`search` / `filter[search]`) accepts **multiple keywords** on the\n  Scout + Meilisearch resources (expense items, employees, items, packets, lab samples);\n  other text filters (`name`, `code`) take a single keyword/phrase matched with `LIKE`\n- blank/whitespace-only search terms are ignored\n- **multi-column sort**: one comma-separated `sort` parameter — `sort=name,-created_at`\n  (applied left to right; `-` = descending). Default sorts apply only when `sort` is absent.\n  Do not repeat the key: `?sort=a&sort=b` keeps only the last value.\n- **multiple includes**: comma-separated relations in one `include` parameter —\n  `include=company,employee` (camelCase; `...Count` / `...Exists` variants are available too)\n- date ranges on expense items: `filter[date_from]`, `filter[date_to]` or\n  `filter[daterange]=2026-11-01..2026-11-30` (applied to `purchased_on`; malformed dates return `422`)\n- HR attendance dates: `filter[attendance_date]` (exact) or the inclusive range\n  `filter[date-start]` / `filter[date-end]` (`YYYY-MM-DD`; malformed dates return `422`)\n- `active_company=1` on company-scoped lists\n- `page` + `per_page` — without them the full filtered list is returned (cached 60 s);\n  `per_page` is capped at **100**\n\n## Search (Laravel Scout + Meilisearch)\n`search` / `filter[search]` runs through Laravel Scout on:\n\n| Resource | Indexed fields |\n| --- | --- |\n| Expense items | `name`, `detail`, expense category name, expense type name |\n| Employees | `name`, `nickname`, `nik_ktp`, attendance code, `email`, `phone` |\n| Items | `code`, `name`, `type` |\n| Packets | `name` |\n| Lab samples | `batch_code`, `product_name`, `category`, `status` |\n\n- Multiple space-separated keywords are supported (`filter[search]=teh botol`); Meilisearch\n  tokenises them, tolerates typos and prefix-matches the last term.\n- Results are automatically scoped to the request's company (`X-Active-Company-Id`,\n  `?active_company=1`, or `filter[company_id]`) where the model is company-scoped.\n- If Scout is disabled (driver `null`) or the term contains `%`/`_`, the API falls back to SQL\n  `LIKE` with the whole value escaped.\n- All other text filters (`name`, `code`, `brand_name`, ...) remain single-keyword `LIKE`\n  searches; \"Full-text search (multiple keywords)\" examples are attached to the five Scout lists.\n\n## CPO tenant scope\nEvery CPO record (items, packets, packet vendors/categories, item packets, default packages,\ningredients) carries a `company_owner_id`:\n\n- It defaults server-side to the active company (`X-Active-Company-Id` header or saved\n  selection), falling back to `company_id` on create. The header must reference a **live**\n  company; if it resolves to none, lists are unscoped unless `active_company=1`.\n- CPO list endpoints are **automatically filtered by the active company** and their cache is\n  owner-scoped (`meta.cache_key` still shows the base key).\n- `?active_company=1` returns no rows instead of an unscoped list when no active company is set.\n- `company_id` / `packet_vendor_id` remain the operational owner on items, item packets and\n  default packages (exactly one, used for uniqueness).\n\n## CMO payment flow\nPayment packets (`/api/v1/modules/cmo/payment-packets`) are the customer orders behind invoices and contracts:\n\n- Tenant scope: payment packets, invoices and contracts carry `company_owner_id` (line items and contract documents are scoped through the packet). It defaults to the active company, then `company_id`. Lists are auto-filtered by the active company; `?active_company=1` returns no rows when none is selected.\n- Items: `payment-packet-items` hold one row per `item_id` + `is_addition` with `total = quantity * price` computed server-side.\n- Invoices: `payment-packet-invoices` snapshot package price, additions and delivery fee into `gross_amount`. Manual creation requires a unique `order_id`; `generate-invoice` auto-generates `INV-<prov>-<kab>-<6 digits>` when a new order id is needed and accepts `force_regenerate`. `POST /payment-packet-invoices/{id}/sync-midtrans` pulls the gateway status.\n- Paid invoice: marking an invoice `paid` (or receiving a `settlement`/`capture` webhook) creates the packet contract and emails the public signing link.\n- Contracts: one active contract per packet; signing requires an active contract document. Contract documents are typed (`akad_kredit`, `surat_perjanjian`, `ktp`, `berita_acara`, `other`) and unique per contract.\n- Codes: contracts use `contract_code` = `KTR-<prov>-<kab>-<6 digits>` (custom codes allowed, uppercased, unique among active contracts); invoices use `order_id` = `INV-<prov>-<kab>-<6 digits>`. `<prov>`/`<kab>` are short region codes (e.g. `JB` / `BDG`).\n- Delivery fees: `expedition-delivery-fees` stores rates per expedition + province/regency + weight bracket. `GET /expedition-delivery-fees/quote` returns per-expedition quotes for a destination and weight. Invoices resolve the fee by exact kabupaten match → province-only match → deprecated `expeditions.delivery_fee` fallback.\n- Public signing: `GET/POST /api/v1/public/contracts/{contract}` with the contract `token` (request-level No Auth); the Midtrans webhook is also public and verifies its SHA-512 signature.\n\nCMO list caches and the CMO overview cache are invalidated after every CMO write.\n\n## Writes\n- `POST` / `PUT` / `PATCH` / `DELETE` run in DB transactions; deletes are soft deletes.\n- `PATCH` is a real partial update (`sometimes` rules): send only the changed fields.\n- Optional `Idempotency-Key` header on POST: the same key + payload within 300 s replays the\n  cached 2xx response (`X-Idempotency-Replayed: true`); a different payload returns `422`.\n- Duplicate active records (DB-level race) surface as `422` with `errors.duplicate`.\n\n## Payroll workspace\nThe payroll input flow lives under `/api/v1/modules/cho/payroll`:\n\n- `GET /workspace` — computed grid for a `company_id` + `period` (`YYYY-MM`). Attendance is\n  counted in the cutoff window **22nd of the previous month → 21st of the period month**\n  (`period_start_day` 22, `cutoff_day` 21). `effective_work_days` counts Monday–Saturday days\n  in the window; `public_holiday_days` counts active non-Sunday holidays. Nothing is persisted;\n  `payroll_item_id` stays `null` for unsaved rows.\n- Rows carry row-level `effective_work_days` (from the employee's active shift `work_days`),\n  `attendance_days`, `public_holiday_days`, `holiday_overtime_days` and `is_full_attendance`.\n  `base_salary` = grade `total_gross` ÷ scheduled days × attendance days; BPJS is calculated\n  from that base (Kesehatan 4% / 1%, Ketenagakerjaan 3.94% / 2%) and applied when the employee\n  has the matching BPJS number.\n- `POST /save-row` — persists one employee row as a `draft` payroll item and creates a draft\n  payroll run for the period when needed (server-calculated salary, BPJS, PPh 21, total net).\n- `POST /finalize-row` — locks the row (`status: finalized`, `finalized_by`, `finalized_at`);\n  finalized rows are no longer recalculated.\n\n## Wilayah master data\n`GET /api/v1/wilayah/provinsi`, `/kabupaten-kotas`, `/kecamatans`, `/kelurahans` provide the region chain used by payment packets.\n\n- Read-only lookup: supports `filter[code]`, `filter[search]` (LIKE over name, shorthand, code), `filter[sum_population_more_than]` (minimum population, decimals rounded up), `sort` (`id`, `code`, `name`, `shorthand`, `sum_population`; default `name,id`) and `page`/`per_page`.\n- CHO wilayah CRUD: `/api/v1/modules/cho/{provinsi,kabupaten-kotas,kecamatans,kelurahans}` (requires `menu.cho.manajemen_wilayah`) edits the same tables. `code`/`type` are not writable, `shorthand` auto-generates, and deletes are blocked while children, expedition fees or payment packets reference the row.\n- `provinsi` is cached for 3600 s when unfiltered; the child endpoints return the full list only when the parent id is supplied and paginate otherwise (default `per_page=10`).\n- `GET /api/v1/wilayah/boundary?level=&code=` returns one normalized GeoJSON boundary; `GET /api/v1/wilayah/boundaries?level=&parent_code=` returns a `FeatureCollection` (parent required below `provinsi`). Both cache for 3600 s and return `422` for invalid level/code formats.\n\n## WhatsApp (Meta Cloud API)\nIntegration under `/api/v1/whatsapp` (authenticated) and `/api/v1/webhooks/whatsapp` (public).\n\n- `GET /status` — non-sensitive readiness flags; `GET /enums` — direction/type/status options; `GET /templates?name=&status=` — proxy of the approved Meta template catalogue (`422` `errors.whatsapp` on Graph failures).\n- `GET /messages` — audit log with exact filters (`company_id`, `direction`, `message_type`, `status`, `recipient_phone`, `wamid`, `template_name`), `date_from`/`date_to`/`daterange`, LIKE `search`, multi-sort and `include=company`; `active_company=1` scopes to the active company.\n- Sends: `POST /messages/text|template|media` normalise `to` to E.164 digits and log `queued`/`sent`/`failed` with `wamid`, timestamps and error metadata. They support `queue=true` and `Idempotency-Key`; when WhatsApp is disabled/unconfigured a dry-run log is kept without calling Meta. Graph failures return `422` with `errors.whatsapp`.\n- `POST /messages/{id}/read` marks inbound messages read (outbound/no-wamid → `422`); `DELETE /messages/{id}` soft-deletes the log.\n- Webhooks: `GET /webhooks/whatsapp` verifies `hub.mode` + `hub.verify_token` and echoes `hub.challenge` (`403` on mismatch). `POST /webhooks/whatsapp` requires `X-Hub-Signature-256` = HMAC-SHA256 of the raw body with `WHATSAPP_APP_SECRET` (`403` invalid) and ingests statuses/inbound messages idempotently; status rank prevents downgrades.\n\n## Public endpoints (no token)\n- `GET /api/v1/public/contracts/{paymentPacketContract}?token=...` — contract view for the signing page; invalid/expired `token` returns `403`.\n- `POST /api/v1/public/contracts/{paymentPacketContract}/sign` — body `{ \"token\": \"...\", \"signature_data_url\": \"data:image/png;base64,...\" }`; stores the signature as a `surat_perjanjian` document and marks the contract signed.\n- `POST /api/v1/webhooks/midtrans` — Midtrans notification; `signature_key` = SHA-512 of `order_id + status_code + gross_amount + serverKey`; invalid signatures return `403`, unknown orders `404`.\n\nThese requests set **No Auth** at request level and must not send the collection bearer token.\n\n## Responses\n- Single resource: `{ \"data\": { ... } }`\n- List: `{ \"data\": [ ... ], \"meta\": { \"count\", \"total\", \"page\", \"per_page\", \"last_page\", ... } }`\n- Delete: `{ \"message\": \"...\" }`\n- Validation failure: `422` with `{ \"message\", \"errors\": { field: [...] } }`\n- Missing/invalid token: `401` with `{ \"message\": \"Unauthenticated.\" }`\n- Missing permission/role: `403` with `{ \"message\": \"...\" }`\n\n## Modules\n| Module | Overview | Resources |\n| --- | --- | --- |\n| CFO (Keuangan) | `GET /api/v1/modules/cfo` (+ `/enums`) | companies, capital-companies, company-assets, expense-categories, expense-types, expense-items |\n| CHO (SDM) | `GET /api/v1/modules/cho` (+ `/enums`, `/permissions`) | employee-positions, employee-teams, employee-team-assignments, employment-statuses, payroll-grades, tax-statuses, employees, payroll-runs, payroll-items, payroll (workspace, save-row, finalize-row), roles, users (+ password), wilayah (provinsi, kabupaten-kotas, kecamatans, kelurahans) |\n| CPO (Persediaan) | `GET /api/v1/modules/cpo` (+ `/enums`) | items, packets, packet-vendors, packet-categories, item-packets, default-packages (+ `/wizard`), ingredients |\n| CDO | `GET /api/v1/modules/cdo` | overview only |\n| CMO (Pemasaran) | `GET /api/v1/modules/cmo` (+ `/enums`) | payment-packets (+ `sync-items`, `generate-invoice`), payment-packet-items, payment-packet-invoices (+ `sync-midtrans`), payment-packet-contracts, payment-packet-contract-documents, expeditions, expedition-delivery-fees (+ `quote`) |\n| HR | — (no overview) | employee-shifts, employee-shift-assignments, employee-attendances (+ `/scan`), holidays (+ `/sync`) |\n\n`GET /api/v1/modules` aggregates the five launcher modules (HR is not included).\n\nOther endpoints: `GET/POST /api/v1/samples`, `GET /api/v1/samples/{id}`,\n`POST /api/v1/documents`, `POST /api/v1/modules/cho/employees/upload-document`,\n`GET /api/v1/wilayah/{provinsi,kabupaten-kotas,kecamatans,kelurahans}`,\nWhatsApp `/api/v1/whatsapp/*` (+ public `GET/POST /api/v1/webhooks/whatsapp`),\npublic `GET/POST /api/v1/public/contracts/{id}` (+ `/sign`) and `POST /api/v1/webhooks/midtrans`.\n\n## Notes\n- CHO master dictionaries (positions, employment statuses, payroll grades, tax statuses) are\n  global; employees, payroll, attendance and CFO data are company-scoped by `company_id`.\n- All CPO records — including packets and the packet dictionaries — are tenant-scoped by\n  `company_owner_id` (see \"CPO tenant scope\").\n- CPO inventory uses an **exclusive owner**: items, item packets and default packages belong to\n  either a company (`company_id`) or a packet vendor (`packet_vendor_id`) — exactly one.\n- Companies carry a `type` (`CompanyType`: Utama, Packing, Kelengkapan, Sarpras, Bahan).\n- Holidays feed attendance and payroll: a non-Sunday public holiday or a non-scheduled shift day\n  classifies the scan/attendance as `overtime` and counts toward payroll `holiday_overtime_days`;\n  scheduled non-Sunday holidays add `public_holiday_days` to the attendance credit.\n- Employees automatically get a linked login user (default password `123456789`); employee name/email updates\n  sync to that user, and soft-deleting the employee revokes its tokens. Role/user writes invalidate the authz cache.\n- All writes invalidate the related list caches (and the active-company cache where relevant).\n- Interactive OpenAPI docs are generated by Scramble at `/docs/api` (`/docs/api.json`).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "25520070"
   },
@@ -16819,6 +16819,1180 @@
           "description": "Payroll input flow for a period. The monthly attendance window is **period start day 22** of the previous month through **cutoff day 21** of the period month, with 25 effective work days.\n\n1. `GET /payroll/workspace` computes preview rows per employee (attendance days, base salary from the payroll grade, BPJS, PPh 21, total net) without persisting anything.\n2. `POST /payroll/save-row` persists one employee's row as a `draft` payroll item, creating a draft payroll run for the period when needed.\n3. `POST /payroll/finalize-row` locks the row (`status: finalized`, `finalized_by`, `finalized_at`); finalized rows are no longer recalculated."
         },
         {
+          "name": "Wilayah Management",
+          "description": "CHO CRUD for the Indonesian region chain (`/api/v1/modules/cho/{provinsi,kabupaten-kotas,kecamatans,kelurahans}`). Every endpoint requires `menu.cho.manajemen_wilayah`.\n\nThese are the same `provinsi` / `kabupaten_kotas` / `kecamatans` / `kelurahans` tables exposed read-only under `/api/v1/wilayah/*`. `code` and `type` are **not writable** through these endpoints (they stay seed-managed/null); `shorthand` auto-generates from the name when omitted. Names are unique among active rows sharing the same parent (case-insensitive; provinces are globally unique).\n\nDeletes are soft deletes blocked while children or operational references (expedition delivery fees, payment packets) still point at the row.",
+          "item": [
+            {
+              "name": "List Provinsi",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/provinsi",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "provinsi"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Page number (1-based). Sending `page` or `per_page` enables pagination.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "per_page",
+                      "value": "10",
+                      "description": "Rows per page (default 10). Capped at 100 by the API.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[code]",
+                      "value": "32",
+                      "description": "Exact match. Repeat the key for multiple values: `filter[code][]=a&filter[code][]=b` (OR-ed); `filter[code]=a,b` is matched literally.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[search]",
+                      "value": "Jawa",
+                      "description": "LIKE search over `name`, `shorthand` and `code` (single phrase; `%`/`_` escaped).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "sort",
+                      "value": "name,-id",
+                      "description": "Allowed sorts: id, code, name, shorthand, sum_population, created_at. Default: name,id. Multi-column: pass one comma-separated `sort` value (`sort=name,-id`; applied left to right, `-` = descending).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "include",
+                      "value": "kabupatenKotas",
+                      "description": "Comma-separated relations (multiple allowed). Allowed: kabupatenKotas.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/provinsi` — Provinsi list (CHO wilayah management).\n\n- Filters: `code`, `search`\n- Sorts: `id, code, name, shorthand, sum_population, created_at` (default `name,id`)\n- Includes: `kabupatenKotas`\n- Pagination: `page`/`per_page` (cap 100). Provinces are global reference data; `active_company` does not apply. Without filters/sort/include/pagination the list is cached for 3600 s.\n\nEach row returns `id`, `code`, `name`, `shorthand`, `sum_population`, loaded `kabupaten_kotas`, timestamps. Requires `menu.cho.manajemen_wilayah`."
+              }
+            },
+            {
+              "name": "Create Provinsi",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const response = pm.response.json();",
+                      "",
+                      "if (response.data && response.data.id) {",
+                      "    pm.collectionVariables.set('choProvinsiID', String(response.data.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}",
+                    "description": "Optional. Same key + payload within 300s replays the cached 2xx response (header `X-Idempotency-Replayed: true`); reuse with a different payload returns 422.",
+                    "disabled": true
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"name\": \"Provinsi Contoh\",\n    \"shorthand\": \"CONTOH\",\n    \"sum_population\": 1000000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/provinsi",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "provinsi"
+                  ]
+                },
+                "description": "`POST /api/v1/modules/cho/provinsi` — creates a Provinsi.\n\nRequired: `name` (max 100). Optional: `shorthand` (max 50; auto-generated from the name when omitted) and `sum_population` (integer, 0–999999999999).\n\n`code` and other technical fields are not accepted in the payload and stay server/seed-managed. Names are unique among active rows in the same scope (globally for provinces, per parent otherwise, case-insensitive); `shorthand` is derived from the name when omitted.\nReturns `201` and stores the id in `choProvinsiID`. Requires `menu.cho.manajemen_wilayah`."
+              }
+            },
+            {
+              "name": "Show Provinsi",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/provinsi/:provinsi",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "provinsi",
+                    ":provinsi"
+                  ],
+                  "variable": [
+                    {
+                      "key": "provinsi",
+                      "value": "{{choProvinsiID}}",
+                      "description": "Provinsi primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/provinsi/{id}` — returns one Provinsi with `id`, `code`, `name`, `shorthand`, `sum_population`, loaded `kabupaten_kotas`, timestamps."
+              }
+            },
+            {
+              "name": "Update Provinsi (PUT)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"name\": \"Provinsi Contoh\",\n    \"shorthand\": \"CONTOH\",\n    \"sum_population\": 1000000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/provinsi/:provinsi",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "provinsi",
+                    ":provinsi"
+                  ],
+                  "variable": [
+                    {
+                      "key": "provinsi",
+                      "value": "{{choProvinsiID}}",
+                      "description": "Provinsi primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PUT /api/v1/modules/cho/provinsi/{id}` — full update.\n\nSend `name`; `shorthand` / `sum_population` are optional. The name must stay unique among active provinces.\n`code` / `type` remain read-only."
+              }
+            },
+            {
+              "name": "Patch Provinsi",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"sum_population\": 250000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/provinsi/:provinsi",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "provinsi",
+                    ":provinsi"
+                  ],
+                  "variable": [
+                    {
+                      "key": "provinsi",
+                      "value": "{{choProvinsiID}}",
+                      "description": "Provinsi primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PATCH /api/v1/modules/cho/provinsi/{id}` — partial update (`sometimes` rules); this example changes only `sum_population`. Parent/name validations fall back to the stored values."
+              }
+            },
+            {
+              "name": "Delete Provinsi",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/provinsi/:provinsi",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "provinsi",
+                    ":provinsi"
+                  ],
+                  "variable": [
+                    {
+                      "key": "provinsi",
+                      "value": "{{choProvinsiID}}",
+                      "description": "Provinsi primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`DELETE /api/v1/modules/cho/provinsi/{id}` — soft delete. Rejected while the province still has kabupaten/kota, expedition delivery fees or payment packets. Returns `200` with a message and invalidates the related wilayah caches."
+              }
+            },
+            {
+              "name": "List Kabupaten/Kota",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kabupaten-kotas",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kabupaten-kotas"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Page number (1-based). Sending `page` or `per_page` enables pagination.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "per_page",
+                      "value": "10",
+                      "description": "Rows per page (default 10). Capped at 100 by the API.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[provinsi_id]",
+                      "value": "1",
+                      "description": "Exact match on the parent province; when supplied without page/per_page the full child list is returned, otherwise the endpoint paginates.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[code]",
+                      "value": "32.73",
+                      "description": "Exact match on the BPS regency/city code. Repeat the key for multiple values: `filter[code][]=a&filter[code][]=b` (OR-ed).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[search]",
+                      "value": "Bandung",
+                      "description": "LIKE search over `name`, `shorthand` and `code` (single phrase; `%`/`_` escaped).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "sort",
+                      "value": "name,-id",
+                      "description": "Allowed sorts: id, code, name, shorthand, sum_population, created_at. Default: name,id. Multi-column: pass one comma-separated `sort` value (`sort=name,-id`; applied left to right, `-` = descending).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "include",
+                      "value": "provinsi",
+                      "description": "Comma-separated relations (multiple allowed). Allowed: provinsi. Loaded by default: provinsi.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/kabupaten-kotas` — Kabupaten/Kota list (CHO wilayah management).\n\n- Filters: `provinsi_id`, `code`, `search`\n- Sorts: `id, code, name, shorthand, sum_population, created_at` (default `name,id`)\n- Includes: `provinsi` (default loaded: provinsi)\n- Pagination: `page`/`per_page` (cap 100). With `filter[provinsi_id]` (and no `page`/`per_page`) the full child list is returned and cached for 60 s; otherwise the endpoint paginates (default 10).\n\nEach row returns `id`, `provinsi_id`, `code`, `name`, `shorthand`, `type`, `sum_population`, loaded `provinsi`/`kecamatans`, timestamps. Requires `menu.cho.manajemen_wilayah`."
+              }
+            },
+            {
+              "name": "Create Kabupaten/Kota",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const response = pm.response.json();",
+                      "",
+                      "if (response.data && response.data.id) {",
+                      "    pm.collectionVariables.set('choKabupatenKotaID', String(response.data.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}",
+                    "description": "Optional. Same key + payload within 300s replays the cached 2xx response (header `X-Idempotency-Replayed: true`); reuse with a different payload returns 422.",
+                    "disabled": true
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"provinsi_id\": {{choProvinsiID}},\n    \"name\": \"Kabupaten Contoh\",\n    \"shorthand\": \"KABCONTOH\",\n    \"sum_population\": 500000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kabupaten-kotas",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kabupaten-kotas"
+                  ]
+                },
+                "description": "`POST /api/v1/modules/cho/kabupaten-kotas` — creates a Kabupaten/Kota.\n\nRequired: `provinsi_id` (live parent) and `name` (max 100). Optional: `shorthand` (max 50; auto-generated when omitted) and `sum_population`.\nThe parent `provinsi_id` must reference a live provinsi.\n`code` and `type` are not accepted in the payload and stay server/seed-managed. Names are unique among active rows in the same scope (globally for provinces, per parent otherwise, case-insensitive); `shorthand` is derived from the name when omitted.\nReturns `201` and stores the id in `choKabupatenKotaID`. Requires `menu.cho.manajemen_wilayah`."
+              }
+            },
+            {
+              "name": "Show Kabupaten/Kota",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kabupaten-kotas/:kabupatenKota",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kabupaten-kotas",
+                    ":kabupatenKota"
+                  ],
+                  "variable": [
+                    {
+                      "key": "kabupatenKota",
+                      "value": "{{choKabupatenKotaID}}",
+                      "description": "Kabupaten/Kota primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/kabupaten-kotas/{id}` — returns one Kabupaten/Kota with `id`, `provinsi_id`, `code`, `name`, `shorthand`, `type`, `sum_population`, loaded `provinsi`/`kecamatans`, timestamps."
+              }
+            },
+            {
+              "name": "Update Kabupaten/Kota (PUT)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"provinsi_id\": {{choProvinsiID}},\n    \"name\": \"Kabupaten Contoh\",\n    \"shorthand\": \"KABCONTOH\",\n    \"sum_population\": 500000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kabupaten-kotas/:kabupatenKota",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kabupaten-kotas",
+                    ":kabupatenKota"
+                  ],
+                  "variable": [
+                    {
+                      "key": "kabupatenKota",
+                      "value": "{{choKabupatenKotaID}}",
+                      "description": "Kabupaten/Kota primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PUT /api/v1/modules/cho/kabupaten-kotas/{id}` — full update.\n\nSend the parent `provinsi_id` and `name`; `shorthand` / `sum_population` are optional. The parent `provinsi_id` cannot be changed while the regency/city still has kecamatan, expedition delivery fees or payment packets (`422`); the name must stay unique within the province.\n`code` / `type` remain read-only."
+              }
+            },
+            {
+              "name": "Patch Kabupaten/Kota",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"sum_population\": 250000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kabupaten-kotas/:kabupatenKota",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kabupaten-kotas",
+                    ":kabupatenKota"
+                  ],
+                  "variable": [
+                    {
+                      "key": "kabupatenKota",
+                      "value": "{{choKabupatenKotaID}}",
+                      "description": "Kabupaten/Kota primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PATCH /api/v1/modules/cho/kabupaten-kotas/{id}` — partial update (`sometimes` rules); this example changes only `sum_population`. Parent/name validations fall back to the stored values."
+              }
+            },
+            {
+              "name": "Delete Kabupaten/Kota",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kabupaten-kotas/:kabupatenKota",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kabupaten-kotas",
+                    ":kabupatenKota"
+                  ],
+                  "variable": [
+                    {
+                      "key": "kabupatenKota",
+                      "value": "{{choKabupatenKotaID}}",
+                      "description": "Kabupaten/Kota primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`DELETE /api/v1/modules/cho/kabupaten-kotas/{id}` — soft delete. Rejected while the regency/city still has kecamatan, expedition delivery fees or payment packets. Returns `200` with a message and invalidates the related wilayah caches."
+              }
+            },
+            {
+              "name": "List Kecamatan",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kecamatans",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kecamatans"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Page number (1-based). Sending `page` or `per_page` enables pagination.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "per_page",
+                      "value": "10",
+                      "description": "Rows per page (default 10). Capped at 100 by the API.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[kabupaten_kota_id]",
+                      "value": "1",
+                      "description": "Exact match on the parent regency/city; with a parent filter and no pagination the full child list is returned.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[provinsi_id]",
+                      "value": "1",
+                      "description": "Exact province id, matched through the parent regency/city (single numeric value).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[code]",
+                      "value": "32.73.01",
+                      "description": "Exact match on the BPS district code. Repeat the key for multiple values: `filter[code][]=a&filter[code][]=b` (OR-ed).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[search]",
+                      "value": "Bandung Wetan",
+                      "description": "LIKE search over `name`, `shorthand` and `code` (single phrase).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "sort",
+                      "value": "name,-id",
+                      "description": "Allowed sorts: id, code, name, shorthand, sum_population, created_at. Default: name,id. Multi-column: pass one comma-separated `sort` value (`sort=name,-id`; applied left to right, `-` = descending).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "include",
+                      "value": "kabupatenKota",
+                      "description": "Comma-separated relations (multiple allowed). Allowed: kabupatenKota, kabupatenKota.provinsi, kelurahans. Loaded by default: kabupatenKota.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/kecamatans` — Kecamatan list (CHO wilayah management).\n\n- Filters: `kabupaten_kota_id`, `provinsi_id`, `code`, `search`\n- Sorts: `id, code, name, shorthand, sum_population, created_at` (default `name,id`)\n- Includes: `kabupatenKota`, `kabupatenKota.provinsi`, `kelurahans` (default loaded: kabupatenKota)\n- Pagination: `page`/`per_page` (cap 100). With `filter[kabupaten_kota_id]` or `filter[provinsi_id]` (and no `page`/`per_page`) the full child list is returned and cached for 60 s; otherwise it paginates (default 10).\n\nEach row returns `id`, `kabupaten_kota_id`, `code`, `name`, `shorthand`, `sum_population`, loaded `kabupaten_kota`/`kelurahans`, timestamps. Requires `menu.cho.manajemen_wilayah`."
+              }
+            },
+            {
+              "name": "Create Kecamatan",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const response = pm.response.json();",
+                      "",
+                      "if (response.data && response.data.id) {",
+                      "    pm.collectionVariables.set('choKecamatanID', String(response.data.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}",
+                    "description": "Optional. Same key + payload within 300s replays the cached 2xx response (header `X-Idempotency-Replayed: true`); reuse with a different payload returns 422.",
+                    "disabled": true
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"kabupaten_kota_id\": {{choKabupatenKotaID}},\n    \"name\": \"Kecamatan Contoh\",\n    \"shorthand\": \"KECCONTOH\",\n    \"sum_population\": 100000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kecamatans",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kecamatans"
+                  ]
+                },
+                "description": "`POST /api/v1/modules/cho/kecamatans` — creates a Kecamatan.\n\nRequired: `kabupaten_kota_id` (live parent) and `name` (max 100). Optional: `shorthand` (max 50; auto-generated when omitted) and `sum_population`.\nThe parent `kabupaten_kota_id` must reference a live kabupaten/kota.\n`code` and other technical fields are not accepted in the payload and stay server/seed-managed. Names are unique among active rows in the same scope (globally for provinces, per parent otherwise, case-insensitive); `shorthand` is derived from the name when omitted.\nReturns `201` and stores the id in `choKecamatanID`. Requires `menu.cho.manajemen_wilayah`."
+              }
+            },
+            {
+              "name": "Show Kecamatan",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kecamatans/:kecamatan",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kecamatans",
+                    ":kecamatan"
+                  ],
+                  "variable": [
+                    {
+                      "key": "kecamatan",
+                      "value": "{{choKecamatanID}}",
+                      "description": "Kecamatan primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/kecamatans/{id}` — returns one Kecamatan with `id`, `kabupaten_kota_id`, `code`, `name`, `shorthand`, `sum_population`, loaded `kabupaten_kota`/`kelurahans`, timestamps."
+              }
+            },
+            {
+              "name": "Update Kecamatan (PUT)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"kabupaten_kota_id\": {{choKabupatenKotaID}},\n    \"name\": \"Kecamatan Contoh\",\n    \"shorthand\": \"KECCONTOH\",\n    \"sum_population\": 100000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kecamatans/:kecamatan",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kecamatans",
+                    ":kecamatan"
+                  ],
+                  "variable": [
+                    {
+                      "key": "kecamatan",
+                      "value": "{{choKecamatanID}}",
+                      "description": "Kecamatan primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PUT /api/v1/modules/cho/kecamatans/{id}` — full update.\n\nSend the parent `kabupaten_kota_id` and `name`; `shorthand` / `sum_population` are optional. The parent `kabupaten_kota_id` cannot be changed while the district still has kelurahan or payment packets (`422`); the name must stay unique within the regency/city.\n`code` / `type` remain read-only."
+              }
+            },
+            {
+              "name": "Patch Kecamatan",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"sum_population\": 250000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kecamatans/:kecamatan",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kecamatans",
+                    ":kecamatan"
+                  ],
+                  "variable": [
+                    {
+                      "key": "kecamatan",
+                      "value": "{{choKecamatanID}}",
+                      "description": "Kecamatan primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PATCH /api/v1/modules/cho/kecamatans/{id}` — partial update (`sometimes` rules); this example changes only `sum_population`. Parent/name validations fall back to the stored values."
+              }
+            },
+            {
+              "name": "Delete Kecamatan",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kecamatans/:kecamatan",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kecamatans",
+                    ":kecamatan"
+                  ],
+                  "variable": [
+                    {
+                      "key": "kecamatan",
+                      "value": "{{choKecamatanID}}",
+                      "description": "Kecamatan primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`DELETE /api/v1/modules/cho/kecamatans/{id}` — soft delete. Rejected while the district still has kelurahan or payment packets. Returns `200` with a message and invalidates the related wilayah caches."
+              }
+            },
+            {
+              "name": "List Kelurahan",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kelurahans",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kelurahans"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Page number (1-based). Sending `page` or `per_page` enables pagination.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "per_page",
+                      "value": "10",
+                      "description": "Rows per page (default 10). Capped at 100 by the API.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[kecamatan_id]",
+                      "value": "1",
+                      "description": "Exact match on the parent district; with a parent filter and no pagination the full child list is returned.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[code]",
+                      "value": "32.73.01.1001",
+                      "description": "Exact match on the BPS village code. Repeat the key for multiple values: `filter[code][]=a&filter[code][]=b` (OR-ed).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[search]",
+                      "value": "Citarum",
+                      "description": "LIKE search over `name`, `shorthand` and `code` (single phrase).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "sort",
+                      "value": "name,-id",
+                      "description": "Allowed sorts: id, code, name, shorthand, sum_population, created_at. Default: name,id. Multi-column: pass one comma-separated `sort` value (`sort=name,-id`; applied left to right, `-` = descending).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "include",
+                      "value": "kecamatan",
+                      "description": "Comma-separated relations (multiple allowed). Allowed: kecamatan, kecamatan.kabupatenKota. Loaded by default: kecamatan.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/kelurahans` — Kelurahan list (CHO wilayah management).\n\n- Filters: `kecamatan_id`, `code`, `search`\n- Sorts: `id, code, name, shorthand, sum_population, created_at` (default `name,id`)\n- Includes: `kecamatan`, `kecamatan.kabupatenKota` (default loaded: kecamatan)\n- Pagination: `page`/`per_page` (cap 100). With `filter[kecamatan_id]` (and no `page`/`per_page`) the full child list is returned and cached for 60 s; otherwise it paginates (default 10).\n\nEach row returns `id`, `kecamatan_id`, `code`, `name`, `shorthand`, `sum_population`, loaded `kecamatan`, timestamps. Requires `menu.cho.manajemen_wilayah`."
+              }
+            },
+            {
+              "name": "Create Kelurahan",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const response = pm.response.json();",
+                      "",
+                      "if (response.data && response.data.id) {",
+                      "    pm.collectionVariables.set('choKelurahanID', String(response.data.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}",
+                    "description": "Optional. Same key + payload within 300s replays the cached 2xx response (header `X-Idempotency-Replayed: true`); reuse with a different payload returns 422.",
+                    "disabled": true
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"kecamatan_id\": {{choKecamatanID}},\n    \"name\": \"Kelurahan Contoh\",\n    \"shorthand\": \"KELCONTOH\",\n    \"sum_population\": 20000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kelurahans",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kelurahans"
+                  ]
+                },
+                "description": "`POST /api/v1/modules/cho/kelurahans` — creates a Kelurahan.\n\nRequired: `kecamatan_id` (live parent) and `name` (max 150). Optional: `shorthand` (max 50; auto-generated when omitted) and `sum_population`.\nThe parent `kecamatan_id` must reference a live kecamatan.\n`code` and other technical fields are not accepted in the payload and stay server/seed-managed. Names are unique among active rows in the same scope (globally for provinces, per parent otherwise, case-insensitive); `shorthand` is derived from the name when omitted.\nReturns `201` and stores the id in `choKelurahanID`. Requires `menu.cho.manajemen_wilayah`."
+              }
+            },
+            {
+              "name": "Show Kelurahan",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kelurahans/:kelurahan",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kelurahans",
+                    ":kelurahan"
+                  ],
+                  "variable": [
+                    {
+                      "key": "kelurahan",
+                      "value": "{{choKelurahanID}}",
+                      "description": "Kelurahan primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`GET /api/v1/modules/cho/kelurahans/{id}` — returns one Kelurahan with `id`, `kecamatan_id`, `code`, `name`, `shorthand`, `sum_population`, loaded `kecamatan`, timestamps."
+              }
+            },
+            {
+              "name": "Update Kelurahan (PUT)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"kecamatan_id\": {{choKecamatanID}},\n    \"name\": \"Kelurahan Contoh\",\n    \"shorthand\": \"KELCONTOH\",\n    \"sum_population\": 20000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kelurahans/:kelurahan",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kelurahans",
+                    ":kelurahan"
+                  ],
+                  "variable": [
+                    {
+                      "key": "kelurahan",
+                      "value": "{{choKelurahanID}}",
+                      "description": "Kelurahan primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PUT /api/v1/modules/cho/kelurahans/{id}` — full update.\n\nSend the parent `kecamatan_id` and `name`; `shorthand` / `sum_population` are optional. The parent `kecamatan_id` cannot be changed while the village is referenced by payment packets (`422`); the name must stay unique within the district.\n`code` / `type` remain read-only."
+              }
+            },
+            {
+              "name": "Patch Kelurahan",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"sum_population\": 250000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kelurahans/:kelurahan",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kelurahans",
+                    ":kelurahan"
+                  ],
+                  "variable": [
+                    {
+                      "key": "kelurahan",
+                      "value": "{{choKelurahanID}}",
+                      "description": "Kelurahan primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`PATCH /api/v1/modules/cho/kelurahans/{id}` — partial update (`sometimes` rules); this example changes only `sum_population`. Parent/name validations fall back to the stored values."
+              }
+            },
+            {
+              "name": "Delete Kelurahan",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseURL}}/api/v1/modules/cho/kelurahans/:kelurahan",
+                  "host": [
+                    "{{baseURL}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "modules",
+                    "cho",
+                    "kelurahans",
+                    ":kelurahan"
+                  ],
+                  "variable": [
+                    {
+                      "key": "kelurahan",
+                      "value": "{{choKelurahanID}}",
+                      "description": "Kelurahan primary key (`id`)."
+                    }
+                  ]
+                },
+                "description": "`DELETE /api/v1/modules/cho/kelurahans/{id}` — soft delete. Rejected while the village is referenced by payment packets. Returns `200` with a message and invalidates the related wilayah caches."
+              }
+            }
+          ]
+        },
+        {
           "name": "CHO enums",
           "request": {
             "method": "GET",
@@ -16883,7 +18057,7 @@
           ]
         }
       ],
-      "description": "CHO (SDM): employee masters, global dictionaries (positions, employment statuses, payroll grades, tax statuses), employees, employee teams/assignments, payroll runs/items, the payroll workspace, and user/role management (Spatie permissions).\n\nMaster dictionaries are **company-agnostic**. Employees, teams, payroll runs/items and employees are company-scoped and support `active_company=1` list scoping. Server-managed rollups (`total_*`, `total_net`, BPJS splits, PPh 21) are never accepted from clients.\n\nRoles/users/permissions follow the `MenuPermission` catalogue and are guarded by Spatie middleware (`403` when the actor lacks the permission). Team management uses `menu.cho.tim_karyawan`."
+      "description": "CHO (SDM): employee masters, global dictionaries (positions, employment statuses, payroll grades, tax statuses), wilayah master data (provinsi → kelurahan), employees, employee teams/assignments, payroll runs/items, the payroll workspace, and user/role management (Spatie permissions).\n\nMaster dictionaries are **company-agnostic**. Employees, teams, payroll runs/items and employees are company-scoped and support `active_company=1` list scoping. Server-managed rollups (`total_*`, `total_net`, BPJS splits, PPh 21) are never accepted from clients.\n\nRoles/users/permissions follow the `MenuPermission` catalogue and are guarded by Spatie middleware (`403` when the actor lacks the permission). Team management uses `menu.cho.tim_karyawan`; wilayah CRUD uses `menu.cho.manajemen_wilayah`."
     },
     {
       "name": "CMO",
@@ -22945,7 +24119,7 @@
                 {
                   "key": "filter[search]",
                   "value": "Jawa",
-                  "description": "LIKE search across `name` and `code` (single phrase; `%`/`_` escaped).",
+                  "description": "LIKE search across `name`, `shorthand` and `code` (single phrase; `%`/`_` escaped).",
                   "disabled": true
                 },
                 {
@@ -22957,12 +24131,12 @@
                 {
                   "key": "sort",
                   "value": "name,-id",
-                  "description": "Allowed sorts: id, code, name. Default: name,id. Multi-column: pass one comma-separated `sort` value (`sort=name,-id`; applied left to right, `-` = descending).",
+                  "description": "Allowed sorts: id, code, name, shorthand, sum_population. Default: name,id. Multi-column: pass one comma-separated `sort` value (`sort=name,-id`; applied left to right, `-` = descending).",
                   "disabled": true
                 }
               ]
             },
-            "description": "`GET /api/v1/wilayah/provinsi` — all provinces.\n\n- Filters: `code` (exact), `search` (LIKE over `name`, `code`), `sum_population_more_than` (minimum `sum_population`)\n- Sorts: `id`, `code`, `name` (default `name,id`)\n- Without filters, sort, include or pagination the full list is returned and cached for 3600 s (`meta.cache_key`).\n- Supports `page`/`per_page`, but the list is small enough to fetch unpaginated.\n- The `sum_population_more_than` filter compares against the region `sum_population` column; decimals are rounded up before the `>=` comparison."
+            "description": "`GET /api/v1/wilayah/provinsi` — all provinces.\n\n- Filters: `code` (exact), `search` (LIKE over `name`, `shorthand`, `code`), `sum_population_more_than` (minimum `sum_population`)\n- Sorts: `id`, `code`, `name`, `shorthand`, `sum_population` (default `name,id`)\n- Without filters, sort, include or pagination the full list is returned and cached for 3600 s (`meta.cache_key`).\n- Supports `page`/`per_page`, but the list is small enough to fetch unpaginated.\n- The `sum_population_more_than` filter compares against the region `sum_population` column; decimals are rounded up before the `>=` comparison."
           }
         },
         {
@@ -23014,7 +24188,7 @@
                 {
                   "key": "filter[search]",
                   "value": "Bandung",
-                  "description": "LIKE search across `name` and `code` (single phrase).",
+                  "description": "LIKE search across `name`, `shorthand` and `code` (single phrase; `%`/`_` escaped).",
                   "disabled": true
                 },
                 {
@@ -23026,12 +24200,12 @@
                 {
                   "key": "sort",
                   "value": "name,-id",
-                  "description": "Allowed sorts: id, code, name. Default: name,id. Multi-column: pass one comma-separated `sort` value (`sort=name,-id`; applied left to right, `-` = descending).",
+                  "description": "Allowed sorts: id, code, name, shorthand, sum_population. Default: name,id. Multi-column: pass one comma-separated `sort` value (`sort=name,-id`; applied left to right, `-` = descending).",
                   "disabled": true
                 }
               ]
             },
-            "description": "`GET /api/v1/wilayah/kabupaten-kotas` — regencies/cities.\n\n- Filters: `provinsi_id` (exact, parent), `code` (exact), `search` (LIKE over `name`, `code`), `sum_population_more_than` (minimum `sum_population`)\n- Sorts: `id`, `code`, `name` (default `name,id`)\n- With `provinsi_id` (or `filter[provinsi_id]`) the full child list is returned; otherwise the endpoint paginates (default `per_page=10`). Add `page`/`per_page` to control either mode.\n- Not cached.\n- `sum_population_more_than` compares against the regency/city `sum_population`; decimals are rounded up."
+            "description": "`GET /api/v1/wilayah/kabupaten-kotas` — regencies/cities.\n\n- Filters: `provinsi_id` (exact, parent), `code` (exact), `search` (LIKE over `name`, `shorthand`, `code`), `sum_population_more_than` (minimum `sum_population`)\n- Sorts: `id`, `code`, `name`, `shorthand`, `sum_population` (default `name,id`)\n- With `provinsi_id` (or `filter[provinsi_id]`) the full child list is returned; otherwise the endpoint paginates (default `per_page=10`). Add `page`/`per_page` to control either mode.\n- Not cached.\n- `sum_population_more_than` compares against the regency/city `sum_population`; decimals are rounded up."
           }
         },
         {
@@ -23089,7 +24263,7 @@
                 {
                   "key": "filter[search]",
                   "value": "Bandung Wetan",
-                  "description": "LIKE search across `name` and `code` (single phrase).",
+                  "description": "LIKE search across `name`, `shorthand` and `code` (single phrase; `%`/`_` escaped).",
                   "disabled": true
                 },
                 {
@@ -23101,12 +24275,12 @@
                 {
                   "key": "sort",
                   "value": "name,-id",
-                  "description": "Allowed sorts: id, code, name. Default: name,id. Multi-column: pass one comma-separated `sort` value (`sort=name,-id`; applied left to right, `-` = descending).",
+                  "description": "Allowed sorts: id, code, name, shorthand, sum_population. Default: name,id. Multi-column: pass one comma-separated `sort` value (`sort=name,-id`; applied left to right, `-` = descending).",
                   "disabled": true
                 }
               ]
             },
-            "description": "`GET /api/v1/wilayah/kecamatans` — districts.\n\n- Filters: `kabupaten_kota_id` (exact), `provinsi_id` (exact, filters through the parent regency), `code` (exact), `search` (LIKE over `name`, `code`), `sum_population_more_than` (minimum `sum_population`)\n- Sorts: `id`, `code`, `name` (default `name,id`)\n- With `kabupaten_kota_id` or `provinsi_id` the full child list is returned; otherwise the endpoint paginates (default `per_page=10`).\n- Not cached.\n- `sum_population_more_than` compares against the district `sum_population`; decimals are rounded up."
+            "description": "`GET /api/v1/wilayah/kecamatans` — districts.\n\n- Filters: `kabupaten_kota_id` (exact), `provinsi_id` (exact, filters through the parent regency), `code` (exact), `search` (LIKE over `name`, `shorthand`, `code`), `sum_population_more_than` (minimum `sum_population`)\n- Sorts: `id`, `code`, `name`, `shorthand`, `sum_population` (default `name,id`)\n- With `kabupaten_kota_id` or `provinsi_id` the full child list is returned; otherwise the endpoint paginates (default `per_page=10`).\n- Not cached.\n- `sum_population_more_than` compares against the district `sum_population`; decimals are rounded up."
           }
         },
         {
@@ -23158,7 +24332,7 @@
                 {
                   "key": "filter[search]",
                   "value": "Citarum",
-                  "description": "LIKE search across `name` and `code` (single phrase).",
+                  "description": "LIKE search across `name`, `shorthand` and `code` (single phrase; `%`/`_` escaped).",
                   "disabled": true
                 },
                 {
@@ -23170,12 +24344,12 @@
                 {
                   "key": "sort",
                   "value": "name,-id",
-                  "description": "Allowed sorts: id, code, name. Default: name,id. Multi-column: pass one comma-separated `sort` value (`sort=name,-id`; applied left to right, `-` = descending).",
+                  "description": "Allowed sorts: id, code, name, shorthand, sum_population. Default: name,id. Multi-column: pass one comma-separated `sort` value (`sort=name,-id`; applied left to right, `-` = descending).",
                   "disabled": true
                 }
               ]
             },
-            "description": "`GET /api/v1/wilayah/kelurahans` — villages/wards.\n\n- Filters: `kecamatan_id` (exact, parent), `code` (exact), `search` (LIKE over `name`, `code`), `sum_population_more_than` (minimum `sum_population`)\n- Sorts: `id`, `code`, `name` (default `name,id`)\n- With `kecamatan_id` (`filter[kecamatan_id]`) the full child list is returned; otherwise the endpoint paginates (default `per_page=10`).\n- Not cached.\n- `sum_population_more_than` compares against the village `sum_population`; decimals are rounded up."
+            "description": "`GET /api/v1/wilayah/kelurahans` — villages/wards.\n\n- Filters: `kecamatan_id` (exact, parent), `code` (exact), `search` (LIKE over `name`, `shorthand`, `code`), `sum_population_more_than` (minimum `sum_population`)\n- Sorts: `id`, `code`, `name`, `shorthand`, `sum_population` (default `name,id`)\n- With `kecamatan_id` (`filter[kecamatan_id]`) the full child list is returned; otherwise the endpoint paginates (default `per_page=10`).\n- Not cached.\n- `sum_population_more_than` compares against the village `sum_population`; decimals are rounded up."
           }
         },
         {
@@ -23937,6 +25111,30 @@
       "value": "1",
       "type": "string",
       "description": "Team assignment id used by paths; refreshed by **Create team assignment**."
+    },
+    {
+      "key": "choProvinsiID",
+      "value": "1",
+      "type": "string",
+      "description": "Provinsi id used by CHO wilayah paths and child payloads; refreshed by **Create Provinsi**."
+    },
+    {
+      "key": "choKabupatenKotaID",
+      "value": "1",
+      "type": "string",
+      "description": "Kabupaten/Kota id used by CHO wilayah paths and child payloads; refreshed by **Create Kabupaten/Kota**."
+    },
+    {
+      "key": "choKecamatanID",
+      "value": "1",
+      "type": "string",
+      "description": "Kecamatan id used by CHO wilayah paths and child payloads; refreshed by **Create Kecamatan**."
+    },
+    {
+      "key": "choKelurahanID",
+      "value": "1",
+      "type": "string",
+      "description": "Kelurahan id used by CHO wilayah paths and child payloads; refreshed by **Create Kelurahan**."
     }
   ]
 }
