@@ -120,7 +120,7 @@ function RegionNameTooltip({
           onTouchStart={handleTouchStart}
         >
           <span
-            className={`block truncate ${
+            className={`block truncate text-left ${
               indented ? 'pl-2 font-normal' : 'font-semibold'
             }`}
           >
@@ -199,7 +199,7 @@ function AreaTable<T extends RegionRecord>({
             stickyHeader
             showSearch={false}
             scrollTestId={`${testId}-scroll`}
-            scrollContainerClassName={`max-h-[340px] [&_th]:whitespace-pre-line [&_td]:whitespace-normal [&_th]:text-[10px] [&_td]:text-[10px] [&_th]:px-1 [&_td]:px-1 [&_th]:border [&_td]:border [&_th]:border-border [&_td]:border-border [&_th]:bg-muted [&_th]:font-semibold [&_th]:text-foreground [&_th]:text-left [&_td:nth-child(2)]:text-right [&_td:nth-child(3)]:text-right [&_td:first-child]:bg-muted/40 max-md:[&_table]:w-full max-md:[&_th]:w-auto max-md:[&_td]:w-auto max-md:[&_th]:max-w-[8rem] max-md:[&_td]:max-w-[8rem] ${contentBasedColumnWidthClasses} ${actionColumnClasses}`}
+            scrollContainerClassName={`max-h-[340px] [&_th]:whitespace-pre-line [&_td]:whitespace-normal [&_th]:text-[10px] [&_td]:text-[10px] [&_th]:px-1 [&_td]:px-1 [&_th]:border [&_td]:border [&_th]:border-border [&_td]:border-border [&_th]:bg-muted [&_th]:font-semibold [&_th]:text-foreground [&_th]:text-left [&_td:nth-child(2)]:text-right [&_td:nth-child(3)]:text-right [&_td:first-child]:bg-muted/40 max-md:[&_table]:w-full max-md:[&_th]:w-auto max-md:[&_td]:w-auto max-md:[&_th]:max-w-[8rem] max-md:[&_td]:max-w-[8rem] ${contentBasedColumnWidthClasses} ${actionColumnClasses} [&_thead_tr:nth-child(2)_th:last-child]:sticky [&_thead_tr:nth-child(2)_th:last-child]:right-0 [&_thead_tr:nth-child(2)_th:last-child]:z-30`}
             hasMore={Boolean(query.hasNextPage) && !query.isFetchNextPageError}
             onLoadMore={() => {
               if (query.hasNextPage && !query.isFetchingNextPage) {
@@ -382,11 +382,13 @@ export default function CmoAnalisisPotensiPage() {
       (total, row) => total + (row.sum_population ?? 0),
       0
     );
+    const rowValueClass =
+      level === 'provinsi' ? 'block pl-2 text-left' : 'block text-center';
     return [
       {
         key: 'name',
         header: REGION_COLUMN_HEADERS[level],
-        summary: 'Total',
+        summary: <span className="block text-center">Total</span>,
         render: (row) => (
           <RegionNameTooltip
             name={row.name}
@@ -404,7 +406,7 @@ export default function CmoAnalisisPotensiPage() {
           </span>
         ),
         render: (row: T) => (
-          <span className="block text-center">
+          <span className={rowValueClass}>
             {row.sum_population == null
               ? '—'
               : formatNumber(row.sum_population)}
@@ -415,14 +417,14 @@ export default function CmoAnalisisPotensiPage() {
         key: 'potential',
         header: 'Nilai\npotensi',
         summary: (
-          <span className="block text-right">
+          <span className="block text-center">
             {Number.isFinite(divisor) && divisor > 0
               ? formatNumber(totalPopulation / divisor)
               : '—'}
           </span>
         ),
         render: (row: T) => (
-          <span className="block text-center">
+          <span className={rowValueClass}>
             {row.sum_population == null ||
             !Number.isFinite(divisor) ||
             divisor <= 0
@@ -434,12 +436,18 @@ export default function CmoAnalisisPotensiPage() {
       {
         key: 'actions',
         header: 'Aksi',
-        headerRowSpan: 2,
+        summary: <span className="block text-center" />,
         sticky: true,
         render: (row) => {
           const regionPath = [...path, row.name];
           return (
-            <div className="flex items-center justify-center">
+            <div
+              className={`flex items-center ${
+                level === 'provinsi'
+                  ? 'pl-2 justify-start'
+                  : 'justify-center'
+              }`}
+            >
               <Button
                 type="button"
                 variant="secondary"
@@ -551,8 +559,8 @@ export default function CmoAnalisisPotensiPage() {
                     : '—';
 
                 return [
-                  groupLabel,
-                  <span className="block text-center">
+                  <span className="block text-left">{groupLabel}</span>,
+                  <span className="block text-left">
                     {formatNumber(groupPopulation)}
                   </span>,
                   <span className="block text-left">{groupPotential}</span>,
