@@ -30,47 +30,47 @@ import {
 import {
   CDO_MENU_ITEMS,
   CdoModuleCard,
-} from '@/modules/cdo/CdoModuleCard';
-import { CapitalCompanyCrudModal } from '@/modules/cfo/CapitalCompanyCrudModal';
+} from '@/modules/CDO/CdoModuleCard';
+import { CapitalCompanyCrudModal } from '@/modules/CFO/CapitalCompanyCrudModal';
 import {
   CFO_MENU_ITEMS,
   CfoHorizontalMenu,
   CfoModuleCard,
-} from '@/modules/cfo/CfoModuleCard';
-import { CompanyAssetCrudModal } from '@/modules/cfo/CompanyAssetCrudModal';
-import { CompanyCrudModal } from '@/modules/cfo/CompanyCrudModal';
-import { ExpenseItemCrudModal } from '@/modules/cfo/ExpenseItemCrudModal';
-import { MasterOperasionalCrudModal } from '@/modules/cfo/MasterOperasionalCrudModal';
-import { ViewCompanyAssetModal } from '@/modules/cfo/ViewCompanyAssetModal';
-import { ViewOperasionalModal } from '@/modules/cfo/ViewOperasionalModal';
-import { ChoHorizontalMenu, ChoModuleCard, CHO_MENU_ITEMS } from '@/modules/cho/ChoModuleCard';
-import { EmployeeTeamAssignmentModal } from '@/modules/cho/EmployeeTeamAssignmentModal';
-import { InputAbsensiCrudModal } from '@/modules/cho/InputAbsensiCrudModal';
-import { InputKaryawanCrudModal } from '@/modules/cho/InputKaryawanCrudModal';
-import { InputPayrollModal } from '@/modules/cho/InputPayrollModal';
-import { ManajemenRoleCrudModal } from '@/modules/cho/ManajemenRoleCrudModal';
-import { ManajemenUserCrudModal } from '@/modules/cho/ManajemenUserCrudModal';
-import { ManajemenWilayahCrudModal } from '@/modules/cho/ManajemenWilayahCrudModal';
-import { MasterKaryawanCrudModal } from '@/modules/cho/MasterKaryawanCrudModal';
-import { MasterPresensiCrudModal } from '@/modules/cho/MasterPresensiCrudModal';
-import { ViewKaryawanModal } from '@/modules/cho/ViewKaryawanModal';
+} from '@/modules/CFO/CfoModuleCard';
+import { CompanyAssetCrudModal } from '@/modules/CFO/CompanyAssetCrudModal';
+import { CompanyCrudModal } from '@/modules/CFO/CompanyCrudModal';
+import { ExpenseItemCrudModal } from '@/modules/CFO/ExpenseItemCrudModal';
+import { MasterOperasionalCrudModal } from '@/modules/CFO/MasterOperasionalCrudModal';
+import { ViewCompanyAssetModal } from '@/modules/CFO/ViewCompanyAssetModal';
+import { ViewOperasionalModal } from '@/modules/CFO/ViewOperasionalModal';
+import { ChoHorizontalMenu, ChoModuleCard, CHO_MENU_ITEMS } from '@/modules/CHO/ChoModuleCard';
+import { EmployeeTeamAssignmentModal } from '@/modules/CHO/EmployeeTeamAssignmentModal';
+import { InputAbsensiCrudModal } from '@/modules/CHO/InputAbsensiCrudModal';
+import { InputKaryawanCrudModal } from '@/modules/CHO/InputKaryawanCrudModal';
+import { InputPayrollModal } from '@/modules/CHO/InputPayrollModal';
+import { ManajemenRoleCrudModal } from '@/modules/CHO/ManajemenRoleCrudModal';
+import { ManajemenUserCrudModal } from '@/modules/CHO/ManajemenUserCrudModal';
+import { ManajemenWilayahCrudModal } from '@/modules/CHO/ManajemenWilayahCrudModal';
+import { MasterKaryawanCrudModal } from '@/modules/CHO/MasterKaryawanCrudModal';
+import { MasterPresensiCrudModal } from '@/modules/CHO/MasterPresensiCrudModal';
+import { ViewKaryawanModal } from '@/modules/CHO/ViewKaryawanModal';
 import {
   CmoModuleCard,
-} from '@/modules/cmo/CmoModuleCard';
-import { CMO_SIMULATOR_MENU_ITEMS } from '@/modules/cmo/cmoMenuItems';
-import { InputEkspedisiCrudModal } from '@/modules/cmo/InputEkspedisiCrudModal';
-import CmoPaketUsahaSimulatorPage from '@/modules/cmo/pages/paket_usaha/SimulatorPage';
-import { CmoLihatPetaPersebaranPage } from '@/modules/cmo/pages/lihat_peta_persebaran';
-import CmoAnalisisPotensiPage from '@/modules/cmo/pages/analisis_potensi';
-import { CmoBatasWilayahPage } from '@/modules/cmo/pages/batas_wilayah';
+} from '@/modules/CMO/CmoModuleCard';
+import { CMO_SIMULATOR_MENU_ITEMS } from '@/modules/CMO/cmoMenuItems';
+import { InputEkspedisiCrudModal } from '@/modules/CMO/InputEkspedisiCrudModal';
+import CmoPaketUsahaSimulatorPage from '@/modules/CMO/pages/paket_usaha/SimulatorPage';
+import { CmoLihatPetaPersebaranPage } from '@/modules/CMO/pages/lihat_peta_persebaran';
+import CmoAnalisisPotensiPage from '@/modules/CMO/pages/analisis_potensi';
+import { CmoBatasWilayahPage } from '@/modules/CMO/pages/batas_wilayah';
 import {
   CPO_MENU_ITEMS,
   CpoHorizontalMenu,
   CpoModuleCard,
-} from '@/modules/cpo/CpoModuleCard';
-import { MasterItemCrudModal } from '@/modules/cpo/MasterItemCrudModal';
-import { MasterPaketCrudModal } from '@/modules/cpo/MasterPaketCrudModal';
-import { ViewPaketAwalModal } from '@/modules/cpo/ViewPaketAwalModal';
+} from '@/modules/CPO/CpoModuleCard';
+import { MasterItemCrudModal } from '@/modules/CPO/MasterItemCrudModal';
+import { MasterPaketCrudModal } from '@/modules/CPO/MasterPaketCrudModal';
+import { ViewPaketAwalModal } from '@/modules/CPO/ViewPaketAwalModal';
 
 export interface DashboardProps {
   onLogout?: () => void | Promise<void>;

@@ -10,7 +10,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import * as apiClient from '@/api/client';
-import CfoItemOperasionalPage from '@/modules/cfo/pages/item_operasional';
+import CfoItemOperasionalPage from '@/modules/CFO/pages/item_operasional';
 
 vi.mock('@/api/client');
 

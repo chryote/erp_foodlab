@@ -12,7 +12,7 @@ import {
   Modal,
   type DataTableColumn,
 } from '@/components/ui';
-import { InputKaryawanCrudModal } from '@/modules/cho/InputKaryawanCrudModal';
+import { InputKaryawanCrudModal } from '@/modules/CHO/InputKaryawanCrudModal';
 import { useCompaniesQuery } from '@/lib/cfoResources';
 import {
   useChoEnumsResource,

@@ -32,7 +32,7 @@ import {
   useMasterOperasionalCrudResource,
 } from '@/lib/cfoResources';
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
-import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
+import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 
 interface ItemFormValues {

@@ -12,7 +12,7 @@ import {
   TextInput,
   type DataTableColumn,
 } from '@/components/ui';
-import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
+import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import {
   useInfiniteCompaniesQuery,
   useInfiniteStakeholdersQuery,

@@ -8,7 +8,7 @@ import type {
 } from '../api/client';
 import * as choResources from '../lib/choResources';
 import * as menuCompany from '../lib/useMenuCompany';
-import ChoInputPayrollPage from '../modules/cho/pages/input_payroll';
+import ChoInputPayrollPage from '../modules/CHO/pages/input_payroll';
 
 const activeCompany: Company = {
   id: 1,

@@ -14,7 +14,7 @@ import {
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import { useExpeditionCrudResource } from '@/lib/cmoResources';
 import { useMenuCompany } from '@/lib/useMenuCompany';
-import { ExpeditionDeliveryFeeModal } from '@/modules/cmo/ExpeditionDeliveryFeeModal';
+import { ExpeditionDeliveryFeeModal } from '@/modules/CMO/ExpeditionDeliveryFeeModal';
 import './masterEkspedisi.css';
 
 type ExpeditionSortKey = 'name';

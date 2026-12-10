@@ -30,9 +30,9 @@ import {
 } from '@/components/ui';
 import { usePayrollWorkspaceResource } from '@/lib/choResources';
 import { useMenuCompany } from '@/lib/useMenuCompany';
-import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
-import { computePph21Preview } from '@/modules/cho/payrollCalculations';
-import { PayrollDetailModal } from '@/modules/cho/PayrollDetailModal';
+import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { computePph21Preview } from '@/modules/CHO/payrollCalculations';
+import { PayrollDetailModal } from '@/modules/CHO/PayrollDetailModal';
 
 const MOBILE_LANDSCAPE_QUERY =
   '(max-width: 900px) and (orientation: landscape)';

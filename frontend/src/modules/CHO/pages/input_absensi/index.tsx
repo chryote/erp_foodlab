@@ -10,7 +10,7 @@ import {
   type CrudFieldConfig,
   CrudModal,
 } from '@/components/ui';
-import { EmployeeCombobox } from '@/modules/cho/EmployeeCombobox';
+import { EmployeeCombobox } from '@/modules/CHO/EmployeeCombobox';
 import {
   useEmployeeAttendanceCrudResource,
   useInfiniteEmployeeAttendancesQuery,

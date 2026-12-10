@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import * as apiClient from '@/api/client';
-import ChoInputKaryawanPage from '@/modules/cho/pages/input_karyawan';
+import ChoInputKaryawanPage from '@/modules/CHO/pages/input_karyawan';
 import { DEFAULT_CHO_ENUMS } from '@/lib/choResources';
 import { resolveDocumentUrl } from '@/lib/utils';
 

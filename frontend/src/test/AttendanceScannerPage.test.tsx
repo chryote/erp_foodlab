@@ -11,12 +11,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import * as apiClient from '../api/client';
 import { DEFAULT_CHO_ENUMS } from '../lib/choResources';
-import { DEFAULT_CDO_MODULE } from '../modules/cdo/CdoModuleCard';
-import { DEFAULT_CFO_MODULE } from '../modules/cfo/CfoModuleCard';
-import { DEFAULT_CHO_MODULE } from '../modules/cho/ChoModuleCard';
-import { DEFAULT_CMO_MODULE } from '../modules/cmo/CmoModuleCard';
-import { DEFAULT_CPO_MODULE } from '../modules/cpo/CpoModuleCard';
-import { ViewKaryawanModal } from '../modules/cho/ViewKaryawanModal';
+import { DEFAULT_CDO_MODULE } from '../modules/CDO/CdoModuleCard';
+import { DEFAULT_CFO_MODULE } from '../modules/CFO/CfoModuleCard';
+import { DEFAULT_CHO_MODULE } from '../modules/CHO/ChoModuleCard';
+import { DEFAULT_CMO_MODULE } from '../modules/CMO/CmoModuleCard';
+import { DEFAULT_CPO_MODULE } from '../modules/CPO/CpoModuleCard';
+import { ViewKaryawanModal } from '../modules/CHO/ViewKaryawanModal';
 
 vi.mock('../api/client');
 

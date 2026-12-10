@@ -12,7 +12,7 @@ import {
   useWilayahBoundaryQuery,
   useWilayahCascadingResource,
 } from '@/lib/cmoResources';
-import { WilayahBoundaryMap } from '@/modules/cmo/WilayahBoundaryMap';
+import { WilayahBoundaryMap } from '@/modules/CMO/WilayahBoundaryMap';
 
 const LEVEL_LABELS: Record<WilayahLevel, string> = {
   provinsi: 'Provinsi',

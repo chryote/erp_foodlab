@@ -15,7 +15,7 @@ import {
   type GoogleMapsNamespace,
   type GoogleMapsPolyline,
   parseLatLngString,
-} from '@/modules/cmo/OutletMapPicker';
+} from '@/modules/CMO/OutletMapPicker';
 
 export interface WilayahBoundaryMapOutlet {
   id: number;

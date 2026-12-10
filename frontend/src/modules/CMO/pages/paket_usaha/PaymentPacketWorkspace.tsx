@@ -16,13 +16,13 @@ import {
   usePaymentPacketWizardResource,
 } from '@/lib/cmoResources';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
-import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
+import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import {
   PaymentPacketDetailModal,
   resolveLatestPacketInvoice,
-} from '@/modules/cmo/PaymentPacketDetailModal';
-import { PaymentPacketInvoiceModal } from '@/modules/cmo/PaymentPacketInvoiceModal';
-import { PaymentPacketWizardPanel } from '@/modules/cmo/PaymentPacketWizardPagePanel';
+} from '@/modules/CMO/PaymentPacketDetailModal';
+import { PaymentPacketInvoiceModal } from '@/modules/CMO/PaymentPacketInvoiceModal';
+import { PaymentPacketWizardPanel } from '@/modules/CMO/PaymentPacketWizardPagePanel';
 import './paymentPacketWorkspace.css';
 
 export interface CmoPaketUsahaWorkspaceProps {

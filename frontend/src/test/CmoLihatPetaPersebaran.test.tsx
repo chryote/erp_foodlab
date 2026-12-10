@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PaymentPacket } from '@/api/client';
 import * as apiClient from '@/api/client';
-import CmoLihatPetaPersebaranPage from '@/modules/cmo/pages/lihat_peta_persebaran';
+import CmoLihatPetaPersebaranPage from '@/modules/CMO/pages/lihat_peta_persebaran';
 
 vi.mock('@/api/client');
 

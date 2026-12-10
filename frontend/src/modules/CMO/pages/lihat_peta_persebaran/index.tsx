@@ -13,8 +13,8 @@ import {
   usePaymentPacketDetailQuery,
   usePaymentPacketDistributionQuery,
 } from '@/lib/cmoResources';
-import { parseLatLngString } from '@/modules/cmo/OutletMapPicker';
-import { PaymentPacketDistributionMap } from '@/modules/cmo/PaymentPacketDistributionMap';
+import { parseLatLngString } from '@/modules/CMO/OutletMapPicker';
+import { PaymentPacketDistributionMap } from '@/modules/CMO/PaymentPacketDistributionMap';
 
 interface CmoLihatPetaPersebaranPageProps {
   companyOwnerId?: number | null;

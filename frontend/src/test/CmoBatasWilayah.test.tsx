@@ -3,9 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/api/client';
-import { DEFAULT_CMO_MODULE } from '@/modules/cmo/CmoModuleCard';
+import { DEFAULT_CMO_MODULE } from '@/modules/CMO/CmoModuleCard';
 import DashboardFlowSimulator from '@/pages/DashboardFlowSimulator';
-import CmoBatasWilayahPage from '@/modules/cmo/pages/batas_wilayah';
+import CmoBatasWilayahPage from '@/modules/CMO/pages/batas_wilayah';
 
 vi.mock('@/api/client');
 

@@ -27,7 +27,7 @@ import {
   useInfiniteTaxStatusesQuery,
   useMasterKaryawanCrudResource,
 } from '@/lib/choResources';
-import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
+import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 
 type ActiveTab = 'jabatan' | 'status' | 'grade' | 'pajak';

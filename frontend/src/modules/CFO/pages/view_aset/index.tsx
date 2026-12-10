@@ -14,7 +14,7 @@ import {
 } from '@/lib/cfoResources';
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
-import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
+import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 
 type SortDirection = 'asc' | 'desc';
 type AssetSortKey =

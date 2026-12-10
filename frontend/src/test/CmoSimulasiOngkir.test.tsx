@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/api/client';
-import CmoSimulasiOngkirPage from '@/modules/cmo/pages/simulasi_ongkir';
+import CmoSimulasiOngkirPage from '@/modules/CMO/pages/simulasi_ongkir';
 
 vi.mock('@/api/client');
 vi.mock('@/lib/useMenuCompany', () => ({

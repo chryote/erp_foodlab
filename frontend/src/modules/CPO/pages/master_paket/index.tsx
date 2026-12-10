@@ -23,7 +23,7 @@ import { DEFAULT_CPO_ENUMS, useMasterPaketCrudResource } from '@/lib/cpoResource
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
 import { cn } from '@/lib/utils';
 import { useMenuCompany } from '@/lib/useMenuCompany';
-import { PacketVendorCombobox } from '@/modules/cpo/PacketVendorCombobox';
+import { PacketVendorCombobox } from '@/modules/CPO/PacketVendorCombobox';
 import '../../cpoPage.css';
 import './masterPaketPages.css';
 

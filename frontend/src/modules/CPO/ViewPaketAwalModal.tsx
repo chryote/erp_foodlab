@@ -16,7 +16,7 @@ import {
   SummaryBanner,
 } from '@/components/ui';
 import { useIngredientCrudResource } from '@/lib/cpoResources';
-import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
+import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 
 export interface ViewPaketAwalModalProps {
   isOpen: boolean;

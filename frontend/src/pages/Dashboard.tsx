@@ -32,7 +32,7 @@ import { useTheme } from '@/lib/theme';
 import { PageSkeleton } from '@/components/PageSkeleton';
 
 const CfoMasterModalPage = lazy(
-  () => import('@/modules/cfo/pages/perusahaan')
+  () => import('@/modules/CFO/pages/perusahaan')
 );
 
 export interface DashboardProps {

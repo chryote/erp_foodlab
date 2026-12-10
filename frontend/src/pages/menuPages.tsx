@@ -10,7 +10,7 @@ const menuPageModules = import.meta.glob<React.ComponentType>(
 
 const menuPages = Object.fromEntries(
   Object.entries(menuPageModules).map(([path, loadPage]) => [
-    path,
+    path.toLowerCase(),
     lazy(() => loadPage().then((page) => ({ default: page }))),
   ])
 ) as Record<string, React.LazyExoticComponent<React.ComponentType>>;

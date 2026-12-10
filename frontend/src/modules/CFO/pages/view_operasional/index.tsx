@@ -24,8 +24,8 @@ import {
   useMasterOperasionalCrudResource,
 } from '@/lib/cfoResources';
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
-import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
-import { formatOperasionalNumber } from '@/modules/cfo/ViewOperasionalModal';
+import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { formatOperasionalNumber } from '@/modules/CFO/ViewOperasionalModal';
 
 type SelectedDetail =
   | { kind: 'category'; category: ExpenseCategory }

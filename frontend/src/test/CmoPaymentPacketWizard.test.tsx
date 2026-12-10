@@ -9,7 +9,7 @@ import {
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/api/client';
-import CmoPaketUsahaPage from '@/modules/cmo/pages/paket_usaha';
+import CmoPaketUsahaPage from '@/modules/CMO/pages/paket_usaha';
 
 vi.mock('@/api/client');
 

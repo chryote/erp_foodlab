@@ -3,7 +3,7 @@ import type { Item, ItemPayload, ItemType } from '@/api/client';
 import { CrudModal, type CrudFieldConfig } from '@/components/ui';
 import { DEFAULT_CPO_ENUMS, useItemCrudResource } from '@/lib/cpoResources';
 import { useMenuCompany } from '@/lib/useMenuCompany';
-import { PacketVendorCombobox } from '@/modules/cpo/PacketVendorCombobox';
+import { PacketVendorCombobox } from '@/modules/CPO/PacketVendorCombobox';
 import '../../cpoPage.css';
 
 export default function CpoMasterItemPage() {

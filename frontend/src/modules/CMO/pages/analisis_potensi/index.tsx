@@ -31,10 +31,10 @@ import {
   useInfiniteProvinsiQuery,
 } from '@/lib/cmoResources';
 import { formatCapitalInput, formatWilayahShorthand } from '@/lib/utils';
-import { MarketPotentialMap } from '@/modules/cmo/MarketPotentialMap';
-import { CompetitorAnalysis } from '@/modules/cmo/CompetitorAnalysis';
-import { MasterCompetitorTab } from '@/modules/cmo/MasterCompetitorTab';
-import { compareIslandGroupLabels } from '@/modules/cmo/islandGroupUtils';
+import { MarketPotentialMap } from '@/modules/CMO/MarketPotentialMap';
+import { CompetitorAnalysis } from '@/modules/CMO/CompetitorAnalysis';
+import { MasterCompetitorTab } from '@/modules/CMO/MasterCompetitorTab';
+import { compareIslandGroupLabels } from '@/modules/CMO/islandGroupUtils';
 
 type PotentialTab = 'wilayah' | 'kompetitor' | 'master-kompetitor';
 type RegionRecord = Provinsi | KabupatenKota | Kecamatan | Kelurahan;

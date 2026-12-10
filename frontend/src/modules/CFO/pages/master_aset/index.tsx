@@ -22,7 +22,7 @@ import {
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import { formatCapitalInput } from '@/lib/utils';
-import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
+import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 
 type SortDirection = 'asc' | 'desc';
 type AssetSortKey =

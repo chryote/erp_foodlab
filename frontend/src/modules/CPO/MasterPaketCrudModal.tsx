@@ -22,7 +22,7 @@ import {
 } from '@/lib/cpoResources';
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
 import { cn } from '@/lib/utils';
-import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
+import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import { DefaultPackageWizardPanel } from './DefaultPackageWizardPanel';
 
 export type MasterPaketTabKey = 'vendor' | 'default-package';

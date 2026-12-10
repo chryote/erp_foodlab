@@ -3,12 +3,12 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '../api/client';
-import { MasterPaketCrudModal } from '../modules/cpo/MasterPaketCrudModal';
-import { ViewPaketAwalModal } from '../modules/cpo/ViewPaketAwalModal';
+import { MasterPaketCrudModal } from '../modules/CPO/MasterPaketCrudModal';
+import { ViewPaketAwalModal } from '../modules/CPO/ViewPaketAwalModal';
 import { getDashboardMenuPage } from '../pages/menuPages';
-import CpoKelolaVendorPage from '../modules/cpo/pages/kelola_vendor';
-import CpoMasterItemPage from '../modules/cpo/pages/input_item';
-import CpoMasterPaketAwalPage from '../modules/cpo/pages/input_paket';
+import CpoKelolaVendorPage from '../modules/CPO/pages/kelola_vendor';
+import CpoMasterItemPage from '../modules/CPO/pages/input_item';
+import CpoMasterPaketAwalPage from '../modules/CPO/pages/input_paket';
 
 vi.mock('../api/client');
 vi.mock('../lib/useMenuCompany', () => ({
