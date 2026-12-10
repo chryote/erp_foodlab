@@ -122,7 +122,7 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
             element={
               <Navigate
                 to="/login"
-                state={{ from: '/dashboard/admin/master-modal' }}
+                state={{ from: pathname }}
                 replace
               />
             }

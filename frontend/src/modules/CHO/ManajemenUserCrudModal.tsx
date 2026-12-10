@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { KeyRound, Pencil, Trash2 } from 'lucide-react';
 import type { AuthUser } from '@/api/client';
 import {
   Badge,
   Button,
+  CardHeader,
   ConfirmDialog,
   DataTable,
   DataTableSearch,
@@ -12,6 +14,7 @@ import {
   TextInput,
 } from '@/components/ui';
 import { useChoUserManagementResource } from '@/lib/choUserResources';
+import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import {
   DEFAULT_EMPLOYEE_PASSWORD,
   SUPERADMIN_ROLE,
@@ -22,6 +25,8 @@ export interface ManajemenUserCrudModalProps {
   isOpen: boolean;
   currentUser?: AuthUser | null;
   onClose: () => void;
+  pageMode?: boolean;
+  isMobile?: boolean;
 }
 
 type PendingAction =
@@ -41,19 +46,9 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
   isOpen,
   currentUser,
   onClose,
+  pageMode = false,
+  isMobile = false,
 }) => {
-  const {
-    users,
-    roles,
-    loading,
-    error,
-    clearError,
-    createUser,
-    updateUser,
-    updatePassword,
-    removeUser,
-  } = useChoUserManagementResource(isOpen);
-
   const actorIsSuperAdmin = isSuperAdminUser(currentUser);
 
   const [name, setName] = useState('');
@@ -71,6 +66,23 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(
     null
   );
+  const [mobileFormOpen, setMobileFormOpen] = useState(false);
+  const [debouncedSearch, submitSearch] = useDebouncedSearch(search);
+  const {
+    users,
+    roles,
+    usersInfiniteQuery,
+    loading,
+    error,
+    clearError,
+    createUser,
+    updateUser,
+    updatePassword,
+    removeUser,
+  } = useChoUserManagementResource(isOpen, {
+    pageMode,
+    search: debouncedSearch,
+  });
 
   const pageSize = 10;
 
@@ -81,6 +93,11 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
     setPasswordInput('');
     setEditingUser(null);
     setFormError(null);
+  };
+
+  const handleCancelForm = () => {
+    resetForm();
+    setMobileFormOpen(false);
   };
 
   useEffect(() => {
@@ -97,6 +114,9 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
   }, [isOpen]);
 
   const filteredUsers = useMemo(() => {
+    if (pageMode) {
+      return users;
+    }
     const q = search.trim().toLowerCase();
     if (!q) {
       return users;
@@ -113,7 +133,7 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
         Boolean(empMatch)
       );
     });
-  }, [users, search]);
+  }, [pageMode, users, search]);
 
   const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
@@ -203,11 +223,13 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
       if (created) {
         resetForm();
         setCurrentPage(1);
+        setMobileFormOpen(false);
       }
     } else if (action.type === 'update') {
       const updated = await updateUser(action.id, action.payload);
       if (updated) {
         resetForm();
+        setMobileFormOpen(false);
       }
     } else if (action.type === 'password') {
       const updated = await updatePassword(action.id, action.password);
@@ -231,6 +253,9 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
     setEmail(user.email);
     setSelectedRoles(user.roles ?? []);
     setPasswordInput('');
+    if (pageMode && isMobile) {
+      setMobileFormOpen(true);
+    }
   };
 
   const columns: DataTableColumn<AuthUser>[] = [
@@ -294,6 +319,7 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
     {
       key: 'actions',
       header: 'Aksi',
+      sticky: true,
       render: (row) => {
         const targetIsSuperAdmin = (row.roles ?? []).includes(SUPERADMIN_ROLE);
         const canEditTarget = !targetIsSuperAdmin || actorIsSuperAdmin;
@@ -307,9 +333,15 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
                 variant="secondary"
                 className="h-7 px-2.5 py-1 text-xs"
                 data-testid={`edit-user-row-${row.id}`}
+                aria-label={pageMode ? `Edit pengguna ${row.name}` : undefined}
+                title={pageMode ? `Edit pengguna ${row.name}` : undefined}
                 onClick={() => handleStartEdit(row)}
               >
-                Edit
+                {pageMode ? (
+                  <Pencil aria-hidden="true" className="size-3.5" />
+                ) : (
+                  'Edit'
+                )}
               </Button>
             )}
             {actorIsSuperAdmin && (
@@ -317,6 +349,10 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
                 variant="secondary"
                 className="h-7 px-2.5 py-1 text-xs"
                 data-testid={`password-user-row-${row.id}`}
+                aria-label={
+                  pageMode ? `Ubah kata sandi ${row.name}` : undefined
+                }
+                title={pageMode ? `Ubah kata sandi ${row.name}` : undefined}
                 onClick={() => {
                   clearError();
                   setFormError(null);
@@ -324,14 +360,20 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
                   setNewPassword('');
                 }}
               >
-                Ubah Password
+                {pageMode ? (
+                  <KeyRound aria-hidden="true" className="size-3.5" />
+                ) : (
+                  'Ubah Password'
+                )}
               </Button>
             )}
             {canEditTarget && currentUser?.id !== row.id && !row.employee && (
               <Button
-                variant="ghost"
+                variant={pageMode ? 'secondary' : 'ghost'}
                 className="h-7 px-2.5 py-1 text-xs"
                 data-testid={`delete-user-row-${row.id}`}
+                aria-label={pageMode ? `Hapus pengguna ${row.name}` : undefined}
+                title={pageMode ? `Hapus pengguna ${row.name}` : undefined}
                 onClick={() =>
                   setPendingAction({
                     type: 'delete',
@@ -340,7 +382,11 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
                   })
                 }
               >
-                Hapus
+                {pageMode ? (
+                  <Trash2 aria-hidden="true" className="size-3.5" />
+                ) : (
+                  'Hapus'
+                )}
               </Button>
             )}
           </div>
@@ -377,6 +423,57 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
     };
   }, [pendingAction]);
 
+  const userTableContent = pageMode ? (
+    usersInfiniteQuery.isLoading ? (
+      <p className="py-8 text-center text-sm text-muted-foreground">
+        Memuat data...
+      </p>
+    ) : (
+      <DataTable
+        columns={columns}
+        data={users}
+        rowKey={(row) => row.id}
+        stickyHeader
+        showSearch={false}
+        scrollTestId="manajemen-user-table-scroll"
+        hasMore={
+          Boolean(usersInfiniteQuery.hasNextPage) &&
+          !usersInfiniteQuery.isFetchNextPageError
+        }
+        onLoadMore={() => {
+          if (
+            usersInfiniteQuery.hasNextPage &&
+            !usersInfiniteQuery.isFetchingNextPage
+          ) {
+            void usersInfiniteQuery.fetchNextPage();
+          }
+        }}
+        isLoadingMore={usersInfiniteQuery.isFetchingNextPage}
+        loadMoreError={
+          usersInfiniteQuery.isFetchNextPageError
+            ? usersInfiniteQuery.error instanceof Error
+              ? usersInfiniteQuery.error.message
+              : 'Gagal memuat data berikutnya.'
+            : null
+        }
+        onRetryLoadMore={() => {
+          void (usersInfiniteQuery.isFetchNextPageError
+            ? usersInfiniteQuery.fetchNextPage()
+            : usersInfiniteQuery.refetch());
+        }}
+        emptyMessage="Belum ada data pengguna."
+        emptyTestId="manajemen-user-empty"
+      />
+    )
+  ) : (
+    <DataTable
+      columns={columns}
+      data={paginatedUsers}
+      rowKey={(row) => row.id}
+      emptyMessage="Belum ada data pengguna."
+    />
+  );
+
   return (
     <>
       <Modal
@@ -384,6 +481,8 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
         title="Manajemen User (CHO)"
         subtitle="Kelola akun pengguna, penugasan role Spatie, dan kata sandi karyawan (default: 123456789)"
         testId="manajemen-user-crud-modal"
+        pageMode={pageMode}
+        hideHeaderText={pageMode}
         maxWidthClass="max-w-[95vw]"
         dialogClassName="h-[92vh] max-h-[92vh]"
         bodyClassName="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden"
@@ -400,15 +499,68 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
 
         <div
           data-testid="manajemen-user-split-layout"
-          className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[440px_minmax(0,1fr)]"
+          className={
+            pageMode
+              ? 'grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]'
+              : 'grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[440px_minmax(0,1fr)]'
+          }
         >
-          <div className="flex min-h-0 flex-col rounded-xl border border-border bg-muted/25 p-4 lg:overflow-y-auto">
+          <div
+            data-testid="manajemen-user-form-panel"
+            className={
+              pageMode && isMobile
+                ? mobileFormOpen
+                  ? 'fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs'
+                  : 'hidden'
+                : pageMode
+                  ? 'hidden min-w-0 flex-col lg:flex lg:h-[calc(100dvh-16rem)] lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-1'
+                  : 'flex min-h-0 flex-col rounded-xl border border-border bg-muted/25 p-4 lg:overflow-y-auto'
+            }
+            onClick={() => {
+                if (pageMode && isMobile && mobileFormOpen) {
+                  handleCancelForm();
+                }
+            }}
+          >
+            <div
+              role={pageMode && isMobile && mobileFormOpen ? 'dialog' : undefined}
+              aria-modal={
+                pageMode && isMobile && mobileFormOpen ? true : undefined
+              }
+              aria-label={
+                pageMode && isMobile && mobileFormOpen
+                  ? editingUser
+                    ? 'Edit Pengguna & Role'
+                    : 'Tambah Pengguna Baru'
+                  : undefined
+              }
+              className={
+                pageMode && isMobile
+                  ? 'max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-2xl'
+                  : 'flex min-h-0 flex-col'
+              }
+              onClick={(event) => event.stopPropagation()}
+            >
+              {pageMode && isMobile && (
+                <div className="mb-4 flex items-center justify-between gap-3">
+                  <h2 className="text-sm font-semibold text-foreground">
+                    {editingUser ? 'Edit Pengguna & Role' : 'Tambah Pengguna Baru'}
+                  </h2>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={handleCancelForm}
+                  >
+                    Tutup
+                  </Button>
+                </div>
+              )}
             <form
               onSubmit={handleSubmit}
               data-testid="manajemen-user-form"
               className="flex flex-col gap-4"
             >
-              <div className="border-b border-border pb-2.5">
+              <div className={pageMode ? 'space-y-1' : 'border-b border-border pb-2.5'}>
                 <h3 className="text-sm font-semibold text-foreground">
                   {editingUser ? 'Edit Pengguna & Role' : 'Tambah Pengguna Baru'}
                 </h3>
@@ -516,17 +668,32 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
                   {editingUser ? 'Perbarui' : 'Tambah'}
                 </Button>
                 {editingUser && (
-                  <Button type="button" variant="ghost" onClick={resetForm}>
+                  <Button type="button" variant="ghost" onClick={handleCancelForm}>
                     Batal
                   </Button>
                 )}
               </div>
             </form>
           </div>
+          </div>
 
-          <div className="flex min-h-0 min-w-0 flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4">
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            className={
+              pageMode
+                ? 'flex min-w-0 flex-col lg:h-[calc(100dvh-16rem)] lg:min-h-0'
+                : 'flex min-h-0 min-w-0 flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4'
+            }
+          >
+            <div
+              className={
+                pageMode
+                  ? 'flex min-h-0 min-w-0 flex-1 flex-col gap-3'
+                  : 'flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto'
+              }
+            >
+              {pageMode ? (
+                <CardHeader title="Daftar Pengguna" />
+              ) : (
                 <div className="flex items-center gap-2">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                     Daftar Pengguna
@@ -535,6 +702,14 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
                     {filteredUsers.length} pengguna
                   </Badge>
                 </div>
+              )}
+              <div
+                className={
+                  pageMode
+                    ? 'mb-2 flex items-center justify-between gap-3'
+                    : 'flex flex-wrap items-center justify-between gap-2'
+                }
+              >
                 <DataTableSearch
                   searchValue={search}
                   searchPlaceholder="Cari nama, email, atau role..."
@@ -542,7 +717,22 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
                     setSearch(value);
                     setCurrentPage(1);
                   }}
+                  onSearchSubmit={pageMode ? submitSearch : undefined}
+                  searchTestId={pageMode ? 'manajemen-user-search' : undefined}
                 />
+                {pageMode && isMobile && (
+                  <Button
+                    className="shrink-0 lg:hidden"
+                    variant="primary"
+                    data-testid="manajemen-user-open-form-mobile"
+                    onClick={() => {
+                      resetForm();
+                      setMobileFormOpen(true);
+                    }}
+                  >
+                    Tambah
+                  </Button>
+                )}
               </div>
 
               {!actorIsSuperAdmin && (
@@ -555,23 +745,20 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
                 </div>
               )}
 
-              <DataTable
-                columns={columns}
-                data={paginatedUsers}
-                rowKey={(row) => row.id}
-                emptyMessage="Belum ada data pengguna."
-              />
+              {userTableContent}
             </div>
 
-            <div className="shrink-0 border-t border-border pt-3">
-              <Pagination
-                currentPage={safePage}
-                totalPages={totalPages}
-                totalItems={filteredUsers.length}
-                testId="manajemen-user-pagination"
-                onPageChange={setCurrentPage}
-              />
-            </div>
+            {!pageMode && (
+              <div className="shrink-0 border-t border-border pt-3">
+                <Pagination
+                  currentPage={safePage}
+                  totalPages={totalPages}
+                  totalItems={filteredUsers.length}
+                  testId="manajemen-user-pagination"
+                  onPageChange={setCurrentPage}
+                />
+              </div>
+            )}
           </div>
         </div>
       </Modal>

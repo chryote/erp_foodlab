@@ -95,7 +95,7 @@ export const Modal: React.FC<ModalProps> = ({
         className="mx-auto flex min-h-[calc(100dvh-12rem)] max-w-340 flex-col gap-4"
         data-testid={`${testId}-page`}
       >
-        <CardHeader title={title} subtitle={subtitle} />
+        {!hideHeaderText && <CardHeader title={title} subtitle={subtitle} />}
         <div className={cn('flex min-h-0 flex-1 flex-col gap-4', bodyClassName)}>
           {children}
         </div>

@@ -318,13 +318,14 @@ function getErrorMessage(err: unknown, fallback: string): string | null {
   return getApiErrorMessage(err, fallback);
 }
 
-export function useErpModulesQuery() {
+export function useErpModulesQuery(enabled = true) {
   const query = useQuery<ErpModuleOverview[]>({
     queryKey: cfoQueryKeys.modules,
     queryFn: async () => {
       const res = await fetchErpModules();
       return res?.data ?? [];
     },
+    enabled,
   });
 
   const modulesMap = useMemo(() => {

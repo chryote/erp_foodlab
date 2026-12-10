@@ -49,7 +49,13 @@ function resolveEmployeeTeamName(row: EmployeeAttendance): string {
   return firstAssignment?.employee_team?.name ?? '-';
 }
 
-export const AttendanceScannerPage: React.FC = () => {
+interface AttendanceScannerPageProps {
+  dashboardMode?: boolean;
+}
+
+export const AttendanceScannerPage: React.FC<AttendanceScannerPageProps> = ({
+  dashboardMode = false,
+}) => {
   const navigate = useNavigate();
   const todayDate = useMemo(() => getTodayDateString(), []);
   const {
@@ -177,32 +183,50 @@ export const AttendanceScannerPage: React.FC = () => {
   return (
     <div
       data-testid="attendance-scanner-page"
-      className="mx-auto flex min-h-screen max-w-[1360px] flex-col gap-6 px-6 py-8"
+      className={
+        dashboardMode
+          ? 'flex flex-col gap-6'
+          : 'mx-auto flex min-h-screen max-w-[1360px] flex-col gap-6 px-6 py-8'
+      }
     >
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-        <div>
+      {dashboardMode ? (
+        <header className="border-b border-border pb-4">
           <span className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             CHO (SDM) • ABSENSI QR
           </span>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
-            Scanner Absensi Karyawan
+            Presensi
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Tanggal aktif: <strong className="text-foreground">{todayDate}</strong>
           </p>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <ThemeToggle showLabel />
-          <Button
-            variant="secondary"
-            onClick={() => navigate(backTarget)}
-            data-testid="attendance-back-btn"
-          >
-            <ArrowLeft className="mr-1.5 h-4 w-4" />
-            Kembali
-          </Button>
-        </div>
-      </header>
+        </header>
+      ) : (
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+          <div>
+            <span className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              CHO (SDM) • ABSENSI QR
+            </span>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
+              Scanner Absensi Karyawan
+            </h1>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              Tanggal aktif: <strong className="text-foreground">{todayDate}</strong>
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <ThemeToggle showLabel />
+            <Button
+              variant="secondary"
+              onClick={() => navigate(backTarget)}
+              data-testid="attendance-back-btn"
+            >
+              <ArrowLeft className="mr-1.5 h-4 w-4" />
+              Kembali
+            </Button>
+          </div>
+        </header>
+      )}
 
       <Card>
         <CardHeader

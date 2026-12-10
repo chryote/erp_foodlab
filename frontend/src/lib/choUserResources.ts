@@ -1,5 +1,10 @@
 import { useCallback, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {
   type AuthUser,
   type ChoUserPayload,
@@ -26,7 +31,33 @@ export const choUserQueryKeys = {
   permissions: ['cho', 'permissions'] as const,
   roles: ['cho', 'roles'] as const,
   users: ['cho', 'users'] as const,
+  roleOptions: ['cho', 'roles', 'options'] as const,
 };
+
+export const CHO_USER_LIST_PAGE_SIZE = 10;
+const CHO_ROLE_OPTIONS_PAGE_SIZE = 100;
+
+interface ChoListResponse<T> {
+  data: T[];
+  meta: { last_page?: number };
+}
+
+interface ManagementListOptions {
+  pageMode?: boolean;
+  search?: string;
+}
+
+function getNextListPage<T>(
+  response: ChoListResponse<T>,
+  page: number
+): number | undefined {
+  if (response.meta.last_page !== undefined) {
+    return page < response.meta.last_page ? page + 1 : undefined;
+  }
+  return response.data.length === CHO_USER_LIST_PAGE_SIZE
+    ? page + 1
+    : undefined;
+}
 
 export function useCurrentUserQuery(enabled = true) {
   const token = getAuthToken();
@@ -50,9 +81,14 @@ export function useCurrentUserQuery(enabled = true) {
   });
 }
 
-export function useChoRoleManagementResource(enabled: boolean) {
+export function useChoRoleManagementResource(
+  enabled: boolean,
+  listOptions: ManagementListOptions = {}
+) {
   const queryClient = useQueryClient();
   const [mutationError, setMutationError] = useState<string | null>(null);
+  const pageMode = listOptions.pageMode ?? false;
+  const search = listOptions.search?.trim() ?? '';
 
   const permissionsQuery = useQuery<PermissionOption[]>({
     queryKey: choUserQueryKeys.permissions,
@@ -69,8 +105,25 @@ export function useChoRoleManagementResource(enabled: boolean) {
       const res = await fetchChoRoles();
       return res?.data ?? [];
     },
-    enabled,
+    enabled: enabled && !pageMode,
   });
+
+  const rolesInfiniteQuery = useInfiniteQuery({
+    queryKey: [...choUserQueryKeys.roles, 'infinite', search],
+    queryFn: ({ pageParam }) =>
+      fetchChoRoles({
+        page: pageParam,
+        per_page: CHO_USER_LIST_PAGE_SIZE,
+        search: search || undefined,
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextListPage(lastPage, lastPageParam),
+    enabled: enabled && pageMode,
+  });
+  const roles = pageMode
+    ? rolesInfiniteQuery.data?.pages.flatMap((page) => page.data) ?? []
+    : rolesQuery.data ?? [];
 
   const invalidateAuthz = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: choUserQueryKeys.roles });
@@ -160,19 +213,23 @@ export function useChoRoleManagementResource(enabled: boolean) {
     [deleteRoleMutation, runMutation]
   );
 
+  const roleListError = pageMode
+    ? rolesInfiniteQuery.error
+    : rolesQuery.error;
   const queryError =
-    rolesQuery.error || permissionsQuery.error
+    roleListError || permissionsQuery.error
       ? getApiErrorMessage(
-          rolesQuery.error ?? permissionsQuery.error,
+          roleListError ?? permissionsQuery.error,
           'Gagal memuat data role & permission.'
         )
       : null;
 
   return {
     permissions: permissionsQuery.data ?? [],
-    roles: rolesQuery.data ?? [],
+    roles,
+    rolesInfiniteQuery,
     loading:
-      rolesQuery.isLoading ||
+      (pageMode ? rolesInfiniteQuery.isLoading : rolesQuery.isLoading) ||
       permissionsQuery.isLoading ||
       createRoleMutation.isPending ||
       updateRoleMutation.isPending ||
@@ -185,9 +242,14 @@ export function useChoRoleManagementResource(enabled: boolean) {
   };
 }
 
-export function useChoUserManagementResource(enabled: boolean) {
+export function useChoUserManagementResource(
+  enabled: boolean,
+  listOptions: ManagementListOptions = {}
+) {
   const queryClient = useQueryClient();
   const [mutationError, setMutationError] = useState<string | null>(null);
+  const pageMode = listOptions.pageMode ?? false;
+  const search = listOptions.search?.trim() ?? '';
 
   const usersQuery = useQuery<AuthUser[]>({
     queryKey: choUserQueryKeys.users,
@@ -195,17 +257,36 @@ export function useChoUserManagementResource(enabled: boolean) {
       const res = await fetchChoUsers();
       return res?.data ?? [];
     },
-    enabled,
+    enabled: enabled && !pageMode,
+  });
+
+  const usersInfiniteQuery = useInfiniteQuery({
+    queryKey: [...choUserQueryKeys.users, 'infinite', search],
+    queryFn: ({ pageParam }) =>
+      fetchChoUsers({
+        page: pageParam,
+        per_page: CHO_USER_LIST_PAGE_SIZE,
+        search: search || undefined,
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextListPage(lastPage, lastPageParam),
+    enabled: enabled && pageMode,
   });
 
   const rolesQuery = useQuery<RoleRecord[]>({
-    queryKey: choUserQueryKeys.roles,
+    queryKey: pageMode ? choUserQueryKeys.roleOptions : choUserQueryKeys.roles,
     queryFn: async () => {
-      const res = await fetchChoRoles();
+      const res = await fetchChoRoles(
+        pageMode ? { per_page: CHO_ROLE_OPTIONS_PAGE_SIZE } : undefined
+      );
       return res?.data ?? [];
     },
     enabled,
   });
+  const users = pageMode
+    ? usersInfiniteQuery.data?.pages.flatMap((page) => page.data) ?? []
+    : usersQuery.data ?? [];
 
   const invalidateUsers = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: choUserQueryKeys.users });
@@ -318,19 +399,23 @@ export function useChoUserManagementResource(enabled: boolean) {
     [deleteUserMutation, runMutation]
   );
 
+  const userListError = pageMode
+    ? usersInfiniteQuery.error
+    : usersQuery.error;
   const queryError =
-    usersQuery.error || rolesQuery.error
+    userListError || rolesQuery.error
       ? getApiErrorMessage(
-          usersQuery.error ?? rolesQuery.error,
+          userListError ?? rolesQuery.error,
           'Gagal memuat data pengguna.'
         )
       : null;
 
   return {
-    users: usersQuery.data ?? [],
+    users,
     roles: rolesQuery.data ?? [],
+    usersInfiniteQuery,
     loading:
-      usersQuery.isLoading ||
+      (pageMode ? usersInfiniteQuery.isLoading : usersQuery.isLoading) ||
       rolesQuery.isLoading ||
       createUserMutation.isPending ||
       updateUserMutation.isPending ||

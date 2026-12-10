@@ -22,6 +22,16 @@ export function isSuperAdminUser(user?: AuthUser | null): boolean {
   );
 }
 
+export function hasSuperAdminPermission(
+  user: AuthUser | null | undefined,
+  permission: string
+): boolean {
+  return Boolean(
+    user?.roles?.includes(SUPERADMIN_ROLE) &&
+      user.permissions?.includes(permission)
+  );
+}
+
 export function hasPermission(
   user: AuthUser | null | undefined,
   permission: string | undefined
@@ -143,6 +153,11 @@ export function canAccessDashboardMenuRoute(
   const route = /^\/(cdo|cfo|cho|cmo|cpo)\/\d+\/([a-z0-9_]+)$/.exec(pathname);
   if (!route) return false;
 
-  const permission = ROUTE_TO_PERMISSION[`${route[1]}/${route[2]}`];
+  const routeKey = `${route[1]}/${route[2]}`;
+  if (routeKey === 'cho/presensi') {
+    return true;
+  }
+
+  const permission = ROUTE_TO_PERMISSION[routeKey];
   return Boolean(permission && hasPermission(user, permission));
 }

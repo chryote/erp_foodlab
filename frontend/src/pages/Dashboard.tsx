@@ -24,15 +24,16 @@ import {
 } from '@/pages/menuPages';
 import {
   canAccessDashboardMenuRoute,
-  hasPermission,
-  isRbacEnforced,
-  isSuperAdminUser,
+  hasSuperAdminPermission,
 } from '@/lib/permissions';
 import { useTheme } from '@/lib/theme';
 import { PageSkeleton } from '@/components/PageSkeleton';
 
 const CfoMasterModalPage = lazy(
   () => import('@/modules/CFO/pages/perusahaan')
+);
+const UserRoleManagementPage = lazy(
+  () => import('@/modules/CHO/pages/user_role_management')
 );
 
 export interface DashboardProps {
@@ -52,6 +53,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   const isMenuRoute = /^\/(cdo|cfo|cho|cpo|cmo)\//.test(location.pathname);
   const isAdminMasterModalRoute =
     location.pathname === '/dashboard/admin/master-modal';
+  const isAdminUserRolesRoute =
+    location.pathname === '/dashboard/admin/user-roles';
   const [selectedCompanyId, setSelectedCompanyId] = useState<number | null>(
     routeCompanyId
   );
@@ -65,7 +68,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     useState<HorizontalMenuItem | null>(null);
   const [selectedChildSubMenu, setSelectedChildSubMenu] =
     useState<HorizontalMenuItem | null>(null);
-  const { modulesMap, error: modulesError } = useErpModulesQuery();
   const MenuPage = getDashboardMenuPage(location.pathname);
   const currentUserQuery = useQuery<AuthUser>({
     queryKey: ['auth', 'current-user'],
@@ -74,6 +76,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
       return response.data;
     },
   });
+  const isAdminMasterModalAuthorized = hasSuperAdminPermission(
+    currentUserQuery.data,
+    'menu.cfo.perusahaan'
+  );
+  const canAccessAdminUserRoles = hasSuperAdminPermission(
+    currentUserQuery.data,
+    'menu.cho.kelola_role'
+  );
+  const { modulesMap, error: modulesError } = useErpModulesQuery(
+    location.pathname !== '/404' &&
+      !isAdminUserRolesRoute &&
+      (!isAdminMasterModalRoute || isAdminMasterModalAuthorized)
+  );
   const routeIsAuthorized =
     !isMenuRoute ||
     (Boolean(currentUserQuery.data) &&
@@ -81,7 +96,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
       canAccessDashboardMenuRoute(location.pathname, currentUserQuery.data));
   const shouldLoadCompanies =
     location.pathname !== '/404' &&
-    (!isMenuRoute || routeIsAuthorized);
+    Boolean(currentUserQuery.data) &&
+    (isMenuRoute
+      ? routeIsAuthorized
+      : isAdminMasterModalRoute
+        ? isAdminMasterModalAuthorized
+        : isAdminUserRolesRoute
+          ? canAccessAdminUserRoles
+          : true);
   const {
     companies,
     loading: companiesLoading,
@@ -172,17 +194,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   const dashboardUser = currentUserQuery.data
     ? { ...currentUserQuery.data, role: userRole }
     : undefined;
-  const isAdmin = isRbacEnforced(currentUserQuery.data)
-    ? isSuperAdminUser(currentUserQuery.data) ||
-      hasPermission(currentUserQuery.data, 'menu.cfo.perusahaan')
-    : userRole === 'admin';
   const routeCompanyDoesNotExist =
     routeCompanyId !== null &&
     !companiesLoading &&
     !companies.some((company) => company.id === routeCompanyId);
 
   if (
-    (isAdminMasterModalRoute || isMenuRoute) &&
+    (isAdminMasterModalRoute || isAdminUserRolesRoute || isMenuRoute) &&
     currentUserQuery.isLoading &&
     !currentUserQuery.data
   ) {
@@ -195,7 +213,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     );
   }
 
-  if (isAdminMasterModalRoute && !isAdmin) {
+  if (isAdminMasterModalRoute && !isAdminMasterModalAuthorized) {
+    return <Navigate to="/404" replace />;
+  }
+
+  if (isAdminUserRolesRoute && !canAccessAdminUserRoles) {
     return <Navigate to="/404" replace />;
   }
 
@@ -219,7 +241,20 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
         onNavigateAdminMasterModal={() =>
           navigate('/dashboard/admin/master-modal')
         }
+        onNavigateAdminUserRoles={() =>
+          navigate('/dashboard/admin/user-roles')
+        }
+        onNavigatePresensi={() => {
+          if (selectedCompany) {
+            navigate(`/cho/${selectedCompany.id}/presensi`);
+          }
+        }}
         isAdminMasterModalActive={isAdminMasterModalRoute}
+        isAdminUserRolesActive={isAdminUserRolesRoute}
+        isPresensiActive={
+          location.pathname.startsWith('/cho/') &&
+          location.pathname.endsWith('/presensi')
+        }
         onSelectCompany={handleSelectCompany}
         onSelectModule={handleSelectModule}
         onSelectSubMenu={handleSelectSubMenu}
@@ -247,10 +282,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
             {message}
           </div>
         ))}
-        {isAdminMasterModalRoute || MenuPage ? (
+        {isAdminMasterModalRoute || isAdminUserRolesRoute || MenuPage ? (
           <Suspense fallback={<PageSkeleton />}>
             {isAdminMasterModalRoute ? (
               <CfoMasterModalPage />
+            ) : isAdminUserRolesRoute && currentUserQuery.data ? (
+              <UserRoleManagementPage currentUser={currentUserQuery.data} />
             ) : MenuPage ? (
               <MenuPage />
             ) : null}
