@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import * as apiClient from '@/api/client';
-import CfoMasterModalPage from '@/pages/menu/CFO/INPUT_MODAL/master-modal';
+import CfoMasterModalPage from '@/modules/CFO/pages/perusahaan';
 
 vi.mock('@/api/client');
 
@@ -32,7 +32,7 @@ describe('CFO master modal', () => {
     render(
       <MemoryRouter
         initialEntries={[
-          '/dashboard/company/21/menu/CFO/INPUT_MODAL/kelola-pemegang-saham',
+          '/cfo/21/perusahaan',
         ]}
       >
         <QueryClientProvider client={queryClient}>

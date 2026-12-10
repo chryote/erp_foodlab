@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import CmoAnalisisPotensiPage from '@/pages/menu/CMO/ANALISIS_POTENSI/direct';
+import CmoAnalisisPotensiPage from '@/modules/CMO/pages/analisis_potensi';
 import { formatWilayahShorthand } from '@/lib/utils';
 import { setTheme } from '@/lib/theme';
 import { compareIslandGroupLabels } from '@/modules/CMO/islandGroupUtils';

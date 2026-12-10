@@ -2,19 +2,19 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import App from '../App';
-import * as apiClient from '../api/client';
-import { clearActiveCompanyId } from '../lib/activeCompanyStorage';
-import { createAppQueryClient } from '../lib/cfoResources';
-import { DEFAULT_CDO_MODULE } from '../modules/CDO/CdoModuleCard';
-import { DEFAULT_CFO_MODULE } from '../modules/CFO/CfoModuleCard';
-import { DEFAULT_CHO_MODULE } from '../modules/CHO/ChoModuleCard';
-import { DEFAULT_CMO_MODULE } from '../modules/CMO/CmoModuleCard';
+import App from '@/App';
+import * as apiClient from '@/api/client';
+import { clearActiveCompanyId } from '@/lib/activeCompanyStorage';
+import { createAppQueryClient } from '@/lib/cfoResources';
+import { DEFAULT_CDO_MODULE } from '@/modules/CDO/CdoModuleCard';
+import { DEFAULT_CFO_MODULE } from '@/modules/CFO/CfoModuleCard';
+import { DEFAULT_CHO_MODULE } from '@/modules/CHO/ChoModuleCard';
+import { DEFAULT_CMO_MODULE } from '@/modules/CMO/CmoModuleCard';
 import {
   CPO_MENU_ITEMS,
   DEFAULT_CPO_MODULE,
-} from '../modules/CPO/CpoModuleCard';
-import { getDashboardMenuPage } from '../pages/menuPages';
+} from '@/modules/CPO/CpoModuleCard';
+import { getDashboardMenuPage } from '@/pages/menuPages';
 
 vi.mock('../api/client');
 
@@ -49,12 +49,12 @@ describe('CPO Input Packing menu deprecation', () => {
     ]);
     expect(
       getDashboardMenuPage(
-        '/dashboard/company/1/menu/CPO/INPUT_PACKING/master-packing'
+        '/cpo/1/master_packing'
       )
     ).toBeNull();
     expect(
       getDashboardMenuPage(
-        '/dashboard/company/1/menu/CPO/INPUT_PACKING/view-packing'
+        '/cpo/1/view_packing'
       )
     ).toBeNull();
 

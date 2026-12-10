@@ -2,13 +2,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import * as apiClient from '../api/client';
-import { MasterPaketCrudModal } from '../modules/CPO/MasterPaketCrudModal';
-import { ViewPaketAwalModal } from '../modules/CPO/ViewPaketAwalModal';
-import { getDashboardMenuPage } from '../pages/menuPages';
-import CpoKelolaVendorPage from '../pages/menu/CPO/KELOLA_VENDOR/direct';
-import CpoMasterItemPage from '../pages/menu/CPO/INPUT_ITEM/master-item';
-import CpoMasterPaketAwalPage from '../pages/menu/CPO/INPUT_PAKET/master-paket-paket-awal';
+import * as apiClient from '@/api/client';
+import { MasterPaketCrudModal } from '@/modules/CPO/MasterPaketCrudModal';
+import { ViewPaketAwalModal } from '@/modules/CPO/ViewPaketAwalModal';
+import { getDashboardMenuPage } from '@/pages/menuPages';
+import CpoKelolaVendorPage from '@/modules/CPO/pages/kelola_vendor';
+import CpoMasterItemPage from '@/modules/CPO/pages/input_item';
+import CpoMasterPaketAwalPage from '@/modules/CPO/pages/input_paket';
 
 vi.mock('../api/client');
 vi.mock('../lib/useMenuCompany', () => ({
@@ -64,7 +64,7 @@ function renderWithQueryClient(element: React.ReactNode) {
 }
 
 function renderMasterPackagePages(
-  initialEntry = '/dashboard/company/1/menu/CPO/KELOLA_VENDOR/direct'
+  initialEntry = '/cpo/1/kelola_vendor'
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -75,15 +75,15 @@ function renderMasterPackagePages(
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
           <Route
-            path="/dashboard/company/:companyId/menu/CPO/KELOLA_VENDOR/direct"
+            path="/cpo/:companyId/kelola_vendor"
             element={<CpoKelolaVendorPage />}
           />
           <Route
-            path="/dashboard/company/:companyId/menu/CPO/INPUT_ITEM/master-item"
+            path="/cpo/:companyId/input_item"
             element={<CpoMasterItemPage />}
           />
           <Route
-            path="/dashboard/company/:companyId/menu/CPO/INPUT_PAKET/master-paket-paket-awal"
+            path="/cpo/:companyId/input_paket"
             element={<CpoMasterPaketAwalPage />}
           />
         </Routes>
@@ -153,25 +153,21 @@ describe('CPO page lazy loading', () => {
   });
 
   it('registers the separate Paket Awal route', () => {
+    const vendorPage = getDashboardMenuPage('/cpo/1/kelola_vendor');
+    const packagePage = getDashboardMenuPage('/cpo/1/input_paket');
+    const itemPage = getDashboardMenuPage('/cpo/1/input_item');
+
+    expect(vendorPage).toHaveProperty('$$typeof', Symbol.for('react.lazy'));
+    expect(packagePage).toHaveProperty('$$typeof', Symbol.for('react.lazy'));
+    expect(itemPage).toHaveProperty('$$typeof', Symbol.for('react.lazy'));
+    expect(packagePage).not.toBe(vendorPage);
+    expect(itemPage).not.toBe(vendorPage);
+    expect(vendorPage).not.toBe(CpoKelolaVendorPage);
+    expect(packagePage).not.toBe(CpoMasterPaketAwalPage);
+    expect(itemPage).not.toBe(CpoMasterItemPage);
     expect(
       getDashboardMenuPage(
-        '/dashboard/company/1/menu/CPO/KELOLA_VENDOR/direct'
-      )
-    ).toBe(CpoKelolaVendorPage);
-    expect(
-      getDashboardMenuPage(
-        '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
-      )
-    ).toBe(CpoMasterPaketAwalPage);
-    expect(
-      getDashboardMenuPage('/dashboard/company/1/menu/CPO/INPUT_ITEM/direct')
-    ).toBe(CpoMasterItemPage);
-    expect(
-      getDashboardMenuPage('/dashboard/company/1/menu/CPO/INPUT_PAKET/direct')
-    ).toBe(CpoMasterPaketAwalPage);
-    expect(
-      getDashboardMenuPage(
-        '/dashboard/company/1/menu/CPO/INPUT_PAKET/daftar-paket-awal'
+        '/cpo/1/daftar_paket_awal'
       )
     ).toBeNull();
   });
@@ -219,7 +215,7 @@ describe('CPO page lazy loading', () => {
 
   it('shows a single Master Item header without a duplicate subtitle', async () => {
     renderMasterPackagePages(
-      '/dashboard/company/1/menu/CPO/INPUT_ITEM/master-item'
+      '/cpo/1/input_item'
     );
 
     await screen.findByTestId('master-item-crud-modal-page');
@@ -250,7 +246,7 @@ describe('CPO page lazy loading', () => {
     );
 
     renderMasterPackagePages(
-      '/dashboard/company/1/menu/CPO/INPUT_ITEM/master-item'
+      '/cpo/1/input_item'
     );
     await screen.findByTestId('master-item-crud-modal-page');
     expect(apiClient.fetchPacketVendors).not.toHaveBeenCalled();
@@ -305,7 +301,7 @@ describe('CPO page lazy loading', () => {
     });
 
     renderMasterPackagePages(
-      '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
+      '/cpo/1/input_paket'
     );
     expect(await screen.findByTestId('master-paket-default-packages-scroll')).toBeInTheDocument();
     expect(apiClient.fetchPacketVendors).not.toHaveBeenCalled();
@@ -373,7 +369,7 @@ describe('CPO page lazy loading', () => {
     });
 
     renderMasterPackagePages(
-      '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
+      '/cpo/1/input_paket'
     );
     expect(
       screen.getByTestId('master-paket-crud-modal-split-layout')
@@ -583,7 +579,7 @@ describe('CPO page lazy loading', () => {
     vendorPage.unmount();
 
     renderMasterPackagePages(
-      '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
+      '/cpo/1/input_paket'
     );
 
     expect(await screen.findByText('Brand halaman pertama')).toBeInTheDocument();
@@ -656,7 +652,7 @@ describe('CPO page lazy loading', () => {
     });
 
     renderMasterPackagePages(
-      '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
+      '/cpo/1/input_paket'
     );
 
     expect(await screen.findByText('Brand halaman pertama')).toBeInTheDocument();
@@ -731,7 +727,7 @@ describe('CPO page lazy loading', () => {
     });
 
     renderMasterPackagePages(
-      '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
+      '/cpo/1/input_paket'
     );
 
     expect(await screen.findByText('Brand halaman pertama')).toBeInTheDocument();

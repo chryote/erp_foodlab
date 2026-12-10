@@ -19,7 +19,7 @@ import {
   MenubarSubContent,
   MenubarSubTrigger,
   MenubarTrigger,
-} from './shadcn/menubar';
+} from '@/components/ui/shadcn/menubar';
 import type { HorizontalMenuItem } from './HorizontalMenuCard';
 import {
   DEFAULT_CFO_MODULE,
@@ -37,7 +37,7 @@ import {
 import {
   DEFAULT_CMO_MODULE,
 } from '@/modules/CMO/CmoModuleCard';
-import { CMO_PAGE_MENU_ITEMS } from '@/pages/menu/CMO/cmoMenuItems';
+import { CMO_PAGE_MENU_ITEMS } from '@/modules/CMO/cmoMenuItems';
 import {
   canAccessModule,
   filterMenuItemsByPermission,

@@ -3,9 +3,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import Dashboard from '../pages/Dashboard';
-import { getActiveCompanyId } from '../lib/activeCompanyStorage';
-import * as apiClient from '../api/client';
+import Dashboard from '@/pages/Dashboard';
+import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
+import * as apiClient from '@/api/client';
 
 vi.mock('../api/client');
 
@@ -84,6 +84,63 @@ describe('Dashboard', () => {
     });
   });
 
+  it('does not fetch CFO resources when entering the dashboard', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <QueryClientProvider client={queryClient}>
+          <Dashboard />
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+
+    await screen.findByText('ERP Administrator');
+    expect(apiClient.fetchCompanies).toHaveBeenCalledOnce();
+    expect(apiClient.fetchCfoEnums).not.toHaveBeenCalled();
+    expect(apiClient.fetchCapitalCompanies).not.toHaveBeenCalled();
+    expect(apiClient.fetchCompanyAssets).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseCategories).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseTypes).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseItems).not.toHaveBeenCalled();
+  });
+
+  it('does not fetch company or menu data for an unauthorized direct route', async () => {
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 2,
+        name: 'Regular User',
+        email: 'user@foodlab.test',
+        permissions: [],
+      },
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/cfo/1/perusahaan']}>
+        <QueryClientProvider client={queryClient}>
+          <CurrentPath />
+          <Dashboard />
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('current-path')).toHaveTextContent('/404');
+    });
+    expect(apiClient.fetchCompanies).not.toHaveBeenCalled();
+    expect(apiClient.fetchCfoEnums).not.toHaveBeenCalled();
+    expect(apiClient.fetchCapitalCompanies).not.toHaveBeenCalled();
+    expect(apiClient.fetchCompanyAssets).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseCategories).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseTypes).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseItems).not.toHaveBeenCalled();
+  });
+
   it('changes the visible series without changing the active company', async () => {
     const user = userEvent.setup();
     vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
@@ -120,7 +177,7 @@ describe('Dashboard', () => {
       'true'
     );
     expect(screen.getByTestId('current-path')).toHaveTextContent(
-      '/dashboard/company/3/menu/CFO/INPUT_MODAL/daftar-pemegang-saham'
+      '/cfo/3/daftar_kapital_perusahaan'
     );
     expect(getActiveCompanyId()).toBe(3);
 
@@ -134,7 +191,7 @@ describe('Dashboard', () => {
       'true'
     );
     expect(screen.getByTestId('current-path')).toHaveTextContent(
-      '/dashboard/company/3/menu/CFO/INPUT_MODAL/daftar-pemegang-saham'
+      '/cfo/3/daftar_kapital_perusahaan'
     );
     expect(getActiveCompanyId()).toBe(3);
     expect(apiClient.syncActiveCompany).not.toHaveBeenCalledWith(1);
@@ -163,7 +220,7 @@ describe('Dashboard', () => {
     await user.keyboard('{ArrowDown}{ArrowRight}{ArrowRight}{Enter}');
 
     expect(screen.getByTestId('current-path')).toHaveTextContent(
-      '/dashboard/company/1/menu/CFO/INPUT_MODAL/daftar-pemegang-saham'
+      '/cfo/1/daftar_kapital_perusahaan'
     );
     expect(await screen.findByTestId('view-modal-card')).toBeInTheDocument();
   });

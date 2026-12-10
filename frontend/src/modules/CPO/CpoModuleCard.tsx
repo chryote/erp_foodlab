@@ -1,10 +1,10 @@
 import React from 'react';
-import type { ErpModuleOverview } from '../../api/client';
+import type { ErpModuleOverview } from '@/api/client';
 import {
   CascadingHorizontalMenu,
   type HorizontalMenuItem,
-} from '../../components/ui/HorizontalMenuCard';
-import { ModuleLauncherCard } from '../../components/ui/ModuleLauncherCard';
+} from '@/components/ui/HorizontalMenuCard';
+import { ModuleLauncherCard } from '@/components/ui/ModuleLauncherCard';
 
 export const CPO_INPUT_PAKET_ITEMS: HorizontalMenuItem[] = [
   { code: 'MASTER_PAKET', title: 'Master Paket', permission: 'menu.cpo.master_paket' },

@@ -1,7 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
-import { LabSampleTable } from '../components/LabSampleTable';
-import type { LabSample } from '../api/client';
+import { LabSampleTable } from '@/components/LabSampleTable';
+import type { LabSample } from '@/api/client';
 
 describe('LabSampleTable', () => {
   const sampleItems: LabSample[] = [

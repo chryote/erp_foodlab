@@ -1,14 +1,14 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
-import App from '../App';
-import * as apiClient from '../api/client';
-import { DEFAULT_CFO_MODULE } from '../modules/CFO/CfoModuleCard';
-import { DEFAULT_CHO_MODULE } from '../modules/CHO/ChoModuleCard';
-import { DEFAULT_CPO_MODULE } from '../modules/CPO/CpoModuleCard';
-import { DEFAULT_CDO_MODULE } from '../modules/CDO/CdoModuleCard';
-import { DEFAULT_CMO_MODULE } from '../modules/CMO/CmoModuleCard';
-import { formatCurrentMonthDateRange } from '../modules/CFO/ViewOperasionalModal';
+import App from '@/App';
+import * as apiClient from '@/api/client';
+import { DEFAULT_CFO_MODULE } from '@/modules/CFO/CfoModuleCard';
+import { DEFAULT_CHO_MODULE } from '@/modules/CHO/ChoModuleCard';
+import { DEFAULT_CPO_MODULE } from '@/modules/CPO/CpoModuleCard';
+import { DEFAULT_CDO_MODULE } from '@/modules/CDO/CdoModuleCard';
+import { DEFAULT_CMO_MODULE } from '@/modules/CMO/CmoModuleCard';
+import { formatCurrentMonthDateRange } from '@/modules/CFO/ViewOperasionalModal';
 
 vi.mock('../api/client');
 
@@ -96,7 +96,7 @@ describe('App ERP Main Menu integration', () => {
       meta: { count: 0 },
     });
 
-    renderApp('/dashboard/company/21/menu/CHO/INPUT_SDM/master-data-karyawan');
+    renderApp('/cho/21/master_karyawan');
 
     expect(await screen.findByText('Master data karyawan')).toBeInTheDocument();
     expect(await screen.findByTestId('dashboard-company-tab-21')).toHaveAttribute(
@@ -106,6 +106,35 @@ describe('App ERP Main Menu integration', () => {
     await waitFor(() => {
       expect(apiClient.syncActiveCompany).toHaveBeenCalledWith(21);
     });
+  });
+
+  it('does not fetch CFO resources when the flow simulator opens', async () => {
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'ERP Administrator',
+        email: 'admin@foodlab.test',
+      },
+    });
+    vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+
+    renderApp();
+
+    expect(await screen.findByText('PT. Slaras Nusa Foodlab')).toBeInTheDocument();
+    expect(apiClient.fetchCompanies).toHaveBeenCalledOnce();
+    expect(apiClient.fetchCfoEnums).not.toHaveBeenCalled();
+    expect(apiClient.fetchCapitalCompanies).not.toHaveBeenCalled();
+    expect(apiClient.fetchCompanyAssets).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseCategories).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseTypes).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseItems).not.toHaveBeenCalled();
   });
 
   it('redirects to the login page after logout', async () => {

@@ -5,11 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   Combobox,
   type ComboboxOption,
-} from '../components/ui/shadcn/combobox';
+} from '@/components/ui/shadcn/combobox';
 import {
   CommandDialog,
   CommandInput,
-} from '../components/ui/shadcn/command';
+} from '@/components/ui/shadcn/command';
 
 const options: ComboboxOption[] = [
   { value: 'apple', label: 'Apple' },

@@ -21,8 +21,8 @@ import {
   PageHeader,
   SummaryBanner,
   ThemeToggle,
-} from '../components/ui';
-import { initializeTheme } from '../lib/theme';
+} from '@/components/ui';
+import { initializeTheme } from '@/lib/theme';
 
 describe('Reusable UI Components (src/components/ui)', () => {
   it('renders ModuleLauncherCard with text-only title and compact 50% smaller height', () => {

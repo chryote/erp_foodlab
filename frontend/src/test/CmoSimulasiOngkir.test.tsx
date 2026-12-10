@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/api/client';
-import CmoSimulasiOngkirPage from '@/pages/menu/CMO/SIMULASI_ONGKIR/direct';
+import CmoSimulasiOngkirPage from '@/modules/CMO/pages/simulasi_ongkir';
 
 vi.mock('@/api/client');
 vi.mock('@/lib/useMenuCompany', () => ({
@@ -134,11 +134,11 @@ describe('CMO shipment quote simulation', () => {
     render(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter
-          initialEntries={['/dashboard/company/21/menu/CMO/SIMULASI_ONGKIR/direct']}
+          initialEntries={['/cmo/21/simulasi_ongkir']}
         >
           <Routes>
             <Route
-              path="/dashboard/company/:companyId/menu/CMO/SIMULASI_ONGKIR/direct"
+              path="/cmo/:companyId/simulasi_ongkir"
               element={<CmoSimulasiOngkirPage />}
             />
           </Routes>
@@ -258,11 +258,11 @@ describe('CMO shipment quote simulation', () => {
         }
       >
         <MemoryRouter
-          initialEntries={['/dashboard/company/21/menu/CMO/SIMULASI_ONGKIR/direct']}
+          initialEntries={['/cmo/21/simulasi_ongkir']}
         >
           <Routes>
             <Route
-              path="/dashboard/company/:companyId/menu/CMO/SIMULASI_ONGKIR/direct"
+              path="/cmo/:companyId/simulasi_ongkir"
               element={<CmoSimulasiOngkirPage />}
             />
           </Routes>
@@ -287,11 +287,11 @@ describe('CMO shipment quote simulation', () => {
     render(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter
-          initialEntries={['/dashboard/company/21/menu/CMO/SIMULASI_ONGKIR/direct']}
+          initialEntries={['/cmo/21/simulasi_ongkir']}
         >
           <Routes>
             <Route
-              path="/dashboard/company/:companyId/menu/CMO/SIMULASI_ONGKIR/direct"
+              path="/cmo/:companyId/simulasi_ongkir"
               element={<CmoSimulasiOngkirPage />}
             />
           </Routes>

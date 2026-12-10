@@ -1,7 +1,7 @@
 import React from 'react';
 import { Button } from './Button';
-import { ShadcnInput } from './shadcn/input';
-import { ShadcnLabel } from './shadcn/label';
+import { ShadcnInput } from '@/components/ui/shadcn/input';
+import { ShadcnLabel } from '@/components/ui/shadcn/label';
 
 export interface TableFilterBarProps {
   searchValue: string;

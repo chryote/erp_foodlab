@@ -1,6 +1,6 @@
 import React from 'react';
-import type { HealthResponse } from '../api/client';
-import { Badge, Button, Card, CardHeader } from './ui';
+import type { HealthResponse } from '@/api/client';
+import { Badge, Button, Card, CardHeader } from '@/components/ui';
 
 interface SystemStatusCardProps {
   health: HealthResponse | null;

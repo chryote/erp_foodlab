@@ -9,15 +9,15 @@ import {
 } from './DataTable';
 import { Pagination } from './Pagination';
 import { CardHeader } from './Card';
-import { ShadcnInput } from './shadcn/input';
-import { ShadcnLabel } from './shadcn/label';
+import { ShadcnInput } from '@/components/ui/shadcn/input';
+import { ShadcnLabel } from '@/components/ui/shadcn/label';
 import {
   Dialog as ShadcnDialog,
   DialogContent as ShadcnDialogContent,
   DialogDescription as ShadcnDialogDescription,
   DialogHeader as ShadcnDialogHeader,
   DialogTitle as ShadcnDialogTitle,
-} from './shadcn/dialog';
+} from '@/components/ui/shadcn/dialog';
 
 export interface ModalProps {
   isOpen: boolean;

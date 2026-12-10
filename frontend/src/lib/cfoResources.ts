@@ -361,6 +361,23 @@ export function useCfoEnumsResource(enabled = true) {
   };
 }
 
+export function useCompaniesQuery(enabled = true) {
+  const companiesQuery = useQuery<Company[]>({
+    queryKey: cfoQueryKeys.companies,
+    queryFn: async () => {
+      const response = await fetchCompanies();
+      return response.data;
+    },
+    enabled,
+  });
+
+  return {
+    companies: companiesQuery.data ?? [],
+    loading: companiesQuery.isLoading,
+    error: getErrorMessage(companiesQuery.error, 'Gagal memuat data perusahaan.'),
+  };
+}
+
 export function useCompanyCrudResource(enabled = true) {
   const queryClient = useQueryClient();
   const [mutationError, setMutationError] = useState<string | null>(null);

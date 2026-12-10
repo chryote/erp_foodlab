@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShadcnBadge } from './shadcn/badge';
+import { ShadcnBadge } from '@/components/ui/shadcn/badge';
 
 export type BadgeVariant = 'ok' | 'err' | 'warn' | 'info' | 'neutral';
 

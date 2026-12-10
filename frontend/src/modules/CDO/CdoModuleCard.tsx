@@ -1,7 +1,7 @@
 import React from 'react';
-import type { ErpModuleOverview } from '../../api/client';
-import { ModuleLauncherCard } from '../../components/ui/ModuleLauncherCard';
-import type { HorizontalMenuItem } from '../../components/ui/HorizontalMenuCard';
+import type { ErpModuleOverview } from '@/api/client';
+import { ModuleLauncherCard } from '@/components/ui/ModuleLauncherCard';
+import type { HorizontalMenuItem } from '@/components/ui/HorizontalMenuCard';
 
 export const CDO_MENU_ITEMS: HorizontalMenuItem[] = [
   { code: 'OVERVIEW', title: 'Overview', permission: 'menu.cdo.overview' },

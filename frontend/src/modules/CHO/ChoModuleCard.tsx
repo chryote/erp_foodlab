@@ -1,10 +1,10 @@
 import React from 'react';
-import type { ErpModuleOverview } from '../../api/client';
+import type { ErpModuleOverview } from '@/api/client';
 import {
   CascadingHorizontalMenu,
   type HorizontalMenuItem,
   ModuleLauncherCard,
-} from '../../components/ui';
+} from '@/components/ui';
 
 export const CHO_INPUT_SDM_ITEMS: HorizontalMenuItem[] = [
   {

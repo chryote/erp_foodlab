@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { ErpModuleOverview } from '../../api/client';
-import { ModuleLauncherCard } from '../../components/ui/ModuleLauncherCard';
+import type { ErpModuleOverview } from '@/api/client';
+import { ModuleLauncherCard } from '@/components/ui/ModuleLauncherCard';
 import {
   CascadingHorizontalMenu,
   type HorizontalMenuItem,
-} from '../../components/ui/HorizontalMenuCard';
+} from '@/components/ui/HorizontalMenuCard';
 import {
   PaketUsahaCascadeMenu,
   type PaketUsahaSelection,

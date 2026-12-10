@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShadcnButton } from './shadcn/button';
+import { ShadcnButton } from '@/components/ui/shadcn/button';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost';
 

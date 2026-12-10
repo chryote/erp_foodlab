@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   COMPANY_MENU_MODULES,
   DashboardHeader,
-} from '../components/ui/DashboardHeader';
+} from '@/components/ui/DashboardHeader';
 
 describe('DashboardHeader', () => {
   it('includes Lihat Presensi under CHO attendance management', () => {
