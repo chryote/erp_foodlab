@@ -46,11 +46,14 @@ class WilayahSeeder extends Seeder
             throw new RuntimeException("Wilayah kecamatan/kelurahan population dataset file not found at {$kecKelPopulationPath}");
         }
 
+        DB::connection()->disableQueryLog();
+
         ['provinsi' => $provinsi, 'kabupaten_kotas' => $kabupatenKotas, 'kecamatans' => $kecamatans] = $this->parseDataset($path);
 
         // Merge level 3-4 first, then level 1-2 so Kepmendagri 2025 level 1-2 totals remain authoritative.
-        $populationByCode = $this->parsePopulationDataset($kecKelPopulationPath)
-            + $this->parsePopulationDataset($populationPath);
+        $populationByCode = [];
+        $this->loadPopulationDataset($kecKelPopulationPath, $populationByCode);
+        $this->loadPopulationDataset($populationPath, $populationByCode);
 
         $now = now()->toDateTimeString();
 
@@ -238,7 +241,7 @@ class WilayahSeeder extends Seeder
         array $populationByCode,
         string $now
     ): void {
-        /** @var array<string, array{id: int, kecamatan_id: int, name: string, shorthand: ?string}> $existingByCode */
+        /** @var array<string, array{0: int, 1: int, 2: string, 3: bool}> $existingByCode */
         $existingByCode = [];
         DB::table('kelurahans')
             ->whereNull('deleted_at')
@@ -246,11 +249,11 @@ class WilayahSeeder extends Seeder
             ->orderBy('id')
             ->chunkById(2000, function ($chunk) use (&$existingByCode): void {
                 foreach ($chunk as $row) {
-                    $existingByCode[$row->code] = [
-                        'id' => (int) $row->id,
-                        'kecamatan_id' => (int) $row->kecamatan_id,
-                        'name' => (string) $row->name,
-                        'shorthand' => $row->shorthand !== null ? (string) $row->shorthand : null,
+                    $existingByCode[(string) $row->code] = [
+                        (int) $row->id,
+                        (int) $row->kecamatan_id,
+                        (string) $row->name,
+                        $row->shorthand === null || trim((string) $row->shorthand) === '',
                     ];
                 }
             });
@@ -283,22 +286,26 @@ class WilayahSeeder extends Seeder
                 }
 
                 if (isset($existingByCode[$code])) {
-                    $existing = $existingByCode[$code];
+                    [$existingId, $existingKecamatanId, $existingName, $needsShorthand] = $existingByCode[$code];
                     $diff = [];
-                    if ($existing['kecamatan_id'] !== $kecamatanId) {
+                    if ($existingKecamatanId !== $kecamatanId) {
                         $diff['kecamatan_id'] = $kecamatanId;
                     }
-                    if ($existing['name'] !== $name) {
+                    if ($existingName !== $name) {
                         $diff['name'] = $name;
                     }
-                    if ($existing['shorthand'] === null || trim($existing['shorthand']) === '') {
+                    if ($needsShorthand) {
                         $generated = WilayahShorthand::generate($name);
                         if ($generated !== null) {
                             $diff['shorthand'] = $generated;
                         }
                     }
                     if ($diff !== []) {
-                        $updates[$existing['id']] = $diff;
+                        $updates[$existingId] = $diff;
+                        if (count($updates) >= self::UPDATE_CHUNK_SIZE) {
+                            $this->applyColumnUpdates('kelurahans', $updates, $now);
+                            $updates = [];
+                        }
                     }
 
                     continue;
@@ -327,20 +334,19 @@ class WilayahSeeder extends Seeder
             gzclose($handle);
         }
 
+        unset($existingByCode);
         $this->applyColumnUpdates('kelurahans', $updates, $now);
     }
 
     /**
-     * @return array<string, int>
+     * @param  array<string, int>  $populationByCode
      */
-    private function parsePopulationDataset(string $path): array
+    private function loadPopulationDataset(string $path, array &$populationByCode): void
     {
         $handle = gzopen($path, 'rb');
         if ($handle === false) {
             throw new RuntimeException("Unable to open compressed wilayah population dataset at {$path}");
         }
-
-        $populationByCode = [];
 
         try {
             while (($line = gzgets($handle)) !== false) {
@@ -364,8 +370,6 @@ class WilayahSeeder extends Seeder
         } finally {
             gzclose($handle);
         }
-
-        return $populationByCode;
     }
 
     /**
@@ -424,6 +428,10 @@ class WilayahSeeder extends Seeder
                 }
                 if ($diff !== []) {
                     $updates[(int) $existing->id] = $diff;
+                    if (count($updates) >= self::UPDATE_CHUNK_SIZE) {
+                        $this->applyColumnUpdates($table, $updates, $now);
+                        $updates = [];
+                    }
                 }
 
                 continue;
@@ -480,18 +488,22 @@ class WilayahSeeder extends Seeder
             ->whereNull('deleted_at')
             ->select(['id', 'code', 'sum_population'])
             ->orderBy('id')
-            ->chunkById(2000, function ($existingRows) use ($populationByCode, &$updates): void {
+            ->chunkById(2000, function ($existingRows) use ($table, $populationByCode, &$updates, $now): void {
                 foreach ($existingRows as $row) {
-                    if (! array_key_exists($row->code, $populationByCode)) {
+                    if (! array_key_exists((string) $row->code, $populationByCode)) {
                         continue;
                     }
 
-                    $expected = $populationByCode[$row->code];
+                    $expected = $populationByCode[(string) $row->code];
                     if ($row->sum_population !== null && (int) $row->sum_population === $expected) {
                         continue;
                     }
 
                     $updates[(int) $row->id] = ['sum_population' => $expected];
+                    if (count($updates) >= self::UPDATE_CHUNK_SIZE) {
+                        $this->applyColumnUpdates($table, $updates, $now);
+                        $updates = [];
+                    }
                 }
             });
 
