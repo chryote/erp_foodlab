@@ -6,8 +6,8 @@ import {
   signPublicContract,
 } from '@/api/client';
 import { Badge, Button } from '@/components/ui';
-import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
-import { formatInvoiceTimestamp } from '@/modules/cmo/PaymentPacketInvoiceModal';
+import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { formatInvoiceTimestamp } from '@/modules/CMO/PaymentPacketInvoiceModal';
 
 const CANVAS_WIDTH = 360;
 const CANVAS_HEIGHT = 150;

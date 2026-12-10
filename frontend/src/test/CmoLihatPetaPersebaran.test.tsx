@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PaymentPacket } from '@/api/client';
 import * as apiClient from '@/api/client';
-import CmoLihatPetaPersebaranPage from '@/modules/cmo/pages/lihat_peta_persebaran';
+import CmoLihatPetaPersebaranPage from '@/pages/menu/CMO/LIHAT_PETA_PERSEBARAN/direct';
 
 vi.mock('@/api/client');
 
@@ -180,12 +180,12 @@ describe('CMO Lihat peta persebaran', () => {
       <QueryClientProvider client={queryClient}>
         <MemoryRouter
           initialEntries={[
-            '/cmo/21/lihat_peta_persebaran',
+            '/dashboard/company/21/menu/CMO/LIHAT_PETA_PERSEBARAN/direct',
           ]}
         >
           <Routes>
             <Route
-              path="/cmo/:companyId/lihat_peta_persebaran"
+              path="/dashboard/company/:companyId/menu/CMO/LIHAT_PETA_PERSEBARAN/direct"
               element={<CmoLihatPetaPersebaranPage />}
             />
           </Routes>

@@ -6,7 +6,7 @@ import {
   type GoogleMapsMap,
   type GoogleMapsMarker,
   type GoogleMapsNamespace,
-} from '@/modules/cmo/OutletMapPicker';
+} from '@/modules/CMO/OutletMapPicker';
 
 interface PaymentPacketDistributionMapProps {
   packets: PaymentPacket[];

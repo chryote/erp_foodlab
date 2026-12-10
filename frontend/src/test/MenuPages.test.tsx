@@ -39,7 +39,7 @@ describe('Dashboard menu pages', () => {
     ]);
     expect(
       getDashboardMenuPage(
-        '/cho/1/daftar_karyawan'
+        '/dashboard/company/1/menu/CHO/INPUT_SDM/daftar-karyawan'
       )
     ).toBeNull();
   });
@@ -79,7 +79,7 @@ describe('Dashboard menu pages', () => {
     });
     expect(
       getDashboardMenuPage(
-        '/cpo/1/daftar_paket_awal'
+        '/dashboard/company/1/menu/CPO/INPUT_PAKET/daftar-paket-awal'
       )
     ).toBeNull();
   });
@@ -109,21 +109,21 @@ describe('Dashboard menu pages', () => {
       ? getDashboardMenuRoute(1, 'CMO', simulationMenu)
       : '';
     expect(expeditionRoute).toBe(
-      '/cpo/1/master_ekspedisi'
+      '/dashboard/company/1/menu/CPO/MASTER_EKSPEDISI/direct'
     );
     expect(simulationRoute).toBe(
-      '/cmo/1/simulasi_ongkir'
+      '/dashboard/company/1/menu/CMO/SIMULASI_ONGKIR/direct'
     );
     expect(getDashboardMenuPage(expeditionRoute)).not.toBeNull();
     expect(getDashboardMenuPage(simulationRoute)).not.toBeNull();
     expect(
       getDashboardMenuPage(
-        '/cpo/1/simulasi_ongkir'
+        '/dashboard/company/1/menu/CPO/SIMULASI_ONGKIR/direct'
       )
     ).toBeNull();
     expect(
       getDashboardMenuPage(
-        '/cmo/1/input_ekspedisi'
+        '/dashboard/company/1/menu/CMO/MASTER_EKSPEDISI/input-ekspedisi'
       )
     ).toBeNull();
   });
@@ -146,7 +146,7 @@ describe('Dashboard menu pages', () => {
     const route = paketUsahaMenu
       ? getDashboardMenuRoute(1, 'CMO', paketUsahaMenu)
       : '';
-    expect(route).toBe('/cmo/1/paket_usaha');
+    expect(route).toBe('/dashboard/company/1/menu/CMO/PAKET_USAHA/direct');
     expect(getDashboardMenuPage(route)).not.toBeNull();
   });
 
@@ -170,7 +170,7 @@ describe('Dashboard menu pages', () => {
       ? getDashboardMenuRoute(1, 'CMO', distributionMapMenu)
       : '';
     expect(route).toBe(
-      '/cmo/1/lihat_peta_persebaran'
+      '/dashboard/company/1/menu/CMO/LIHAT_PETA_PERSEBARAN/direct'
     );
     expect(getDashboardMenuPage(route)).not.toBeNull();
   });
@@ -195,7 +195,7 @@ describe('Dashboard menu pages', () => {
       ? getDashboardMenuRoute(1, 'CMO', potentialAnalysisMenu)
       : '';
     expect(route).toBe(
-      '/cmo/1/analisis_potensi'
+      '/dashboard/company/1/menu/CMO/ANALISIS_POTENSI/direct'
     );
     expect(getDashboardMenuPage(route)).not.toBeNull();
   });

@@ -14,12 +14,12 @@ import type {
   Provinsi,
   SyncCompetitorPlacesPayload,
 } from '@/api/client';
-import { CompetitorAnalysis } from '@/modules/cmo/CompetitorAnalysis';
+import { CompetitorAnalysis } from '@/modules/CMO/CompetitorAnalysis';
 import {
   searchCompetitorPlacesByProvince,
   summarizeCompetitorPlaces,
   type CompetitorPlace,
-} from '@/modules/cmo/competitorAnalysisUtils';
+} from '@/modules/CMO/competitorAnalysisUtils';
 
 const apiMocks = vi.hoisted(() => ({
   competitors: [] as Competitor[],

@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -14,9 +14,13 @@ import {
 } from '@/components/ui';
 import { setActiveCompanyId } from '@/lib/activeCompanyStorage';
 import {
-  useCompaniesQuery,
+  useCompanyAssetCrudResource,
+  useCapitalOverviewResource,
   useErpModulesQuery,
+  useMasterOperasionalCrudResource,
 } from '@/lib/cfoResources';
+import { ExpenseItemCrudModal } from '@/modules/CFO/ExpenseItemCrudModal';
+import CfoMasterModalPage from '@/pages/menu/CFO/INPUT_MODAL/master-modal';
 import {
   getDashboardMenuCompanyId,
   getDashboardMenuPage,
@@ -29,11 +33,6 @@ import {
   isSuperAdminUser,
 } from '@/lib/permissions';
 import { useTheme } from '@/lib/theme';
-import { PageSkeleton } from '@/components/PageSkeleton';
-
-const CfoMasterModalPage = lazy(
-  () => import('@/modules/cfo/pages/perusahaan')
-);
 
 export interface DashboardProps {
   onLogout?: () => void | Promise<void>;
@@ -49,9 +48,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   const navigate = useNavigate();
   const theme = useTheme();
   const routeCompanyId = getDashboardMenuCompanyId(location.pathname);
-  const isMenuRoute = routeCompanyId !== null;
+  const isMenuRoute = location.pathname.startsWith('/dashboard/company/');
   const isAdminMasterModalRoute =
     location.pathname === '/dashboard/admin/master-modal';
+  const isLegacyMasterModalRoute =
+    /^\/dashboard\/company\/\d+\/menu\/CFO\/INPUT_MODAL\/master-modal$/.test(
+      location.pathname
+    );
   const [selectedCompanyId, setSelectedCompanyId] = useState<number | null>(
     routeCompanyId
   );
@@ -65,8 +68,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     useState<HorizontalMenuItem | null>(null);
   const [selectedChildSubMenu, setSelectedChildSubMenu] =
     useState<HorizontalMenuItem | null>(null);
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const { modulesMap, error: modulesError } = useErpModulesQuery();
-  const MenuPage = getDashboardMenuPage(location.pathname);
   const currentUserQuery = useQuery<AuthUser>({
     queryKey: ['auth', 'current-user'],
     queryFn: async () => {
@@ -74,18 +77,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
       return response.data;
     },
   });
-  const routeIsAuthorized =
-    !isMenuRoute ||
-    (Boolean(currentUserQuery.data) &&
-      Boolean(MenuPage) &&
-      canAccessDashboardMenuRoute(location.pathname, currentUserQuery.data));
-  const shouldLoadCompanies =
-    !isMenuRoute || routeIsAuthorized || currentUserQuery.isError;
   const {
     companies,
-    loading: companiesLoading,
-    error: companiesError,
-  } = useCompaniesQuery(shouldLoadCompanies);
+    loading: capitalLoading,
+    error: capitalError,
+  } = useCapitalOverviewResource(true);
 
   const activeCompanyId = routeCompanyId ?? selectedCompanyId;
   const selectedCompany =
@@ -116,6 +112,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
       void syncCompany(routeCompanyId);
     }
   }, [routeCompanyId, selectedCompany?.id, selectedCompany?.series, syncCompany]);
+
+  const {
+    error: operationsError,
+  } = useMasterOperasionalCrudResource(Boolean(selectedCompany), selectedCompany);
+  const {
+    error: assetError,
+  } = useCompanyAssetCrudResource(Boolean(selectedCompany), selectedCompany);
 
   const handleSelectSeries = (series: number) => {
     setSelectedSeries(series);
@@ -160,9 +163,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     userError,
     activeCompanySyncError,
     modulesError,
-    companiesError,
+    capitalError,
+    operationsError,
+    assetError,
   ].filter((message): message is string => Boolean(message));
 
+  const MenuPage = getDashboardMenuPage(location.pathname);
   const userRole = currentUserQuery.data
     ? currentUserQuery.data.role ??
       STATIC_USER_ROLES[currentUserQuery.data.email.trim().toLowerCase()] ??
@@ -175,14 +181,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     ? isSuperAdminUser(currentUserQuery.data) ||
       hasPermission(currentUserQuery.data, 'menu.cfo.perusahaan')
     : userRole === 'admin';
-  const isRouteUnauthorized = isMenuRoute && !routeIsAuthorized;
+  const isRouteUnauthorized =
+    isMenuRoute &&
+    !canAccessDashboardMenuRoute(location.pathname, currentUserQuery.data);
   const routeCompanyDoesNotExist =
     routeCompanyId !== null &&
-    !companiesLoading &&
+    !capitalLoading &&
     !companies.some((company) => company.id === routeCompanyId);
 
   if (
-    (isAdminMasterModalRoute || isMenuRoute) &&
+    (isAdminMasterModalRoute || isLegacyMasterModalRoute || isMenuRoute) &&
     currentUserQuery.isLoading &&
     !currentUserQuery.data
   ) {
@@ -195,8 +203,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     );
   }
 
-  if (isAdminMasterModalRoute && !isAdmin) {
+  if (
+    (isAdminMasterModalRoute || isLegacyMasterModalRoute) &&
+    !isAdmin
+  ) {
     return <Navigate to="/404" replace />;
+  }
+
+  if (isLegacyMasterModalRoute) {
+    return <Navigate to="/dashboard/admin/master-modal" replace />;
   }
 
   if (isMenuRoute && (!MenuPage || routeCompanyDoesNotExist || isRouteUnauthorized)) {
@@ -247,14 +262,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
             {message}
           </div>
         ))}
-        {isAdminMasterModalRoute || MenuPage ? (
-          <Suspense fallback={<PageSkeleton />}>
-            {isAdminMasterModalRoute ? (
-              <CfoMasterModalPage />
-            ) : MenuPage ? (
-              <MenuPage />
-            ) : null}
-          </Suspense>
+        {isAdminMasterModalRoute ? (
+          <CfoMasterModalPage />
+        ) : MenuPage ? (
+          <MenuPage />
         ) : (
           <div className="flex flex-col items-center justify-center gap-4 rounded-xl bg-card/50 p-6 text-center">
             <img src={theme === 'dark' ? '/white-logo.png' : '/black-logo.png'}
@@ -266,6 +277,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
         )}
       </main>
 
+      <ExpenseItemCrudModal
+        isOpen={expenseModalOpen}
+        company={selectedCompany}
+        companies={companies}
+        onClose={() => setExpenseModalOpen(false)}
+      />
     </div>
   );
 };

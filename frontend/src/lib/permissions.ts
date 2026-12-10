@@ -99,40 +99,37 @@ export function canAccessModule(
   return filterMenuItemsByPermission(items, user).length > 0;
 }
 
-const ROUTE_TO_PERMISSION: Record<string, string> = {
-  'cdo/overview': 'menu.cdo.overview',
-  'cfo/perusahaan': 'menu.cfo.perusahaan',
-  'cfo/daftar_kapital_perusahaan': 'menu.cfo.daftar_kapital_perusahaan',
-  'cfo/master_operasional': 'menu.cfo.master_operasional',
-  'cfo/item_operasional': 'menu.cfo.item_operasional',
-  'cfo/view_operasional': 'menu.cfo.view_operasional',
-  'cfo/master_aset': 'menu.cfo.master_aset',
-  'cfo/view_aset': 'menu.cfo.view_aset',
-  'cfo/arus_kas': 'menu.cfo.arus_kas',
-  'cfo/laba_rugi': 'menu.cfo.laba_rugi',
-  'cfo/neraca': 'menu.cfo.neraca',
-  'cho/master_karyawan': 'menu.cho.master_karyawan',
-  'cho/input_karyawan': 'menu.cho.input_karyawan',
-  'cho/view_karyawan': 'menu.cho.view_karyawan',
-  'cho/tim_karyawan': 'menu.cho.tim_karyawan',
-  'cho/master_presensi': 'menu.cho.master_presensi',
-  'cho/input_absensi': 'menu.cho.input_absensi',
-  'cho/view_presensi': 'menu.cho.view_presensi',
-  'cho/input_payroll': 'menu.cho.input_payroll',
-  'cho/kelola_user': 'menu.cho.kelola_user',
-  'cho/kelola_role': 'menu.cho.kelola_role',
-  'cho/manajemen_wilayah': 'menu.cho.manajemen_wilayah',
-  'cpo/kelola_vendor': 'menu.cpo.kelola_vendor',
-  'cpo/input_item': 'menu.cpo.master_item',
-  'cpo/master_paket': 'menu.cpo.master_paket',
-  'cpo/input_paket': 'menu.cpo.master_paket',
-  'cpo/master_ekspedisi': 'menu.cmo.input_ekspedisi',
-  'cmo/overview': 'menu.cmo.overview',
-  'cmo/paket_usaha': 'menu.cmo.paket_usaha',
-  'cmo/lihat_peta_persebaran': 'menu.cmo.paket_usaha',
-  'cmo/analisis_potensi': 'menu.cmo.paket_usaha',
-  'cmo/batas_wilayah': 'menu.cmo.paket_usaha',
-  'cmo/simulasi_ongkir': 'menu.cmo.input_ekspedisi',
+const SLUG_TO_PERMISSION: Record<string, string> = {
+  'CFO/INPUT_MODAL/kelola-pemegang-saham': 'menu.cfo.perusahaan',
+  'CFO/INPUT_MODAL/daftar-pemegang-saham': 'menu.cfo.daftar_kapital_perusahaan',
+  'CFO/INPUT_OPERASIONAL/kelola-kategori-dan-tipe': 'menu.cfo.master_operasional',
+  'CFO/INPUT_OPERASIONAL/kelola-item-operasional': 'menu.cfo.item_operasional',
+  'CFO/INPUT_OPERASIONAL/ringkasan-pengeluaran': 'menu.cfo.view_operasional',
+  'CFO/INPUT_ASET/master-data-asset': 'menu.cfo.master_aset',
+  'CFO/INPUT_ASET/ringkasan-asset': 'menu.cfo.view_aset',
+  'CFO/ARUS_KAS/direct': 'menu.cfo.arus_kas',
+  'CFO/LABA_RUGI/direct': 'menu.cfo.laba_rugi',
+  'CFO/NERACA/direct': 'menu.cfo.neraca',
+  'CHO/INPUT_SDM/master-data-karyawan': 'menu.cho.master_karyawan',
+  'CHO/INPUT_SDM/input-karyawan': 'menu.cho.input_karyawan',
+  'CHO/INPUT_PRESENSI/master-data-presensi': 'menu.cho.master_presensi',
+  'CHO/INPUT_PRESENSI/input-presensi': 'menu.cho.input_absensi',
+  'CHO/INPUT_PRESENSI/lihat-presensi': 'menu.cho.view_presensi',
+  'CHO/INPUT_PENGGAJIAN/input-payroll': 'menu.cho.input_payroll',
+  'CHO/MANAJEMEN_USER/kelola-user': 'menu.cho.kelola_user',
+  'CHO/MANAJEMEN_USER/role-permission': 'menu.cho.kelola_role',
+  'CPO/KELOLA_VENDOR/direct': 'menu.cpo.kelola_vendor',
+  'CPO/INPUT_ITEM/direct': 'menu.cpo.master_item',
+  'CPO/INPUT_PAKET/direct': 'menu.cpo.master_paket',
+  'CPO/INPUT_PAKET/kelola-paket-awal': 'menu.cpo.master_paket',
+  'CDO/OVERVIEW/direct': 'menu.cdo.overview',
+  'CPO/MASTER_EKSPEDISI/direct': 'menu.cmo.input_ekspedisi',
+  'CMO/SIMULASI_ONGKIR/direct': 'menu.cmo.input_ekspedisi',
+  'CMO/PAKET_USAHA/direct': 'menu.cmo.paket_usaha',
+  'CMO/LIHAT_PETA_PERSEBARAN/direct': 'menu.cmo.paket_usaha',
+  'CMO/ANALISIS_POTENSI/direct': 'menu.cmo.paket_usaha',
+  'CMO/BATAS_WILAYAH/direct': 'menu.cmo.paket_usaha',
+  'CMO/OVERVIEW/direct': 'menu.cmo.overview',
 };
 
 export function canAccessDashboardMenuRoute(
@@ -143,9 +140,15 @@ export function canAccessDashboardMenuRoute(
     return true;
   }
 
-  const route = /^\/(cdo|cfo|cho|cmo|cpo)\/\d+\/([a-z0-9_]+)$/.exec(pathname);
-  if (!route) return false;
+  const parts = pathname.split('/');
+  // /dashboard/company/:companyId/menu/:moduleCode/:menuCode/:itemSlug
+  const moduleCode = parts[5];
+  const menuCode = parts[6];
+  const itemSlug = parts[7];
+  if (!moduleCode || !menuCode || !itemSlug) {
+    return true;
+  }
 
-  const requiredPermission = ROUTE_TO_PERMISSION[`${route[1]}/${route[2]}`];
-  return Boolean(requiredPermission && hasPermission(user, requiredPermission));
+  const requiredPermission = SLUG_TO_PERMISSION[`${moduleCode}/${menuCode}/${itemSlug}`];
+  return hasPermission(user, requiredPermission);
 }

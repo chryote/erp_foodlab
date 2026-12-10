@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import * as apiClient from '@/api/client';
-import ChoInputKaryawanPage from '@/modules/cho/pages/input_karyawan';
+import ChoInputKaryawanPage from '@/pages/menu/CHO/INPUT_SDM/input-karyawan';
 import { DEFAULT_CHO_ENUMS } from '@/lib/choResources';
 import { resolveDocumentUrl } from '@/lib/utils';
 
@@ -74,12 +74,12 @@ describe('Input Karyawan page', () => {
       <QueryClientProvider client={queryClient}>
         <MemoryRouter
           initialEntries={[
-            '/cho/21/input_karyawan',
+            '/dashboard/company/21/menu/CHO/INPUT_SDM/input-karyawan',
           ]}
         >
           <Routes>
             <Route
-              path="/cho/:companyId/input_karyawan"
+              path="/dashboard/company/:companyId/menu/CHO/INPUT_SDM/input-karyawan"
               element={<ChoInputKaryawanPage />}
             />
           </Routes>

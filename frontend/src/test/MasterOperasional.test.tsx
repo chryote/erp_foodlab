@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/api/client';
-import CfoMasterOperasionalPage from '@/modules/cfo/pages/master_operasional';
+import CfoMasterOperasionalPage from '@/pages/menu/CFO/INPUT_OPERASIONAL/master-operasional';
 
 vi.mock('@/api/client');
 
@@ -47,12 +47,12 @@ describe('CFO master operasional', () => {
       <QueryClientProvider client={queryClient}>
         <MemoryRouter
           initialEntries={[
-            '/cfo/21/master_operasional',
+            '/dashboard/company/21/menu/CFO/INPUT_OPERASIONAL/master-operasional',
           ]}
         >
           <Routes>
             <Route
-              path="/cfo/:companyId/master_operasional"
+              path="/dashboard/company/:companyId/menu/CFO/INPUT_OPERASIONAL/master-operasional"
               element={<CfoMasterOperasionalPage />}
             />
           </Routes>
@@ -116,12 +116,12 @@ describe('CFO master operasional', () => {
       <QueryClientProvider client={queryClient}>
         <MemoryRouter
           initialEntries={[
-            '/cfo/21/master_operasional',
+            '/dashboard/company/21/menu/CFO/INPUT_OPERASIONAL/master-operasional',
           ]}
         >
           <Routes>
             <Route
-              path="/cfo/:companyId/master_operasional"
+              path="/dashboard/company/:companyId/menu/CFO/INPUT_OPERASIONAL/master-operasional"
               element={<CfoMasterOperasionalPage />}
             />
           </Routes>

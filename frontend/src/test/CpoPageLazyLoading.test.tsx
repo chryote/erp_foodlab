@@ -3,12 +3,12 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '../api/client';
-import { MasterPaketCrudModal } from '../modules/cpo/MasterPaketCrudModal';
-import { ViewPaketAwalModal } from '../modules/cpo/ViewPaketAwalModal';
+import { MasterPaketCrudModal } from '../modules/CPO/MasterPaketCrudModal';
+import { ViewPaketAwalModal } from '../modules/CPO/ViewPaketAwalModal';
 import { getDashboardMenuPage } from '../pages/menuPages';
-import CpoKelolaVendorPage from '../modules/cpo/pages/kelola_vendor';
-import CpoMasterItemPage from '../modules/cpo/pages/input_item';
-import CpoMasterPaketAwalPage from '../modules/cpo/pages/input_paket';
+import CpoKelolaVendorPage from '../pages/menu/CPO/KELOLA_VENDOR/direct';
+import CpoMasterItemPage from '../pages/menu/CPO/INPUT_ITEM/master-item';
+import CpoMasterPaketAwalPage from '../pages/menu/CPO/INPUT_PAKET/master-paket-paket-awal';
 
 vi.mock('../api/client');
 vi.mock('../lib/useMenuCompany', () => ({
@@ -64,7 +64,7 @@ function renderWithQueryClient(element: React.ReactNode) {
 }
 
 function renderMasterPackagePages(
-  initialEntry = '/cpo/1/kelola_vendor'
+  initialEntry = '/dashboard/company/1/menu/CPO/KELOLA_VENDOR/direct'
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -75,15 +75,15 @@ function renderMasterPackagePages(
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
           <Route
-            path="/cpo/:companyId/kelola_vendor"
+            path="/dashboard/company/:companyId/menu/CPO/KELOLA_VENDOR/direct"
             element={<CpoKelolaVendorPage />}
           />
           <Route
-            path="/cpo/:companyId/input_item"
+            path="/dashboard/company/:companyId/menu/CPO/INPUT_ITEM/master-item"
             element={<CpoMasterItemPage />}
           />
           <Route
-            path="/cpo/:companyId/input_paket"
+            path="/dashboard/company/:companyId/menu/CPO/INPUT_PAKET/master-paket-paket-awal"
             element={<CpoMasterPaketAwalPage />}
           />
         </Routes>
@@ -153,21 +153,25 @@ describe('CPO page lazy loading', () => {
   });
 
   it('registers the separate Paket Awal route', () => {
-    const routes = [
-      '/cpo/1/kelola_vendor',
-      '/cpo/1/input_paket',
-      '/cpo/1/input_item',
-      '/cpo/1/input_paket',
-    ];
-
-    routes.forEach((route) => {
-      const Page = getDashboardMenuPage(route);
-      expect(Page, route).not.toBeNull();
-      expect(Page?.$$typeof, route).toBe(Symbol.for('react.lazy'));
-    });
     expect(
       getDashboardMenuPage(
-        '/cpo/1/daftar_paket_awal'
+        '/dashboard/company/1/menu/CPO/KELOLA_VENDOR/direct'
+      )
+    ).toBe(CpoKelolaVendorPage);
+    expect(
+      getDashboardMenuPage(
+        '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
+      )
+    ).toBe(CpoMasterPaketAwalPage);
+    expect(
+      getDashboardMenuPage('/dashboard/company/1/menu/CPO/INPUT_ITEM/direct')
+    ).toBe(CpoMasterItemPage);
+    expect(
+      getDashboardMenuPage('/dashboard/company/1/menu/CPO/INPUT_PAKET/direct')
+    ).toBe(CpoMasterPaketAwalPage);
+    expect(
+      getDashboardMenuPage(
+        '/dashboard/company/1/menu/CPO/INPUT_PAKET/daftar-paket-awal'
       )
     ).toBeNull();
   });
@@ -215,7 +219,7 @@ describe('CPO page lazy loading', () => {
 
   it('shows a single Master Item header without a duplicate subtitle', async () => {
     renderMasterPackagePages(
-      '/cpo/1/input_item'
+      '/dashboard/company/1/menu/CPO/INPUT_ITEM/master-item'
     );
 
     await screen.findByTestId('master-item-crud-modal-page');
@@ -246,7 +250,7 @@ describe('CPO page lazy loading', () => {
     );
 
     renderMasterPackagePages(
-      '/cpo/1/input_item'
+      '/dashboard/company/1/menu/CPO/INPUT_ITEM/master-item'
     );
     await screen.findByTestId('master-item-crud-modal-page');
     expect(apiClient.fetchPacketVendors).not.toHaveBeenCalled();
@@ -301,7 +305,7 @@ describe('CPO page lazy loading', () => {
     });
 
     renderMasterPackagePages(
-      '/cpo/1/input_paket'
+      '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
     );
     expect(await screen.findByTestId('master-paket-default-packages-scroll')).toBeInTheDocument();
     expect(apiClient.fetchPacketVendors).not.toHaveBeenCalled();
@@ -369,7 +373,7 @@ describe('CPO page lazy loading', () => {
     });
 
     renderMasterPackagePages(
-      '/cpo/1/input_paket'
+      '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
     );
     expect(
       screen.getByTestId('master-paket-crud-modal-split-layout')
@@ -579,7 +583,7 @@ describe('CPO page lazy loading', () => {
     vendorPage.unmount();
 
     renderMasterPackagePages(
-      '/cpo/1/input_paket'
+      '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
     );
 
     expect(await screen.findByText('Brand halaman pertama')).toBeInTheDocument();
@@ -652,7 +656,7 @@ describe('CPO page lazy loading', () => {
     });
 
     renderMasterPackagePages(
-      '/cpo/1/input_paket'
+      '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
     );
 
     expect(await screen.findByText('Brand halaman pertama')).toBeInTheDocument();
@@ -727,7 +731,7 @@ describe('CPO page lazy loading', () => {
     });
 
     renderMasterPackagePages(
-      '/cpo/1/input_paket'
+      '/dashboard/company/1/menu/CPO/INPUT_PAKET/master-paket-paket-awal'
     );
 
     expect(await screen.findByText('Brand halaman pertama')).toBeInTheDocument();
