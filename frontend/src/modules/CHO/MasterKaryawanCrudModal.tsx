@@ -12,7 +12,7 @@ import {
 } from '@/components/ui';
 import { useMasterKaryawanCrudResource } from '@/lib/choResources';
 import { cn } from '@/lib/utils';
-import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
+import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 
 export type MasterKaryawanTabKey = 'jabatan' | 'status' | 'grade' | 'pajak';
 

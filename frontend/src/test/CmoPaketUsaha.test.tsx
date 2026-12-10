@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { CascadingHorizontalMenu } from '@/components/ui/HorizontalMenuCard';
-import { CMO_PAGE_MENU_ITEMS } from '@/modules/cmo/cmoMenuItems';
+import { CMO_PAGE_MENU_ITEMS } from '@/pages/menu/CMO/cmoMenuItems';
 
 describe('CMO payment packet navigation', () => {
   it('shows payment packet input and outlet distribution without expedition management', () => {

@@ -1,11 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import CfoViewOperasionalPage from '@/modules/cfo/pages/view_operasional';
-import { formatCurrentMonthDateRange } from '@/modules/cfo/ViewOperasionalModal';
+import CfoViewOperasionalPage from '@/pages/menu/CFO/INPUT_OPERASIONAL/view-operasional';
+import { formatCurrentMonthDateRange } from '@/modules/CFO/ViewOperasionalModal';
 
 const resourceMocks = vi.hoisted(() => ({
-  useCompaniesQuery: vi.fn(),
+  useCompanyCrudResource: vi.fn(),
   useMasterOperasionalCrudResource: vi.fn(),
 }));
 
@@ -45,7 +45,7 @@ describe('View Operasional date filter', () => {
       15
     );
 
-    resourceMocks.useCompaniesQuery.mockReturnValue({
+    resourceMocks.useCompanyCrudResource.mockReturnValue({
       companies: [{ id: 1, name: 'FoodLab', series: 1 }],
       loading: false,
       error: null,

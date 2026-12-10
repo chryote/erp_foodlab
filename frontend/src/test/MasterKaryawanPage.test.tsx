@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/api/client';
-import ChoMasterKaryawanPage from '@/modules/cho/pages/master_karyawan';
+import ChoMasterKaryawanPage from '@/pages/menu/CHO/INPUT_SDM/master-karyawan';
 
 vi.mock('@/api/client');
 

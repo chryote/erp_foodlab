@@ -10,7 +10,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import * as apiClient from '@/api/client';
-import CfoItemOperasionalPage from '@/modules/cfo/pages/item_operasional';
+import CfoItemOperasionalPage from '@/pages/menu/CFO/INPUT_OPERASIONAL/item-operasional';
 
 vi.mock('@/api/client');
 
@@ -23,12 +23,12 @@ function renderPage() {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter
         initialEntries={[
-          '/cfo/21/item_operasional',
+          '/dashboard/company/21/menu/CFO/INPUT_OPERASIONAL/item-operasional',
         ]}
       >
         <Routes>
           <Route
-            path="/cfo/:companyId/item_operasional"
+            path="/dashboard/company/:companyId/menu/CFO/INPUT_OPERASIONAL/item-operasional"
             element={<CfoItemOperasionalPage />}
           />
         </Routes>

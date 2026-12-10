@@ -23,21 +23,21 @@ import {
 import type { HorizontalMenuItem } from './HorizontalMenuCard';
 import {
   DEFAULT_CFO_MODULE,
-} from '@/modules/cfo/CfoModuleCard';
+} from '@/modules/CFO/CfoModuleCard';
 import {
   DEFAULT_CHO_MODULE,
-} from '@/modules/cho/ChoModuleCard';
+} from '@/modules/CHO/ChoModuleCard';
 import {
   DEFAULT_CPO_MODULE,
-} from '@/modules/cpo/CpoModuleCard';
+} from '@/modules/CPO/CpoModuleCard';
 import {
   CDO_MENU_ITEMS,
   DEFAULT_CDO_MODULE,
-} from '@/modules/cdo/CdoModuleCard';
+} from '@/modules/CDO/CdoModuleCard';
 import {
   DEFAULT_CMO_MODULE,
-} from '@/modules/cmo/CmoModuleCard';
-import { CMO_PAGE_MENU_ITEMS } from '@/modules/cmo/cmoMenuItems';
+} from '@/modules/CMO/CmoModuleCard';
+import { CMO_PAGE_MENU_ITEMS } from '@/pages/menu/CMO/cmoMenuItems';
 import {
   canAccessModule,
   filterMenuItemsByPermission,

@@ -9,7 +9,7 @@ import {
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/api/client';
-import CmoPaketUsahaPage from '@/modules/cmo/pages/paket_usaha';
+import CmoPaketUsahaPage from '@/pages/menu/CMO/PAKET_USAHA/direct';
 
 vi.mock('@/api/client');
 
@@ -126,7 +126,7 @@ const kelurahanList: apiClient.Kelurahan[] = [
   { id: 3273011001, kecamatan_id: 327301, code: '32.73.01.1001', name: 'GEGERKALONG' },
 ];
 
-function renderPage(initialUrl = '/cmo/21/paket_usaha?brand=Brand%20A&payment_type=DP') {
+function renderPage(initialUrl = '/dashboard/company/21/menu/CMO/PAKET_USAHA/direct?brand=Brand%20A&payment_type=DP') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -135,7 +135,7 @@ function renderPage(initialUrl = '/cmo/21/paket_usaha?brand=Brand%20A&payment_ty
       <MemoryRouter initialEntries={[initialUrl]}>
         <Routes>
           <Route
-            path="/cmo/:companyId/paket_usaha"
+            path="/dashboard/company/:companyId/menu/CMO/PAKET_USAHA/direct"
             element={<CmoPaketUsahaPage />}
           />
         </Routes>

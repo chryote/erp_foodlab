@@ -12,15 +12,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/api/client';
 import {
   DEFAULT_CMO_MODULE,
-} from '@/modules/cmo/CmoModuleCard';
+} from '@/modules/CMO/CmoModuleCard';
 import { CascadingHorizontalMenu } from '@/components/ui/HorizontalMenuCard';
-import { CMO_PAGE_MENU_ITEMS } from '@/modules/cmo/cmoMenuItems';
-import { DEFAULT_CFO_MODULE } from '@/modules/cfo/CfoModuleCard';
-import { DEFAULT_CHO_MODULE } from '@/modules/cho/ChoModuleCard';
-import { DEFAULT_CPO_MODULE } from '@/modules/cpo/CpoModuleCard';
-import { DEFAULT_CDO_MODULE } from '@/modules/cdo/CdoModuleCard';
+import { CMO_PAGE_MENU_ITEMS } from '@/pages/menu/CMO/cmoMenuItems';
+import { DEFAULT_CFO_MODULE } from '@/modules/CFO/CfoModuleCard';
+import { DEFAULT_CHO_MODULE } from '@/modules/CHO/ChoModuleCard';
+import { DEFAULT_CPO_MODULE } from '@/modules/CPO/CpoModuleCard';
+import { DEFAULT_CDO_MODULE } from '@/modules/CDO/CdoModuleCard';
 import DashboardFlowSimulator from '@/pages/DashboardFlowSimulator';
-import CpoEkspedisiPage from '@/modules/cpo/pages/master_ekspedisi';
+import CpoEkspedisiPage from '@/pages/menu/CPO/MASTER_EKSPEDISI/direct';
 
 vi.mock('@/api/client');
 
@@ -36,10 +36,10 @@ function renderExpedisiPage() {
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/cpo/21/master_ekspedisi']}>
+      <MemoryRouter initialEntries={['/dashboard/company/21/menu/CPO/MASTER_EKSPEDISI/direct']}>
         <Routes>
           <Route
-            path="/cpo/:companyId/master_ekspedisi"
+            path="/dashboard/company/:companyId/menu/CPO/MASTER_EKSPEDISI/direct"
             element={<CpoEkspedisiPage />}
           />
         </Routes>
