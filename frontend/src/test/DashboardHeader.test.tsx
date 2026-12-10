@@ -6,6 +6,7 @@ import {
   COMPANY_MENU_MODULES,
   DashboardHeader,
 } from '@/components/ui/DashboardHeader';
+import { filterMenuItemsByPermission } from '@/lib/permissions';
 
 describe('DashboardHeader', () => {
   it('includes Lihat Presensi under CHO attendance management', () => {
@@ -15,11 +16,26 @@ describe('DashboardHeader', () => {
     const attendanceMenu = choModule?.items.find(
       (item) => item.code === 'INPUT_PRESENSI'
     );
+    const visibleAttendanceMenu = filterMenuItemsByPermission(
+      choModule?.items ?? [],
+      {
+        id: 2,
+        name: 'Regular User',
+        email: 'user@foodlab.test',
+        permissions: [],
+      }
+    ).find((item) => item.code === 'INPUT_PRESENSI');
 
     expect(attendanceMenu?.children).toContainEqual(
       expect.objectContaining({
         code: 'VIEW_PRESENSI',
         title: 'Lihat presensi',
+      })
+    );
+    expect(visibleAttendanceMenu?.children).toContainEqual(
+      expect.objectContaining({
+        code: 'PRESENSI',
+        title: 'Presensi',
       })
     );
   });
@@ -123,6 +139,12 @@ describe('DashboardHeader', () => {
     render(
       <DashboardHeader
         companies={[{ id: 1, name: 'PT ABC' }]}
+        user={{
+          id: 2,
+          name: 'Regular User',
+          email: 'user@foodlab.test',
+          permissions: ['menu.cho.master_karyawan'],
+        }}
         selectedCompanyId={1}
       />
     );
@@ -135,7 +157,7 @@ describe('DashboardHeader', () => {
     expect(screen.queryByText('Kelola pemegang saham')).not.toBeInTheDocument();
   });
 
-  it('shows the admin master modal navigation only to admin users', async () => {
+  it('shows company management only to superadmins with its permission', async () => {
     const onNavigateAdminMasterModal = vi.fn();
     const { rerender } = render(
       <DashboardHeader
@@ -160,7 +182,25 @@ describe('DashboardHeader', () => {
           id: 1,
           name: 'Admin User',
           email: 'admin@foodlab.test',
-          role: 'admin',
+          roles: ['superadmin'],
+          permissions: [],
+        }}
+        onNavigateAdminMasterModal={onNavigateAdminMasterModal}
+      />
+    );
+    expect(
+      screen.queryByTestId('dashboard-admin-master-modal')
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <DashboardHeader
+        companies={[]}
+        user={{
+          id: 1,
+          name: 'Admin User',
+          email: 'admin@foodlab.test',
+          roles: ['superadmin'],
+          permissions: ['menu.cfo.perusahaan'],
         }}
         onNavigateAdminMasterModal={onNavigateAdminMasterModal}
       />
@@ -169,6 +209,65 @@ describe('DashboardHeader', () => {
       screen.getByTestId('dashboard-admin-master-modal')
     );
     expect(onNavigateAdminMasterModal).toHaveBeenCalledOnce();
+  });
+
+  it('shows user and role management only to superadmins with a management permission', () => {
+    const { rerender } = render(
+      <DashboardHeader
+        companies={[]}
+        user={{
+          id: 1,
+          name: 'Admin User',
+          email: 'admin@foodlab.test',
+          roles: ['superadmin'],
+          permissions: [],
+        }}
+      />
+    );
+    expect(
+      screen.queryByTestId('dashboard-admin-user-roles')
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <DashboardHeader
+        companies={[]}
+        user={{
+          id: 1,
+          name: 'Admin User',
+          email: 'admin@foodlab.test',
+          roles: ['superadmin'],
+          permissions: ['menu.cho.kelola_role'],
+        }}
+      />
+    );
+    expect(
+      screen.getByTestId('dashboard-admin-user-roles')
+    ).toBeInTheDocument();
+  });
+
+  it('shows Presensi in the first header row for every role', async () => {
+    const user = userEvent.setup();
+    const onNavigatePresensi = vi.fn();
+
+    render(
+      <DashboardHeader
+        companies={[{ id: 1, name: 'PT ABC' }]}
+        selectedCompanyId={1}
+        user={{
+          id: 2,
+          name: 'Regular User',
+          email: 'user@foodlab.test',
+          permissions: [],
+        }}
+        onNavigatePresensi={onNavigatePresensi}
+      />
+    );
+
+    const presensiButton = screen.getByTestId('dashboard-presensi');
+    expect(presensiButton).toHaveTextContent('Presensi');
+
+    await user.click(presensiButton);
+    expect(onNavigatePresensi).toHaveBeenCalledOnce();
   });
 
   it('moves the underline from the admin page to series and company tabs when a series is opened', async () => {
@@ -187,7 +286,8 @@ describe('DashboardHeader', () => {
             id: 1,
             name: 'Admin User',
             email: 'admin@foodlab.test',
-            role: 'admin',
+            roles: ['superadmin'],
+            permissions: ['menu.cfo.perusahaan'],
           }}
           isAdminMasterModalActive
           onSelectSeries={setSelectedSeries}

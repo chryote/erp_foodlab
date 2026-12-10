@@ -22,6 +22,8 @@ describe('Dashboard', () => {
         id: 1,
         name: 'ERP Administrator',
         email: 'admin@foodlab.test',
+        roles: ['superadmin'],
+        permissions: ['menu.cfo.perusahaan'],
       },
     });
     vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
@@ -141,6 +143,50 @@ describe('Dashboard', () => {
     expect(apiClient.fetchExpenseItems).not.toHaveBeenCalled();
   });
 
+  it('allows every role to open the Presensi dashboard page', async () => {
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 2,
+        name: 'Regular User',
+        email: 'user@foodlab.test',
+        permissions: [],
+      },
+    });
+    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
+      data: [{ id: 1, name: 'PT ABC', series: 1 }],
+      meta: { count: 1 },
+    });
+    vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+    vi.mocked(apiClient.fetchEmployeeAttendances).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/cho/1/presensi']}>
+        <CurrentPath />
+        <QueryClientProvider client={queryClient}>
+          <Dashboard />
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'Presensi' })
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('current-path')).toHaveTextContent(
+      '/cho/1/presensi'
+    );
+    expect(apiClient.fetchEmployeeAttendances).toHaveBeenCalledOnce();
+  });
+
   it('changes the visible series without changing the active company', async () => {
     const user = userEvent.setup();
     vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
@@ -232,6 +278,8 @@ describe('Dashboard', () => {
         id: 1,
         name: 'ERP Administrator',
         email: 'admin@foodlab.test',
+        roles: ['superadmin'],
+        permissions: ['menu.cfo.perusahaan'],
       },
     });
     const queryClient = new QueryClient({
@@ -258,12 +306,15 @@ describe('Dashboard', () => {
     );
   });
 
-  it('redirects non-admin users away from the standalone master modal', async () => {
+  it('redirects users without strict company access away from the master modal', async () => {
     vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
       data: {
         id: 2,
         name: 'Regular User',
         email: 'user@foodlab.test',
+        role: 'admin',
+        roles: ['superadmin'],
+        permissions: [],
       },
     });
     const queryClient = new QueryClient({
@@ -283,5 +334,91 @@ describe('Dashboard', () => {
       expect(screen.getByTestId('current-path')).toHaveTextContent('/404');
     });
     expect(screen.queryByTestId('master-modal-card')).not.toBeInTheDocument();
+    expect(apiClient.fetchCompanies).not.toHaveBeenCalled();
+  });
+
+  it('only loads the active user or role management tab for an authorized superadmin', async () => {
+    const user = userEvent.setup();
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 3,
+        name: 'Super Admin',
+        email: 'superadmin@foodlab.test',
+        roles: ['superadmin'],
+        permissions: ['menu.cho.kelola_user', 'menu.cho.kelola_role'],
+      },
+    });
+    vi.mocked(apiClient.fetchChoUsers).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+    vi.mocked(apiClient.fetchChoRoles).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+    vi.mocked(apiClient.fetchChoPermissions).mockResolvedValue({ data: [] });
+    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
+      data: [{ id: 7, name: 'FoodLab Header Company', series: 1 }],
+      meta: { count: 1 },
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/dashboard/admin/user-roles']}>
+        <QueryClientProvider client={queryClient}>
+          <CurrentPath />
+          <Dashboard />
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByTestId('admin-user-role-page')).toBeInTheDocument();
+    expect(await screen.findByTestId('dashboard-series-tab-1')).toBeInTheDocument();
+    expect(await screen.findByTestId('dashboard-company-tab-7')).toBeInTheDocument();
+    expect(await screen.findByTestId('manajemen-user-form')).toBeInTheDocument();
+    expect(apiClient.fetchChoUsers).toHaveBeenCalledOnce();
+    expect(apiClient.fetchChoRoles).toHaveBeenCalledOnce();
+    expect(apiClient.fetchChoPermissions).not.toHaveBeenCalled();
+    expect(apiClient.fetchCompanies).toHaveBeenCalledOnce();
+    expect(apiClient.fetchErpModules).not.toHaveBeenCalled();
+
+    await user.click(screen.getByTestId('admin-role-management-tab'));
+    expect(await screen.findByTestId('manajemen-role-form')).toBeInTheDocument();
+    expect(apiClient.fetchChoPermissions).toHaveBeenCalledOnce();
+  });
+
+  it('blocks the user and role management route without its superadmin permission', async () => {
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 4,
+        name: 'Regular User',
+        email: 'user@foodlab.test',
+        roles: ['superadmin'],
+        permissions: [],
+      },
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/dashboard/admin/user-roles']}>
+        <QueryClientProvider client={queryClient}>
+          <CurrentPath />
+          <Dashboard />
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('current-path')).toHaveTextContent('/404');
+    });
+    expect(apiClient.fetchChoUsers).not.toHaveBeenCalled();
+    expect(apiClient.fetchChoRoles).not.toHaveBeenCalled();
+    expect(apiClient.fetchChoPermissions).not.toHaveBeenCalled();
+    expect(apiClient.fetchCompanies).not.toHaveBeenCalled();
+    expect(apiClient.fetchErpModules).not.toHaveBeenCalled();
   });
 });

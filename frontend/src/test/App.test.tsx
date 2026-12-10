@@ -205,6 +205,60 @@ describe('App ERP Main Menu integration', () => {
     ).toBeInTheDocument();
   });
 
+  it('fetches companies again after each login for the dashboard header', async () => {
+    window.localStorage.clear();
+    vi.mocked(apiClient.login).mockResolvedValue({
+      data: {
+        user: { id: 1, name: 'ERP Administrator', email: 'admin@foodlab.test' },
+        token: 'token-123',
+        token_type: 'Bearer',
+      },
+    });
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'ERP Administrator',
+        email: 'admin@foodlab.test',
+      },
+    });
+    vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
+      data: [{ id: 1, name: 'FoodLab Utama', series: 1 }],
+      meta: { count: 1 },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <CurrentPath />
+        <App />
+      </MemoryRouter>
+    );
+
+    const login = async () => {
+      fireEvent.change(screen.getByLabelText('Email'), {
+        target: { value: 'admin@foodlab.test' },
+      });
+      fireEvent.change(screen.getByLabelText('Kata Sandi'), {
+        target: { value: 'password' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Masuk' }));
+      await screen.findByTestId('dashboard-series-tab-1');
+    };
+
+    await login();
+    expect(apiClient.fetchCompanies).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keluar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ya, keluar' }));
+    await screen.findByLabelText('Email');
+
+    await login();
+    expect(apiClient.fetchCompanies).toHaveBeenCalledTimes(2);
+  });
+
   it('opens the flow simulator after login when development mode is enabled', async () => {
     window.localStorage.clear();
     vi.mocked(apiClient.login).mockResolvedValue({
