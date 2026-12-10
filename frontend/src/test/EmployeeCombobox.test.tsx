@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { EmployeeCombobox } from '../pages/menu/CHO/INPUT_PRESENSI/EmployeeCombobox';
+import { EmployeeCombobox } from '../modules/cho/EmployeeCombobox';
 
 const mocks = vi.hoisted(() => ({
   useInfiniteEmployeesQuery: vi.fn(),

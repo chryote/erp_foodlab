@@ -6,14 +6,14 @@ import App from '../App';
 import * as apiClient from '../api/client';
 import { clearActiveCompanyId } from '../lib/activeCompanyStorage';
 import { createAppQueryClient } from '../lib/cfoResources';
-import { DEFAULT_CDO_MODULE } from '../modules/CDO/CdoModuleCard';
-import { DEFAULT_CFO_MODULE } from '../modules/CFO/CfoModuleCard';
-import { DEFAULT_CHO_MODULE } from '../modules/CHO/ChoModuleCard';
-import { DEFAULT_CMO_MODULE } from '../modules/CMO/CmoModuleCard';
+import { DEFAULT_CDO_MODULE } from '../modules/cdo/CdoModuleCard';
+import { DEFAULT_CFO_MODULE } from '../modules/cfo/CfoModuleCard';
+import { DEFAULT_CHO_MODULE } from '../modules/cho/ChoModuleCard';
+import { DEFAULT_CMO_MODULE } from '../modules/cmo/CmoModuleCard';
 import {
   CPO_MENU_ITEMS,
   DEFAULT_CPO_MODULE,
-} from '../modules/CPO/CpoModuleCard';
+} from '../modules/cpo/CpoModuleCard';
 import { getDashboardMenuPage } from '../pages/menuPages';
 
 vi.mock('../api/client');
@@ -49,12 +49,12 @@ describe('CPO Input Packing menu deprecation', () => {
     ]);
     expect(
       getDashboardMenuPage(
-        '/dashboard/company/1/menu/CPO/INPUT_PACKING/master-packing'
+        '/cpo/1/master_packing'
       )
     ).toBeNull();
     expect(
       getDashboardMenuPage(
-        '/dashboard/company/1/menu/CPO/INPUT_PACKING/view-packing'
+        '/cpo/1/view_packing'
       )
     ).toBeNull();
 

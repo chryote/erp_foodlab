@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '../api/client';
-import { MasterItemCrudModal } from '../modules/CPO/MasterItemCrudModal';
+import { MasterItemCrudModal } from '../modules/cpo/MasterItemCrudModal';
 
 vi.mock('../api/client');
 

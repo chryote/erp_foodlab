@@ -120,7 +120,7 @@ describe('Dashboard', () => {
       'true'
     );
     expect(screen.getByTestId('current-path')).toHaveTextContent(
-      '/dashboard/company/3/menu/CFO/INPUT_MODAL/daftar-pemegang-saham'
+      '/cfo/3/daftar_kapital_perusahaan'
     );
     expect(getActiveCompanyId()).toBe(3);
 
@@ -134,7 +134,7 @@ describe('Dashboard', () => {
       'true'
     );
     expect(screen.getByTestId('current-path')).toHaveTextContent(
-      '/dashboard/company/3/menu/CFO/INPUT_MODAL/daftar-pemegang-saham'
+      '/cfo/3/daftar_kapital_perusahaan'
     );
     expect(getActiveCompanyId()).toBe(3);
     expect(apiClient.syncActiveCompany).not.toHaveBeenCalledWith(1);
@@ -163,7 +163,7 @@ describe('Dashboard', () => {
     await user.keyboard('{ArrowDown}{ArrowRight}{ArrowRight}{Enter}');
 
     expect(screen.getByTestId('current-path')).toHaveTextContent(
-      '/dashboard/company/1/menu/CFO/INPUT_MODAL/daftar-pemegang-saham'
+      '/cfo/1/daftar_kapital_perusahaan'
     );
     expect(await screen.findByTestId('view-modal-card')).toBeInTheDocument();
   });

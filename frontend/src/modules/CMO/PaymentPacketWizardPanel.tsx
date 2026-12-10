@@ -30,7 +30,7 @@ import {
   useWilayahCascadingResource,
 } from '@/lib/cmoResources';
 import { cn } from '@/lib/utils';
-import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
 import {
   OutletMapPicker,
   formatLatLngString,

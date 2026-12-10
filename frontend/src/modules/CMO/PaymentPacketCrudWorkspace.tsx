@@ -15,7 +15,7 @@ import {
   usePaymentPacketWizardResource,
 } from '@/lib/cmoResources';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
-import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
 import {
   PaymentPacketDetailModal,
   resolveLatestPacketInvoice,

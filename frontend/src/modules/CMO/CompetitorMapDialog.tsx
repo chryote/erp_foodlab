@@ -27,7 +27,7 @@ import {
   type GoogleMapsMap,
   type GoogleMapsMarker,
   type GoogleMapsNamespace,
-} from '@/modules/CMO/OutletMapPicker';
+} from '@/modules/cmo/OutletMapPicker';
 import type { CompetitorPlace } from './competitorAnalysisUtils';
 
 interface CompetitorMapDialogProps {

@@ -1,5 +1,5 @@
 import { useWilayahBoundaryQuery } from '@/lib/cmoResources'
-import { WilayahBoundaryMap } from '@/modules/CMO/WilayahBoundaryMap'
+import { WilayahBoundaryMap } from '@/modules/cmo/WilayahBoundaryMap'
 import type { WilayahLevel } from '@/api/client'
 
 export interface MarketPotentialMapOutlet {
