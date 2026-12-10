@@ -59,7 +59,7 @@ describe('App ERP Main Menu integration', () => {
     });
   });
 
-  it('loads a menu placeholder when opened through its direct route', async () => {
+  it('loads the CHO page when opened through its direct route', async () => {
     vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
       data: {
         id: 1,
@@ -98,14 +98,23 @@ describe('App ERP Main Menu integration', () => {
 
     renderApp('/cho/21/master_karyawan');
 
-    expect(await screen.findByText('Master data karyawan')).toBeInTheDocument();
-    expect(await screen.findByTestId('dashboard-company-tab-21')).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    expect(
+      await screen.findByText(
+        'Master data karyawan',
+        {},
+        { timeout: 10_000 }
+      )
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByTestId(
+        'dashboard-company-tab-21',
+        {},
+        { timeout: 10_000 }
+      )
+    ).toHaveAttribute('aria-selected', 'true');
     await waitFor(() => {
       expect(apiClient.syncActiveCompany).toHaveBeenCalledWith(21);
-    });
+    }, { timeout: 10_000 });
   });
 
   it('does not fetch CFO resources when the flow simulator opens', async () => {

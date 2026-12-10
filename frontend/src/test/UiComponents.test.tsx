@@ -1,3 +1,4 @@
+import { createRef } from 'react';
 import {
   act,
   render,
@@ -25,6 +26,18 @@ import {
 import { initializeTheme } from '@/lib/theme';
 
 describe('Reusable UI Components (src/components/ui)', () => {
+  it('forwards Button refs to the native button element', () => {
+    const buttonRef = createRef<HTMLButtonElement>();
+
+    render(
+      <Button ref={buttonRef} variant="primary">
+        Ref target
+      </Button>
+    );
+
+    expect(buttonRef.current).toBe(screen.getByRole('button', { name: 'Ref target' }));
+  });
+
   it('renders ModuleLauncherCard with text-only title and compact 50% smaller height', () => {
     const onClick = vi.fn();
     render(
