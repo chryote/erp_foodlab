@@ -294,6 +294,126 @@ describe('competitor analysis', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('opens the country map with all province pins from the province total row', async () => {
+    vi.stubEnv('VITE_GOOGLE_MAP_API_KEY', 'test-google-key');
+    apiMocks.savedPlacesByCompetitor.set(1, [
+      {
+        id: 501,
+        competitor_id: 1,
+        google_place_id: 'west-java-cafe',
+        name: 'Cafe Rival Bandung',
+        address: 'Bandung',
+        latitude: -6.9,
+        longitude: 107.6,
+        rating: 4.5,
+        user_ratings_total: 10,
+        business_status: 'OPERATIONAL',
+        price_level: null,
+        open_now: null,
+        weekday_hours: [],
+        plus_code: null,
+        types: ['cafe'],
+        maps_url: null,
+        provinsi_name: 'Jawa Barat',
+        kabupaten_name: 'Kota Bandung',
+        kecamatan_name: 'Coblong',
+        kelurahan_name: 'Dago',
+      },
+      {
+        id: 502,
+        competitor_id: 1,
+        google_place_id: 'jakarta-cafe',
+        name: 'Cafe Rival Jakarta',
+        address: 'Jakarta',
+        latitude: -6.2,
+        longitude: 106.8,
+        rating: 4.2,
+        user_ratings_total: 8,
+        business_status: 'OPERATIONAL',
+        price_level: null,
+        open_now: null,
+        weekday_hours: [],
+        plus_code: null,
+        types: ['cafe'],
+        maps_url: null,
+        provinsi_name: 'DKI Jakarta',
+        kabupaten_name: 'Jakarta Selatan',
+        kecamatan_name: 'Kebayoran Baru',
+        kelurahan_name: 'Senayan',
+      },
+    ]);
+
+    class CountryMap {
+      setCenter = vi.fn();
+      setZoom = vi.fn();
+      fitBounds = vi.fn();
+
+      constructor(_container: HTMLElement, _options: object) {}
+    }
+    class CountryBounds {
+      extend = vi.fn();
+    }
+    class CountryMarker {
+      static instances: CountryMarker[] = [];
+      setMap = vi.fn();
+
+      constructor(
+        readonly options: {
+          position: { lat: number; lng: number };
+          title?: string;
+        }
+      ) {
+        CountryMarker.instances.push(this);
+      }
+
+      addListener = vi.fn();
+    }
+    CountryMarker.instances = [];
+    Object.defineProperty(window, 'google', {
+      configurable: true,
+      value: {
+        maps: {
+          Map: CountryMap,
+          Marker: CountryMarker,
+          LatLngBounds: CountryBounds,
+        },
+      },
+    });
+
+    renderWithQuery(
+      <CompetitorAnalysis
+        provinces={[
+          province(1, '32', 'Jawa Barat', 'Jawa'),
+          province(2, '31', 'DKI Jakarta', 'Jawa'),
+        ]}
+      />
+    );
+    await waitFor(() => expect(apiMocks.fetchCompetitors).toHaveBeenCalled());
+    const input = screen.getByLabelText('Nama kompetitor');
+    fireEvent.change(input, { target: { value: 'Cafe Rival' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cari kompetitor' }));
+
+    const provinceTable = await screen.findByTestId('competitor-provinsi-scroll');
+    const countryMapButton = within(provinceTable).getByRole('button', {
+      name: 'Tampilkan peta seluruh Indonesia',
+    });
+    expect(countryMapButton).toHaveClass('bg-secondary');
+    expect(countryMapButton.closest('th')).toHaveClass('!bg-lime-100');
+    fireEvent.click(countryMapButton);
+
+    const mapDialog = screen.getByRole('dialog', {
+      name: 'Peta kompetitor — Seluruh Indonesia',
+    });
+    expect(mapDialog).toHaveTextContent('Cafe Rival Bandung');
+    expect(mapDialog).toHaveTextContent('Cafe Rival Jakarta');
+    expect(mapDialog).toHaveTextContent('2 lokasi');
+    await waitFor(() => expect(CountryMarker.instances).toHaveLength(2));
+    expect(CountryMarker.instances.map((marker) => marker.options.position)).toEqual([
+      { lat: -6.9, lng: 107.6 },
+      { lat: -6.2, lng: 106.8 },
+    ]);
+  });
+
   it('iterates over provinces, shows progress, and counts outlets at each region level', async () => {
     vi.stubEnv('VITE_GOOGLE_MAP_API_KEY', 'test-google-key');
     const fetchApi = vi.fn(
@@ -421,11 +541,11 @@ describe('competitor analysis', () => {
     expect(actionsHeader).toHaveAttribute('rowspan', '1');
     const headerRows = within(provinceTable).getAllByRole('row').slice(0, 2);
     expect(within(headerRows[1]).getAllByRole('columnheader')).toHaveLength(3);
-    expect(
-      within(headerRows[1])
-        .getAllByRole('columnheader')[2]
-        .querySelector('span')
-    ).toHaveClass('text-center');
+    const countryMapButton = within(headerRows[1]).getByRole('button', {
+      name: 'Tampilkan peta seluruh Indonesia',
+    });
+    expect(countryMapButton).toHaveClass('bg-secondary');
+    expect(countryMapButton.closest('th')).toHaveClass('!bg-lime-100');
     expect(
       within(headerRows[1]).getAllByRole('columnheader')[2]
     ).toHaveClass('!bg-lime-100');

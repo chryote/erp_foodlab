@@ -148,6 +148,7 @@ function RegionResultsTable({
   selectedName,
   emptyMessage,
   onShowMap,
+  onShowCountryMap,
   onRowClick,
 }: {
   level: CompetitorRegionLevel;
@@ -155,6 +156,7 @@ function RegionResultsTable({
   selectedName: string | null;
   emptyMessage: string;
   onShowMap: (row: CompetitorRegionRow) => void;
+  onShowCountryMap?: () => void;
   onRowClick: (row: CompetitorRegionRow) => void;
 }) {
   const total = rows.reduce((sum, row) => sum + row.total, 0);
@@ -193,7 +195,22 @@ function RegionResultsTable({
     {
       key: 'actions',
       header: 'Aksi',
-      summary: <span className="block text-center" />,
+      summary: onShowCountryMap ? (
+        <div className="-mx-2 flex h-10 items-center justify-center">
+          <Button
+            type="button"
+            variant="secondary"
+            className="m-0 h-5 w-5 shrink-0 p-0"
+            aria-label="Tampilkan peta seluruh Indonesia"
+            title="Tampilkan peta seluruh Indonesia"
+            onClick={onShowCountryMap}
+          >
+            <MapPinned className="h-3 w-3" aria-hidden="true" />
+          </Button>
+        </div>
+      ) : (
+        <span className="block text-center" />
+      ),
       sticky: true,
       render: (row) => {
         return (
@@ -810,6 +827,15 @@ export function CompetitorAnalysis({
                 selectedName={selectedName}
                 emptyMessage={emptyMessage}
                 onShowMap={(row) => handleShowMap(level, row, locationPath)}
+                onShowCountryMap={
+                  level === 'provinsi'
+                    ? () =>
+                        setMapSelection({
+                          locationPath: ['Seluruh Indonesia'],
+                          places,
+                        })
+                    : undefined
+                }
                 onRowClick={(row) => {
                   if (level === 'provinsi') {
                     setSelectedProvince(row.name);
