@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import CdoPages from '../pages/menu/CDO/cdoPages';
-import { CMOOverviewPage } from '../pages/menu/CMO/cmoPages';
-import CfoArusKasPage from '../pages/menu/CFO/ARUS_KAS/direct';
+import CdoPages from '../modules/cdo/pages/overview';
+import { CMOOverviewPage } from '../modules/cmo/pages/overview';
+import CfoArusKasPage from '../modules/cfo/pages/arus_kas';
 
 describe('New flow page card headers', () => {
   it('uses the new CDO and CMO overview titles', () => {

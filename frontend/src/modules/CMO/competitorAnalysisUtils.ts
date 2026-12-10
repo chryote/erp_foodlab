@@ -7,7 +7,7 @@ import {
   searchGooglePlacesNew,
   type GooglePlaceAddressComponent,
   type GooglePlacesNewResult,
-} from '@/modules/CMO/OutletMapPicker';
+} from '@/modules/cmo/OutletMapPicker';
 
 export type CompetitorRegionLevel =
   | 'provinsi'

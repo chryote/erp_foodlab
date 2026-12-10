@@ -3,12 +3,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import App from '../App';
 import * as apiClient from '../api/client';
-import { DEFAULT_CFO_MODULE } from '../modules/CFO/CfoModuleCard';
-import { DEFAULT_CHO_MODULE } from '../modules/CHO/ChoModuleCard';
-import { DEFAULT_CPO_MODULE } from '../modules/CPO/CpoModuleCard';
-import { DEFAULT_CDO_MODULE } from '../modules/CDO/CdoModuleCard';
-import { DEFAULT_CMO_MODULE } from '../modules/CMO/CmoModuleCard';
-import { formatCurrentMonthDateRange } from '../modules/CFO/ViewOperasionalModal';
+import { DEFAULT_CFO_MODULE } from '../modules/cfo/CfoModuleCard';
+import { DEFAULT_CHO_MODULE } from '../modules/cho/ChoModuleCard';
+import { DEFAULT_CPO_MODULE } from '../modules/cpo/CpoModuleCard';
+import { DEFAULT_CDO_MODULE } from '../modules/cdo/CdoModuleCard';
+import { DEFAULT_CMO_MODULE } from '../modules/cmo/CmoModuleCard';
+import { formatCurrentMonthDateRange } from '../modules/cfo/ViewOperasionalModal';
 
 vi.mock('../api/client');
 
@@ -63,8 +63,9 @@ describe('App ERP Main Menu integration', () => {
     vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
       data: {
         id: 1,
-        name: 'ERP Administrator',
+        name: 'Authorized User',
         email: 'admin@foodlab.test',
+        permissions: ['menu.cho.master_karyawan'],
       },
     });
     vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
@@ -96,7 +97,7 @@ describe('App ERP Main Menu integration', () => {
       meta: { count: 0 },
     });
 
-    renderApp('/dashboard/company/21/menu/CHO/INPUT_SDM/master-data-karyawan');
+    renderApp('/cho/21/master_karyawan');
 
     expect(await screen.findByText('Master data karyawan')).toBeInTheDocument();
     expect(await screen.findByTestId('dashboard-company-tab-21')).toHaveAttribute(
@@ -106,6 +107,37 @@ describe('App ERP Main Menu integration', () => {
     await waitFor(() => {
       expect(apiClient.syncActiveCompany).toHaveBeenCalledWith(21);
     });
+  });
+
+  it('does not load company or menu data for a direct route denied by permissions', async () => {
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 2,
+        name: 'Restricted User',
+        email: 'user@foodlab.test',
+        permissions: [],
+      },
+    });
+    vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+
+    renderApp(
+      '/cfo/21/master_operasional'
+    );
+
+    await waitFor(() => {
+      expect(apiClient.fetchCurrentUser).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByText('Error 404')).toBeInTheDocument();
+    expect(apiClient.fetchCompanies).not.toHaveBeenCalled();
+    expect(apiClient.fetchCfoEnums).not.toHaveBeenCalled();
+    expect(apiClient.fetchCapitalCompanies).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseCategories).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseTypes).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseItems).not.toHaveBeenCalled();
+    expect(apiClient.fetchCompanyAssets).not.toHaveBeenCalled();
   });
 
   it('redirects to the login page after logout', async () => {
@@ -323,6 +355,12 @@ describe('App ERP Main Menu integration', () => {
       expect(apiClient.fetchErpModules).toHaveBeenCalledTimes(1);
       expect(apiClient.fetchCompanies).toHaveBeenCalledTimes(1);
     });
+    expect(apiClient.fetchCfoEnums).not.toHaveBeenCalled();
+    expect(apiClient.fetchCapitalCompanies).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseCategories).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseTypes).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseItems).not.toHaveBeenCalled();
+    expect(apiClient.fetchCompanyAssets).not.toHaveBeenCalled();
 
     const companyTab1 = await screen.findByTestId('company-tab-1');
     expect(companyTab1).toHaveAttribute('aria-selected', 'false');

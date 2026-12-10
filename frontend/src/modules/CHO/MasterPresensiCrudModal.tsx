@@ -19,13 +19,13 @@ import {
   getDefaultHolidayDate,
   HolidayToolbar,
   parseHolidayPayload,
-} from '@/modules/CHO/holidayMaster';
+} from '@/modules/cho/holidayMaster';
 import {
   createShiftScheduleFields,
   parseShiftSchedulePayload,
-} from '@/modules/CHO/shiftScheduleHelpers';
+} from '@/modules/cho/shiftScheduleHelpers';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
-import { EmployeeCombobox } from '@/pages/menu/CHO/INPUT_PRESENSI/EmployeeCombobox';
+import { EmployeeCombobox } from '@/modules/cho/EmployeeCombobox';
 
 export type MasterPresensiTabKey = 'shift' | 'assignment' | 'holiday';
 

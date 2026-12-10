@@ -343,6 +343,23 @@ export function useErpModulesQuery() {
   };
 }
 
+export function useCompaniesQuery(enabled = true) {
+  const query = useQuery<Company[]>({
+    queryKey: cfoQueryKeys.companies,
+    queryFn: async () => {
+      const response = await fetchCompanies();
+      return response?.data ?? [];
+    },
+    enabled,
+  });
+
+  return {
+    companies: query.data ?? [],
+    loading: query.isLoading,
+    error: getErrorMessage(query.error, 'Gagal memuat data perusahaan.'),
+  };
+}
+
 export function useCfoEnumsResource(enabled = true) {
   const enumsQuery = useQuery<CfoEnums>({
     queryKey: cfoQueryKeys.enums,

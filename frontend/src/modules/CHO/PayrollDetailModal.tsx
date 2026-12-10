@@ -1,7 +1,7 @@
 import React, { useMemo, useRef } from 'react';
 import type { Company, PayrollWorkspaceRow } from '@/api/client';
 import { Badge, Button, Modal } from '@/components/ui';
-import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
 import {
   computePayrollDetailBreakdown,
   formatBirthDateId,

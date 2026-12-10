@@ -18,7 +18,7 @@ import {
 } from '@/components/ui';
 import { usePayrollWorkspaceResource } from '@/lib/choResources';
 import { cn } from '@/lib/utils';
-import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
 import { computePph21Preview } from './payrollCalculations';
 import { PayrollDetailModal } from './PayrollDetailModal';
 

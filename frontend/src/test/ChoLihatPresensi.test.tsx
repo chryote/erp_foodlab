@@ -7,15 +7,17 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Suspense } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '../api/client';
+import { PageSkeleton } from '../components/PageSkeleton';
 import { getDashboardMenuPage } from '../pages/menuPages';
 
 vi.mock('../api/client');
 
 const route =
-  '/dashboard/company/1/menu/CHO/INPUT_PRESENSI/lihat-presensi';
+  '/cho/1/view_presensi';
 const companies: apiClient.Company[] = [
   { id: 1, name: 'PT Slaras Nusa Foodlab', series: 1 },
 ];
@@ -52,7 +54,7 @@ class TestResizeObserver implements ResizeObserver {
   disconnect() {}
 }
 
-function renderPage() {
+async function renderPage() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -61,18 +63,24 @@ function renderPage() {
     throw new Error('Lihat Presensi route did not resolve to a page.');
   }
 
-  return render(
+  const result = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[route]}>
         <Routes>
           <Route
-            path="/dashboard/company/:companyId/menu/CHO/INPUT_PRESENSI/lihat-presensi"
-            element={<MenuPage />}
+            path="/cho/:companyId/view_presensi"
+            element={
+              <Suspense fallback={<PageSkeleton />}>
+                <MenuPage />
+              </Suspense>
+            }
           />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
   );
+  await screen.findByTestId('cho-presensi-view', {}, { timeout: 10000 });
+  return result;
 }
 
 describe('CHO Lihat Presensi page', () => {
@@ -144,7 +152,13 @@ describe('CHO Lihat Presensi page', () => {
   });
 
   it('resolves the route, renders the monthly attendance matrix, and lazy-loads more rows', async () => {
-    renderPage();
+    const pageReady = renderPage();
+    const loadingSkeleton = screen.getByRole('status', {
+      name: 'Memuat halaman',
+    });
+    expect(loadingSkeleton).toHaveAttribute('aria-busy', 'true');
+    expect(loadingSkeleton.querySelector('.border, .bg-card')).toBeNull();
+    await pageReady;
 
     expect(await screen.findByTestId('cho-presensi-view')).toBeInTheDocument();
     expect(screen.getByText('Presensi Karyawan')).toBeInTheDocument();
@@ -256,10 +270,10 @@ describe('CHO Lihat Presensi page', () => {
     expect(
       await screen.findByTestId('presensi-employee-row-111')
     ).toBeInTheDocument();
-  });
+  }, 15000);
 
   it('updates attendance date filters when navigating to another month', async () => {
-    renderPage();
+    await renderPage();
 
     expect(await screen.findByTestId('presensi-status-101-1')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('presensi-previous-month'));
@@ -275,7 +289,7 @@ describe('CHO Lihat Presensi page', () => {
   });
 
   it('collapses the employee column and floats a selected name without resizing its row', async () => {
-    renderPage();
+    await renderPage();
 
     const columnToggle = await screen.findByTestId(
       'presensi-toggle-employee-column'
@@ -338,7 +352,7 @@ describe('CHO Lihat Presensi page', () => {
   });
 
   it('opens a daily detail modal from attendance cells, including unrecorded days', async () => {
-    renderPage();
+    await renderPage();
 
     fireEvent.click(await screen.findByTestId('presensi-day-cell-101-1'));
 
@@ -383,7 +397,7 @@ describe('CHO Lihat Presensi page', () => {
   });
 
   it('opens a monthly recap using server-filtered attendance for the selected month', async () => {
-    renderPage();
+    await renderPage();
 
     fireEvent.click(await screen.findByTestId('presensi-recap-button-101'));
 
@@ -480,7 +494,7 @@ describe('CHO Lihat Presensi page', () => {
       meta: { count: 1, last_page: 1 },
     });
 
-    renderPage();
+    await renderPage();
 
     // Sunday defaults to Libur
     expect(
@@ -557,7 +571,7 @@ describe('CHO Lihat Presensi page', () => {
       meta: { count: 1 },
     });
 
-    renderPage();
+    await renderPage();
 
     // Employee 101 (Mon-Fri) has Saturday defaulted to Libur
     expect(

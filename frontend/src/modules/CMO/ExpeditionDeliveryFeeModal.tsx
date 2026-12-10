@@ -23,11 +23,11 @@ import {
 } from '@/lib/cmoResources';
 import { getApiErrorMessage } from '@/lib/apiErrors';
 import { useDebouncedSearch, useDebouncedValue } from '@/lib/useDebouncedValue';
-import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
 import {
   WilayahCombobox,
   type WilayahOption,
-} from '@/pages/menu/CPO/MASTER_EKSPEDISI/WilayahCombobox';
+} from '@/modules/cpo/WilayahCombobox';
 
 export interface ExpeditionDeliveryFeeModalProps {
   expedition: Expedition | null;

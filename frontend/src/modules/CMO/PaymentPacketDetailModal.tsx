@@ -1,7 +1,7 @@
 import React from 'react';
 import type { PaymentPacket, PaymentPacketInvoice } from '@/api/client';
 import { Badge, Button, Modal } from '@/components/ui';
-import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
 import { ContractSigningLinkCard } from './PaymentPacketInvoiceModal';
 
 export interface PaymentPacketDetailModalProps {

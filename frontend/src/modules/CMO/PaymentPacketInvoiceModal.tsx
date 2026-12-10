@@ -14,7 +14,7 @@ import {
   Modal,
   SummaryBanner,
 } from '@/components/ui';
-import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { formatCapitalIdr } from '@/modules/cfo/CapitalCompanyCrudModal';
 import {
   resolveLatestPacketInvoice,
   resolvePackageOwnerName,

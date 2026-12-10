@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import CmoAnalisisPotensiPage from '@/pages/menu/CMO/ANALISIS_POTENSI/direct';
+import CmoAnalisisPotensiPage from '@/modules/cmo/pages/analisis_potensi';
 import { formatWilayahShorthand } from '@/lib/utils';
 import { setTheme } from '@/lib/theme';
-import { compareIslandGroupLabels } from '@/modules/CMO/islandGroupUtils';
+import { compareIslandGroupLabels } from '@/modules/cmo/islandGroupUtils';
 
 const queryMocks = vi.hoisted(() => ({
   provinceCalls: [] as unknown[][],
@@ -146,7 +146,7 @@ vi.mock('@/lib/cmoResources', () => ({
   }),
 }));
 
-vi.mock('@/modules/CMO/WilayahBoundaryMap', () => ({
+vi.mock('@/modules/cmo/WilayahBoundaryMap', () => ({
   WilayahBoundaryMap: ({
     activeBoundary,
   }: {
