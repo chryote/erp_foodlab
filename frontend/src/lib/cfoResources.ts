@@ -416,6 +416,9 @@ export function useCompanyCrudResource(enabled = true) {
         queryKey: cfoQueryKeys.capitalCompanies,
       });
       void queryClient.invalidateQueries({
+        queryKey: ['cho', 'users'],
+      });
+      void queryClient.invalidateQueries({
         queryKey: cfoQueryKeys.expenseCategories,
       });
       void queryClient.invalidateQueries({
@@ -442,6 +445,9 @@ export function useCompanyCrudResource(enabled = true) {
       void queryClient.invalidateQueries({ queryKey: cfoQueryKeys.companies });
       void queryClient.invalidateQueries({
         queryKey: cfoQueryKeys.capitalCompanies,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['cho', 'users'],
       });
       void queryClient.invalidateQueries({
         queryKey: cfoQueryKeys.expenseCategories,
@@ -600,6 +606,9 @@ export function useStakeholderCrudResource(
       void queryClient.invalidateQueries({
         queryKey: cfoQueryKeys.capitalCompanies,
       });
+      void queryClient.invalidateQueries({
+        queryKey: ['cho', 'users'],
+      });
     },
   });
 
@@ -626,6 +635,9 @@ export function useStakeholderCrudResource(
       void queryClient.invalidateQueries({
         queryKey: cfoQueryKeys.capitalCompanies,
       });
+      void queryClient.invalidateQueries({
+        queryKey: ['cho', 'users'],
+      });
     },
   });
 
@@ -641,6 +653,9 @@ export function useStakeholderCrudResource(
       );
       void queryClient.invalidateQueries({
         queryKey: cfoQueryKeys.capitalCompanies,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['cho', 'users'],
       });
     },
   });

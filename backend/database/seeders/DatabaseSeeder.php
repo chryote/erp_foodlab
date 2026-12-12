@@ -62,6 +62,7 @@ use App\Models\Provinsi;
 use App\Models\TaxStatus;
 use App\Models\User;
 use App\Models\WhatsAppMessage;
+use App\Modules\CFO\Services\CapitalCompanyService;
 use App\Modules\CHO\Services\PayrollItemService;
 use App\Modules\CMO\Services\ExpeditionDeliveryFeeService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -153,6 +154,9 @@ class DatabaseSeeder extends Seeder
 
         $admin = $existingByEmail->get('admin@foodlab.test') ?? new User(['email' => 'admin@foodlab.test']);
         $admin->name = 'ERP Administrator';
+        if (! $admin->exists || trim((string) $admin->username) === '') {
+            $admin->username = 'erp';
+        }
         if (! $admin->exists) {
             $admin->password = $hashedPassword;
         }
@@ -169,6 +173,9 @@ class DatabaseSeeder extends Seeder
             /** @var User $user */
             $user = $existingByEmail->get($email) ?? new User(['email' => $email]);
             $user->name = sprintf('FoodLab Staff %03d', $i);
+            if (! $user->exists || trim((string) $user->username) === '') {
+                $user->username = sprintf('foodlab%03d', $i);
+            }
             if (! $user->exists) {
                 $user->password = $hashedPassword;
             }
@@ -254,6 +261,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedCapital(EloquentCollection $companies): void
     {
+        $capitalService = app(CapitalCompanyService::class);
         $existingByKey = CapitalCompany::query()
             ->withTrashed()
             ->get()
@@ -264,16 +272,29 @@ class DatabaseSeeder extends Seeder
                 $stakeholderName = $i === 0 ? 'Rian' : sprintf('Pemegang Saham %03d', $i + 1);
                 $capital = $index === 0 ? 250000000.0 : 100000000.0 + (($i + 1) * 2500000.0);
 
-                /** @var CapitalCompany $record */
-                $record = $existingByKey->get($company->id.'|'.$stakeholderName) ?? new CapitalCompany([
-                    'company_id' => $company->id,
-                    'stakeholder_name' => $stakeholderName,
-                ]);
+                /** @var CapitalCompany|null $record */
+                $record = $existingByKey->get($company->id.'|'.$stakeholderName);
+                if ($record === null) {
+                    $capitalService->createCapitalCompany([
+                        'company_id' => $company->id,
+                        'stakeholder_name' => $stakeholderName,
+                        'capital' => $capital,
+                    ]);
+
+                    continue;
+                }
+
                 $record->capital = $capital;
                 $record->deleted_at = null;
                 $record->save();
-            }
 
+                if ($record->user_id === null) {
+                    $capitalService->updateCapitalCompany($record, [
+                        'stakeholder_name' => $stakeholderName,
+                        'capital' => $capital,
+                    ]);
+                }
+            }
         }
     }
 

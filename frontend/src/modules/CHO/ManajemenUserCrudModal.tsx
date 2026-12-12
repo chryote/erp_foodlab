@@ -18,6 +18,14 @@ import {
   isSuperAdminUser,
 } from '@/lib/permissions';
 
+function deriveUsernameFromName(rawName: string): string {
+  const normalized = rawName.trim().replace(/\s+/g, ' ');
+  if (!normalized) {
+    return '';
+  }
+  return (normalized.split(' ')[0] ?? '').toLowerCase();
+}
+
 export interface ManajemenUserCrudModalProps {
   isOpen: boolean;
   currentUser?: AuthUser | null;
@@ -27,12 +35,23 @@ export interface ManajemenUserCrudModalProps {
 type PendingAction =
   | {
       type: 'create';
-      payload: { name: string; email: string; roles: string[]; password?: string };
+      payload: {
+        name: string;
+        username?: string;
+        email?: string | null;
+        roles: string[];
+        password?: string;
+      };
     }
   | {
       type: 'update';
       id: number;
-      payload: { name: string; email: string; roles: string[] };
+      payload: {
+        name: string;
+        username: string;
+        email?: string | null;
+        roles: string[];
+      };
     }
   | { type: 'password'; id: number; userName: string; password: string }
   | { type: 'delete'; id: number; userName: string };
@@ -57,6 +76,9 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
   const actorIsSuperAdmin = isSuperAdminUser(currentUser);
 
   const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
+  const [isUsernameManuallyEdited, setIsUsernameManuallyEdited] =
+    useState(false);
   const [email, setEmail] = useState('');
   const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
   const [passwordInput, setPasswordInput] = useState('');
@@ -76,6 +98,8 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
 
   const resetForm = () => {
     setName('');
+    setUsername('');
+    setIsUsernameManuallyEdited(false);
     setEmail('');
     setSelectedRoles([]);
     setPasswordInput('');
@@ -106,11 +130,18 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
         r.toLowerCase().includes(q)
       );
       const empMatch = user.employee?.name?.toLowerCase().includes(q);
+      const stakeholderMatch = (user.capital_companies ?? []).some(
+        (cap) =>
+          cap.stakeholder_name.toLowerCase().includes(q) ||
+          Boolean(cap.company?.name?.toLowerCase().includes(q))
+      );
       return (
         user.name.toLowerCase().includes(q) ||
-        user.email.toLowerCase().includes(q) ||
+        (user.username ?? '').toLowerCase().includes(q) ||
+        (user.email ?? '').toLowerCase().includes(q) ||
         roleMatch ||
-        Boolean(empMatch)
+        Boolean(empMatch) ||
+        stakeholderMatch
       );
     });
   }, [users, search]);
@@ -134,20 +165,31 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
     e.preventDefault();
     setFormError(null);
     const trimmedName = name.trim();
+    const trimmedUsername = username.trim().toLowerCase();
     const trimmedEmail = email.trim().toLowerCase();
 
-    if (!trimmedName || !trimmedEmail) {
-      setFormError('Nama pengguna dan email wajib diisi.');
+    if (!trimmedName) {
+      setFormError('Nama pengguna wajib diisi.');
+      return;
+    }
+
+    if (trimmedUsername && /\s/.test(trimmedUsername)) {
+      setFormError('Username tidak boleh mengandung spasi.');
       return;
     }
 
     if (editingUser) {
+      if (!trimmedUsername) {
+        setFormError('Username wajib diisi.');
+        return;
+      }
       setPendingAction({
         type: 'update',
         id: editingUser.id,
         payload: {
           name: trimmedName,
-          email: trimmedEmail,
+          username: trimmedUsername,
+          email: trimmedEmail || null,
           roles: selectedRoles,
         },
       });
@@ -164,7 +206,8 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
       type: 'create',
       payload: {
         name: trimmedName,
-        email: trimmedEmail,
+        ...(trimmedUsername ? { username: trimmedUsername } : {}),
+        email: trimmedEmail || null,
         roles: selectedRoles,
         ...(actorIsSuperAdmin && trimmedPassword
           ? { password: trimmedPassword }
@@ -228,7 +271,9 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
     setFormError(null);
     setEditingUser(user);
     setName(user.name);
-    setEmail(user.email);
+    setUsername(user.username ?? deriveUsernameFromName(user.name));
+    setIsUsernameManuallyEdited(true);
+    setEmail(user.email ?? '');
     setSelectedRoles(user.roles ?? []);
     setPasswordInput('');
   };
@@ -247,29 +292,55 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
       render: (row) => (
         <div>
           <span className="block font-medium text-foreground">{row.name}</span>
-          <span className="block text-xs text-muted-foreground">{row.email}</span>
+          {row.username && (
+            <span className="block font-mono text-xs text-primary">
+              @{row.username}
+            </span>
+          )}
+          <span className="block text-xs text-muted-foreground">
+            {row.email ?? 'Belum ada email'}
+          </span>
         </div>
       ),
     },
     {
       key: 'employee',
-      header: 'Data Karyawan',
-      render: (row) =>
-        row.employee ? (
-          <div className="text-xs">
-            <Badge variant="ok">Karyawan</Badge>
-            <span className="mt-1 block font-medium text-foreground">
-              {row.employee.name}
-            </span>
-            {row.employee.employee_position?.name && (
-              <span className="block text-muted-foreground">
-                {row.employee.employee_position.name}
+      header: 'Relasi Akun',
+      render: (row) => {
+        if (row.employee) {
+          return (
+            <div className="text-xs">
+              <Badge variant="ok">Karyawan</Badge>
+              <span className="mt-1 block font-medium text-foreground">
+                {row.employee.name}
               </span>
-            )}
-          </div>
-        ) : (
-          <Badge variant="neutral">Akun Sistem</Badge>
-        ),
+              {row.employee.employee_position?.name && (
+                <span className="block text-muted-foreground">
+                  {row.employee.employee_position.name}
+                </span>
+              )}
+            </div>
+          );
+        }
+
+        if ((row.capital_companies ?? []).length > 0) {
+          return (
+            <div className="text-xs">
+              <Badge variant="ok">Pemegang Saham</Badge>
+              {(row.capital_companies ?? []).map((cap) => (
+                <span
+                  key={cap.id}
+                  className="mt-1 block text-muted-foreground"
+                >
+                  {cap.company?.name ?? `Perusahaan #${cap.company_id}`}
+                </span>
+              ))}
+            </div>
+          );
+        }
+
+        return <Badge variant="neutral">Akun Sistem</Badge>;
+      },
     },
     {
       key: 'roles',
@@ -327,7 +398,10 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
                 Ubah Password
               </Button>
             )}
-            {canEditTarget && currentUser?.id !== row.id && !row.employee && (
+            {canEditTarget &&
+              currentUser?.id !== row.id &&
+              !row.employee &&
+              (row.capital_companies ?? []).length === 0 && (
               <Button
                 variant="ghost"
                 className="h-7 px-2.5 py-1 text-xs"
@@ -425,19 +499,37 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
                 labelPlacement="left"
                 placeholder="Contoh: Nadia Putri"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  const nextName = e.target.value;
+                  setName(nextName);
+                  if (!editingUser && !isUsernameManuallyEdited) {
+                    setUsername(deriveUsernameFromName(nextName));
+                  }
+                }}
                 required
               />
 
               <TextInput
+                id="cho-user-username-input"
+                label="Username"
+                labelPlacement="left"
+                placeholder="Otomatis dari kata pertama nama"
+                value={username}
+                onChange={(e) => {
+                  setUsername(e.target.value);
+                  setIsUsernameManuallyEdited(true);
+                }}
+                required={Boolean(editingUser)}
+              />
+
+              <TextInput
                 id="cho-user-email-input"
-                label="Email"
+                label="Email (Opsional)"
                 labelPlacement="left"
                 type="email"
                 placeholder="Contoh: nadia@foodlab.test"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                required
               />
 
               {!editingUser && (
@@ -537,7 +629,7 @@ export const ManajemenUserCrudModal: React.FC<ManajemenUserCrudModalProps> = ({
                 </div>
                 <DataTableSearch
                   searchValue={search}
-                  searchPlaceholder="Cari nama, email, atau role..."
+                  searchPlaceholder="Cari nama, username, email, atau role..."
                   onSearchChange={(value) => {
                     setSearch(value);
                     setCurrentPage(1);

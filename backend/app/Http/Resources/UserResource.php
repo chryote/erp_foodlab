@@ -50,6 +50,7 @@ class UserResource extends JsonResource
         return [
             'id' => (int) $this->id,
             'name' => $this->name,
+            'username' => $this->username,
             'email' => $this->email,
             'roles' => $roles,
             'permissions' => $permissions,
@@ -78,6 +79,24 @@ class UserResource extends JsonResource
                         ]
                         : null,
                 ];
+            }),
+            'capital_companies' => $this->whenLoaded('capitalCompanies', function ($capitalCompanies): array {
+                return $capitalCompanies
+                    ->map(static function ($capital): array {
+                        return [
+                            'id' => (int) $capital->id,
+                            'company_id' => (int) $capital->company_id,
+                            'stakeholder_name' => $capital->stakeholder_name,
+                            'company' => $capital->relationLoaded('company') && $capital->company !== null
+                                ? [
+                                    'id' => (int) $capital->company->id,
+                                    'name' => $capital->company->name,
+                                ]
+                                : null,
+                        ];
+                    })
+                    ->values()
+                    ->all();
             }),
             'email_verified_at' => $this->email_verified_at?->toISOString(),
             'created_at' => $this->created_at?->toISOString(),

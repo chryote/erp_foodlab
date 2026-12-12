@@ -61,10 +61,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
 
           <TextInput
             id="login-email"
-            label="Email"
-            type="email"
+            label="Email / Username"
+            type="text"
             autoComplete="username"
-            placeholder="admin@foodlab.test"
+            placeholder="admin@foodlab.test atau username"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             required

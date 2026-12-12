@@ -14,6 +14,7 @@ use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketContractDocument;
 use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
+use App\Modules\CFO\Actions\SyncStakeholderUserAction;
 use App\Modules\CHO\Services\PayrollItemService;
 use App\Modules\CHO\Services\PayrollRunService;
 use App\Support\ActiveCompany;
@@ -34,6 +35,10 @@ use Spatie\QueryBuilder\QueryBuilder;
 class CompanyService
 {
     public const CACHE_KEY_LIST = 'erp_foodlab:cfo:companies:list';
+
+    public function __construct(
+        protected SyncStakeholderUserAction $syncStakeholderUser,
+    ) {}
 
     /**
      * @return LengthAwarePaginator|Collection<int, Company>
@@ -154,7 +159,16 @@ class CompanyService
             $locked->expenseItems()->delete();
             $locked->expenseTypes()->delete();
             $locked->expenseCategories()->delete();
+            $stakeholderUserIds = $locked->capitalCompanies()
+                ->whereNotNull('user_id')
+                ->pluck('user_id')
+                ->map(static fn ($id): int => (int) $id)
+                ->unique()
+                ->all();
             $locked->capitalCompanies()->delete();
+            foreach ($stakeholderUserIds as $stakeholderUserId) {
+                $this->syncStakeholderUser->revokeIfOrphaned($stakeholderUserId);
+            }
             $locked->companyAssets()->delete();
 
             // Soft-delete CHO/HR dependent records so none remain orphaned.
@@ -330,6 +344,7 @@ class CompanyService
             ExpenseTypeService::CACHE_KEY_LIST,
             ExpenseItemService::CACHE_KEY_LIST,
             'erp_foodlab:cho:employees:list',
+            'erp_foodlab:cho:users:list',
             'erp_foodlab:cho:employee_teams:list',
             'erp_foodlab:cho:employee_team_assignments:list',
             PayrollRunService::CACHE_KEY_LIST,
