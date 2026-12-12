@@ -87,6 +87,56 @@ CREATE TABLE `company_assets` (
   CONSTRAINT `company_assets_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `competitor_places`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `competitor_places` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `competitor_id` bigint unsigned NOT NULL,
+  `google_place_id` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `address` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `latitude` decimal(10,7) DEFAULT NULL,
+  `longitude` decimal(10,7) DEFAULT NULL,
+  `rating` decimal(3,2) DEFAULT NULL,
+  `user_ratings_total` int unsigned DEFAULT NULL,
+  `business_status` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `price_level` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `open_now` tinyint(1) DEFAULT NULL,
+  `weekday_hours` json DEFAULT NULL,
+  `plus_code` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `types` json DEFAULT NULL,
+  `maps_url` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `provinsi_name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Belum diketahui',
+  `kabupaten_name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Belum diketahui',
+  `kecamatan_name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Belum diketahui',
+  `kelurahan_name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Belum diketahui',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `cp_comp_google_active_unique` (`competitor_id`,`google_place_id`,`active_flag`),
+  KEY `cp_comp_del_id_idx` (`competitor_id`,`deleted_at`,`id`),
+  KEY `cp_del_comp_prov_id_idx` (`deleted_at`,`competitor_id`,`provinsi_name`,`id`),
+  CONSTRAINT `cp_competitor_id_foreign` FOREIGN KEY (`competitor_id`) REFERENCES `competitors` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `competitors`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `competitors` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `competitors_name_active_unique` (`name`,`active_flag`),
+  KEY `competitors_del_name_id_idx` (`deleted_at`,`name`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `default_packages`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -612,9 +662,10 @@ DROP TABLE IF EXISTS `kabupaten_kotas`;
 CREATE TABLE `kabupaten_kotas` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `provinsi_id` bigint unsigned NOT NULL,
-  `code` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `code` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `type` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Kabupaten',
+  `shorthand` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `type` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -633,8 +684,9 @@ DROP TABLE IF EXISTS `kecamatans`;
 CREATE TABLE `kecamatans` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `kabupaten_kota_id` bigint unsigned NOT NULL,
-  `code` varchar(15) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `code` varchar(15) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `shorthand` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -653,8 +705,9 @@ DROP TABLE IF EXISTS `kelurahans`;
 CREATE TABLE `kelurahans` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `kecamatan_id` bigint unsigned NOT NULL,
-  `code` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `code` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `shorthand` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -1078,8 +1131,10 @@ DROP TABLE IF EXISTS `provinsi`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `provinsi` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `code` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `code` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `shorthand` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `island_group` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -1088,7 +1143,8 @@ CREATE TABLE `provinsi` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `provinsi_code_active_unique` (`code`,`active_flag`),
   KEY `provinsi_del_name_id_idx` (`deleted_at`,`name`,`id`),
-  KEY `provinsi_del_code_id_idx` (`deleted_at`,`code`,`id`)
+  KEY `provinsi_del_code_id_idx` (`deleted_at`,`code`,`id`),
+  KEY `provinsi_del_island_name_id_idx` (`deleted_at`,`island_group`,`name`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `role_has_permissions`;
@@ -1286,5 +1342,9 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (87,'2026_12_07_210
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (88,'2026_12_08_100000_create_employee_teams_and_assignments_tables',64);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (89,'2026_12_08_100500_ensure_cho_tim_karyawan_permission',64);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (90,'2026_12_08_131500_add_is_reorder_to_payment_packets_table',65);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (91,'2026_12_08_100000_make_wilayah_code_and_type_nullable',66);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (92,'2026_12_08_110000_add_shorthand_to_wilayah_tables',67);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (93,'2026_12_09_100000_add_island_group_to_provinsi_table',68);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (94,'2026_12_09_120000_create_competitors_and_competitor_places_tables',69);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

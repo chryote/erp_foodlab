@@ -174,4 +174,29 @@ describe('Dashboard menu pages', () => {
     );
     expect(getDashboardMenuPage(route)).not.toBeNull();
   });
+
+  it('places Analisis potensi wilayah in CMO and resolves its page route', () => {
+    const cmoMenu = COMPANY_MENU_MODULES.find(
+      (module) => module.code === 'CMO'
+    );
+    const potentialAnalysisMenu = cmoMenu?.items.find(
+      (menuItem) => menuItem.code === 'ANALISIS_POTENSI'
+    );
+
+    expect(potentialAnalysisMenu).toEqual(
+      expect.objectContaining({
+        code: 'ANALISIS_POTENSI',
+        title: 'Analisis potensi wilayah',
+        permission: 'menu.cmo.paket_usaha',
+      })
+    );
+
+    const route = potentialAnalysisMenu
+      ? getDashboardMenuRoute(1, 'CMO', potentialAnalysisMenu)
+      : '';
+    expect(route).toBe(
+      '/dashboard/company/1/menu/CMO/ANALISIS_POTENSI/direct'
+    );
+    expect(getDashboardMenuPage(route)).not.toBeNull();
+  });
 });

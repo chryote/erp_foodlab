@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\IslandGroup;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -16,6 +17,8 @@ class Provinsi extends Model
     protected $fillable = [
         'code',
         'name',
+        'shorthand',
+        'island_group',
         'sum_population',
     ];
 
@@ -26,6 +29,7 @@ class Provinsi extends Model
     protected function casts(): array
     {
         return [
+            'island_group' => IslandGroup::class,
             'sum_population' => 'integer',
         ];
     }
@@ -33,5 +37,15 @@ class Provinsi extends Model
     public function kabupatenKotas(): HasMany
     {
         return $this->hasMany(KabupatenKota::class);
+    }
+
+    public function expeditionDeliveryFees(): HasMany
+    {
+        return $this->hasMany(ExpeditionDeliveryFee::class);
+    }
+
+    public function paymentPackets(): HasMany
+    {
+        return $this->hasMany(PaymentPacket::class);
     }
 }

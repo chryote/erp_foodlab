@@ -65,3 +65,19 @@ export function formatCapitalInput(value: string): string {
 
   return `${groupedInteger || '0'},${fractionParts.join('').slice(0, 2)}`;
 }
+
+export function formatWilayahShorthand(value: string): string {
+  const formattedValue = value.replace(/^(\s*)Kota\b/i, '$1Kt.');
+  if (/^\s*\p{Lu}+\s*$/u.test(formattedValue)) {
+    return formattedValue;
+  }
+
+  return formattedValue.replace(/\p{L}+/gu, (word) => {
+    const uppercaseWord = word.toUpperCase();
+    if (uppercaseWord === 'DKI' || uppercaseWord === 'DIY') {
+      return uppercaseWord;
+    }
+
+    return `${word[0].toUpperCase()}${word.slice(1).toLowerCase()}`;
+  });
+}

@@ -34,6 +34,7 @@ enum MenuPermission: string
     case CHO_INPUT_PAYROLL = 'menu.cho.input_payroll';
     case CHO_KELOLA_USER = 'menu.cho.kelola_user';
     case CHO_KELOLA_ROLE = 'menu.cho.kelola_role';
+    case CHO_MANAJEMEN_WILAYAH = 'menu.cho.manajemen_wilayah';
 
     // CPO
     case CPO_MASTER_ITEM = 'menu.cpo.master_item';
@@ -72,6 +73,7 @@ enum MenuPermission: string
             self::CHO_INPUT_PAYROLL => 'Input Payroll',
             self::CHO_KELOLA_USER => 'Kelola User',
             self::CHO_KELOLA_ROLE => 'Role & Permission',
+            self::CHO_MANAJEMEN_WILAYAH => 'Manajemen Wilayah',
             self::CPO_MASTER_ITEM => 'Master Item',
             self::CPO_MASTER_PAKET => 'Master Paket',
             self::CPO_VIEW_PAKET_AWAL => 'View Paket Awal',
@@ -105,7 +107,8 @@ enum MenuPermission: string
             self::CHO_VIEW_PRESENSI,
             self::CHO_INPUT_PAYROLL,
             self::CHO_KELOLA_USER,
-            self::CHO_KELOLA_ROLE => 'CHO',
+            self::CHO_KELOLA_ROLE,
+            self::CHO_MANAJEMEN_WILAYAH => 'CHO',
             self::CPO_MASTER_ITEM,
             self::CPO_MASTER_PAKET,
             self::CPO_VIEW_PAKET_AWAL,
@@ -140,6 +143,7 @@ enum MenuPermission: string
             self::CHO_INPUT_PAYROLL => 'INPUT_PAYROLL',
             self::CHO_KELOLA_USER => 'KELOLA_USER',
             self::CHO_KELOLA_ROLE => 'KELOLA_ROLE',
+            self::CHO_MANAJEMEN_WILAYAH => 'MANAJEMEN_WILAYAH',
             self::CPO_MASTER_ITEM => 'MASTER_ITEM',
             self::CPO_MASTER_PAKET => 'MASTER_PAKET',
             self::CPO_VIEW_PAKET_AWAL => 'VIEW_PAKET_AWAL',
@@ -174,6 +178,7 @@ enum MenuPermission: string
             self::CHO_INPUT_PAYROLL => '/api/v1/modules/cho/payroll-runs, /payroll-items, /payroll/*',
             self::CHO_KELOLA_USER => '/api/v1/modules/cho/users',
             self::CHO_KELOLA_ROLE => '/api/v1/modules/cho/roles, /permissions',
+            self::CHO_MANAJEMEN_WILAYAH => '/api/v1/modules/cho/wilayah/*',
             self::CPO_MASTER_ITEM => '/api/v1/modules/cpo/items',
             self::CPO_MASTER_PAKET => '/api/v1/modules/cpo/packets, /default-packages, /ingredients',
             self::CPO_VIEW_PAKET_AWAL => '/api/v1/modules/cpo/default-packages (view)',

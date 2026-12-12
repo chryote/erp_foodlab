@@ -22,6 +22,9 @@
   --input: #d4d4d4;
   --ring: #2563eb;
   --radius: 0.75rem;
+  --data-table-selected-row-background: #e5e7eb;
+  --data-table-selected-row-hover-background: #d1d5db;
+  --competitor-place-selected-background: #dbeafe;
 }
 
 :root[data-theme='dark'] {
@@ -45,6 +48,21 @@
   --border: #262626;
   --input: #404040;
   --ring: #3b82f6;
+  --data-table-selected-row-background: #1f2937;
+  --data-table-selected-row-hover-background: #374151;
+  --competitor-place-selected-background: #111b3a;
+}
+
+.data-table-selected-row {
+  background-color: var(--data-table-selected-row-background);
+}
+
+.data-table-selected-row:hover {
+  background-color: var(--data-table-selected-row-hover-background);
+}
+
+.data-table-selected-row .data-table-selected-cell {
+  background-color: var(--data-table-selected-row-background);
 }
 
 @theme inline {

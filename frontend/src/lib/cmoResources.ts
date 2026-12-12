@@ -8,6 +8,9 @@ import {
 import {
   ApiRequestError,
   type CmoEnums,
+  type Competitor,
+  type CompetitorPayload,
+  type CompetitorPlaceRecord,
   type DefaultPackage,
   type EnumOption,
   type Expedition,
@@ -25,16 +28,26 @@ import {
   type PaymentPacketInvoice,
   type PaymentPacketPayload,
   type Provinsi,
+  type SyncCompetitorPlacesPayload,
+  type SyncCompetitorPlacesResponse,
   type SyncPaymentPacketItemInput,
   type UpdatePaymentPacketInvoicePayload,
+  type WilayahBoundaryCollectionPayload,
+  type WilayahBoundaryPayload,
+  type WilayahLevel,
+  createCompetitor,
   createExpedition,
   createExpeditionDeliveryFee,
   createPaymentPacket,
   createPaymentPacketContract,
+  deleteCompetitor,
+  deleteCompetitorPlace,
   deleteExpedition,
   deleteExpeditionDeliveryFee,
   deletePaymentPacket,
   fetchCmoEnums,
+  fetchCompetitorPlaces,
+  fetchCompetitors,
   fetchDefaultPackages,
   fetchExpeditionDeliveryFees,
   fetchExpeditionDeliveryQuotes,
@@ -48,10 +61,14 @@ import {
   fetchPaymentPacket,
   fetchPaymentPackets,
   fetchProvinsi,
+  fetchWilayahBoundaries,
+  fetchWilayahBoundary,
   generatePaymentPacketInvoice,
   patchPaymentPacket,
+  syncCompetitorPlaces,
   syncPaymentPacketInvoiceMidtrans,
   syncPaymentPacketItems,
+  updateCompetitor,
   updateExpedition,
   updateExpeditionDeliveryFee,
   updatePaymentPacket,
@@ -70,6 +87,8 @@ export const DEFAULT_CMO_ENUMS: CmoEnums = {
 
 export const cmoQueryKeys = {
   enums: ['cmo', 'enums'] as const,
+  competitors: ['cmo', 'competitors'] as const,
+  competitorPlaces: ['cmo', 'competitor-places'] as const,
   expeditions: ['cmo', 'expeditions'] as const,
   expeditionDeliveryFees: ['cmo', 'expedition-delivery-fees'] as const,
   expeditionDeliveryQuotes: ['cmo', 'expedition-delivery-quotes'] as const,
@@ -80,6 +99,8 @@ export const cmoQueryKeys = {
   wilayahKabupaten: ['wilayah', 'kabupaten-kotas'] as const,
   wilayahKecamatan: ['wilayah', 'kecamatans'] as const,
   wilayahKelurahan: ['wilayah', 'kelurahans'] as const,
+  wilayahBoundary: ['wilayah', 'boundary'] as const,
+  wilayahBoundaries: ['wilayah', 'boundaries'] as const,
 };
 
 export function getPaymentTypeMenuTitle(option: EnumOption): string {
@@ -160,24 +181,41 @@ function getErrorMessage(err: unknown, fallback: string): string | null {
   return err instanceof Error ? err.message : fallback;
 }
 
-export function useInfiniteProvinsiQuery(search = '', enabled = false) {
+export function useInfiniteProvinsiQuery(
+  search = '',
+  enabled = false,
+  sortField: 'name' | 'shorthand' = 'name',
+  fetchAll = false
+) {
   const searchTerm = search.trim();
   return useInfiniteQuery({
-    queryKey: [...cmoQueryKeys.wilayahProvinsi, 'infinite', searchTerm],
+    queryKey: [
+      ...cmoQueryKeys.wilayahProvinsi,
+      'infinite',
+      searchTerm,
+      ...(fetchAll
+        ? [sortField, true]
+        : sortField === 'name'
+          ? []
+          : [sortField]),
+    ],
     queryFn: ({ pageParam }) =>
       fetchProvinsi({
-        page: pageParam,
-        per_page: WILAYAH_LIST_PAGE_SIZE,
+        ...(fetchAll
+          ? {}
+          : { page: pageParam, per_page: WILAYAH_LIST_PAGE_SIZE }),
         search: searchTerm || undefined,
-        sort: 'name,id',
+        sort: `${sortField},id`,
       }),
     initialPageParam: 1,
-    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
-      getNextCmoListPage(
-        lastPage,
-        lastPageParam,
-        WILAYAH_LIST_PAGE_SIZE
-      ),
+    getNextPageParam: fetchAll
+      ? () => undefined
+      : (lastPage, _allPages, lastPageParam) =>
+          getNextCmoListPage(
+            lastPage,
+            lastPageParam,
+            WILAYAH_LIST_PAGE_SIZE
+          ),
     enabled,
     staleTime: 5 * 60 * 1000,
   });
@@ -186,7 +224,9 @@ export function useInfiniteProvinsiQuery(search = '', enabled = false) {
 export function useInfiniteKabupatenKotasQuery(
   provinsiId: number | null,
   search = '',
-  enabled = false
+  enabled = false,
+  sortField: 'name' | 'shorthand' = 'name',
+  fetchAll = false
 ) {
   const searchTerm = search.trim();
   return useInfiniteQuery({
@@ -195,23 +235,125 @@ export function useInfiniteKabupatenKotasQuery(
       'infinite',
       provinsiId,
       searchTerm,
+      ...(fetchAll
+        ? [sortField, true]
+        : sortField === 'name'
+          ? []
+          : [sortField]),
     ],
     queryFn: ({ pageParam }) =>
       fetchKabupatenKotas({
         ...(provinsiId !== null ? { provinsi_id: provinsiId } : {}),
-        page: pageParam,
-        per_page: WILAYAH_LIST_PAGE_SIZE,
+        ...(fetchAll
+          ? {}
+          : { page: pageParam, per_page: WILAYAH_LIST_PAGE_SIZE }),
         search: searchTerm || undefined,
-        sort: 'name,id',
+        sort: `${sortField},id`,
       }),
     initialPageParam: 1,
-    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
-      getNextCmoListPage(
-        lastPage,
-        lastPageParam,
-        WILAYAH_LIST_PAGE_SIZE
-      ),
+    getNextPageParam: fetchAll
+      ? () => undefined
+      : (lastPage, _allPages, lastPageParam) =>
+          getNextCmoListPage(
+            lastPage,
+            lastPageParam,
+            WILAYAH_LIST_PAGE_SIZE
+          ),
     enabled,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useInfiniteKecamatansQuery(
+  kabupatenKotaId: number | null,
+  search = '',
+  enabled = false,
+  sortField: 'name' | 'shorthand' = 'name',
+  fetchAll = false
+) {
+  const searchTerm = search.trim();
+  return useInfiniteQuery({
+    queryKey: [
+      ...cmoQueryKeys.wilayahKecamatan,
+      'infinite',
+      kabupatenKotaId,
+      searchTerm,
+      ...(fetchAll
+        ? [sortField, true]
+        : sortField === 'name'
+          ? []
+          : [sortField]),
+    ],
+    queryFn: ({ pageParam }) => {
+      if (kabupatenKotaId === null) {
+        throw new Error('Kabupaten/kota ID is required.');
+      }
+      return fetchKecamatans({
+        kabupaten_kota_id: kabupatenKotaId,
+        ...(fetchAll
+          ? {}
+          : { page: pageParam, per_page: WILAYAH_LIST_PAGE_SIZE }),
+        search: searchTerm || undefined,
+        sort: `${sortField},id`,
+      });
+    },
+    initialPageParam: 1,
+    getNextPageParam: fetchAll
+      ? () => undefined
+      : (lastPage, _allPages, lastPageParam) =>
+          getNextCmoListPage(
+            lastPage,
+            lastPageParam,
+            WILAYAH_LIST_PAGE_SIZE
+          ),
+    enabled: enabled && kabupatenKotaId !== null,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useInfiniteKelurahansQuery(
+  kecamatanId: number | null,
+  search = '',
+  enabled = false,
+  sortField: 'name' | 'shorthand' = 'name',
+  fetchAll = false
+) {
+  const searchTerm = search.trim();
+  return useInfiniteQuery({
+    queryKey: [
+      ...cmoQueryKeys.wilayahKelurahan,
+      'infinite',
+      kecamatanId,
+      searchTerm,
+      ...(fetchAll
+        ? [sortField, true]
+        : sortField === 'name'
+          ? []
+          : [sortField]),
+    ],
+    queryFn: ({ pageParam }) => {
+      if (kecamatanId === null) {
+        throw new Error('Kecamatan ID is required.');
+      }
+      return fetchKelurahans({
+        kecamatan_id: kecamatanId,
+        ...(fetchAll
+          ? {}
+          : { page: pageParam, per_page: WILAYAH_LIST_PAGE_SIZE }),
+        search: searchTerm || undefined,
+        sort: `${sortField},id`,
+      });
+    },
+    initialPageParam: 1,
+    getNextPageParam: fetchAll
+      ? () => undefined
+      : (lastPage, _allPages, lastPageParam) =>
+          getNextCmoListPage(
+            lastPage,
+            lastPageParam,
+            WILAYAH_LIST_PAGE_SIZE
+          ),
+    enabled: enabled && kecamatanId !== null,
     staleTime: 5 * 60 * 1000,
   });
 }
@@ -535,6 +677,54 @@ export function useWilayahCascadingResource(
       getErrorMessage(kecamatanQuery.error, 'Gagal memuat kecamatan.') ??
       getErrorMessage(kelurahanQuery.error, 'Gagal memuat kelurahan.'),
   };
+}
+
+export function useWilayahBoundaryQuery(
+  level: WilayahLevel | null,
+  code: string | null,
+  enabled = true
+) {
+  return useQuery<WilayahBoundaryPayload | null>({
+    queryKey: [...cmoQueryKeys.wilayahBoundary, level, code],
+    queryFn: async () => {
+      if (!level || !code) {
+        return null;
+      }
+      const res = await fetchWilayahBoundary({ level, code });
+      return res?.data ?? null;
+    },
+    enabled: enabled && Boolean(level && code),
+    staleTime: 10 * 60 * 1000,
+    retry: false,
+  });
+}
+
+export function useWilayahBoundariesQuery(
+  level: WilayahLevel | null,
+  parentCode: string | null,
+  enabled = true
+) {
+  const canQuery =
+    enabled &&
+    level !== null &&
+    (level === 'provinsi' || Boolean(parentCode));
+
+  return useQuery<WilayahBoundaryCollectionPayload | null>({
+    queryKey: [...cmoQueryKeys.wilayahBoundaries, level, parentCode ?? 'all'],
+    queryFn: async () => {
+      if (!level) {
+        return null;
+      }
+      const res = await fetchWilayahBoundaries({
+        level,
+        ...(parentCode ? { parent_code: parentCode } : {}),
+      });
+      return res?.data ?? null;
+    },
+    enabled: canQuery,
+    staleTime: 10 * 60 * 1000,
+    retry: false,
+  });
 }
 
 export const PAYMENT_PACKET_INCLUDES =
@@ -1190,4 +1380,238 @@ export function useExpeditionDeliveryQuotesQuery(
     },
     enabled: enabled && provinsiId !== null,
   });
+}
+
+export function useCompetitorsQuery(enabled = true) {
+  return useQuery<Competitor[]>({
+    queryKey: cmoQueryKeys.competitors,
+    queryFn: async () => {
+      const res = await fetchCompetitors();
+      return res?.data ?? [];
+    },
+    enabled,
+  });
+}
+
+export function useInfiniteCompetitorsQuery(
+  search = '',
+  sort = 'name,id',
+  enabled = true
+) {
+  const searchTerm = search.trim();
+  return useInfiniteQuery({
+    queryKey: [
+      ...cmoQueryKeys.competitors,
+      'infinite',
+      searchTerm,
+      sort,
+    ],
+    queryFn: async ({ pageParam }) => {
+      const res = await fetchCompetitors({
+        page: pageParam,
+        per_page: CMO_LIST_PAGE_SIZE,
+        search: searchTerm || undefined,
+        sort,
+      });
+      return res ?? { data: [], meta: { count: 0 } };
+    },
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextCmoListPage(lastPage, lastPageParam),
+    enabled,
+  });
+}
+
+export function useCompetitorCrudResource(
+  enabled: boolean,
+  pageMode = true,
+  search = '',
+  sort = 'name,id'
+) {
+  const queryClient = useQueryClient();
+  const [mutationError, setMutationError] = useState<string | null>(null);
+
+  const listQuery = useQuery<Competitor[]>({
+    queryKey: cmoQueryKeys.competitors,
+    queryFn: async () => {
+      const res = await fetchCompetitors();
+      return res?.data ?? [];
+    },
+    enabled: enabled && !pageMode,
+  });
+
+  const pageQuery = useInfiniteCompetitorsQuery(
+    search,
+    sort,
+    enabled && pageMode
+  );
+
+  const pageItems = useMemo(
+    () => pageQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    [pageQuery.data]
+  );
+
+  const runMutation = useCallback(
+    async <T>(fn: () => Promise<T>, fallbackError: string): Promise<T | null> => {
+      setMutationError(null);
+      try {
+        return await fn();
+      } catch (err) {
+        setMutationError(getErrorMessage(err, fallbackError));
+        return null;
+      }
+    },
+    []
+  );
+
+  const createMutation = useMutation({
+    mutationFn: async (payload: CompetitorPayload) => {
+      const res = await createCompetitor(payload);
+      return res.data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.competitors,
+      });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async (input: { id: number; payload: CompetitorPayload }) => {
+      const res = await updateCompetitor(input.id, input.payload);
+      return res.data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.competitors,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.competitorPlaces,
+      });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await deleteCompetitor(id);
+      return id;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.competitors,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.competitorPlaces,
+      });
+    },
+  });
+
+  const activeError = pageMode ? pageQuery.error : listQuery.error;
+
+  return {
+    competitors: pageMode ? pageItems : (listQuery.data ?? []),
+    pageQuery,
+    loading:
+      (pageMode
+        ? pageQuery.isLoading && pageItems.length === 0
+        : listQuery.isLoading) ||
+      createMutation.isPending ||
+      updateMutation.isPending ||
+      deleteMutation.isPending,
+    error:
+      mutationError ??
+      getErrorMessage(activeError, 'Gagal memuat data kompetitor.'),
+    clearError: useCallback(() => setMutationError(null), []),
+    createCompetitor: useCallback(
+      (payload: CompetitorPayload) =>
+        runMutation(
+          () => createMutation.mutateAsync(payload),
+          'Gagal menambahkan kompetitor.'
+        ),
+      [createMutation, runMutation]
+    ),
+    updateCompetitor: useCallback(
+      (id: number, payload: CompetitorPayload) =>
+        runMutation(
+          () => updateMutation.mutateAsync({ id, payload }),
+          'Gagal memperbarui kompetitor.'
+        ),
+      [runMutation, updateMutation]
+    ),
+    removeCompetitor: useCallback(
+      async (id: number) =>
+        (await runMutation(
+          () => deleteMutation.mutateAsync(id),
+          'Gagal menghapus kompetitor.'
+        )) !== null,
+      [deleteMutation, runMutation]
+    ),
+  };
+}
+
+export function useCompetitorPlacesFetcher() {
+  const queryClient = useQueryClient();
+
+  const loadPlacesForCompetitor = useCallback(
+    async (competitorId: number): Promise<CompetitorPlaceRecord[]> => {
+      const data = await queryClient.fetchQuery({
+        queryKey: [...cmoQueryKeys.competitorPlaces, competitorId],
+        queryFn: async () => {
+          const res = await fetchCompetitorPlaces({
+            competitor_id: competitorId,
+          });
+          return res?.data ?? [];
+        },
+        staleTime: 0,
+      });
+      return data;
+    },
+    [queryClient]
+  );
+
+  const syncMutation = useMutation({
+    mutationFn: async (
+      payload: SyncCompetitorPlacesPayload
+    ): Promise<SyncCompetitorPlacesResponse> => {
+      return syncCompetitorPlaces(payload);
+    },
+    onSuccess: (response) => {
+      if (response.competitor?.id) {
+        queryClient.setQueryData<CompetitorPlaceRecord[]>(
+          [...cmoQueryKeys.competitorPlaces, response.competitor.id],
+          response.data
+        );
+      }
+      void queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.competitors,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.competitorPlaces,
+      });
+    },
+  });
+
+  const deletePlaceMutation = useMutation({
+    mutationFn: deleteCompetitorPlace,
+    onSuccess: (_response, deletedId) => {
+      queryClient.setQueriesData<CompetitorPlaceRecord[]>(
+        { queryKey: cmoQueryKeys.competitorPlaces },
+        (records) => records?.filter((record) => record.id !== deletedId)
+      );
+      void queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.competitorPlaces,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.competitors,
+      });
+    },
+  });
+
+  return {
+    loadPlacesForCompetitor,
+    syncPlaces: syncMutation.mutateAsync,
+    isSyncing: syncMutation.isPending,
+    removePlace: deletePlaceMutation.mutateAsync,
+    isDeletingPlace: deletePlaceMutation.isPending,
+  };
 }

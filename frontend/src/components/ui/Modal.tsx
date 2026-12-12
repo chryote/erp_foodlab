@@ -26,6 +26,7 @@ export interface ModalProps {
   subtitle?: string;
   hideHeaderText?: boolean;
   testId?: string;
+  backdropClassName?: string;
   maxWidthClass?: string;
   dialogClassName?: string;
   bodyClassName?: string;
@@ -71,6 +72,7 @@ export const Modal: React.FC<ModalProps> = ({
   subtitle,
   hideHeaderText = false,
   testId = 'ui-modal',
+  backdropClassName,
   maxWidthClass = 'max-w-3xl',
   dialogClassName,
   bodyClassName,
@@ -103,7 +105,10 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-6 backdrop-blur-xs"
+      className={cn(
+        'fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-6 backdrop-blur-xs',
+        backdropClassName
+      )}
       data-testid={`${testId}-backdrop`}
       onClick={onClose}
     >

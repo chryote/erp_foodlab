@@ -49,16 +49,19 @@ import { InputKaryawanCrudModal } from '@/modules/CHO/InputKaryawanCrudModal';
 import { InputPayrollModal } from '@/modules/CHO/InputPayrollModal';
 import { ManajemenRoleCrudModal } from '@/modules/CHO/ManajemenRoleCrudModal';
 import { ManajemenUserCrudModal } from '@/modules/CHO/ManajemenUserCrudModal';
+import { ManajemenWilayahCrudModal } from '@/modules/CHO/ManajemenWilayahCrudModal';
 import { MasterKaryawanCrudModal } from '@/modules/CHO/MasterKaryawanCrudModal';
 import { MasterPresensiCrudModal } from '@/modules/CHO/MasterPresensiCrudModal';
 import { ViewKaryawanModal } from '@/modules/CHO/ViewKaryawanModal';
 import {
   CmoModuleCard,
 } from '@/modules/CMO/CmoModuleCard';
-import { CMO_PAGE_MENU_ITEMS } from '@/pages/menu/CMO/cmoMenuItems';
+import { CMO_SIMULATOR_MENU_ITEMS } from '@/pages/menu/CMO/cmoMenuItems';
 import { InputEkspedisiCrudModal } from '@/modules/CMO/InputEkspedisiCrudModal';
 import { CmoPaketUsahaWorkspace } from '@/pages/menu/CMO/PAKET_USAHA/direct';
 import { CmoLihatPetaPersebaranPage } from '@/pages/menu/CMO/LIHAT_PETA_PERSEBARAN/direct';
+import CmoAnalisisPotensiPage from '@/pages/menu/CMO/ANALISIS_POTENSI/direct';
+import { CmoBatasWilayahPage } from '@/pages/menu/CMO/BATAS_WILAYAH/direct';
 import {
   CPO_MENU_ITEMS,
   CpoHorizontalMenu,
@@ -104,7 +107,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
     [currentUser]
   );
   const allowedCmoItems = useMemo(
-    () => filterMenuItemsByPermission(CMO_PAGE_MENU_ITEMS, currentUser),
+    () => filterMenuItemsByPermission(CMO_SIMULATOR_MENU_ITEMS, currentUser),
     [currentUser]
   );
 
@@ -125,7 +128,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
     [currentUser]
   );
   const canCmo = useMemo(
-    () => canAccessModule(CMO_PAGE_MENU_ITEMS, currentUser),
+    () => canAccessModule(CMO_SIMULATOR_MENU_ITEMS, currentUser),
     [currentUser]
   );
 
@@ -160,7 +163,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
               ? CPO_MENU_ITEMS
               : selectedModule.code === 'CDO'
                 ? CDO_MENU_ITEMS
-                : CMO_PAGE_MENU_ITEMS;
+                : CMO_SIMULATOR_MENU_ITEMS;
 
       if (
         selectedChildSubMenu &&
@@ -176,7 +179,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
       if (
         selectedSubMenu?.code === 'PAKET_USAHA' &&
         selectedModule.code === 'CMO' &&
-        !canAccessMenuItem(CMO_PAGE_MENU_ITEMS, 'PAKET_USAHA', currentUser)
+        !canAccessMenuItem(CMO_SIMULATOR_MENU_ITEMS, 'PAKET_USAHA', currentUser)
       ) {
         setSelectedSubMenu(null);
       }
@@ -431,7 +434,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   />
 
                   {selectedSubMenu?.code === 'PAKET_USAHA' &&
-                    canAccessMenuItem(CMO_PAGE_MENU_ITEMS, 'PAKET_USAHA', currentUser) && (
+                    canAccessMenuItem(CMO_SIMULATOR_MENU_ITEMS, 'PAKET_USAHA', currentUser) && (
                       <CmoPaketUsahaWorkspace
                         company={selectedCompany}
                         initialBrandName={null}
@@ -441,7 +444,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
 
                   {selectedSubMenu?.code === 'LIHAT_PETA_PERSEBARAN' &&
                     canAccessMenuItem(
-                      CMO_PAGE_MENU_ITEMS,
+                      CMO_SIMULATOR_MENU_ITEMS,
                       'LIHAT_PETA_PERSEBARAN',
                       currentUser
                     ) && (
@@ -449,6 +452,19 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                         companyOwnerId={selectedCompany?.id ?? null}
                       />
                     )}
+
+                  {selectedSubMenu?.code === 'ANALISIS_POTENSI' &&
+                    canAccessMenuItem(
+                      CMO_SIMULATOR_MENU_ITEMS,
+                      'ANALISIS_POTENSI',
+                      currentUser
+                    ) && <CmoAnalisisPotensiPage />}
+                  {selectedSubMenu?.code === 'BATAS_WILAYAH' &&
+                    canAccessMenuItem(
+                      CMO_SIMULATOR_MENU_ITEMS,
+                      'BATAS_WILAYAH',
+                      currentUser
+                    ) && <CmoBatasWilayahPage />}
                 </section>
               )}
 
@@ -602,6 +618,15 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   canAccessMenuItem(CHO_MENU_ITEMS, 'KELOLA_ROLE', currentUser)
                 }
                 onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <ManajemenWilayahCrudModal
+                isOpen={
+                  selectedModule?.code === 'CHO' &&
+                  selectedSubMenu?.code === 'MANAJEMEN_WILAYAH' &&
+                  canAccessMenuItem(CHO_MENU_ITEMS, 'MANAJEMEN_WILAYAH', currentUser)
+                }
+                onClose={() => setSelectedSubMenu(null)}
               />
 
               <MasterPaketCrudModal

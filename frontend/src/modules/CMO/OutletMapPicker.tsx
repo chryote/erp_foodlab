@@ -9,6 +9,25 @@ interface GoogleMapsLatLng {
   lng: () => number;
 }
 
+export interface GoogleMapsDataFeature {
+  getProperty: (name: string) => unknown;
+}
+
+export interface GoogleMapsDataLayer {
+  addGeoJson: (geoJson: Record<string, unknown>) => GoogleMapsDataFeature[];
+  forEach: (callback: (feature: GoogleMapsDataFeature) => void) => void;
+  remove: (feature: GoogleMapsDataFeature) => void;
+  setStyle: (
+    style:
+      | Record<string, unknown>
+      | ((feature: GoogleMapsDataFeature) => Record<string, unknown>)
+  ) => void;
+  addListener: (
+    event: string,
+    handler: (event: { feature?: GoogleMapsDataFeature }) => void
+  ) => { remove?: () => void };
+}
+
 export interface GoogleMapsMap {
   setCenter: (pos: { lat: number; lng: number }) => void;
   setZoom: (zoom: number) => void;
@@ -21,6 +40,7 @@ export interface GoogleMapsMap {
     event: string,
     handler: (e: { latLng?: GoogleMapsLatLng }) => void
   ) => { remove?: () => void };
+  data?: GoogleMapsDataLayer;
 }
 
 interface GoogleMapsLatLngBounds {
@@ -41,11 +61,21 @@ export interface GoogleMapsMarker {
   getPosition: () => GoogleMapsLatLng | null;
 }
 
+export interface GoogleMapsPolyline {
+  setMap: (map: GoogleMapsMap | null) => void;
+}
+
 interface GoogleGeocoderResult {
   geometry?: {
     location?: GoogleMapsLatLng;
+    bounds?: GoogleMapsLatLngBounds;
+    viewport?: GoogleMapsLatLngBounds;
   };
   formatted_address?: string;
+}
+
+export interface GoogleMapsRectangle {
+  setMap: (map: GoogleMapsMap | null) => void;
 }
 
 export interface GoogleMapsNamespace {
@@ -64,6 +94,40 @@ export interface GoogleMapsNamespace {
     draggable?: boolean;
     title?: string;
   }) => GoogleMapsMarker;
+  Rectangle: new (opts: {
+    bounds: GoogleMapsLatLngBounds;
+    map?: GoogleMapsMap | null;
+    strokeColor?: string;
+    strokeOpacity?: number;
+    strokeWeight?: number;
+    fillColor?: string;
+    fillOpacity?: number;
+  }) => GoogleMapsRectangle;
+  Polyline: new (opts: {
+    map?: GoogleMapsMap | null;
+    path: Array<{ lat: number; lng: number }>;
+    clickable?: boolean;
+    strokeColor?: string;
+    strokeOpacity?: number;
+    strokeWeight?: number;
+    zIndex?: number;
+    icons?: Array<{
+      icon: {
+        path: string;
+        scale: number;
+        fillColor?: string;
+        fillOpacity?: number;
+        strokeColor?: string;
+        strokeOpacity?: number;
+        strokeWeight?: number;
+      };
+      offset?: string;
+      repeat?: string;
+    }>;
+  }) => GoogleMapsPolyline;
+  SymbolPath: {
+    CIRCLE: string;
+  };
   LatLngBounds: new () => GoogleMapsLatLngBounds;
   Geocoder: new () => {
     geocode: (
@@ -89,6 +153,26 @@ export interface SearchPlaceSuggestion {
   label: string;
   lat: number;
   lng: number;
+}
+
+export interface GooglePlaceAddressComponent {
+  longText?: string;
+  types?: string[];
+}
+
+export interface GooglePlacesNewResult extends SearchPlaceSuggestion {
+  name: string;
+  address: string;
+  addressComponents: GooglePlaceAddressComponent[];
+  rating: number | null;
+  userRatingsTotal: number | null;
+  businessStatus: string | null;
+  priceLevel: string | null;
+  openNow: boolean | null;
+  weekdayHours: string[];
+  plusCode: string | null;
+  types: string[];
+  mapsUrl: string;
 }
 
 /**
@@ -219,46 +303,127 @@ export function formatLatLngString(lat: number, lng: number): string {
   return `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
 }
 
-async function searchGooglePlacesNew(
+const GOOGLE_PLACES_NEW_FIELD_MASK = [
+  'nextPageToken',
+  'places.id',
+  'places.displayName',
+  'places.formattedAddress',
+  'places.location',
+  'places.addressComponents',
+  'places.rating',
+  'places.userRatingCount',
+  'places.businessStatus',
+  'places.priceLevel',
+  'places.currentOpeningHours',
+  'places.regularOpeningHours',
+  'places.plusCode',
+  'places.types',
+  'places.googleMapsUri',
+].join(',');
+
+export interface GooglePlacesSearchOptions {
+  pageSize?: number;
+  fetchAllPages?: boolean;
+}
+
+interface GooglePlacesNewResponse {
+  places?: Array<{
+    id?: string;
+    displayName?: { text?: string };
+    formattedAddress?: string;
+    location?: { latitude?: number; longitude?: number };
+    addressComponents?: GooglePlaceAddressComponent[];
+    rating?: number;
+    userRatingCount?: number;
+    businessStatus?: string;
+    priceLevel?: string;
+    currentOpeningHours?: {
+      openNow?: boolean;
+      weekdayDescriptions?: string[];
+    };
+    regularOpeningHours?: {
+      weekdayDescriptions?: string[];
+    };
+    plusCode?: { compoundCode?: string; globalCode?: string };
+    types?: string[];
+    googleMapsUri?: string;
+  }>;
+  nextPageToken?: string;
+}
+
+export async function searchGooglePlacesNew(
   query: string,
-  apiKey: string
-): Promise<SearchPlaceSuggestion[]> {
+  apiKey: string,
+  signal?: AbortSignal,
+  options: GooglePlacesSearchOptions = {}
+): Promise<GooglePlacesNewResult[]> {
   if (!apiKey || typeof fetch !== 'function') {
     return [];
   }
-  const response = await fetch(
-    'https://places.googleapis.com/v1/places:searchText',
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Goog-Api-Key': apiKey,
-        'X-Goog-FieldMask':
-          'places.id,places.displayName,places.formattedAddress,places.location',
-      },
-      body: JSON.stringify({
-        textQuery: query,
-        languageCode: 'id',
-        regionCode: 'ID',
-        maxResultCount: 5,
-      }),
+  const requestedPageSize = Math.trunc(options.pageSize ?? 5);
+  const pageSize =
+    Number.isFinite(requestedPageSize) && requestedPageSize > 0
+      ? Math.min(requestedPageSize, 20)
+      : 5;
+  const places: NonNullable<GooglePlacesNewResponse['places']> = [];
+  const seenPageTokens = new Set<string>();
+  let pageToken: string | undefined;
+
+  while (true) {
+    const requestBody: {
+      textQuery: string;
+      languageCode: string;
+      regionCode: string;
+      pageSize: number;
+      pageToken?: string;
+    } = {
+      textQuery: query,
+      languageCode: 'id',
+      regionCode: 'ID',
+      pageSize,
+    };
+    if (pageToken) {
+      requestBody.pageToken = pageToken;
     }
-  );
-  if (!response.ok) {
-    return [];
+
+    const response = await fetch(
+      'https://places.googleapis.com/v1/places:searchText',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': apiKey,
+          'X-Goog-FieldMask': GOOGLE_PLACES_NEW_FIELD_MASK,
+        },
+        body: JSON.stringify(requestBody),
+        signal,
+      }
+    );
+    if (!response.ok) {
+      throw new Error(
+        `Places API (New) search failed with status ${response.status}.`
+      );
+    }
+    const body = (await response.json()) as GooglePlacesNewResponse;
+    if (!Array.isArray(body.places)) {
+      throw new Error('Places API (New) response did not include places.');
+    }
+    places.push(...body.places);
+
+    const nextPageToken = options.fetchAllPages
+      ? body.nextPageToken
+      : undefined;
+    if (!nextPageToken) {
+      break;
+    }
+    if (seenPageTokens.has(nextPageToken)) {
+      throw new Error('Places API (New) returned a repeated page token.');
+    }
+    seenPageTokens.add(nextPageToken);
+    pageToken = nextPageToken;
   }
-  const body = (await response.json()) as {
-    places?: Array<{
-      id?: string;
-      displayName?: { text?: string };
-      formattedAddress?: string;
-      location?: { latitude?: number; longitude?: number };
-    }>;
-  };
-  if (!Array.isArray(body.places)) {
-    return [];
-  }
-  return body.places
+
+  return places
     .map((place, idx) => {
       const lat = place.location?.latitude;
       const lng = place.location?.longitude;
@@ -279,9 +444,33 @@ async function searchGooglePlacesNew(
         label,
         lat,
         lng,
+        name: name ?? '',
+        address: addr ?? '',
+        addressComponents: place.addressComponents ?? [],
+        rating: typeof place.rating === 'number' ? place.rating : null,
+        userRatingsTotal:
+          typeof place.userRatingCount === 'number'
+            ? place.userRatingCount
+            : null,
+        businessStatus: place.businessStatus ?? null,
+        priceLevel: place.priceLevel ?? null,
+        openNow:
+          typeof place.currentOpeningHours?.openNow === 'boolean'
+            ? place.currentOpeningHours.openNow
+            : null,
+        weekdayHours:
+          place.regularOpeningHours?.weekdayDescriptions ??
+          place.currentOpeningHours?.weekdayDescriptions ??
+          [],
+        plusCode:
+          place.plusCode?.compoundCode ?? place.plusCode?.globalCode ?? null,
+        types: place.types ?? [],
+        mapsUrl:
+          place.googleMapsUri ??
+          `https://www.google.com/maps/search/?api=1&query_place_id=${encodeURIComponent(String(place.id ?? idx))}`,
       };
     })
-    .filter((item): item is SearchPlaceSuggestion => item !== null);
+    .filter((item): item is GooglePlacesNewResult => item !== null);
 }
 
 async function searchNominatimPlaces(

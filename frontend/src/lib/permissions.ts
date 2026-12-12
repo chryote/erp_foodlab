@@ -127,6 +127,8 @@ const SLUG_TO_PERMISSION: Record<string, string> = {
   'CMO/SIMULASI_ONGKIR/direct': 'menu.cmo.input_ekspedisi',
   'CMO/PAKET_USAHA/direct': 'menu.cmo.paket_usaha',
   'CMO/LIHAT_PETA_PERSEBARAN/direct': 'menu.cmo.paket_usaha',
+  'CMO/ANALISIS_POTENSI/direct': 'menu.cmo.paket_usaha',
+  'CMO/BATAS_WILAYAH/direct': 'menu.cmo.paket_usaha',
   'CMO/OVERVIEW/direct': 'menu.cmo.overview',
 };
 
