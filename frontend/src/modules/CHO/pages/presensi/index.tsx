@@ -1,5 +1,5 @@
-import AttendanceScannerPage from '@/pages/AttendanceScannerPage';
+import { Navigate } from 'react-router-dom';
 
-const PresensiPage = () => <AttendanceScannerPage dashboardMode />;
+const PresensiPage = () => <Navigate to="/attendance" replace />;
 
 export default PresensiPage;

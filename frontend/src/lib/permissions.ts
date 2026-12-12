@@ -22,6 +22,15 @@ export function isSuperAdminUser(user?: AuthUser | null): boolean {
   );
 }
 
+export function hasAttendancePagePermission(
+  user?: AuthUser | null
+): boolean {
+  return Boolean(
+    isSuperAdminUser(user) ||
+      user?.permissions?.includes('menu.cho.scanner_absensi')
+  );
+}
+
 export function hasSuperAdminPermission(
   user: AuthUser | null | undefined,
   permission: string
@@ -65,6 +74,9 @@ export function hasPermission(
   if (!permission) {
     return true;
   }
+  if (permission === 'menu.cho.scanner_absensi') {
+    return hasAttendancePagePermission(user);
+  }
   if (!isRbacEnforced(user)) {
     return true;
   }
@@ -105,7 +117,7 @@ export function filterMenuItemsByPermission(
   items: HorizontalMenuItem[],
   user?: AuthUser | null
 ): HorizontalMenuItem[] {
-  if (!isRbacEnforced(user) || isSuperAdminUser(user)) {
+  if (isSuperAdminUser(user)) {
     return items;
   }
 
@@ -150,6 +162,7 @@ const ROUTE_TO_PERMISSION: Record<string, string> = {
   'cho/master_karyawan': 'menu.cho.master_karyawan',
   'cho/input_karyawan': 'menu.cho.input_karyawan',
   'cho/master_presensi': 'menu.cho.master_presensi',
+  'cho/presensi': 'menu.cho.scanner_absensi',
   'cho/input_absensi': 'menu.cho.input_absensi',
   'cho/view_presensi': 'menu.cho.view_presensi',
   'cho/input_payroll': 'menu.cho.input_payroll',
@@ -172,15 +185,14 @@ export function canAccessDashboardMenuRoute(
   pathname: string,
   user?: AuthUser | null
 ): boolean {
-  if (!isRbacEnforced(user) || isSuperAdminUser(user)) {
-    return true;
-  }
-
   const route = /^\/(cdo|cfo|cho|cmo|cpo)\/\d+\/([a-z0-9_]+)$/.exec(pathname);
   if (!route) return false;
 
   const routeKey = `${route[1]}/${route[2]}`;
   if (routeKey === 'cho/presensi') {
+    return hasAttendancePagePermission(user);
+  }
+  if (!isRbacEnforced(user) || isSuperAdminUser(user)) {
     return true;
   }
 

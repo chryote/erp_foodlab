@@ -41,6 +41,7 @@ import { CMO_PAGE_MENU_ITEMS } from '@/modules/CMO/cmoMenuItems';
 import {
   canAccessModule,
   filterMenuItemsByPermission,
+  hasAttendancePagePermission,
   hasSuperAdminPermission,
   isRbacEnforced,
 } from '@/lib/permissions';
@@ -125,10 +126,6 @@ const CHO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
     code: 'INPUT_PRESENSI',
     title: 'Kelola presensi',
     children: [
-      {
-        code: 'PRESENSI',
-        title: 'Presensi',
-      },
       {
         code: 'MASTER_PRESENSI',
         title: 'Master data presensi',
@@ -370,20 +367,22 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 Manajemen User & Role
               </button>
             )}
-            <button
-              type="button"
-              aria-current={isPresensiActive ? 'page' : undefined}
-              data-testid="dashboard-presensi"
-              disabled={!selectedCompanyId}
-              onClick={() => onNavigatePresensi?.()}
-              className={cn(
-                'relative shrink-0 px-3 text-xs font-semibold transition-colors sm:px-4',
-                isPresensiActive &&
-                  'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-primary'
-              )}
-            >
-              Presensi
-            </button>
+            {hasAttendancePagePermission(user) && (
+              <button
+                type="button"
+                aria-current={isPresensiActive ? 'page' : undefined}
+                data-testid="dashboard-presensi"
+                disabled={!selectedCompanyId}
+                onClick={() => onNavigatePresensi?.()}
+                className={cn(
+                  'relative shrink-0 px-3 text-xs font-semibold transition-colors sm:px-4',
+                  isPresensiActive &&
+                    'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-primary'
+                )}
+              >
+                Presensi
+              </button>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">

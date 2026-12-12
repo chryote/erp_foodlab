@@ -26,6 +26,7 @@ import {
   canAccessCompany,
   canAccessDashboardMenuRoute,
   filterCompaniesByAccess,
+  hasAttendancePagePermission,
   hasSuperAdminPermission,
 } from '@/lib/permissions';
 import { useTheme } from '@/lib/theme';
@@ -36,6 +37,9 @@ const CfoMasterModalPage = lazy(
 );
 const UserRoleManagementPage = lazy(
   () => import('@/modules/CHO/pages/user_role_management')
+);
+const AttendanceDashboardPage = lazy(
+  () => import('@/pages/AttendanceDashboardPage')
 );
 
 export interface DashboardProps {
@@ -52,6 +56,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   const navigate = useNavigate();
   const theme = useTheme();
   const routeCompanyId = getDashboardMenuCompanyId(location.pathname);
+  const isAttendanceRoute = location.pathname === '/attendance';
   const isMenuRoute = /^\/(cdo|cfo|cho|cpo|cmo)\//.test(location.pathname);
   const isAdminMasterModalRoute =
     location.pathname === '/dashboard/admin/master-modal';
@@ -88,6 +93,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   );
   const { modulesMap, error: modulesError } = useErpModulesQuery(
     location.pathname !== '/404' &&
+      !isAttendanceRoute &&
       !isAdminUserRolesRoute &&
       (!isAdminMasterModalRoute || isAdminMasterModalAuthorized)
   );
@@ -101,13 +107,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   const shouldLoadCompanies =
     location.pathname !== '/404' &&
     Boolean(currentUserQuery.data) &&
-    (isMenuRoute
-      ? routeIsAuthorized
-      : isAdminMasterModalRoute
-        ? isAdminMasterModalAuthorized
-        : isAdminUserRolesRoute
-          ? canAccessAdminUserRoles
-          : true);
+    (isAttendanceRoute
+      ? hasAttendancePagePermission(currentUserQuery.data)
+      : isMenuRoute
+        ? routeIsAuthorized
+        : isAdminMasterModalRoute
+          ? isAdminMasterModalAuthorized
+          : isAdminUserRolesRoute
+            ? canAccessAdminUserRoles
+            : true);
   const {
     companies,
     loading: companiesLoading,
@@ -252,17 +260,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
         onNavigateAdminUserRoles={() =>
           navigate('/dashboard/admin/user-roles')
         }
-        onNavigatePresensi={() => {
-          if (selectedCompany) {
-            navigate(`/cho/${selectedCompany.id}/presensi`);
-          }
-        }}
+        onNavigatePresensi={() => navigate('/attendance')}
         isAdminMasterModalActive={isAdminMasterModalRoute}
         isAdminUserRolesActive={isAdminUserRolesRoute}
-        isPresensiActive={
-          location.pathname.startsWith('/cho/') &&
-          location.pathname.endsWith('/presensi')
-        }
+        isPresensiActive={isAttendanceRoute}
         onSelectCompany={handleSelectCompany}
         onSelectModule={handleSelectModule}
         onSelectSubMenu={handleSelectSubMenu}
@@ -290,7 +291,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
             {message}
           </div>
         ))}
-        {isAdminMasterModalRoute || isAdminUserRolesRoute || MenuPage ? (
+        {isAttendanceRoute ? (
+          <Suspense fallback={<PageSkeleton />}>
+            <AttendanceDashboardPage />
+          </Suspense>
+        ) : isAdminMasterModalRoute || isAdminUserRolesRoute || MenuPage ? (
           <Suspense fallback={<PageSkeleton />}>
             {isAdminMasterModalRoute ? (
               <CfoMasterModalPage />

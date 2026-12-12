@@ -1904,6 +1904,7 @@ interface ListRequestParams {
   employee_name?: string;
   employee_team_id?: number;
   attendance_date?: string;
+  status?: string;
   company_owner_id?: number;
   owner_type?: 'company' | 'vendor';
   series?: number;
@@ -1960,6 +1961,9 @@ function buildListQuery(params?: ListRequestParams): string {
   }
   if (params.attendance_date) {
     query.set('filter[attendance_date]', params.attendance_date);
+  }
+  if (params.status) {
+    query.set('filter[status]', params.status);
   }
   if (params.company_owner_id !== undefined) {
     query.set('filter[company_owner_id]', String(params.company_owner_id));

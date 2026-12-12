@@ -2109,25 +2109,43 @@ export function useEmployeeTeamBoardResource(
 
 export function useAttendanceScannerResource(
   enabled: boolean,
-  attendanceDate: string
+  attendanceDate: string,
+  filters: {
+    per_page?: number;
+    search?: string;
+    sort?: string;
+    status?: string;
+  } = {}
 ) {
   const queryClient = useQueryClient();
   const [scanError, setScanError] = useState<string | null>(null);
   const [lastScanResult, setLastScanResult] =
     useState<ScanEmployeeAttendanceResponse | null>(null);
 
-  const attendancesQuery = useQuery<EmployeeAttendance[]>({
+  const attendancesQuery = useInfiniteQuery({
     queryKey: [
       ...choQueryKeys.employeeAttendances,
       'scanner',
       attendanceDate,
+      filters,
     ],
-    queryFn: async () => {
-      const res = await fetchEmployeeAttendances({
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) => {
+      return fetchEmployeeAttendances({
+        ...filters,
+        ...(filters.per_page ? { page: pageParam } : {}),
         attendance_date: attendanceDate,
-        sort: '-clock_in_at,-id',
+        sort: filters.sort ?? '-clock_in_at,-id',
       });
-      return res?.data ?? [];
+    },
+    getNextPageParam: (lastPage) => {
+      if (!filters.per_page || !lastPage.meta.page || !lastPage.meta.last_page) {
+        return undefined;
+      }
+
+      return lastPage.meta.page < lastPage.meta.last_page
+        ? lastPage.meta.page + 1
+        : undefined;
     },
     enabled: enabled && Boolean(attendanceDate),
   });
@@ -2152,8 +2170,17 @@ export function useAttendanceScannerResource(
           attendance_date: attendanceDate,
         });
       } catch (err) {
+        const message = getErrorMessage(
+          err,
+          'Gagal mencatat absensi melalui kode QR.'
+        );
+        const alreadyCompleted = /already has both clock-in and clock-out recorded/i.test(
+          `${message ?? ''} ${err instanceof Error ? err.message : ''}`
+        );
         setScanError(
-          getErrorMessage(err, 'Gagal mencatat absensi melalui kode QR.')
+          alreadyCompleted
+            ? 'Presensi hadir dan pulang sudah tercatat untuk tanggal ini.'
+            : message
         );
         return null;
       }
@@ -2162,9 +2189,35 @@ export function useAttendanceScannerResource(
   );
 
   const clearError = useCallback(() => setScanError(null), []);
+  const loadMoreAttendances = useCallback(() => {
+    if (attendancesQuery.hasNextPage && !attendancesQuery.isFetchingNextPage) {
+      void attendancesQuery.fetchNextPage();
+    }
+  }, [
+    attendancesQuery.fetchNextPage,
+    attendancesQuery.hasNextPage,
+    attendancesQuery.isFetchingNextPage,
+  ]);
+  const attendancePages = attendancesQuery.data?.pages ?? [];
+  const latestAttendancePage = attendancePages[attendancePages.length - 1];
 
   return {
-    attendances: attendancesQuery.data ?? [],
+    attendances:
+      attendancesQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    attendanceTotal:
+      latestAttendancePage?.meta.total ??
+      latestAttendancePage?.meta.count ??
+      0,
+    hasMoreAttendances: attendancesQuery.hasNextPage ?? false,
+    loadingMoreAttendances: attendancesQuery.isFetchingNextPage,
+    loadMoreAttendanceError: attendancesQuery.isFetchNextPageError
+      ? getErrorMessage(
+          attendancesQuery.error,
+          'Gagal memuat data absensi berikutnya.'
+        )
+      : null,
+    loadMoreAttendances,
+    retryLoadMoreAttendances: loadMoreAttendances,
     loading: attendancesQuery.isLoading,
     refreshing: attendancesQuery.isFetching,
     scanning: scanMutation.isPending,

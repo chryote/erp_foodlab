@@ -209,7 +209,16 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
           />
           <Route
             path="/attendance"
-            element={withPageSuspense(<AttendanceScannerPage />)}
+            element={
+              developmentMode ? (
+                withPageSuspense(<AttendanceScannerPage />)
+              ) : (
+                withPageSuspense(
+                  <Dashboard onLogout={handleLogout} />,
+                  pathname
+                )
+              )
+            }
           />
           <Route
             path="/contracts/:contractId/sign"
