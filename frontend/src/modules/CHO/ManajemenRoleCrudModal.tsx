@@ -25,11 +25,14 @@ export interface ManajemenRoleCrudModalProps {
 }
 
 type PendingRoleAction =
-  | { type: 'create'; payload: { name: string; permissions: string[] } }
+  | {
+      type: 'create';
+      payload: { name: string; permissions: string[]; company_ids: number[] };
+    }
   | {
       type: 'update';
       id: number;
-      payload: { name: string; permissions: string[] };
+      payload: { name: string; permissions: string[]; company_ids: number[] };
     }
   | { type: 'delete'; id: number; roleName: string };
 
@@ -41,6 +44,7 @@ export const ManajemenRoleCrudModal: React.FC<ManajemenRoleCrudModalProps> = ({
 }) => {
   const [roleName, setRoleName] = useState('');
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
+  const [selectedCompanyIds, setSelectedCompanyIds] = useState<number[]>([]);
   const [editingRole, setEditingRole] = useState<RoleRecord | null>(null);
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -52,6 +56,7 @@ export const ManajemenRoleCrudModal: React.FC<ManajemenRoleCrudModalProps> = ({
   const [debouncedSearch, submitSearch] = useDebouncedSearch(search);
   const {
     permissions,
+    companies,
     roles,
     rolesInfiniteQuery,
     loading,
@@ -64,12 +69,12 @@ export const ManajemenRoleCrudModal: React.FC<ManajemenRoleCrudModalProps> = ({
     pageMode,
     search: debouncedSearch,
   });
-
   const pageSize = 10;
 
   const resetForm = () => {
     setRoleName('');
     setSelectedPermissions([]);
+    setSelectedCompanyIds([]);
     setEditingRole(null);
     setFormError(null);
   };
@@ -142,6 +147,21 @@ export const ManajemenRoleCrudModal: React.FC<ManajemenRoleCrudModalProps> = ({
     });
   };
 
+  const handleToggleCompany = (companyId: number) => {
+    setSelectedCompanyIds((prev) =>
+      prev.includes(companyId)
+        ? prev.filter((id) => id !== companyId)
+        : [...prev, companyId]
+    );
+  };
+
+  const handleToggleAllCompanies = () => {
+    const allIds = companies.map((c) => c.id);
+    const allSelected =
+      allIds.length > 0 && allIds.every((id) => selectedCompanyIds.includes(id));
+    setSelectedCompanyIds(allSelected ? [] : allIds);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -164,6 +184,7 @@ export const ManajemenRoleCrudModal: React.FC<ManajemenRoleCrudModalProps> = ({
         payload: {
           name: normalized,
           permissions: selectedPermissions,
+          company_ids: selectedCompanyIds,
         },
       });
       return;
@@ -174,6 +195,7 @@ export const ManajemenRoleCrudModal: React.FC<ManajemenRoleCrudModalProps> = ({
       payload: {
         name: normalized,
         permissions: selectedPermissions,
+        company_ids: selectedCompanyIds,
       },
     });
   };
@@ -215,6 +237,7 @@ export const ManajemenRoleCrudModal: React.FC<ManajemenRoleCrudModalProps> = ({
     if (pageMode && isMobile) {
       setMobileFormOpen(true);
     }
+    setSelectedCompanyIds(role.company_ids ?? []);
   };
 
   const columns: DataTableColumn<RoleRecord>[] = [
@@ -245,6 +268,18 @@ export const ManajemenRoleCrudModal: React.FC<ManajemenRoleCrudModalProps> = ({
           {row.permissions?.length ?? 0} permission
         </Badge>
       ),
+    },
+    {
+      key: 'companies',
+      header: 'Akses Perusahaan',
+      render: (row) =>
+        row.name === SUPERADMIN_ROLE || row.all_companies ? (
+          <Badge variant="ok">Semua Perusahaan</Badge>
+        ) : (
+          <Badge variant={(row.company_ids?.length ?? 0) > 0 ? 'ok' : 'neutral'}>
+            {row.company_ids?.length ?? 0} perusahaan
+          </Badge>
+        ),
     },
     {
       key: 'users_count',
@@ -482,6 +517,72 @@ export const ManajemenRoleCrudModal: React.FC<ManajemenRoleCrudModalProps> = ({
                 onChange={(e) => setRoleName(e.target.value)}
                 required
               />
+
+              <div className="rounded-xl border border-border bg-card p-3">
+                <div className="mb-2 flex items-center justify-between border-b border-border/60 pb-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Akses Perusahaan (Dashboard)
+                    </span>
+                    <Badge variant="neutral">
+                      {editingSuperAdmin
+                        ? 'Semua'
+                        : `${selectedCompanyIds.length} dipilih`}
+                    </Badge>
+                  </div>
+                  {!editingSuperAdmin && companies.length > 0 && (
+                    <button
+                      type="button"
+                      className="cursor-pointer text-xs font-medium text-primary hover:underline"
+                      onClick={handleToggleAllCompanies}
+                    >
+                      {companies.every((c) => selectedCompanyIds.includes(c.id))
+                        ? 'Batal Semua'
+                        : 'Pilih Semua'}
+                    </button>
+                  )}
+                </div>
+                {companies.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    Belum ada data perusahaan aktif.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {companies.map((company) => {
+                      const checked =
+                        editingSuperAdmin ||
+                        selectedCompanyIds.includes(company.id);
+                      return (
+                        <label
+                          key={company.id}
+                          className={`flex items-start gap-2 rounded-lg border border-border/70 px-2.5 py-2 text-xs ${
+                            editingSuperAdmin
+                              ? 'cursor-not-allowed opacity-70'
+                              : 'cursor-pointer hover:bg-muted/50'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            className="mt-0.5"
+                            data-testid={`role-company-checkbox-${company.id}`}
+                            checked={checked}
+                            disabled={editingSuperAdmin}
+                            onChange={() => handleToggleCompany(company.id)}
+                          />
+                          <span className="min-w-0">
+                            <span className="block font-medium text-foreground">
+                              {company.name}
+                            </span>
+                            <span className="block text-[11px] text-muted-foreground">
+                              Seri {company.series ?? 1}
+                            </span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
               <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between">

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import App from '@/App';
 import * as apiClient from '@/api/client';
 import { clearAuthToken } from '@/lib/authStorage';
 import { DEFAULT_CDO_MODULE } from '@/modules/CDO/CdoModuleCard';
@@ -9,14 +9,21 @@ import { DEFAULT_CFO_MODULE } from '@/modules/CFO/CfoModuleCard';
 import { DEFAULT_CHO_MODULE } from '@/modules/CHO/ChoModuleCard';
 import { DEFAULT_CMO_MODULE } from '@/modules/CMO/CmoModuleCard';
 import { DEFAULT_CPO_MODULE } from '@/modules/CPO/CpoModuleCard';
+import DashboardFlowSimulator from '@/pages/DashboardFlowSimulator';
 
 vi.mock('../api/client');
 
 function renderFlowSimulator() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
   return render(
-    <MemoryRouter initialEntries={['/dashboard-flow-simulator']}>
-      <App />
-    </MemoryRouter>
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/dashboard-flow-simulator']}>
+        <DashboardFlowSimulator />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 }
 
@@ -213,6 +220,12 @@ describe('DashboardFlowSimulator RBAC & CHO Manajemen User', () => {
     vi.mocked(apiClient.fetchChoPermissions).mockResolvedValue({
       data: permissionsCatalog,
     });
+    vi.mocked(apiClient.fetchChoRoleCompanies).mockResolvedValue({
+      data: [
+        { id: 1, name: 'PT. Slaras Nusa Foodlab', series: 1 },
+        { id: 2, name: 'PT. FoodLab Cabang Dua', series: 1 },
+      ],
+    });
     vi.mocked(apiClient.fetchChoRoles).mockImplementation(async () => ({
       data: [...rolesStore],
       meta: { count: rolesStore.length },
@@ -222,6 +235,8 @@ describe('DashboardFlowSimulator RBAC & CHO Manajemen User', () => {
         id: 3,
         name: payload.name,
         guard_name: 'web',
+        all_companies: false,
+        company_ids: payload.company_ids ?? [],
         permissions: payload.permissions,
         users_count: 0,
       };
@@ -304,6 +319,7 @@ describe('DashboardFlowSimulator RBAC & CHO Manajemen User', () => {
     fireEvent.change(within(roleModal).getByLabelText('Nama Role'), {
       target: { value: 'hr_viewer' },
     });
+    fireEvent.click(within(roleModal).getByTestId('role-company-checkbox-1'));
     fireEvent.click(
       within(roleModal).getByTestId(
         'role-permission-checkbox-menu.cho.kelola_user'
@@ -316,6 +332,7 @@ describe('DashboardFlowSimulator RBAC & CHO Manajemen User', () => {
       expect(apiClient.createChoRole).toHaveBeenCalledWith({
         name: 'hr_viewer',
         permissions: ['menu.cho.kelola_user'],
+        company_ids: [1],
       });
     });
 
@@ -401,5 +418,62 @@ describe('DashboardFlowSimulator RBAC & CHO Manajemen User', () => {
         roles: [],
       });
     });
+  });
+
+  it('restricts visible company header tabs in DashboardFlowSimulator by allowed_company_ids', async () => {
+    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
+      data: [
+        { id: 1, name: 'PT. Slaras Nusa Foodlab', series: 1 },
+        { id: 2, name: 'PT. FoodLab Cabang Dua', series: 1 },
+      ],
+      meta: { count: 2 },
+    });
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 21,
+        name: 'Branch Alpha Staff',
+        username: 'branchalpha',
+        email: null,
+        roles: ['branch_alpha'],
+        permissions: ['menu.cfo.view_operasional'],
+        is_superadmin: false,
+        allowed_company_ids: [1],
+      },
+    });
+
+    renderFlowSimulator();
+
+    expect(await screen.findByTestId('company-tab-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('company-tab-2')).not.toBeInTheDocument();
+  });
+
+  it('shows empty company notice and hides tabs when user has empty allowed_company_ids', async () => {
+    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
+      data: [
+        { id: 1, name: 'PT. Slaras Nusa Foodlab', series: 1 },
+        { id: 2, name: 'PT. FoodLab Cabang Dua', series: 1 },
+      ],
+      meta: { count: 2 },
+    });
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 22,
+        name: 'No Company User',
+        username: 'nocompany',
+        email: null,
+        roles: ['empty_company_role'],
+        permissions: ['menu.cfo.view_operasional'],
+        is_superadmin: false,
+        allowed_company_ids: [],
+      },
+    });
+
+    renderFlowSimulator();
+
+    expect(
+      await screen.findByTestId('no-permitted-companies-notice')
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('company-tab-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('company-tab-2')).not.toBeInTheDocument();
   });
 });

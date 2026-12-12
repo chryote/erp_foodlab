@@ -8,6 +8,7 @@ import {
 import {
   type AuthUser,
   type ChoUserPayload,
+  type Company,
   type PermissionOption,
   type RolePayload,
   type RoleRecord,
@@ -16,6 +17,7 @@ import {
   deleteChoRole,
   deleteChoUser,
   fetchChoPermissions,
+  fetchChoRoleCompanies,
   fetchChoRoles,
   fetchChoUsers,
   fetchCurrentUser,
@@ -29,6 +31,7 @@ import { getAuthToken, getAuthUser, setAuthUser } from '@/lib/authStorage';
 export const choUserQueryKeys = {
   currentUser: ['auth', 'current-user'] as const,
   permissions: ['cho', 'permissions'] as const,
+  roleCompanies: ['cho', 'role-companies'] as const,
   roles: ['cho', 'roles'] as const,
   users: ['cho', 'users'] as const,
   roleOptions: ['cho', 'roles', 'options'] as const,
@@ -125,10 +128,20 @@ export function useChoRoleManagementResource(
     ? rolesInfiniteQuery.data?.pages.flatMap((page) => page.data) ?? []
     : rolesQuery.data ?? [];
 
+  const companiesQuery = useQuery<Company[]>({
+    queryKey: choUserQueryKeys.roleCompanies,
+    queryFn: async () => {
+      const res = await fetchChoRoleCompanies();
+      return res?.data ?? [];
+    },
+    enabled,
+  });
+
   const invalidateAuthz = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: choUserQueryKeys.roles });
     void queryClient.invalidateQueries({ queryKey: choUserQueryKeys.users });
     void queryClient.invalidateQueries({ queryKey: choUserQueryKeys.currentUser });
+    void queryClient.invalidateQueries({ queryKey: ['cfo', 'companies'] });
   }, [queryClient]);
 
   const createRoleMutation = useMutation({
@@ -217,10 +230,10 @@ export function useChoRoleManagementResource(
     ? rolesInfiniteQuery.error
     : rolesQuery.error;
   const queryError =
-    roleListError || permissionsQuery.error
+    roleListError || permissionsQuery.error || companiesQuery.error
       ? getApiErrorMessage(
-          roleListError ?? permissionsQuery.error,
-          'Gagal memuat data role & permission.'
+          roleListError ?? permissionsQuery.error ?? companiesQuery.error,
+          'Gagal memuat data role, permission, atau perusahaan.'
         )
       : null;
 
@@ -228,9 +241,11 @@ export function useChoRoleManagementResource(
     permissions: permissionsQuery.data ?? [],
     roles,
     rolesInfiniteQuery,
+    companies: companiesQuery.data ?? [],
     loading:
       (pageMode ? rolesInfiniteQuery.isLoading : rolesQuery.isLoading) ||
       permissionsQuery.isLoading ||
+      companiesQuery.isLoading ||
       createRoleMutation.isPending ||
       updateRoleMutation.isPending ||
       deleteRoleMutation.isPending,

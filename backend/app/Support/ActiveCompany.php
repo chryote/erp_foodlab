@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Company;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Context;
@@ -119,10 +120,15 @@ final class ActiveCompany
 
     public static function resolveForRequest(Request $request): ?Company
     {
+        $user = $request->user();
         $headerValue = $request->header('X-Active-Company-Id');
         if (is_string($headerValue) && trim($headerValue) !== '') {
             $parsedId = filter_var(trim($headerValue), FILTER_VALIDATE_INT);
             if ($parsedId !== false && $parsedId > 0) {
+                if ($user instanceof User && ! UserAuthzCache::canAccessCompany($user, (int) $parsedId)) {
+                    throw new AuthorizationException('Anda tidak memiliki akses ke perusahaan ini.');
+                }
+
                 return self::setById((int) $parsedId);
             }
 
@@ -131,16 +137,28 @@ final class ActiveCompany
             return null;
         }
 
-        $user = $request->user();
-        if ($user !== null) {
+        if ($user instanceof User) {
             $userCompanyId = Cache::get(self::cacheKeyForUser((int) $user->getKey()));
             if ($userCompanyId !== null) {
+                if (! UserAuthzCache::canAccessCompany($user, (int) $userCompanyId)) {
+                    Cache::forget(self::cacheKeyForUser((int) $user->getKey()));
+                    self::clear();
+
+                    return null;
+                }
+
                 return self::setById((int) $userCompanyId);
             }
         }
 
         $globalCompanyId = Cache::get(self::GLOBAL_CACHE_KEY);
         if ($globalCompanyId !== null) {
+            if ($user instanceof User && ! UserAuthzCache::canAccessCompany($user, (int) $globalCompanyId)) {
+                self::clear();
+
+                return null;
+            }
+
             return self::setById((int) $globalCompanyId);
         }
 

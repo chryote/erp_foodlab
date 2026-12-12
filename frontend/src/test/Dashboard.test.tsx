@@ -184,7 +184,10 @@ describe('Dashboard', () => {
     expect(screen.getByTestId('current-path')).toHaveTextContent(
       '/cho/1/presensi'
     );
-    expect(apiClient.fetchEmployeeAttendances).toHaveBeenCalledOnce();
+    expect(
+      await screen.findByTestId('attendance-scanner-unauthorized')
+    ).toBeInTheDocument();
+    expect(apiClient.fetchEmployeeAttendances).not.toHaveBeenCalled();
   });
 
   it('changes the visible series without changing the active company', async () => {

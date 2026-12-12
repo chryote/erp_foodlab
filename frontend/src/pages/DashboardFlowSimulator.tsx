@@ -23,8 +23,10 @@ import { useCurrentUserQuery } from '@/lib/choUserResources';
 import {
   canAccessMenuItem,
   canAccessModule,
+  filterCompaniesByAccess,
   filterMenuItemsByPermission,
   hasPermission,
+  isCompanyRbacEnforced,
   isRbacEnforced,
 } from '@/lib/permissions';
 import {
@@ -100,6 +102,14 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
     canAccessMenuItem(CFO_MENU_ITEMS, 'PERUSAHAAN', currentUser);
   const companiesResource = useCompaniesQuery(true);
   const companyResource = useCompanyCrudResource(canManageCompanies);
+  const allowedCompanies = useMemo(
+    () => filterCompaniesByAccess(companiesResource.companies, currentUser),
+    [companiesResource.companies, currentUser]
+  );
+  const hasNoPermittedCompanies =
+    isCompanyRbacEnforced(currentUser) &&
+    !companiesResource.loading &&
+    allowedCompanies.length === 0;
 
   const allowedCfoItems = useMemo(
     () => filterMenuItemsByPermission(CFO_MENU_ITEMS, currentUser),
@@ -204,12 +214,20 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
   ]);
 
   useEffect(() => {
-    if (!selectedCompany || companiesResource.companies.length === 0) {
+    if (!selectedCompany || companiesResource.loading) {
       return;
     }
-    const matched = companiesResource.companies.find(
-      (c) => c.id === selectedCompany.id
-    );
+    if (isCompanyRbacEnforced(currentUser) && allowedCompanies.length === 0) {
+      setSelectedCompany(null);
+      setSelectedModule(null);
+      setSelectedSubMenu(null);
+      setSelectedChildSubMenu(null);
+      return;
+    }
+    if (allowedCompanies.length === 0) {
+      return;
+    }
+    const matched = allowedCompanies.find((c) => c.id === selectedCompany.id);
     if (matched) {
       if (
         matched.name !== selectedCompany.name ||
@@ -220,14 +238,19 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
       return;
     }
     if (selectedCompany.id === 0) {
-      setSelectedCompany(companiesResource.companies[0]);
+      setSelectedCompany(allowedCompanies[0]);
       return;
     }
     setSelectedCompany(null);
     setSelectedModule(null);
     setSelectedSubMenu(null);
     setSelectedChildSubMenu(null);
-  }, [companiesResource.companies, selectedCompany]);
+  }, [
+    allowedCompanies,
+    companiesResource.loading,
+    currentUser,
+    selectedCompany,
+  ]);
 
   useEffect(() => {
     setActiveCompanyId(selectedCompany?.id ?? null);
@@ -280,7 +303,8 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
         <PageHeader
           eyebrow="ENTERPRISE RESOURCE PLANNING"
           title="PT. Slaras Nusa Foodlab"
-          companies={companiesResource.companies}
+          companies={allowedCompanies}
+          hideCompanyTabs={hasNoPermittedCompanies}
           selectedCompanyId={selectedCompany?.id ?? null}
           onSelectSeries={handleSelectSeries}
           onSelectCompany={handleSelectCompany}
@@ -333,7 +357,17 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
         />
 
         <main className="grid grid-cols-1 gap-6">
-          {selectedCompany && (
+          {hasNoPermittedCompanies && (
+            <div
+              data-testid="no-permitted-companies-notice"
+              className="rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground"
+            >
+              Role Anda belum memiliki akses ke perusahaan mana pun. Hubungi
+              superadmin atau CHO Manajemen Role untuk mengatur akses
+              perusahaan.
+            </div>
+          )}
+          {!hasNoPermittedCompanies && selectedCompany && (
             <>
               <section aria-label="ERP Executive Modules">
                 {!hasAnyPermittedModule ? (
@@ -500,7 +534,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   canAccessMenuItem(CFO_MENU_ITEMS, 'MASTER_OPERASIONAL', currentUser)
                 }
                 company={selectedCompany}
-                companies={companiesResource.companies}
+                companies={allowedCompanies}
                 onClose={() => setSelectedChildSubMenu(null)}
               />
 
@@ -519,7 +553,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   canAccessMenuItem(CFO_MENU_ITEMS, 'ITEM_OPERASIONAL', currentUser)
                 }
                 company={selectedCompany}
-                companies={companiesResource.companies}
+                companies={allowedCompanies}
                 onClose={() => setSelectedChildSubMenu(null)}
               />
 
@@ -529,7 +563,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   canAccessMenuItem(CFO_MENU_ITEMS, 'MASTER_ASET', currentUser)
                 }
                 company={selectedCompany}
-                companies={companiesResource.companies}
+                companies={allowedCompanies}
                 onClose={() => setSelectedChildSubMenu(null)}
               />
 
@@ -556,7 +590,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   canAccessMenuItem(CHO_MENU_ITEMS, 'INPUT_KARYAWAN', currentUser)
                 }
                 company={selectedCompany}
-                companies={companiesResource.companies}
+                companies={allowedCompanies}
                 onClose={() => setSelectedChildSubMenu(null)}
               />
 
@@ -584,7 +618,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   canAccessMenuItem(CHO_MENU_ITEMS, 'MASTER_PRESENSI', currentUser)
                 }
                 company={selectedCompany}
-                companies={companiesResource.companies}
+                companies={allowedCompanies}
                 onClose={() => setSelectedChildSubMenu(null)}
               />
 
@@ -594,7 +628,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   canAccessMenuItem(CHO_MENU_ITEMS, 'INPUT_ABSENSI', currentUser)
                 }
                 company={selectedCompany}
-                companies={companiesResource.companies}
+                companies={allowedCompanies}
                 onClose={() => setSelectedChildSubMenu(null)}
               />
 
@@ -604,7 +638,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   canAccessMenuItem(CHO_MENU_ITEMS, 'INPUT_PAYROLL', currentUser)
                 }
                 company={selectedCompany}
-                companies={companiesResource.companies}
+                companies={allowedCompanies}
                 onClose={() => setSelectedChildSubMenu(null)}
               />
 
@@ -640,7 +674,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   canAccessMenuItem(CPO_MENU_ITEMS, 'MASTER_PAKET', currentUser)
                 }
                 company={selectedCompany}
-                companies={companiesResource.companies}
+                companies={allowedCompanies}
                 onClose={() => setSelectedChildSubMenu(null)}
               />
 
@@ -649,7 +683,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   activeChildCode === 'VIEW_PAKET_AWAL' &&
                   canAccessMenuItem(CPO_MENU_ITEMS, 'VIEW_PAKET_AWAL', currentUser)
                 }
-                companies={companiesResource.companies}
+                companies={allowedCompanies}
                 onClose={() => setSelectedChildSubMenu(null)}
               />
 
@@ -659,7 +693,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   canAccessMenuItem(CPO_MENU_ITEMS, 'MASTER_ITEM', currentUser)
                 }
                 company={selectedCompany}
-                companies={companiesResource.companies}
+                companies={allowedCompanies}
                 onClose={() => setSelectedChildSubMenu(null)}
               />
 
@@ -670,7 +704,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   canAccessMenuItem(CPO_MENU_ITEMS, 'MASTER_EKSPEDISI', currentUser)
                 }
                 company={selectedCompany}
-                companies={companiesResource.companies}
+                companies={allowedCompanies}
                 onClose={() => setSelectedChildSubMenu(null)}
               />
             </>

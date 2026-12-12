@@ -23,7 +23,9 @@ import {
   getDashboardMenuRoute,
 } from '@/pages/menuPages';
 import {
+  canAccessCompany,
   canAccessDashboardMenuRoute,
+  filterCompaniesByAccess,
   hasSuperAdminPermission,
 } from '@/lib/permissions';
 import { useTheme } from '@/lib/theme';
@@ -93,7 +95,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     !isMenuRoute ||
     (Boolean(currentUserQuery.data) &&
       Boolean(MenuPage) &&
-      canAccessDashboardMenuRoute(location.pathname, currentUserQuery.data));
+      canAccessDashboardMenuRoute(location.pathname, currentUserQuery.data) &&
+      (routeCompanyId === null ||
+        canAccessCompany(currentUserQuery.data, routeCompanyId)));
   const shouldLoadCompanies =
     location.pathname !== '/404' &&
     Boolean(currentUserQuery.data) &&
@@ -109,11 +113,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     loading: companiesLoading,
     error: companiesError,
   } = useCompaniesQuery(shouldLoadCompanies);
+  const allowedCompanies = filterCompaniesByAccess(
+    companies,
+    currentUserQuery.data
+  );
 
   const activeCompanyId = routeCompanyId ?? selectedCompanyId;
   const selectedCompany =
-    companies.find((company) => company.id === activeCompanyId) ??
-    (activeCompanyId === null ? companies[0] : null) ??
+    allowedCompanies.find((company) => company.id === activeCompanyId) ??
+    (activeCompanyId === null ? allowedCompanies[0] : null) ??
     null;
 
   const syncCompany = useCallback(async (companyId: number | null) => {
@@ -197,7 +205,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   const routeCompanyDoesNotExist =
     routeCompanyId !== null &&
     !companiesLoading &&
-    !companies.some((company) => company.id === routeCompanyId);
+    !allowedCompanies.some((company) => company.id === routeCompanyId);
 
   if (
     (isAdminMasterModalRoute || isAdminUserRolesRoute || isMenuRoute) &&
@@ -228,7 +236,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   return (
     <div className="min-h-screen bg-background">
       <DashboardHeader
-        companies={companies}
+        companies={allowedCompanies}
         selectedSeries={selectedSeries ?? selectedCompany?.series ?? 1}
         selectedCompanyId={selectedCompany?.id ?? null}
         user={dashboardUser}
