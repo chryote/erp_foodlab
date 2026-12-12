@@ -1353,5 +1353,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (93,'2026_12_09_100
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (94,'2026_12_09_120000_create_competitors_and_competitor_places_tables',69);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (95,'2026_12_12_100000_add_username_and_nullable_email_to_users_table',70);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (96,'2026_12_12_100100_add_user_id_to_capital_companies_table',70);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (97,'2026_12_12_100200_ensure_cho_scanner_absensi_permission',71);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

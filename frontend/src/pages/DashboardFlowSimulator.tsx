@@ -304,7 +304,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   ))}
                 </div>
               )}
-              {hasPermission(currentUser, 'menu.cho.input_absensi') && (
+              {hasPermission(currentUser, 'menu.cho.scanner_absensi') && (
                 <Button
                   variant="secondary"
                   aria-label="Halaman Scanner Absensi"

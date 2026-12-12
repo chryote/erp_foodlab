@@ -14,6 +14,8 @@ import {
 } from '@/components/ui';
 import { getDevelopmentMode } from '@/lib/authStorage';
 import { useAttendanceScannerResource } from '@/lib/choResources';
+import { useCurrentUserQuery } from '@/lib/choUserResources';
+import { hasPermission, isRbacEnforced } from '@/lib/permissions';
 
 function getTodayDateString(): string {
   const now = new Date();
@@ -52,6 +54,12 @@ function resolveEmployeeTeamName(row: EmployeeAttendance): string {
 export const AttendanceScannerPage: React.FC = () => {
   const navigate = useNavigate();
   const todayDate = useMemo(() => getTodayDateString(), []);
+  const currentUserQuery = useCurrentUserQuery();
+  const currentUser = currentUserQuery.data;
+  const canAccessScanner =
+    !isRbacEnforced(currentUser) ||
+    hasPermission(currentUser, 'menu.cho.scanner_absensi');
+
   const {
     attendances,
     loading,
@@ -60,7 +68,7 @@ export const AttendanceScannerPage: React.FC = () => {
     error,
     clearError,
     scanCode,
-  } = useAttendanceScannerResource(true, todayDate);
+  } = useAttendanceScannerResource(canAccessScanner, todayDate);
 
   const [qrInput, setQrInput] = useState('');
   const [inputError, setInputError] = useState<string | null>(null);
@@ -204,6 +212,17 @@ export const AttendanceScannerPage: React.FC = () => {
         </div>
       </header>
 
+      {!canAccessScanner ? (
+        <div
+          role="alert"
+          data-testid="attendance-scanner-unauthorized"
+          className="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700"
+        >
+          Anda tidak memiliki hak akses (permission{' '}
+          <code>menu.cho.scanner_absensi</code>) untuk membuka Scanner Absensi.
+        </div>
+      ) : (
+        <>
       <Card>
         <CardHeader
           eyebrow="INPUT QR SCANNER"
@@ -325,6 +344,8 @@ export const AttendanceScannerPage: React.FC = () => {
           />
         </div>
       </Card>
+        </>
+      )}
     </div>
   );
 };
