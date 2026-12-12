@@ -23026,9 +23026,21 @@
                       "disabled": true
                     },
                     {
+                      "key": "filter[employee_name]",
+                      "value": "Nadia",
+                      "description": "LIKE match on the employee `name` (single phrase; `%`/`_` escaped). Blank values are ignored. Flat alias `?employee_name=` also works.",
+                      "disabled": true
+                    },
+                    {
                       "key": "filter[employee_attendance_code]",
                       "value": "{{employeeAttendanceCode}}",
                       "description": "Exact employee attendance code (barcode).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[search]",
+                      "value": "Nadia",
+                      "description": "LIKE search over the employee `name`, `employee_attendance_code` and the attendance `notes` (single phrase; `%`/`_` escaped). Not a Scout resource.",
                       "disabled": true
                     },
                     {
@@ -23075,7 +23087,7 @@
                     }
                   ]
                 },
-                "description": "`GET /api/v1/modules/hr/employee-attendances` — Employee Attendances list.\n\n- Filters: `company_id`, `employee_id`, `employee_attendance_code`, `employee_shift_id`, `attendance_date` (exact), `date-start` / `date-end` (inclusive range), `status`\n- Sorts: `id`, `company_id`, `employee_id`, `employee_shift_id`, `attendance_date`, `clock_in_at`, `clock_out_at`, `late_minutes`, `overtime_minutes`, `status`, `notes`, `company_name`, `employee_name`, `employee_shift_name` (default `-attendance_date,-id`)\n- Includes: `company`, `employee`, `employee.employeeTeamAssignments.employeeTeam`, `employeeShift` (all loaded by default)\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n\nDate filters use strict `YYYY-MM-DD` parsing: `filter[attendance_date]`, `filter[date-start]` and `filter[date-end]` return `422` for malformed or array values. Attendance is shift- and holiday-aware: `late_minutes` / `overtime_minutes` use the effective shift window (including a configured Saturday window), and scans on a non-Sunday public holiday or a non-scheduled day are classified `status: overtime`. One active attendance is allowed per employee per date.\n\nThe embedded `employee` includes `team_name` and `employee_team_assignments` (from the loaded team relations)."
+                "description": "`GET /api/v1/modules/hr/employee-attendances` — Employee Attendances list.\n\n- Filters: `company_id`, `employee_id`, `employee_name` (employee name LIKE), `employee_attendance_code`, `search` (employee name/code + notes), `employee_shift_id`, `attendance_date` (exact), `date-start` / `date-end` (inclusive range), `status`\n- Sorts: `id`, `company_id`, `employee_id`, `employee_shift_id`, `attendance_date`, `clock_in_at`, `clock_out_at`, `late_minutes`, `overtime_minutes`, `status`, `notes`, `company_name`, `employee_name`, `employee_shift_name` (default `-attendance_date,-id`)\n- Includes: `company`, `employee`, `employee.employeeTeamAssignments.employeeTeam`, `employeeShift` (all loaded by default)\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n\nDate filters use strict `YYYY-MM-DD` parsing: `filter[attendance_date]`, `filter[date-start]` and `filter[date-end]` return `422` for malformed or array values. Attendance is shift- and holiday-aware: `late_minutes` / `overtime_minutes` use the effective shift window (including a configured Saturday window), and scans on a non-Sunday public holiday or a non-scheduled day are classified `status: overtime`. One active attendance is allowed per employee per date.\n\nThe embedded `employee` includes `team_name` and `employee_team_assignments` (from the loaded team relations)."
               },
               "response": [
                 {
