@@ -11,10 +11,10 @@ import {
 } from '@/lib/authStorage';
 import { createAppQueryClient } from '@/lib/cfoResources';
 import { Route, Routes, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import DashboardFlowSimulator from '@/pages/DashboardFlowSimulator';
 import { PageSkeleton } from '@/components/PageSkeleton';
 
 const AttendanceScannerPage = lazy(() => import('@/pages/AttendanceScannerPage'));
+const DashboardFlowSimulator = lazy(() => import('@/pages/DashboardFlowSimulator'));
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const PageNotFound = lazy(() => import('@/pages/PageNotFound'));
 const LoginPage = lazy(() =>
@@ -28,8 +28,10 @@ const PublicContractSignPage = lazy(() =>
 
 const dashboardModuleCodes = ['cdo', 'cfo', 'cho', 'cmo', 'cpo'] as const;
 
-const withPageSuspense = (page: React.ReactNode) => (
-  <Suspense fallback={<PageSkeleton />}>{page}</Suspense>
+const withPageSuspense = (page: React.ReactNode, routeKey?: string) => (
+  <Suspense key={routeKey} fallback={<PageSkeleton />}>
+    {page}
+  </Suspense>
 );
 
 export interface AppProps {
@@ -141,7 +143,7 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
           />
           <Route
             path="/contracts/:contractId/sign"
-            element={withPageSuspense(<PublicContractSignPage />)}
+            element={withPageSuspense(<PublicContractSignPage />, pathname)}
           />
           <Route path="/404" element={withPageSuspense(<PageNotFound />)} />
           <Route path="*" element={<Navigate to="/404" replace />} />
@@ -160,7 +162,7 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
               developmentMode ? (
                 <Navigate to="/dashboard-flow-simulator" replace />
               ) : (
-                withPageSuspense(<Dashboard onLogout={handleLogout} />)
+                withPageSuspense(<Dashboard onLogout={handleLogout} />, pathname)
               )
             }
           />
@@ -171,7 +173,7 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
               developmentMode ? (
                 <Navigate to="/dashboard-flow-simulator" replace />
               ) : (
-                withPageSuspense(<Dashboard onLogout={handleLogout} />)
+                withPageSuspense(<Dashboard onLogout={handleLogout} />, pathname)
               )
             }
           />
@@ -183,7 +185,7 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
                 developmentMode ? (
                   <Navigate to="/dashboard-flow-simulator" replace />
                 ) : (
-                  withPageSuspense(<Dashboard onLogout={handleLogout} />)
+                  withPageSuspense(<Dashboard onLogout={handleLogout} />, pathname)
                 )
               }
             />
@@ -194,18 +196,24 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
               developmentMode ? (
                 <Navigate to="/dashboard-flow-simulator" replace />
               ) : (
-                withPageSuspense(<Dashboard onLogout={handleLogout} />)
+                withPageSuspense(<Dashboard onLogout={handleLogout} />, pathname)
               )
             }
           />
-          <Route path="/dashboard-flow-simulator" element={<DashboardFlowSimulator onLogout={handleLogout} />} />
+          <Route
+            path="/dashboard-flow-simulator"
+            element={withPageSuspense(
+              <DashboardFlowSimulator onLogout={handleLogout} />,
+              pathname
+            )}
+          />
           <Route
             path="/attendance"
             element={withPageSuspense(<AttendanceScannerPage />)}
           />
           <Route
             path="/contracts/:contractId/sign"
-            element={withPageSuspense(<PublicContractSignPage />)}
+            element={withPageSuspense(<PublicContractSignPage />, pathname)}
           />
           <Route path="/404" element={withPageSuspense(<PageNotFound />)} />
           <Route path="*" element={<Navigate to="/404" />} />
