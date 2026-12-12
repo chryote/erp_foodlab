@@ -525,6 +525,7 @@ describe('General API Client Contract & Error Handling', () => {
       per_page: 10,
       company_id: 21,
       employee_id: 101,
+      employee_name: ' Nadia ',
       date_start: '2026-12-01',
       date_end: '2026-12-31',
       sort: '-attendance_date',
@@ -539,6 +540,9 @@ describe('General API Client Contract & Error Handling', () => {
     );
     expect(attendanceUrl.searchParams.get('filter[company_id]')).toBe('21');
     expect(attendanceUrl.searchParams.get('filter[employee_id]')).toBe('101');
+    expect(attendanceUrl.searchParams.get('filter[employee_name]')).toBe(
+      'Nadia'
+    );
     expect(attendanceUrl.searchParams.get('filter[date-start]')).toBe(
       '2026-12-01'
     );

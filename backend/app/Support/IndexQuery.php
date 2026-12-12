@@ -90,6 +90,7 @@ final class IndexQuery
         'has_packet_vendor',
         'owner_type',
         'employee_id',
+        'employee_name',
         'employee_team_id',
         'attendance_date',
         'sum_population_more_than',

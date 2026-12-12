@@ -106,6 +106,30 @@ class EmployeeAttendanceService
             ->allowedFilters([
                 AllowedFilter::exact('company_id'),
                 AllowedFilter::exact('employee_id'),
+                AllowedFilter::callback('employee_name', function (Builder $query, mixed $value): void {
+                    $escaped = is_array($value) ? null : IndexQuery::escapeLike($value);
+                    if ($escaped === null) {
+                        return;
+                    }
+
+                    $query->whereHas('employee', function (Builder $employeeQuery) use ($escaped): void {
+                        IndexQuery::whereLike($employeeQuery, 'name', $escaped);
+                    });
+                }),
+                AllowedFilter::callback('search', function (Builder $query, mixed $value): void {
+                    $escaped = is_array($value) ? null : IndexQuery::escapeLike($value);
+                    if ($escaped === null) {
+                        return;
+                    }
+
+                    $query->where(function (Builder $searchQuery) use ($escaped): void {
+                        $searchQuery->whereHas('employee', function (Builder $employeeQuery) use ($escaped): void {
+                            IndexQuery::whereLike($employeeQuery, 'name', $escaped);
+                            IndexQuery::orWhereLike($employeeQuery, 'employee_attendance_code', $escaped);
+                        });
+                        IndexQuery::orWhereLike($searchQuery, 'notes', $escaped);
+                    });
+                }),
                 AllowedFilter::callback('employee_attendance_code', function (Builder $query, mixed $value): void {
                     $code = trim((string) $value);
                     $query->whereHas('employee', function (Builder $employeeQuery) use ($code): void {
