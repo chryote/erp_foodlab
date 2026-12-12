@@ -747,4 +747,62 @@ describe('EmployeeAttendance HR module', function () {
         $names = collect($permsRes->json('data'))->pluck('name')->all();
         expect($names)->toContain(\App\Enums\MenuPermission::CHO_SCANNER_ABSENSI->value);
     });
+
+    it('supports searchable employee_name and search filters with wildcard escaping and cache bypass', function () {
+        $company = Company::factory()->create(['name' => 'PT. Attendance Search']);
+        $nadia = Employee::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Nadia 100% Analis',
+        ]);
+        $budi = Employee::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Budi Santoso',
+        ]);
+
+        $nadiaAtt = EmployeeAttendance::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $nadia->id,
+            'attendance_date' => '2026-12-10',
+            'notes' => 'Shift lab pagi',
+        ]);
+        $budiAtt = EmployeeAttendance::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $budi->id,
+            'attendance_date' => '2026-12-10',
+            'notes' => 'Nadia titip sampel',
+        ]);
+
+        // Warm unfiltered list cache first to verify ?employee_name= bypasses cache
+        $this->getJson('/api/v1/modules/hr/employee-attendances')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+        expect(Cache::has(EmployeeAttendanceService::CACHE_KEY_LIST))->toBeTrue();
+
+        // filter[employee_name] searches only employee.name (does not match Budi's notes mentioning Nadia)
+        $this->getJson('/api/v1/modules/hr/employee-attendances?filter[employee_name]=nadia')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $nadiaAtt->id);
+
+        // Flat legacy alias ?employee_name= also works and escapes LIKE wildcards literally
+        $this->getJson('/api/v1/modules/hr/employee-attendances?employee_name='.urlencode('100%'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $nadiaAtt->id);
+
+        // Whitespace-only employee_name is ignored cleanly
+        $this->getJson('/api/v1/modules/hr/employee-attendances?filter[employee_name]=%20%20%20')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        // filter[search] matches employee.name, employee_attendance_code, and notes
+        $this->getJson('/api/v1/modules/hr/employee-attendances?filter[search]=nadia')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        $this->getJson('/api/v1/modules/hr/employee-attendances?filter[search]='.urlencode((string) $budi->employee_attendance_code))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $budiAtt->id);
+    });
 });

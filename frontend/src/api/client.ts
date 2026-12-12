@@ -1901,6 +1901,7 @@ interface ListRequestParams {
   include?: string;
   company_id?: number;
   employee_id?: number;
+  employee_name?: string;
   employee_team_id?: number;
   attendance_date?: string;
   company_owner_id?: number;
@@ -1950,6 +1951,9 @@ function buildListQuery(params?: ListRequestParams): string {
   }
   if (params.employee_id !== undefined) {
     query.set('filter[employee_id]', String(params.employee_id));
+  }
+  if (params.employee_name?.trim()) {
+    query.set('filter[employee_name]', params.employee_name.trim());
   }
   if (params.employee_team_id !== undefined) {
     query.set('filter[employee_team_id]', String(params.employee_team_id));
