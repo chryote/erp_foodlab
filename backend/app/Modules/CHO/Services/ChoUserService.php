@@ -2,10 +2,12 @@
 
 namespace App\Modules\CHO\Services;
 
+use App\Models\CapitalCompany;
 use App\Models\User;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
 use App\Support\UserAuthzCache;
+use App\Support\UsernameGenerator;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -31,6 +33,7 @@ class ChoUserService
         'permissions',
         'employee.company',
         'employee.employeePosition',
+        'capitalCompanies.company',
     ];
 
     /**
@@ -69,25 +72,44 @@ class ChoUserService
         }
 
         $name = InputNormalizer::text((string) $attributes['name']) ?? '';
-        $email = strtolower(trim((string) $attributes['email']));
+        $rawEmail = $attributes['email'] ?? null;
+        $email = is_string($rawEmail) && trim($rawEmail) !== '' ? strtolower(trim($rawEmail)) : null;
+        $rawUsername = $attributes['username'] ?? null;
+        $providedUsername = is_string($rawUsername) && trim($rawUsername) !== ''
+            ? UsernameGenerator::normalize($rawUsername)
+            : null;
         $password = ($rawPassword !== null && $rawPassword !== '')
             ? (string) $rawPassword
             : User::DEFAULT_EMPLOYEE_PASSWORD;
 
-        $user = DB::transaction(function () use ($name, $email, $password, $roles): User {
-            $duplicateEmail = User::query()
-                ->whereRaw('LOWER(email) = ?', [$email])
-                ->sharedLock()
-                ->exists();
+        $user = DB::transaction(function () use ($name, $providedUsername, $email, $password, $roles): User {
+            if ($email !== null) {
+                $duplicateEmail = User::query()
+                    ->whereRaw('LOWER(email) = ?', [$email])
+                    ->sharedLock()
+                    ->exists();
 
-            if ($duplicateEmail) {
-                throw ValidationException::withMessages([
-                    'email' => ['Email pengguna sudah terdaftar.'],
-                ]);
+                if ($duplicateEmail) {
+                    throw ValidationException::withMessages([
+                        'email' => ['Email pengguna sudah terdaftar.'],
+                    ]);
+                }
+            }
+
+            if ($providedUsername !== null) {
+                if (UsernameGenerator::existsCaseInsensitive($providedUsername, sharedLock: true)) {
+                    throw ValidationException::withMessages([
+                        'username' => ['Username pengguna sudah terdaftar.'],
+                    ]);
+                }
+                $username = $providedUsername;
+            } else {
+                $username = UsernameGenerator::generateUnique($name, sharedLock: true);
             }
 
             $created = User::query()->create([
                 'name' => $name,
+                'username' => $username,
                 'email' => $email,
                 'password' => Hash::make($password),
                 'email_verified_at' => now(),
@@ -118,9 +140,11 @@ class ChoUserService
             throw new AuthorizationException('Hanya role superadmin yang dapat mengubah kata sandi pengguna.');
         }
 
-        $updated = DB::transaction(function () use ($user, $attributes, $hasPassword, $actorIsSuperAdmin): User {
+        $syncedCapitalCompanies = false;
+
+        $updated = DB::transaction(function () use ($user, $attributes, $hasPassword, $actorIsSuperAdmin, &$syncedCapitalCompanies): User {
             $locked = User::query()
-                ->with(['roles', 'employee'])
+                ->with(['roles', 'employee', 'capitalCompanies'])
                 ->lockForUpdate()
                 ->findOrFail($user->getKey());
 
@@ -157,19 +181,36 @@ class ChoUserService
                 $locked->name = InputNormalizer::text((string) $attributes['name']) ?? $locked->name;
             }
 
-            if (array_key_exists('email', $attributes)) {
-                $email = strtolower(trim((string) $attributes['email']));
-                if ($email !== strtolower((string) $locked->email)) {
-                    $duplicateEmail = User::query()
-                        ->whereRaw('LOWER(email) = ?', [$email])
-                        ->whereKeyNot($locked->getKey())
-                        ->sharedLock()
-                        ->exists();
-
-                    if ($duplicateEmail) {
+            if (array_key_exists('username', $attributes) && is_string($attributes['username']) && trim($attributes['username']) !== '') {
+                $username = UsernameGenerator::normalize($attributes['username']);
+                if ($username !== null && $username !== UsernameGenerator::normalize((string) $locked->username)) {
+                    if (UsernameGenerator::existsCaseInsensitive($username, (int) $locked->getKey(), sharedLock: true)) {
                         throw ValidationException::withMessages([
-                            'email' => ['Email pengguna sudah terdaftar.'],
+                            'username' => ['Username pengguna sudah terdaftar.'],
                         ]);
+                    }
+                    $locked->username = $username;
+                }
+            }
+
+            if (array_key_exists('email', $attributes)) {
+                $rawEmail = $attributes['email'];
+                $email = is_string($rawEmail) && trim($rawEmail) !== '' ? strtolower(trim($rawEmail)) : null;
+                $currentEmail = $locked->email !== null ? strtolower((string) $locked->email) : null;
+
+                if ($email !== $currentEmail) {
+                    if ($email !== null) {
+                        $duplicateEmail = User::query()
+                            ->whereRaw('LOWER(email) = ?', [$email])
+                            ->whereKeyNot($locked->getKey())
+                            ->sharedLock()
+                            ->exists();
+
+                        if ($duplicateEmail) {
+                            throw ValidationException::withMessages([
+                                'email' => ['Email pengguna sudah terdaftar.'],
+                            ]);
+                        }
                     }
                     $locked->email = $email;
                 }
@@ -190,6 +231,30 @@ class ChoUserService
                 ]);
             }
 
+            if ($locked->capitalCompanies->isNotEmpty() && $locked->wasChanged('name')) {
+                $newStakeholderLower = mb_strtolower($locked->name, 'UTF-8');
+                foreach ($locked->capitalCompanies as $capitalCompany) {
+                    $duplicateStakeholder = CapitalCompany::query()
+                        ->whereNull('deleted_at')
+                        ->where('company_id', $capitalCompany->company_id)
+                        ->whereRaw('LOWER(stakeholder_name) = ?', [$newStakeholderLower])
+                        ->whereKeyNot($capitalCompany->getKey())
+                        ->sharedLock()
+                        ->exists();
+
+                    if ($duplicateStakeholder) {
+                        throw ValidationException::withMessages([
+                            'name' => ['Pemegang saham dengan nama yang sama sudah terdaftar pada perusahaan ini.'],
+                        ]);
+                    }
+
+                    $capitalCompany->update([
+                        'stakeholder_name' => $locked->name,
+                    ]);
+                    $syncedCapitalCompanies = true;
+                }
+            }
+
             if (array_key_exists('roles', $attributes)) {
                 $roleModels = $this->resolveRoles($attributes['roles'] ?? []);
                 $locked->syncRoles($roleModels);
@@ -198,7 +263,7 @@ class ChoUserService
             return $locked;
         });
 
-        $this->forgetCaches((int) $updated->getKey());
+        $this->forgetCaches((int) $updated->getKey(), $syncedCapitalCompanies);
 
         return $updated->refresh()->load(self::RELATIONS);
     }
@@ -228,7 +293,7 @@ class ChoUserService
 
         DB::transaction(function () use ($user, $actor, $actorIsSuperAdmin): void {
             $locked = User::query()
-                ->with(['roles', 'employee'])
+                ->with(['roles', 'employee', 'capitalCompanies'])
                 ->lockForUpdate()
                 ->findOrFail($user->getKey());
 
@@ -259,6 +324,12 @@ class ChoUserService
             if ($locked->employee !== null) {
                 throw ValidationException::withMessages([
                     'user' => ['Pengguna masih terhubung ke data karyawan aktif. Hapus atau perbarui data karyawan terlebih dahulu.'],
+                ]);
+            }
+
+            if ($locked->capitalCompanies->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'user' => ['Pengguna masih terhubung ke data pemegang saham aktif. Hapus data pemegang saham terlebih dahulu.'],
                 ]);
             }
 
@@ -327,21 +398,25 @@ class ChoUserService
                     IndexQuery::applySearch($query, $value, function (Builder $searchQuery, string $escaped): void {
                         $searchQuery->where(function (Builder $likeQuery) use ($escaped): void {
                             IndexQuery::whereLike($likeQuery, 'name', $escaped);
+                            IndexQuery::orWhereLike($likeQuery, 'username', $escaped);
                             IndexQuery::orWhereLike($likeQuery, 'email', $escaped);
                         });
                     }, request: $request);
                 }),
             ])
-            ->allowedSorts(['id', 'name', 'email', 'created_at'])
+            ->allowedSorts(['id', 'name', 'username', 'email', 'created_at'])
             ->allowedIncludes(self::RELATIONS)
             ->defaultSort('name', '-id');
     }
 
-    private function forgetCaches(int $userId): void
+    private function forgetCaches(int $userId, bool $forgetCapitalCompanies = false): void
     {
         Cache::forget(self::CACHE_KEY_LIST);
         Cache::forget(ChoRoleService::CACHE_KEY_LIST);
         Cache::forget(EmployeeService::CACHE_KEY_LIST);
+        if ($forgetCapitalCompanies) {
+            Cache::forget('erp_foodlab:cfo:capital_companies:list');
+        }
         UserAuthzCache::forgetForUser($userId);
     }
 }

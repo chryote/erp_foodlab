@@ -389,14 +389,14 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           <div className="flex shrink-0 items-center gap-2">
             {user ? (
               <span
-                aria-label={`Signed in as ${user.name}, ${user.email}`}
+                aria-label={`Signed in as ${user.name}, ${user.email ?? user.username ?? ''}`}
                 className="hidden max-w-48 sm:block"
               >
                 <span className="block truncate text-xs font-medium text-foreground">
                   Hi, <span>{user.name}</span>
                 </span>
                 <span className="block truncate text-[10px] text-muted-foreground">
-                  {user.email}
+                  {user.email ?? (user.username ? `@${user.username}` : '-')}
                 </span>
               </span>
             ) : userLoading ? (

@@ -127,7 +127,7 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
         name: 'Admin Absensi',
         email: 'admin@foodlab.test',
         roles: ['cho'],
-        permissions: ['menu.cho.input_absensi'],
+        permissions: ['menu.cho.scanner_absensi'],
         is_superadmin: false,
       },
     });
@@ -245,5 +245,51 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
       expect(within(table).getByText('08:02:00')).toBeInTheDocument();
       expect(within(table).getByText('17:15:00')).toBeInTheDocument();
     });
+  });
+
+  it('hides Scanner Absensi button and blocks /attendance when user lacks menu.cho.scanner_absensi', async () => {
+    vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
+      data: [DEFAULT_CHO_MODULE],
+      meta: { count: 1 },
+    });
+    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
+      data: [{ id: 1, name: 'PT. Slaras Nusa Foodlab', series: 1 }],
+      meta: { count: 1 },
+    });
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 2,
+        name: 'Input Absensi Only',
+        username: 'absensi',
+        email: null,
+        roles: ['absensi_only'],
+        permissions: ['menu.cho.input_absensi'],
+        is_superadmin: false,
+      },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/dashboard-flow-simulator']}>
+        <App />
+      </MemoryRouter>
+    );
+
+    await screen.findByTestId('company-tab-1');
+    expect(
+      screen.queryByTestId('open-attendance-scanner-btn')
+    ).not.toBeInTheDocument();
+
+    unmount();
+
+    render(
+      <MemoryRouter initialEntries={['/attendance']}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByTestId('attendance-scanner-unauthorized')
+    ).toBeInTheDocument();
+    expect(apiClient.fetchEmployeeAttendances).not.toHaveBeenCalled();
   });
 });

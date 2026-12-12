@@ -179,4 +179,34 @@ describe('CFO CapitalCompany CRUD API (/api/v1/modules/cfo/capital-companies)', 
             'capital' => 120000000,
         ])->assertCreated();
     });
+
+    it('shares one generated user across companies for the same stakeholder name and splits cleanly on rename', function () {
+        $companyA = Company::factory()->create();
+        $companyB = Company::factory()->create();
+
+        $capA = $this->postJson('/api/v1/modules/cfo/capital-companies', [
+            'company_id' => $companyA->id,
+            'stakeholder_name' => 'Dewi Lestari',
+            'capital' => 100000000,
+        ])->assertCreated();
+
+        $capB = $this->postJson('/api/v1/modules/cfo/capital-companies', [
+            'company_id' => $companyB->id,
+            'stakeholder_name' => 'Dewi Lestari',
+            'capital' => 150000000,
+        ])->assertCreated();
+
+        expect($capA->json('data.user_id'))->toBe($capB->json('data.user_id'))
+            ->and($capA->json('data.user.username'))->toBe('dewi');
+
+        // Renaming stakeholder in companyB only creates/assigns a distinct user for companyB without altering companyA's user
+        $updatedB = $this->putJson('/api/v1/modules/cfo/capital-companies/'.$capB->json('data.id'), [
+            'company_id' => $companyB->id,
+            'stakeholder_name' => 'Siti Aminah',
+            'capital' => 150000000,
+        ])->assertOk();
+
+        expect($updatedB->json('data.user_id'))->not->toBe($capA->json('data.user_id'))
+            ->and($updatedB->json('data.user.username'))->toBe('siti');
+    });
 });

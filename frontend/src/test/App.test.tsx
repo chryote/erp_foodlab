@@ -169,7 +169,7 @@ describe('App ERP Main Menu integration', () => {
     await waitFor(() => {
       expect(screen.getByTestId('current-path')).toHaveTextContent('/login');
     });
-    expect(await screen.findByLabelText('Email')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Email / Username')).toBeInTheDocument();
   });
 
   it('redirects to the root dashboard after successful login', async () => {
@@ -189,7 +189,7 @@ describe('App ERP Main Menu integration', () => {
       </MemoryRouter>
     );
 
-    fireEvent.change(screen.getByLabelText('Email'), {
+    fireEvent.change(screen.getByLabelText('Email / Username'), {
       target: { value: 'admin@foodlab.test' },
     });
     fireEvent.change(screen.getByLabelText('Kata Sandi'), {
@@ -284,7 +284,7 @@ describe('App ERP Main Menu integration', () => {
       </MemoryRouter>
     );
 
-    fireEvent.change(screen.getByLabelText('Email'), {
+    fireEvent.change(screen.getByLabelText('Email / Username'), {
       target: { value: 'admin@foodlab.test' },
     });
     fireEvent.change(screen.getByLabelText('Kata Sandi'), {
@@ -308,7 +308,7 @@ describe('App ERP Main Menu integration', () => {
     expect(window.localStorage.getItem('erp_foodlab.development_mode')).toBe(
       null
     );
-    expect(await screen.findByLabelText('Email')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Email / Username')).toBeInTheDocument();
   });
 
   it('renders PT. Slaras Nusa Foodlab header and all 5 ERP module cards (CFO, CHO, CPO, CDO, CMO)', async () => {
@@ -1540,7 +1540,7 @@ describe('App ERP Main Menu integration', () => {
 
     expect(await screen.findByTestId('login-form')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Email'), {
+    fireEvent.change(screen.getByLabelText('Email / Username'), {
       target: { value: 'admin@foodlab.test' },
     });
     fireEvent.change(screen.getByLabelText('Kata Sandi'), {

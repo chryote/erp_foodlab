@@ -167,6 +167,7 @@ describe('DashboardFlowSimulator RBAC & CHO Manajemen User', () => {
       {
         id: 1,
         name: 'ERP Administrator',
+        username: 'erp',
         email: 'admin@foodlab.test',
         roles: ['superadmin'],
         permissions: permissionsCatalog.map((p) => p.name),
@@ -176,6 +177,7 @@ describe('DashboardFlowSimulator RBAC & CHO Manajemen User', () => {
       {
         id: 2,
         name: 'Nadia Putri',
+        username: 'nadia',
         email: 'nadia.putri@foodlab.test',
         roles: ['staff'],
         permissions: ['menu.cfo.view_operasional'],
@@ -187,6 +189,24 @@ describe('DashboardFlowSimulator RBAC & CHO Manajemen User', () => {
           nik_ktp: '3273011504960001',
           employee_position: { id: 10, name: 'Analis Pangan' },
         },
+      },
+      {
+        id: 3,
+        name: 'Rian Pratama',
+        username: 'rian',
+        email: null,
+        roles: ['staff'],
+        permissions: ['menu.cfo.view_operasional'],
+        is_superadmin: false,
+        employee: null,
+        capital_companies: [
+          {
+            id: 50,
+            company_id: 1,
+            stakeholder_name: 'Rian Pratama',
+            company: { id: 1, name: 'PT. Slaras Nusa Foodlab' },
+          },
+        ],
       },
     ];
 
@@ -326,6 +346,60 @@ describe('DashboardFlowSimulator RBAC & CHO Manajemen User', () => {
         2,
         'supernewpass123'
       );
+    });
+
+    // Pemegang Saham row shows badge, @username, and can be edited without a delete button
+    expect(within(superUserModal).getByText('Pemegang Saham')).toBeInTheDocument();
+    expect(within(superUserModal).getByText('@rian')).toBeInTheDocument();
+    expect(within(superUserModal).queryByTestId('delete-user-row-3')).not.toBeInTheDocument();
+
+    fireEvent.click(within(superUserModal).getByTestId('edit-user-row-3'));
+    const usernameInput = within(superUserModal).getByLabelText('Username') as HTMLInputElement;
+    expect(usernameInput.value).toBe('rian');
+    fireEvent.change(usernameInput, { target: { value: 'rian.edited' } });
+    fireEvent.click(within(superUserModal).getByRole('button', { name: 'Perbarui' }));
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => {
+      expect(apiClient.updateChoUser).toHaveBeenCalledWith(3, {
+        name: 'Rian Pratama',
+        username: 'rian.edited',
+        email: null,
+        roles: ['staff'],
+      });
+    });
+
+    // Adding a new user auto-generates username from first word of Nama Pengguna
+    vi.mocked(apiClient.createChoUser).mockImplementation(async (payload) => {
+      const created: apiClient.AuthUser = {
+        id: 4,
+        name: payload.name,
+        username: payload.username ?? 'siti',
+        email: payload.email ?? null,
+        roles: payload.roles,
+        is_superadmin: false,
+        employee: null,
+      };
+      usersStore = [created, ...usersStore];
+      return { data: created };
+    });
+
+    fireEvent.change(within(superUserModal).getByLabelText('Nama Pengguna'), {
+      target: { value: 'Siti Aminah' },
+    });
+    expect(
+      (within(superUserModal).getByLabelText('Username') as HTMLInputElement).value
+    ).toBe('siti');
+    fireEvent.click(within(superUserModal).getByRole('button', { name: 'Tambah' }));
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => {
+      expect(apiClient.createChoUser).toHaveBeenCalledWith({
+        name: 'Siti Aminah',
+        username: 'siti',
+        email: null,
+        roles: [],
+      });
     });
   });
 });

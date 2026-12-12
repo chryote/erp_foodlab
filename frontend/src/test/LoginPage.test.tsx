@@ -52,7 +52,7 @@ describe('LoginPage', () => {
 
     render(<LoginPage onAuthenticated={onAuthenticated} />);
 
-    fireEvent.change(screen.getByLabelText('Email'), {
+    fireEvent.change(screen.getByLabelText('Email / Username'), {
       target: { value: 'admin@foodlab.test' },
     });
     fireEvent.change(screen.getByLabelText('Kata Sandi'), {
@@ -66,6 +66,41 @@ describe('LoginPage', () => {
     expect(apiClient.login).toHaveBeenCalledWith({
       email: 'admin@foodlab.test',
       password: 'password',
+      device_name: 'erp-web',
+    });
+  });
+
+  it('allows submitting a username without email format', async () => {
+    vi.mocked(apiClient.login).mockResolvedValue({
+      data: {
+        user: {
+          id: 9,
+          name: 'Rian',
+          username: 'rian',
+          email: null,
+        },
+        token: 'token-rian',
+        token_type: 'Bearer',
+      },
+    });
+    const onAuthenticated = vi.fn();
+
+    render(<LoginPage onAuthenticated={onAuthenticated} />);
+
+    fireEvent.change(screen.getByLabelText('Email / Username'), {
+      target: { value: 'rian' },
+    });
+    fireEvent.change(screen.getByLabelText('Kata Sandi'), {
+      target: { value: '123456789' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Masuk' }));
+
+    await waitFor(() => {
+      expect(onAuthenticated).toHaveBeenCalledWith('token-rian', false);
+    });
+    expect(apiClient.login).toHaveBeenCalledWith({
+      email: 'rian',
+      password: '123456789',
       device_name: 'erp-web',
     });
   });
@@ -88,7 +123,7 @@ describe('LoginPage', () => {
     fireEvent.click(
       screen.getByRole('checkbox', { name: /Mode pengembangan/ })
     );
-    fireEvent.change(screen.getByLabelText('Email'), {
+    fireEvent.change(screen.getByLabelText('Email / Username'), {
       target: { value: 'admin@foodlab.test' },
     });
     fireEvent.change(screen.getByLabelText('Kata Sandi'), {
@@ -108,7 +143,7 @@ describe('LoginPage', () => {
 
     render(<LoginPage onAuthenticated={vi.fn()} />);
 
-    fireEvent.change(screen.getByLabelText('Email'), {
+    fireEvent.change(screen.getByLabelText('Email / Username'), {
       target: { value: 'admin@foodlab.test' },
     });
     fireEvent.change(screen.getByLabelText('Kata Sandi'), {
