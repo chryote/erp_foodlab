@@ -37,6 +37,7 @@ export interface AuthUser {
   roles?: string[];
   permissions?: string[];
   is_superadmin?: boolean;
+  allowed_company_ids?: number[] | null;
   employee?: AuthEmployeeSummary | null;
   capital_companies?: AuthCapitalCompanySummary[];
   email_verified_at?: string | null;
@@ -56,6 +57,8 @@ export interface RoleRecord {
   id: number;
   name: string;
   guard_name: string;
+  all_companies?: boolean;
+  company_ids?: number[];
   permissions?: string[];
   users_count?: number;
   created_at?: string;
@@ -65,6 +68,7 @@ export interface RoleRecord {
 export interface RolePayload {
   name: string;
   permissions: string[];
+  company_ids?: number[];
 }
 
 export interface RolesListResponse {
@@ -3994,6 +3998,16 @@ export async function fetchChoPermissions(): Promise<{
     '/v1/modules/cho/permissions',
     {},
     'Failed to fetch CHO permissions'
+  );
+}
+
+export async function fetchChoRoleCompanies(): Promise<{
+  data: Company[];
+}> {
+  return requestJson<{ data: Company[] }>(
+    '/v1/modules/cho/role-companies',
+    {},
+    'Failed to fetch role companies'
   );
 }
 

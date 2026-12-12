@@ -1,4 +1,4 @@
-import type { AuthUser } from '@/api/client';
+import type { AuthUser, Company } from '@/api/client';
 import type { HorizontalMenuItem } from '@/components/ui/HorizontalMenuCard';
 
 export const SUPERADMIN_ROLE = 'superadmin';
@@ -20,6 +20,33 @@ export function isSuperAdminUser(user?: AuthUser | null): boolean {
     user.is_superadmin ||
       (Array.isArray(user.roles) && user.roles.includes(SUPERADMIN_ROLE))
   );
+}
+
+export function isCompanyRbacEnforced(user?: AuthUser | null): boolean {
+  return Boolean(
+    user && !isSuperAdminUser(user) && Array.isArray(user.allowed_company_ids)
+  );
+}
+
+export function canAccessCompany(
+  user: AuthUser | null | undefined,
+  companyId: number
+): boolean {
+  if (!isCompanyRbacEnforced(user)) {
+    return true;
+  }
+  return Boolean(user?.allowed_company_ids?.includes(companyId));
+}
+
+export function filterCompaniesByAccess(
+  companies: Company[],
+  user?: AuthUser | null
+): Company[] {
+  if (!isCompanyRbacEnforced(user)) {
+    return companies;
+  }
+  const allowed = new Set(user?.allowed_company_ids ?? []);
+  return companies.filter((company) => allowed.has(company.id));
 }
 
 export function hasPermission(
