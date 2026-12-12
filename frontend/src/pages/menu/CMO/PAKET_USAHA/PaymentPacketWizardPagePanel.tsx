@@ -272,8 +272,11 @@ export interface PaymentPacketWizardPanelProps {
   itemPackets: ItemPacket[];
   ingredients: Ingredient[];
   editingPacket: PaymentPacket | null;
+  reorderPacket?: PaymentPacket | null;
+  reorderNonce?: number;
   mutating: boolean;
   onCancelEdit: () => void;
+  onCancelReorder?: () => void;
   onClearExternalError: () => void;
   onCreatePacket: (
     payload: PaymentPacketPayload
@@ -322,8 +325,11 @@ export const PaymentPacketWizardPanel: React.FC<
   itemPackets,
   ingredients,
   editingPacket,
+  reorderPacket = null,
+  reorderNonce = 0,
   mutating,
   onCancelEdit,
+  onCancelReorder,
   onClearExternalError,
   onCreatePacket,
   onUpdatePacket,
@@ -375,6 +381,7 @@ export const PaymentPacketWizardPanel: React.FC<
   const [confirmExpeditionOpen, setConfirmExpeditionOpen] = useState(false);
 
   // Screen 3 fields
+  const [isReorder, setIsReorder] = useState(false);
   const [defaultItemRows, setDefaultItemRows] = useState<
     WizardPacketItemDraft[]
   >([]);
@@ -583,6 +590,7 @@ export const PaymentPacketWizardPanel: React.FC<
     setMapFocusCenter(null);
     setSelectedExpeditionId(null);
     setConfirmExpeditionOpen(false);
+    setIsReorder(false);
     setDefaultItemRows([]);
     setAdditionalRows([]);
     setItemSearch('');
@@ -593,7 +601,7 @@ export const PaymentPacketWizardPanel: React.FC<
 
   // Pre-select first package & payment_type when entering fresh
   useEffect(() => {
-    if (editingPacket || draftPacket) {
+    if (editingPacket || reorderPacket || draftPacket) {
       return;
     }
     if (initialPaymentType) {
@@ -622,79 +630,133 @@ export const PaymentPacketWizardPanel: React.FC<
     editingPacket,
     initialPaymentType,
     onBrandChange,
+    reorderPacket,
   ]);
+
+  const hydratedEditPacketRef = useRef<PaymentPacket | null>(null);
+  const hydratedReorderNonceRef = useRef<number>(0);
+
+  const hydrateFromPacket = useCallback(
+    (sourcePacket: PaymentPacket, mode: 'edit' | 'reorder') => {
+      setStep(1);
+      if (mode === 'edit') {
+        setDraftPacket(sourcePacket);
+        setGeneratedInvoice(sourcePacket.invoices?.[0] ?? null);
+      } else {
+        setDraftPacket(null);
+        setGeneratedInvoice(null);
+      }
+      setStatusSyncMessage(null);
+      setCountdownLabel(null);
+      setDefaultPackageId(String(sourcePacket.default_package_id));
+      onBrandChange(
+        sourcePacket.default_package?.brand_name?.trim() ??
+          availableDefaultPackages.find(
+            (pkg) => pkg.id === sourcePacket.default_package_id
+          )?.brand_name ??
+          ''
+      );
+      setPaymentType(String(sourcePacket.payment_type));
+      setNik(sourcePacket.nik ?? '');
+      setName(sourcePacket.name ?? '');
+      setJenisKelamin(sourcePacket.jenis_kelamin ?? 'Laki-laki');
+      setEmail(sourcePacket.email ?? '');
+      setPhoneNumber(sourcePacket.phone_number ?? '');
+      setWaNumber(sourcePacket.wa_number ?? '');
+      setSendAddress(sourcePacket.send_address ?? '');
+      setProvinsiId(
+        sourcePacket.provinsi_id ? String(sourcePacket.provinsi_id) : ''
+      );
+      setKabupatenKotaId(
+        sourcePacket.kabupaten_kota_id
+          ? String(sourcePacket.kabupaten_kota_id)
+          : ''
+      );
+      setKecamatanId(
+        sourcePacket.kecamatan_id ? String(sourcePacket.kecamatan_id) : ''
+      );
+      setKelurahanId(
+        sourcePacket.kelurahan_id ? String(sourcePacket.kelurahan_id) : ''
+      );
+      setLatitudeLongitude(sourcePacket.latitude_longitude ?? '');
+      setSelectedExpeditionId(sourcePacket.expedition_id ?? null);
+      setConfirmExpeditionOpen(false);
+      setIsReorder(
+        mode === 'reorder' ? true : Boolean(sourcePacket.is_reorder)
+      );
+
+      const existingItems = sourcePacket.items ?? [];
+      let rowCounter = 1;
+      const defRows: WizardPacketItemDraft[] =
+        mode === 'edit'
+          ? existingItems
+              .filter((line) => !line.is_addition)
+              .map((line) => ({
+                rowId: rowCounter++,
+                item_id: Number(line.item_id),
+                item_name: line.item?.name ?? `Item #${line.item_id}`,
+                item_code: line.item?.code ?? '-',
+                quantity: String(line.quantity ?? 1),
+                price: String(line.price ?? 0),
+              }))
+          : [];
+      const addRows: WizardPacketItemDraft[] = existingItems
+        .filter((line) => {
+          if (!line.is_addition) {
+            return false;
+          }
+          if (mode === 'reorder') {
+            const resolvedType =
+              line.item?.type ??
+              items.find((it) => Number(it.id) === Number(line.item_id))?.type;
+            return resolvedType == null || resolvedType === 'Bahan';
+          }
+          return true;
+        })
+        .map((line) => ({
+          rowId: rowCounter++,
+          item_id: Number(line.item_id),
+          item_name: line.item?.name ?? `Item #${line.item_id}`,
+          item_code: line.item?.code ?? '-',
+          quantity: String(line.quantity ?? 1),
+          price: String(line.price ?? 0),
+        }));
+
+      setDefaultItemRows(defRows);
+      setAdditionalRows(addRows);
+      setNextRowId(rowCounter);
+      setItemSearch('');
+      setDropdownOpen(false);
+      setLocalError(null);
+    },
+    [availableDefaultPackages, items, onBrandChange]
+  );
 
   // Hydrate when editing an existing packet
   useEffect(() => {
     if (!editingPacket) {
+      hydratedEditPacketRef.current = null;
       return;
     }
-    setStep(1);
-    setDraftPacket(editingPacket);
-    setGeneratedInvoice(editingPacket.invoices?.[0] ?? null);
-    setDefaultPackageId(String(editingPacket.default_package_id));
-    onBrandChange(
-      editingPacket.default_package?.brand_name?.trim() ??
-        availableDefaultPackages.find(
-          (pkg) => pkg.id === editingPacket.default_package_id
-        )?.brand_name ??
-        ''
-    );
-    setPaymentType(String(editingPacket.payment_type));
-    setNik(editingPacket.nik ?? '');
-    setName(editingPacket.name ?? '');
-    setJenisKelamin(editingPacket.jenis_kelamin ?? 'Laki-laki');
-    setEmail(editingPacket.email ?? '');
-    setPhoneNumber(editingPacket.phone_number ?? '');
-    setWaNumber(editingPacket.wa_number ?? '');
-    setSendAddress(editingPacket.send_address ?? '');
-    setProvinsiId(
-      editingPacket.provinsi_id ? String(editingPacket.provinsi_id) : ''
-    );
-    setKabupatenKotaId(
-      editingPacket.kabupaten_kota_id
-        ? String(editingPacket.kabupaten_kota_id)
-        : ''
-    );
-    setKecamatanId(
-      editingPacket.kecamatan_id ? String(editingPacket.kecamatan_id) : ''
-    );
-    setKelurahanId(
-      editingPacket.kelurahan_id ? String(editingPacket.kelurahan_id) : ''
-    );
-    setLatitudeLongitude(editingPacket.latitude_longitude ?? '');
-    setSelectedExpeditionId(editingPacket.expedition_id ?? null);
+    if (hydratedEditPacketRef.current === editingPacket) {
+      return;
+    }
+    hydratedEditPacketRef.current = editingPacket;
+    hydrateFromPacket(editingPacket, 'edit');
+  }, [editingPacket, hydrateFromPacket]);
 
-    const existingItems = editingPacket.items ?? [];
-    let rowCounter = 1;
-    const defRows: WizardPacketItemDraft[] = existingItems
-      .filter((line) => !line.is_addition)
-      .map((line) => ({
-        rowId: rowCounter++,
-        item_id: Number(line.item_id),
-        item_name: line.item?.name ?? `Item #${line.item_id}`,
-        item_code: line.item?.code ?? '-',
-        quantity: String(line.quantity ?? 1),
-        price: String(line.price ?? 0),
-      }));
-    const addRows: WizardPacketItemDraft[] = existingItems
-      .filter((line) => line.is_addition)
-      .map((line) => ({
-        rowId: rowCounter++,
-        item_id: Number(line.item_id),
-        item_name: line.item?.name ?? `Item #${line.item_id}`,
-        item_code: line.item?.code ?? '-',
-        quantity: String(line.quantity ?? 1),
-        price: String(line.price ?? 0),
-      }));
-
-    setDefaultItemRows(defRows);
-    setAdditionalRows(addRows);
-    setNextRowId(rowCounter);
-    setItemSearch('');
-    setDropdownOpen(false);
-    setLocalError(null);
-  }, [availableDefaultPackages, editingPacket, onBrandChange]);
+  // Hydrate when reordering from an existing packet (creates a new packet with is_reorder=true)
+  useEffect(() => {
+    if (!reorderPacket || reorderNonce <= 0) {
+      hydratedReorderNonceRef.current = 0;
+      return;
+    }
+    if (hydratedReorderNonceRef.current === reorderNonce) {
+      return;
+    }
+    hydratedReorderNonceRef.current = reorderNonce;
+    hydrateFromPacket(reorderPacket, 'reorder');
+  }, [hydrateFromPacket, reorderNonce, reorderPacket]);
 
   const populateDefaultItemsFromPackage = useCallback(
     (packageId: number, existingPacket: PaymentPacket | null) => {
@@ -839,6 +901,7 @@ export const PaymentPacketWizardPanel: React.FC<
       default_package_id: pkgId,
       expedition_id: selectedExpeditionId,
       payment_type: paymentType as PaymentType,
+      is_reorder: isReorder,
       nik: nik.trim(),
       name: name.trim(),
       jenis_kelamin: jenisKelamin,
@@ -975,6 +1038,13 @@ export const PaymentPacketWizardPanel: React.FC<
     selectedPackageObj,
   ]);
 
+  const addableBaseItems = useMemo(() => {
+    if (!isReorder) {
+      return currentPackageItems;
+    }
+    return currentPackageItems.filter((item) => item.type === 'Bahan');
+  }, [currentPackageItems, isReorder]);
+
   const addedAdditionalItemIds = useMemo(
     () => new Set(additionalRows.map((row) => row.item_id)),
     [additionalRows]
@@ -982,7 +1052,7 @@ export const PaymentPacketWizardPanel: React.FC<
 
   const selectableAdditionalItems = useMemo(() => {
     const term = itemSearch.trim().toLowerCase();
-    return currentPackageItems.filter((item) => {
+    return addableBaseItems.filter((item) => {
       if (addedAdditionalItemIds.has(Number(item.id))) {
         return false;
       }
@@ -994,7 +1064,7 @@ export const PaymentPacketWizardPanel: React.FC<
         (item.code ?? '').toLowerCase().includes(term)
       );
     });
-  }, [addedAdditionalItemIds, currentPackageItems, itemSearch]);
+  }, [addableBaseItems, addedAdditionalItemIds, itemSearch]);
 
   const additionalItemPriceById = useMemo(() => {
     const map = new Map<number, number>();
@@ -1140,7 +1210,19 @@ export const PaymentPacketWizardPanel: React.FC<
       });
     }
 
-    const syncedPacket = await onSyncItems(draftPacket.id, payloadItems);
+    let activePacket = draftPacket;
+    if (Boolean(activePacket.is_reorder ?? false) !== isReorder) {
+      const patchedPacket = await onPatchPacket(activePacket.id, {
+        is_reorder: isReorder,
+      });
+      if (!patchedPacket) {
+        return;
+      }
+      activePacket = patchedPacket;
+      setDraftPacket(patchedPacket);
+    }
+
+    const syncedPacket = await onSyncItems(activePacket.id, payloadItems);
     if (!syncedPacket) {
       return;
     }
@@ -1216,6 +1298,9 @@ export const PaymentPacketWizardPanel: React.FC<
     if (editingPacket) {
       onCancelEdit();
     }
+    if (reorderPacket) {
+      onCancelReorder?.();
+    }
     resetWizard();
   };
 
@@ -1237,6 +1322,7 @@ export const PaymentPacketWizardPanel: React.FC<
   };
 
   const isEditing = editingPacket !== null;
+  const isReordering = !isEditing && reorderPacket !== null;
   const activeStepTitle =
     step === 1
       ? 'Data Pelanggan & Paket'
@@ -1258,14 +1344,18 @@ export const PaymentPacketWizardPanel: React.FC<
       <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
         <div>
           <h3 className="text-sm font-semibold text-foreground">
-            {isEditing ? 'Edit Paket Pembayaran' : 'Input Paket Pembayaran'}
+            {isEditing
+              ? 'Edit Paket Pembayaran'
+              : isReordering
+                ? 'Reorder Paket Pembayaran'
+                : 'Input Paket Pembayaran'}
           </h3>
           <p className="text-xs text-muted-foreground">
             Langkah {step} dari 4 — {activeStepTitle}
           </p>
         </div>
         <div className="flex items-center gap-1.5">
-          {(isEditing || draftPacket !== null) && (
+          {(isEditing || isReordering || draftPacket !== null) && (
             <Button
               type="button"
               variant="ghost"
@@ -1274,10 +1364,15 @@ export const PaymentPacketWizardPanel: React.FC<
               onClick={() => {
                 onClearExternalError();
                 onCancelEdit();
+                onCancelReorder?.();
                 resetWizard();
               }}
             >
-              {isEditing ? 'Batal Edit' : 'Reset'}
+              {isEditing
+                ? 'Batal Edit'
+                : isReordering
+                  ? 'Batal Reorder'
+                  : 'Reset'}
             </Button>
           )}
           <Badge
@@ -1764,6 +1859,24 @@ export const PaymentPacketWizardPanel: React.FC<
             )}
           </div>
 
+          <label
+            htmlFor="payment-packet-is_reorder-checkbox"
+            className="flex w-fit cursor-pointer items-center gap-2 rounded-md px-0.5 py-0.5 text-xs font-medium text-foreground select-none"
+          >
+            <input
+              id="payment-packet-is_reorder-checkbox"
+              data-testid="payment-packet-is_reorder-checkbox"
+              type="checkbox"
+              checked={isReorder}
+              onChange={(e) => {
+                setLocalError(null);
+                setIsReorder(e.target.checked);
+              }}
+              className="h-3.5 w-3.5 rounded border-input accent-primary"
+            />
+            <span>Pesanan ini adalah reorder</span>
+          </label>
+
           <div ref={searchContainerRef} className="relative">
             <TextInput
               id="payment-packet-additional-item-search"
@@ -1772,11 +1885,13 @@ export const PaymentPacketWizardPanel: React.FC<
               labelPlacement="left"
               autoComplete="off"
               placeholder={
-                currentPackageItems.length === 0
-                  ? 'Tidak ada item pada paket default'
+                addableBaseItems.length === 0
+                  ? currentPackageItems.length === 0
+                    ? 'Tidak ada item pada paket default'
+                    : 'Tidak ada item tipe Bahan pada paket default'
                   : 'Cari item bahan baku tambahan...'
               }
-              disabled={currentPackageItems.length === 0}
+              disabled={addableBaseItems.length === 0}
               value={itemSearch}
               onFocus={() => setDropdownOpen(true)}
               onChange={(e) => {
@@ -1785,7 +1900,7 @@ export const PaymentPacketWizardPanel: React.FC<
               }}
             />
 
-            {dropdownOpen && currentPackageItems.length > 0 && (
+            {dropdownOpen && addableBaseItems.length > 0 && (
               <div
                 role="listbox"
                 data-testid="payment-packet-additional-item-dropdown"
@@ -1793,7 +1908,7 @@ export const PaymentPacketWizardPanel: React.FC<
               >
                 {selectableAdditionalItems.length === 0 ? (
                   <div className="px-3 py-2 text-xs text-muted-foreground">
-                    {addedAdditionalItemIds.size >= currentPackageItems.length
+                    {addedAdditionalItemIds.size >= addableBaseItems.length
                       ? 'Semua item sudah ditambahkan.'
                       : 'Item tidak ditemukan.'}
                   </div>
