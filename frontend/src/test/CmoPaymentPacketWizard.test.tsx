@@ -299,6 +299,7 @@ describe('CMO PaymentPacketWizard CRUD', () => {
         default_package_id: payload.default_package_id,
         expedition_id: payload.expedition_id ?? null,
         payment_type: payload.payment_type,
+        is_reorder: Boolean(payload.is_reorder),
         nik: payload.nik,
         name: payload.name,
         jenis_kelamin: payload.jenis_kelamin,
@@ -1247,5 +1248,216 @@ describe('CMO PaymentPacketWizard CRUD', () => {
         is_reorder: true,
       });
     });
+  });
+
+  it('creates a new PaymentPacket with pre-filled reference data and auto-checks reorder on Screen 3 when Reorder button is clicked', async () => {
+    const bahanItem: apiClient.Item = {
+      id: 202,
+      company_owner_id: 21,
+      company_id: 21,
+      code: 'BHN-02',
+      name: 'Saus Signature',
+      type: 'Bahan',
+    };
+    const kelengkapanItem: apiClient.Item = {
+      id: 203,
+      company_owner_id: 21,
+      company_id: 21,
+      code: 'KLP-01',
+      name: 'Gerobak Booth',
+      type: 'Kelengkapan',
+    };
+    const mixedDefaultPackage: apiClient.DefaultPackage = {
+      ...defaultPackages[0],
+      ingredients: [
+        ...(defaultPackages[0].ingredients ?? []),
+        {
+          id: 2,
+          default_package_id: 101,
+          item_id: 202,
+          price: 50000,
+          item: bahanItem,
+        },
+        {
+          id: 3,
+          default_package_id: 101,
+          item_id: 203,
+          price: 1200000,
+          item: kelengkapanItem,
+        },
+      ],
+    };
+
+    vi.mocked(apiClient.fetchDefaultPackages).mockResolvedValue({
+      data: [mixedDefaultPackage],
+      meta: { count: 1 },
+    });
+    vi.mocked(apiClient.fetchItems).mockResolvedValue({
+      data: [ownerItems[0], bahanItem, kelengkapanItem],
+      meta: { count: 3 },
+    });
+    vi.mocked(apiClient.fetchIngredients).mockResolvedValue({
+      data: mixedDefaultPackage.ingredients ?? [],
+      meta: { count: 3 },
+    });
+
+    packetsStore = [
+      {
+        ...packetsStore[0],
+        is_reorder: false,
+        default_package: mixedDefaultPackage,
+        items: [
+          ...(packetsStore[0].items ?? []),
+          {
+            id: 93,
+            payment_packet_id: 1,
+            item_id: 203,
+            is_addition: true,
+            quantity: 1,
+            price: 1200000,
+            total: 1200000,
+            item: kelengkapanItem,
+          },
+        ],
+      },
+    ];
+
+    renderPage();
+
+    expect(await screen.findByText('Budi Existing')).toBeInTheDocument();
+    expect(
+      screen.getByRole('columnheader', { name: 'Ini Reorder?' })
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('row-is-reorder-1')).toHaveTextContent('Tidak');
+
+    // Click Reorder button on row 1
+    const reorderBtn = screen.getByTestId('reorder-row-1');
+    expect(reorderBtn).toHaveTextContent('Reorder');
+    fireEvent.click(reorderBtn);
+
+    expect(screen.getByText('Reorder Paket Pembayaran')).toBeInTheDocument();
+    expect(screen.getByTestId('payment-packet-wizard-cancel')).toHaveTextContent(
+      'Batal Reorder'
+    );
+    expect(screen.getByTestId('payment-packet-nik-input')).toHaveValue(
+      '3273010101900001'
+    );
+    expect(screen.getByTestId('payment-packet-name-input')).toHaveValue(
+      'Budi Existing'
+    );
+    expect(screen.getByTestId('payment-packet-email-input')).toHaveValue(
+      'budi@example.com'
+    );
+    expect(screen.getByTestId('payment-packet-phone_number-input')).toHaveValue(
+      '081234567890'
+    );
+    expect(screen.getByTestId('payment-packet-send_address-input')).toHaveValue(
+      'Jl. Merdeka No. 1'
+    );
+
+    // Step 1 Next must CREATE a new PaymentPacket (not updatePacket) with is_reorder=true
+    fireEvent.click(screen.getByTestId('payment-packet-wizard-next-1'));
+
+    await waitFor(() => {
+      expect(apiClient.createPaymentPacket).toHaveBeenCalledWith(
+        expect.objectContaining({
+          default_package_id: 101,
+          expedition_id: 301,
+          payment_type: 'DP',
+          is_reorder: true,
+          nik: '3273010101900001',
+          name: 'Budi Existing',
+          email: 'budi@example.com',
+          phone_number: '081234567890',
+          send_address: 'Jl. Merdeka No. 1',
+          provinsi_id: 32,
+          kabupaten_kota_id: 3273,
+          kecamatan_id: 327301,
+          kelurahan_id: 3273011001,
+        })
+      );
+    });
+    expect(apiClient.updatePaymentPacket).not.toHaveBeenCalled();
+
+    // Step 2: Expedition is pre-selected from reference packet
+    expect(
+      await screen.findByTestId('payment-packet-wizard-step-2')
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('select-expedition-btn-301')).toHaveTextContent(
+      'Dipilih'
+    );
+    fireEvent.click(screen.getByTestId('payment-packet-wizard-save-2'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ya, Simpan' }));
+
+    await waitFor(() => {
+      expect(apiClient.patchPaymentPacket).toHaveBeenCalledWith(2, {
+        expedition_id: 301,
+      });
+    });
+
+    // Step 3: "Pesanan ini adalah reorder" is auto-checked, only Bahan additional items carried/searchable
+    expect(
+      await screen.findByTestId('payment-packet-wizard-step-3')
+    ).toBeInTheDocument();
+    const reorderCheckbox = screen.getByLabelText(
+      'Pesanan ini adalah reorder'
+    ) as HTMLInputElement;
+    expect(reorderCheckbox).toBeChecked();
+
+    // Bahan additional item (Saus Signature) is carried over; Kelengkapan (Gerobak Booth) is not
+    expect(screen.getByTestId('additional-item-row-0')).toHaveTextContent(
+      'Saus Signature'
+    );
+    expect(
+      screen.queryByTestId('additional-item-row-1')
+    ).not.toBeInTheDocument();
+
+    const searchInput = screen.getByTestId('payment-packet-additional-item-search');
+    fireEvent.focus(searchInput);
+    expect(
+      await screen.findByTestId('additional-item-option-201')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('additional-item-option-203')
+    ).not.toBeInTheDocument();
+
+    // Complete Step 3 -> syncs items and generates invoice on the NEW packet (id=2)
+    fireEvent.click(screen.getByTestId('payment-packet-wizard-next-3'));
+    await waitFor(() => {
+      expect(apiClient.syncPaymentPacketItems).toHaveBeenCalledWith(
+        2,
+        expect.arrayContaining([
+          expect.objectContaining({ item_id: 202, is_addition: true, quantity: 2 }),
+        ])
+      );
+      expect(apiClient.generatePaymentPacketInvoice).toHaveBeenCalledWith(2, {
+        bank: 'mandiri',
+        use_midtrans: true,
+      });
+    });
+
+    expect(
+      await screen.findByTestId('payment-packet-wizard-step-4')
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('payment-packet-wizard-ok-4'));
+    expect(
+      await screen.findByTestId('payment-packet-wizard-step-1')
+    ).toBeInTheDocument();
+    expect(screen.getByText('Input Paket Pembayaran')).toBeInTheDocument();
+    expect(screen.getByTestId('row-is-reorder-2')).toHaveTextContent('Ya');
+    expect(screen.getByTestId('row-is-reorder-1')).toHaveTextContent('Tidak');
+  });
+
+  it('cancels Reorder cleanly when Batal Reorder is clicked', async () => {
+    renderPage();
+
+    expect(await screen.findByText('Budi Existing')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('reorder-row-1'));
+    expect(screen.getByText('Reorder Paket Pembayaran')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('payment-packet-wizard-cancel'));
+    expect(screen.getByText('Input Paket Pembayaran')).toBeInTheDocument();
+    expect(screen.getByTestId('payment-packet-nik-input')).toHaveValue('');
+    expect(screen.getByTestId('payment-packet-name-input')).toHaveValue('');
   });
 });
