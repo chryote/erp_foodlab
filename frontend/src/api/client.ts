@@ -1655,6 +1655,7 @@ export interface PaymentPacket {
   default_package_id: number;
   expedition_id?: number | null;
   payment_type: PaymentType;
+  is_reorder?: boolean;
   nik: string;
   name: string;
   jenis_kelamin: 'Laki-laki' | 'Perempuan' | (string & {});
@@ -1689,6 +1690,7 @@ export interface PaymentPacketPayload {
   default_package_id: number;
   expedition_id?: number | null;
   payment_type: PaymentType;
+  is_reorder?: boolean;
   nik: string;
   name: string;
   jenis_kelamin: string;

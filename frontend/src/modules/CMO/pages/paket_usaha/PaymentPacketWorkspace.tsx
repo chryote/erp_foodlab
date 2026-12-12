@@ -55,6 +55,10 @@ export function CmoPaketUsahaWorkspace({
   const [editingPacket, setEditingPacket] = useState<PaymentPacket | null>(
     null
   );
+  const [reorderRequest, setReorderRequest] = useState<{
+    packet: PaymentPacket;
+    nonce: number;
+  } | null>(null);
   const [detailPacket, setDetailPacket] = useState<PaymentPacket | null>(null);
   const [invoicePacket, setInvoicePacket] = useState<PaymentPacket | null>(
     null
@@ -101,6 +105,7 @@ export function CmoPaketUsahaWorkspace({
   useEffect(() => {
     setFilterByContext(true);
     setEditingPacket(null);
+    setReorderRequest(null);
     setDetailPacket(null);
     setInvoicePacket(null);
     setPendingDelete(null);
@@ -218,6 +223,18 @@ export function CmoPaketUsahaWorkspace({
         },
       },
       {
+        key: 'is_reorder',
+        header: 'Ini Reorder?',
+        render: (row) => (
+          <Badge
+            variant={row.is_reorder ? 'warn' : 'neutral'}
+            data-testid={`row-is-reorder-${row.id}`}
+          >
+            {row.is_reorder ? 'Ya' : 'Tidak'}
+          </Badge>
+        ),
+      },
+      {
         key: 'actions',
         header: 'Aksi',
         render: (row) => {
@@ -244,6 +261,24 @@ export function CmoPaketUsahaWorkspace({
               >
                 Invoice
               </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-7 px-2 py-1 text-xs"
+                aria-label={`Reorder ${row.name}`}
+                title={`Reorder ${row.name}`}
+                data-testid={`reorder-row-${row.id}`}
+                onClick={() => {
+                  clearError();
+                  setEditingPacket(null);
+                  setReorderRequest((prev) => ({
+                    packet: row,
+                    nonce: (prev?.nonce ?? 0) + 1,
+                  }));
+                }}
+              >
+                Reorder
+              </Button>
               {canCreateContract && (
                 <Button
                   type="button"
@@ -264,6 +299,7 @@ export function CmoPaketUsahaWorkspace({
                 data-testid={`edit-row-${row.id}`}
                 onClick={() => {
                   clearError();
+                  setReorderRequest(null);
                   setEditingPacket(row);
                 }}
               >
@@ -367,8 +403,11 @@ export function CmoPaketUsahaWorkspace({
             itemPackets={itemPackets}
             ingredients={ingredients}
             editingPacket={editingPacket}
+            reorderPacket={reorderRequest?.packet ?? null}
+            reorderNonce={reorderRequest?.nonce ?? 0}
             mutating={mutating}
             onCancelEdit={() => setEditingPacket(null)}
+            onCancelReorder={() => setReorderRequest(null)}
             onClearExternalError={clearError}
             onCreatePacket={createPaymentPacket}
             onUpdatePacket={updatePaymentPacket}
@@ -500,6 +539,9 @@ export function CmoPaketUsahaWorkspace({
             const deleted = await removePaymentPacket(deletedId);
             if (deleted && editingPacket?.id === deletedId) {
               setEditingPacket(null);
+            }
+            if (deleted && reorderRequest?.packet.id === deletedId) {
+              setReorderRequest(null);
             }
             setPendingDelete(null);
           }
