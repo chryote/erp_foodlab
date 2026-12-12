@@ -21,15 +21,24 @@ export interface AuthEmployeeSummary {
   employee_position?: { id: number; name: string } | null;
 }
 
+export interface AuthCapitalCompanySummary {
+  id: number;
+  company_id: number;
+  stakeholder_name: string;
+  company?: { id: number; name: string } | null;
+}
+
 export interface AuthUser {
   id: number;
   name: string;
-  email: string;
+  username?: string;
+  email: string | null;
   role?: string;
   roles?: string[];
   permissions?: string[];
   is_superadmin?: boolean;
   employee?: AuthEmployeeSummary | null;
+  capital_companies?: AuthCapitalCompanySummary[];
   email_verified_at?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -72,7 +81,8 @@ export interface RolesListResponse {
 
 export interface ChoUserPayload {
   name: string;
-  email: string;
+  username?: string;
+  email?: string | null;
   roles: string[];
   password?: string;
 }

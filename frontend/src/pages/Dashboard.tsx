@@ -171,7 +171,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   const MenuPage = getDashboardMenuPage(location.pathname);
   const userRole = currentUserQuery.data
     ? currentUserQuery.data.role ??
-      STATIC_USER_ROLES[currentUserQuery.data.email.trim().toLowerCase()] ??
+      STATIC_USER_ROLES[(currentUserQuery.data.email ?? '').trim().toLowerCase()] ??
       'user'
     : undefined;
   const dashboardUser = currentUserQuery.data

@@ -30,6 +30,7 @@ enum MenuPermission: string
     case CHO_TIM_KARYAWAN = 'menu.cho.tim_karyawan';
     case CHO_MASTER_PRESENSI = 'menu.cho.master_presensi';
     case CHO_INPUT_ABSENSI = 'menu.cho.input_absensi';
+    case CHO_SCANNER_ABSENSI = 'menu.cho.scanner_absensi';
     case CHO_VIEW_PRESENSI = 'menu.cho.view_presensi';
     case CHO_INPUT_PAYROLL = 'menu.cho.input_payroll';
     case CHO_KELOLA_USER = 'menu.cho.kelola_user';
@@ -69,6 +70,7 @@ enum MenuPermission: string
             self::CHO_TIM_KARYAWAN => 'Tim Karyawan',
             self::CHO_MASTER_PRESENSI => 'Master Presensi',
             self::CHO_INPUT_ABSENSI => 'Input Absensi',
+            self::CHO_SCANNER_ABSENSI => 'Scanner Absensi',
             self::CHO_VIEW_PRESENSI => 'Lihat Presensi',
             self::CHO_INPUT_PAYROLL => 'Input Payroll',
             self::CHO_KELOLA_USER => 'Kelola User',
@@ -104,6 +106,7 @@ enum MenuPermission: string
             self::CHO_TIM_KARYAWAN,
             self::CHO_MASTER_PRESENSI,
             self::CHO_INPUT_ABSENSI,
+            self::CHO_SCANNER_ABSENSI,
             self::CHO_VIEW_PRESENSI,
             self::CHO_INPUT_PAYROLL,
             self::CHO_KELOLA_USER,
@@ -139,6 +142,7 @@ enum MenuPermission: string
             self::CHO_TIM_KARYAWAN => 'TIM_KARYAWAN',
             self::CHO_MASTER_PRESENSI => 'MASTER_PRESENSI',
             self::CHO_INPUT_ABSENSI => 'INPUT_ABSENSI',
+            self::CHO_SCANNER_ABSENSI => 'SCANNER_ABSENSI',
             self::CHO_VIEW_PRESENSI => 'VIEW_PRESENSI',
             self::CHO_INPUT_PAYROLL => 'INPUT_PAYROLL',
             self::CHO_KELOLA_USER => 'KELOLA_USER',
@@ -174,6 +178,7 @@ enum MenuPermission: string
             self::CHO_TIM_KARYAWAN => '/api/v1/modules/cho/employee-teams, /employee-team-assignments',
             self::CHO_MASTER_PRESENSI => '/api/v1/modules/hr/employee-shifts, /holidays',
             self::CHO_INPUT_ABSENSI => '/api/v1/modules/hr/employee-attendances, /employee-shift-assignments',
+            self::CHO_SCANNER_ABSENSI => '/api/v1/modules/hr/employee-attendances/scan',
             self::CHO_VIEW_PRESENSI => '/api/v1/modules/hr/employee-attendances (view)',
             self::CHO_INPUT_PAYROLL => '/api/v1/modules/cho/payroll-runs, /payroll-items, /payroll/*',
             self::CHO_KELOLA_USER => '/api/v1/modules/cho/users',

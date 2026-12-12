@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\UsernameGenerator;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -22,6 +23,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'name',
+        'username',
         'email',
         'password',
         'email_verified_at',
@@ -31,6 +33,24 @@ class User extends Authenticatable
         'password',
         'remember_token',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (User $user): void {
+            if (is_string($user->username) && trim($user->username) !== '') {
+                $user->username = UsernameGenerator::normalize($user->username);
+
+                return;
+            }
+
+            $source = trim((string) ($user->name ?? ''));
+            if ($source === '') {
+                $source = trim((string) ($user->email ?? ''));
+            }
+
+            $user->username = UsernameGenerator::generateUnique($source);
+        });
+    }
 
     protected function casts(): array
     {
@@ -43,6 +63,11 @@ class User extends Authenticatable
     public function employee(): HasOne
     {
         return $this->hasOne(Employee::class, 'user_id');
+    }
+
+    public function capitalCompanies(): HasMany
+    {
+        return $this->hasMany(CapitalCompany::class, 'user_id');
     }
 
     public function approvedPayrollRuns(): HasMany

@@ -291,7 +291,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                       {currentUser.name}
                     </span>
                     <span className="block text-[10px] text-muted-foreground">
-                      {currentUser.email}
+                      {currentUser.email ?? (currentUser.username ? `@${currentUser.username}` : '-')}
                     </span>
                   </div>
                   {(currentUser.roles ?? []).map((roleName) => (
@@ -304,7 +304,7 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   ))}
                 </div>
               )}
-              {hasPermission(currentUser, 'menu.cho.input_absensi') && (
+              {hasPermission(currentUser, 'menu.cho.scanner_absensi') && (
                 <Button
                   variant="secondary"
                   aria-label="Halaman Scanner Absensi"

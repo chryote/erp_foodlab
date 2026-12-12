@@ -27,12 +27,17 @@ class EmployeeAttendanceController extends Controller implements HasMiddleware
                     MenuPermission::CHO_INPUT_ABSENSI->value,
                     MenuPermission::CHO_VIEW_PRESENSI->value,
                     MenuPermission::CHO_INPUT_PAYROLL->value,
+                    MenuPermission::CHO_SCANNER_ABSENSI->value,
                 ]),
                 only: ['index', 'show']
             ),
             new Middleware(
+                'permission:'.MenuPermission::CHO_INPUT_ABSENSI->value.'|'.MenuPermission::CHO_SCANNER_ABSENSI->value,
+                only: ['scan']
+            ),
+            new Middleware(
                 'permission:'.MenuPermission::CHO_INPUT_ABSENSI->value,
-                except: ['index', 'show']
+                except: ['index', 'show', 'scan']
             ),
         ];
     }

@@ -719,4 +719,32 @@ describe('EmployeeAttendance HR module', function () {
             ->assertJsonPath('data.0.id', $scanRes->json('data.id'))
             ->assertJsonPath('data.0.employee.team_name', 'Tim Laboratorium A');
     });
+
+    it('enforces menu.cho.scanner_absensi permission for attendance scanning and catalog listing', function () {
+        $company = Company::factory()->create(['name' => 'PT. Scanner RBAC']);
+        $employee = Employee::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Scanner Target',
+        ]);
+
+        actingAsErpUserWithRole('attendance_scanner_only', [
+            \App\Enums\MenuPermission::CHO_SCANNER_ABSENSI->value,
+        ]);
+
+        // Can list attendances and scan QR
+        $this->getJson('/api/v1/modules/hr/employee-attendances')->assertOk();
+        $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $employee->employee_attendance_code,
+            'attendance_date' => '2026-12-12',
+        ])->assertCreated();
+
+        // Cannot create/edit/delete manual attendance records without input_absensi
+        $this->postJson('/api/v1/modules/hr/employee-attendances', [])->assertForbidden();
+
+        // Superadmin sees Scanner Absensi in the CHO permissions catalog
+        actingAsErpUser();
+        $permsRes = $this->getJson('/api/v1/modules/cho/permissions')->assertOk();
+        $names = collect($permsRes->json('data'))->pluck('name')->all();
+        expect($names)->toContain(\App\Enums\MenuPermission::CHO_SCANNER_ABSENSI->value);
+    });
 });

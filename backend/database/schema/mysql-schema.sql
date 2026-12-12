@@ -31,6 +31,7 @@ DROP TABLE IF EXISTS `capital_companies`;
 CREATE TABLE `capital_companies` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `company_id` bigint unsigned NOT NULL,
+  `user_id` bigint unsigned DEFAULT NULL,
   `stakeholder_name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
   `capital` decimal(18,2) NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
@@ -42,7 +43,9 @@ CREATE TABLE `capital_companies` (
   KEY `capital_companies_stakeholder_name_index` (`stakeholder_name`),
   KEY `capital_companies_company_deleted_idx` (`company_id`,`deleted_at`),
   KEY `capital_companies_deleted_id_idx` (`deleted_at`,`id`),
-  CONSTRAINT `capital_companies_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
+  KEY `capital_companies_user_deleted_idx` (`user_id`,`deleted_at`),
+  CONSTRAINT `capital_companies_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `capital_companies_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `companies`;
@@ -1197,13 +1200,15 @@ DROP TABLE IF EXISTS `users`;
 CREATE TABLE `users` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `username` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `email` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `email_verified_at` timestamp NULL DEFAULT NULL,
   `password` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `remember_token` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `users_username_unique` (`username`),
   UNIQUE KEY `users_email_unique` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -1346,5 +1351,8 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (91,'2026_12_08_100
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (92,'2026_12_08_110000_add_shorthand_to_wilayah_tables',67);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (93,'2026_12_09_100000_add_island_group_to_provinsi_table',68);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (94,'2026_12_09_120000_create_competitors_and_competitor_places_tables',69);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (95,'2026_12_12_100000_add_username_and_nullable_email_to_users_table',70);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (96,'2026_12_12_100100_add_user_id_to_capital_companies_table',70);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (97,'2026_12_12_100200_ensure_cho_scanner_absensi_permission',71);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;
