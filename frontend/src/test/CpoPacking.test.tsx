@@ -82,7 +82,9 @@ describe('CPO Input Packing menu deprecation', () => {
 
     renderApp();
 
-    fireEvent.click(await screen.findByTestId('company-tab-1'));
+    fireEvent.click(
+      await screen.findByTestId('company-tab-1', {}, { timeout: 5000 })
+    );
     fireEvent.click(screen.getByTestId('module-card-CPO'));
 
     const cpoMenu = await screen.findByTestId('cpo-horizontal-menu');

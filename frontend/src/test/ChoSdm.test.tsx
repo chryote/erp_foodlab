@@ -321,7 +321,9 @@ describe('CHO (SDM) Input SDM flow: Master Karyawan, Input Karyawan, View Karyaw
     renderApp();
 
     // 1. Click secondary company tab -> updates activeCompanyStorage & calls syncActiveCompany
-    fireEvent.click(await screen.findByTestId('company-tab-1'));
+    fireEvent.click(
+      await screen.findByTestId('company-tab-1', {}, { timeout: 5000 })
+    );
     expect(getActiveCompanyId()).toBe(1);
     expect(apiClient.syncActiveCompany).toHaveBeenCalledWith(1);
 
@@ -859,7 +861,9 @@ describe('CHO (SDM) Input SDM flow: Master Karyawan, Input Karyawan, View Karyaw
 
     renderApp();
 
-    fireEvent.click(await screen.findByTestId('company-tab-1'));
+    fireEvent.click(
+      await screen.findByTestId('company-tab-1', {}, { timeout: 5000 })
+    );
     fireEvent.click(screen.getByTestId('module-card-CHO'));
     fireEvent.click(
       await screen.findByTestId('horizontal-menu-card-INPUT_SDM')

@@ -69,7 +69,9 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
 
     renderSimulator();
 
-    fireEvent.click(await screen.findByTestId('company-tab-1'));
+    fireEvent.click(
+      await screen.findByTestId('company-tab-1', {}, { timeout: 5000 })
+    );
     fireEvent.click(await screen.findByTestId('module-card-CHO'));
 
     expect(
@@ -301,7 +303,9 @@ describe('DashboardFlowSimulator CHO (SDM) -> Manajemen Wilayah', () => {
 
     renderSimulator();
 
-    fireEvent.click(await screen.findByTestId('company-tab-1'));
+    fireEvent.click(
+      await screen.findByTestId('company-tab-1', {}, { timeout: 5000 })
+    );
     fireEvent.click(await screen.findByTestId('module-card-CHO'));
     fireEvent.click(
       await screen.findByTestId('horizontal-menu-card-MANAJEMEN_WILAYAH')

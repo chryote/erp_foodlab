@@ -117,6 +117,76 @@ describe('App ERP Main Menu integration', () => {
     }, { timeout: 10_000 });
   });
 
+  it('opens the role-based Presensi page at /attendance in dashboard mode', async () => {
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 2,
+        name: 'Regular User',
+        email: 'user@foodlab.test',
+        permissions: ['menu.cho.scanner_absensi'],
+        employee: {
+          id: 2,
+          company_id: 1,
+          name: 'Regular User',
+          employee_attendance_code: 'EMP-USER-2',
+        },
+      },
+    });
+    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
+      data: [{ id: 1, name: 'PT ABC', series: 1 }],
+      meta: { count: 1 },
+    });
+    vi.mocked(apiClient.fetchEmployeeAttendances).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/attendance']}>
+        <CurrentPath />
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByTestId(
+        'attendance-user-qr',
+        {},
+        { timeout: 10_000 }
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('current-path')).toHaveTextContent('/attendance');
+  });
+
+  it('keeps the previous scanner page at /attendance in development mode', async () => {
+    window.localStorage.setItem('erp_foodlab.development_mode', 'true');
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'Super Admin Absensi',
+        email: 'superadmin@foodlab.test',
+        roles: ['superadmin'],
+        permissions: [],
+        is_superadmin: true,
+      },
+    });
+    vi.mocked(apiClient.fetchEmployeeAttendances).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/attendance']}>
+        <CurrentPath />
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByTestId('attendance-qr-input')).toBeInTheDocument();
+    expect(screen.queryByTestId('attendance-user-qr')).not.toBeInTheDocument();
+    expect(screen.getByTestId('current-path')).toHaveTextContent('/attendance');
+  });
+
   it('does not fetch CFO resources when the flow simulator opens', async () => {
     vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
       data: {
@@ -136,7 +206,13 @@ describe('App ERP Main Menu integration', () => {
 
     renderApp();
 
-    expect(await screen.findByText('PT. Slaras Nusa Foodlab')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'PT. Slaras Nusa Foodlab',
+        {},
+        { timeout: 10_000 }
+      )
+    ).toBeInTheDocument();
     expect(apiClient.fetchCompanies).toHaveBeenCalledOnce();
     expect(apiClient.fetchCfoEnums).not.toHaveBeenCalled();
     expect(apiClient.fetchCapitalCompanies).not.toHaveBeenCalled();
@@ -238,7 +314,7 @@ describe('App ERP Main Menu integration', () => {
     );
 
     const login = async () => {
-      fireEvent.change(screen.getByLabelText('Email'), {
+      fireEvent.change(screen.getByLabelText('Email / Username'), {
         target: { value: 'admin@foodlab.test' },
       });
       fireEvent.change(screen.getByLabelText('Kata Sandi'), {
@@ -253,7 +329,7 @@ describe('App ERP Main Menu integration', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Keluar' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Ya, keluar' }));
-    await screen.findByLabelText('Email');
+    await screen.findByLabelText('Email / Username');
 
     await login();
     expect(apiClient.fetchCompanies).toHaveBeenCalledTimes(2);

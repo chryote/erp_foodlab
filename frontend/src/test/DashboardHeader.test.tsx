@@ -6,37 +6,23 @@ import {
   COMPANY_MENU_MODULES,
   DashboardHeader,
 } from '@/components/ui/DashboardHeader';
-import { filterMenuItemsByPermission } from '@/lib/permissions';
 
 describe('DashboardHeader', () => {
-  it('includes Lihat Presensi under CHO attendance management', () => {
+  it('keeps Presensi out of the CHO menubar because it is a first-level dashboard link', () => {
     const choModule = COMPANY_MENU_MODULES.find(
       (module) => module.code === 'CHO'
     );
     const attendanceMenu = choModule?.items.find(
       (item) => item.code === 'INPUT_PRESENSI'
     );
-    const visibleAttendanceMenu = filterMenuItemsByPermission(
-      choModule?.items ?? [],
-      {
-        id: 2,
-        name: 'Regular User',
-        email: 'user@foodlab.test',
-        permissions: [],
-      }
-    ).find((item) => item.code === 'INPUT_PRESENSI');
-
     expect(attendanceMenu?.children).toContainEqual(
       expect.objectContaining({
         code: 'VIEW_PRESENSI',
         title: 'Lihat presensi',
       })
     );
-    expect(visibleAttendanceMenu?.children).toContainEqual(
-      expect.objectContaining({
-        code: 'PRESENSI',
-        title: 'Presensi',
-      })
+    expect(attendanceMenu?.children).not.toContainEqual(
+      expect.objectContaining({ code: 'PRESENSI' })
     );
   });
 
@@ -143,7 +129,10 @@ describe('DashboardHeader', () => {
           id: 2,
           name: 'Regular User',
           email: 'user@foodlab.test',
-          permissions: ['menu.cho.master_karyawan'],
+          permissions: [
+            'menu.cho.master_karyawan',
+            'menu.cho.scanner_absensi',
+          ],
         }}
         selectedCompanyId={1}
       />
@@ -153,7 +142,8 @@ describe('DashboardHeader', () => {
     await user.hover(screen.getByText('CHO'));
 
     expect(await screen.findByText('Kelola karyawan (SDM)')).toBeInTheDocument();
-    expect(screen.getByText('Kelola presensi')).toBeInTheDocument();
+    expect(screen.queryByText('Kelola presensi')).not.toBeInTheDocument();
+    expect(screen.getByTestId('dashboard-presensi')).toBeInTheDocument();
     expect(screen.queryByText('Kelola pemegang saham')).not.toBeInTheDocument();
   });
 
@@ -245,11 +235,31 @@ describe('DashboardHeader', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows Presensi in the first header row for every role', async () => {
+  it('shows Presensi in the first header row only to users with scanner access', async () => {
     const user = userEvent.setup();
     const onNavigatePresensi = vi.fn();
 
-    render(
+    const { rerender } = render(
+      <DashboardHeader
+        companies={[{ id: 1, name: 'PT ABC' }]}
+        selectedCompanyId={1}
+        user={{
+          id: 2,
+          name: 'Regular User',
+          email: 'user@foodlab.test',
+          permissions: ['menu.cho.scanner_absensi'],
+        }}
+        onNavigatePresensi={onNavigatePresensi}
+      />
+    );
+
+    const presensiButton = screen.getByTestId('dashboard-presensi');
+    expect(presensiButton).toHaveTextContent('Presensi');
+
+    await user.click(presensiButton);
+    expect(onNavigatePresensi).toHaveBeenCalledOnce();
+
+    rerender(
       <DashboardHeader
         companies={[{ id: 1, name: 'PT ABC' }]}
         selectedCompanyId={1}
@@ -262,12 +272,7 @@ describe('DashboardHeader', () => {
         onNavigatePresensi={onNavigatePresensi}
       />
     );
-
-    const presensiButton = screen.getByTestId('dashboard-presensi');
-    expect(presensiButton).toHaveTextContent('Presensi');
-
-    await user.click(presensiButton);
-    expect(onNavigatePresensi).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId('dashboard-presensi')).not.toBeInTheDocument();
   });
 
   it('moves the underline from the admin page to series and company tabs when a series is opened', async () => {

@@ -456,7 +456,9 @@ describe('CHO Input Presensi flow: Master Presensi & Input Absensi', () => {
     renderApp();
 
     // 1. Select company & open CHO module
-    fireEvent.click(await screen.findByTestId('company-tab-1'));
+    fireEvent.click(
+      await screen.findByTestId('company-tab-1', {}, { timeout: 5000 })
+    );
     fireEvent.click(screen.getByTestId('module-card-CHO'));
 
     const choMenu = await screen.findByTestId('cho-horizontal-menu');

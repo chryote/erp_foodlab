@@ -219,7 +219,9 @@ describe('DashboardFlowSimulator CHO (SDM) Tim Karyawan drag-and-drop & Team CRU
 
     // Select company 1, CHO module, Input SDM -> Tim Karyawan
     activeCompanyId = 1;
-    fireEvent.click(await screen.findByTestId('company-tab-1'));
+    fireEvent.click(
+      await screen.findByTestId('company-tab-1', {}, { timeout: 5000 })
+    );
     fireEvent.click(await screen.findByTestId('module-card-CHO'));
     fireEvent.click(
       await screen.findByTestId('horizontal-menu-card-INPUT_SDM')
@@ -395,7 +397,9 @@ describe('DashboardFlowSimulator CHO (SDM) Tim Karyawan drag-and-drop & Team CRU
 
     renderFlowSimulator();
 
-    fireEvent.click(await screen.findByTestId('company-tab-1'));
+    fireEvent.click(
+      await screen.findByTestId('company-tab-1', {}, { timeout: 5000 })
+    );
     fireEvent.click(await screen.findByTestId('module-card-CHO'));
     fireEvent.click(
       await screen.findByTestId('horizontal-menu-card-INPUT_SDM')

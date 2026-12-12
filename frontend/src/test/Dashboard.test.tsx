@@ -143,13 +143,20 @@ describe('Dashboard', () => {
     expect(apiClient.fetchExpenseItems).not.toHaveBeenCalled();
   });
 
-  it('allows every role to open the Presensi dashboard page', async () => {
+  it('shows an authorized non-superadmin their personal QR on the Presensi page', async () => {
+    const user = userEvent.setup();
     vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
       data: {
         id: 2,
         name: 'Regular User',
         email: 'user@foodlab.test',
-        permissions: [],
+        permissions: ['menu.cho.scanner_absensi'],
+        employee: {
+          id: 2,
+          company_id: 1,
+          name: 'Regular User',
+          employee_attendance_code: 'EMP-USER-2',
+        },
       },
     });
     vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
@@ -170,6 +177,43 @@ describe('Dashboard', () => {
     });
 
     render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <CurrentPath />
+        <QueryClientProvider client={queryClient}>
+          <Dashboard />
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+
+    await user.click(await screen.findByTestId('dashboard-presensi'));
+    expect(await screen.findByTestId('attendance-user-qr')).toBeInTheDocument();
+    expect(screen.getByTestId('current-path')).toHaveTextContent(
+      '/attendance'
+    );
+    expect(apiClient.fetchEmployeeAttendances).toHaveBeenCalledWith(
+      expect.objectContaining({
+        employee_id: 2,
+        attendance_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        per_page: 1,
+      })
+    );
+  });
+
+  it('blocks the Presensi page when the user lacks scanner permission', async () => {
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 4,
+        name: 'View-only User',
+        email: 'viewer@foodlab.test',
+        permissions: ['menu.cho.view_presensi'],
+      },
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
       <MemoryRouter initialEntries={['/cho/1/presensi']}>
         <CurrentPath />
         <QueryClientProvider client={queryClient}>
@@ -178,15 +222,9 @@ describe('Dashboard', () => {
       </MemoryRouter>
     );
 
-    expect(
-      await screen.findByRole('heading', { name: 'Presensi' })
-    ).toBeInTheDocument();
-    expect(screen.getByTestId('current-path')).toHaveTextContent(
-      '/cho/1/presensi'
-    );
-    expect(
-      await screen.findByTestId('attendance-scanner-unauthorized')
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('current-path')).toHaveTextContent('/404');
+    });
     expect(apiClient.fetchEmployeeAttendances).not.toHaveBeenCalled();
   });
 

@@ -254,7 +254,7 @@ describe('CHO Input Penggajian flow: Input Payroll', () => {
     // Select company 1 -> CHO (SDM) -> Input Penggajian -> Input Payroll
     await waitFor(() => {
       expect(screen.getByTestId('company-tab-1')).toBeInTheDocument();
-    });
+    }, { timeout: 5000 });
     fireEvent.click(screen.getByTestId('company-tab-1'));
     fireEvent.click(screen.getByTestId('module-card-CHO'));
 

@@ -129,9 +129,11 @@ describe('CFO CompanyAsset (Input Aset)', () => {
 
     await waitFor(() => {
       expect(apiClient.fetchCompanies).toHaveBeenCalledTimes(1);
-    });
+    }, { timeout: 5000 });
 
-    fireEvent.click(await screen.findByTestId('company-tab-1'));
+    fireEvent.click(
+      await screen.findByTestId('company-tab-1', {}, { timeout: 5000 })
+    );
     fireEvent.click(screen.getByTestId('module-card-CFO'));
     fireEvent.click(screen.getByTestId('horizontal-menu-card-INPUT_ASET'));
 

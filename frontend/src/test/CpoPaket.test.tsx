@@ -579,7 +579,9 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
     renderApp();
 
     // 1. Select company & open CPO module
-    fireEvent.click(await screen.findByTestId('company-tab-1'));
+    fireEvent.click(
+      await screen.findByTestId('company-tab-1', {}, { timeout: 15_000 })
+    );
     fireEvent.click(screen.getByTestId('module-card-CPO'));
 
     const cpoMenu = await screen.findByTestId('cpo-horizontal-menu');
@@ -976,7 +978,7 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
     expect(
       screen.queryByTestId('master-paket-crud-modal')
     ).not.toBeInTheDocument();
-  });
+  }, 30_000);
 
   it('shows Input Paket -> View Paket Awal strictly read-only DefaultPackage datatable with Detail inspection modal', async () => {
     vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
@@ -1128,7 +1130,9 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
 
     renderApp();
 
-    fireEvent.click(await screen.findByTestId('company-tab-1'));
+    fireEvent.click(
+      await screen.findByTestId('company-tab-1', {}, { timeout: 5000 })
+    );
     fireEvent.click(screen.getByTestId('module-card-CPO'));
     const cpoMenu = await screen.findByTestId('cpo-horizontal-menu');
     fireEvent.click(

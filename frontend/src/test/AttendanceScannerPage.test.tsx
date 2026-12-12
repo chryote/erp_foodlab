@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -6,9 +7,8 @@ import {
   within,
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import App from '@/App';
 import * as apiClient from '@/api/client';
 import { DEFAULT_CHO_ENUMS } from '@/lib/choResources';
 import { DEFAULT_CDO_MODULE } from '@/modules/CDO/CdoModuleCard';
@@ -17,8 +17,40 @@ import { DEFAULT_CHO_MODULE } from '@/modules/CHO/ChoModuleCard';
 import { DEFAULT_CMO_MODULE } from '@/modules/CMO/CmoModuleCard';
 import { DEFAULT_CPO_MODULE } from '@/modules/CPO/CpoModuleCard';
 import { ViewKaryawanModal } from '@/modules/CHO/ViewKaryawanModal';
+import { AttendanceScannerPage } from '@/pages/AttendanceScannerPage';
+import { AttendanceDashboardPage } from '@/pages/AttendanceDashboardPage';
+import DashboardFlowSimulator from '@/pages/DashboardFlowSimulator';
 
 vi.mock('../api/client');
+
+let originalWakeLockDescriptor: PropertyDescriptor | undefined;
+
+function renderAttendanceFlow(initialEntry = '/dashboard-flow-simulator') {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Routes>
+          <Route
+            path="/dashboard-flow-simulator"
+            element={<DashboardFlowSimulator />}
+          />
+          <Route
+            path="/attendance"
+            element={<AttendanceScannerPage />}
+          />
+          <Route
+            path="/cho/:companyId/presensi"
+            element={<AttendanceDashboardPage />}
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+}
 
 function getTodayDateString(): string {
   const now = new Date();
@@ -31,12 +63,22 @@ function getTodayDateString(): string {
 describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    originalWakeLockDescriptor = Object.getOwnPropertyDescriptor(
+      navigator,
+      'wakeLock'
+    );
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     window.localStorage.setItem('erp_foodlab.auth_token', 'test-token');
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    if (originalWakeLockDescriptor) {
+      Object.defineProperty(navigator, 'wakeLock', originalWakeLockDescriptor);
+    } else {
+      Reflect.deleteProperty(navigator, 'wakeLock');
+    }
     window.localStorage.clear();
   });
 
@@ -124,11 +166,11 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
     vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
       data: {
         id: 1,
-        name: 'Admin Absensi',
-        email: 'admin@foodlab.test',
-        roles: ['cho'],
-        permissions: ['menu.cho.scanner_absensi'],
-        is_superadmin: false,
+        name: 'Super Admin Absensi',
+        email: 'superadmin@foodlab.test',
+        roles: ['superadmin'],
+        permissions: [],
+        is_superadmin: true,
       },
     });
     vi.mocked(apiClient.fetchEmployeeAttendances).mockImplementation(async () => ({
@@ -172,11 +214,7 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
       }
     );
 
-    render(
-      <MemoryRouter initialEntries={['/dashboard-flow-simulator']}>
-        <App />
-      </MemoryRouter>
-    );
+    renderAttendanceFlow();
 
     const openScannerBtn = await screen.findByTestId('open-attendance-scanner-btn');
     fireEvent.click(openScannerBtn);
@@ -204,16 +242,19 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
     expect(
       await within(scannerPage).findByTestId('attendance-scan-success')
     ).toHaveTextContent('Absen Masuk Tercatat');
+    expect(within(scannerPage).getByTestId('attendance-qr-scan-form')).not.toHaveClass(
+      'sr-only'
+    );
     expect(qrInput).toHaveValue('');
 
     const table = await within(scannerPage).findByRole('table');
     // Verify requested DataTable column headers
     for (const headerText of [
-      'Nama Pegawai',
-      'Nama Perusahaan',
-      'Nama Team',
-      'Jam Absen Masuk',
-      'Jam Absen Keluar',
+      'Pegawai',
+      'Perusahaaan',
+      'Tim',
+      'Jam Presensi Masuk',
+      'Jam Presensi Pulang',
     ]) {
       expect(
         within(table).getByRole('columnheader', { name: headerText })
@@ -247,6 +288,391 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
     });
   });
 
+  it('searches, sorts, and lazy loads the dashboard attendance table', async () => {
+    const today = getTodayDateString();
+    vi.stubGlobal('IntersectionObserver', undefined);
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'Super Admin Absensi',
+        email: 'superadmin@foodlab.test',
+        roles: ['superadmin'],
+        permissions: [],
+        is_superadmin: true,
+      },
+    });
+    vi.mocked(apiClient.fetchEmployeeAttendances).mockImplementation(
+      async (params) => {
+        const page = params?.page ?? 1;
+        const makeAttendance = (id: number): apiClient.EmployeeAttendance => ({
+          id,
+          company_id: 1,
+          employee_id: id,
+          attendance_date: today,
+          late_minutes: 0,
+          overtime_minutes: 0,
+          status: 'late',
+          employee: {
+            id,
+            company_id: 1,
+            name: `Pegawai ${id}`,
+            employee_attendance_code: `EMP-${id}`,
+          },
+        });
+
+        return {
+          data:
+            page === 1
+              ? Array.from({ length: 20 }, (_, index) =>
+                  makeAttendance(index + 1)
+                )
+              : [makeAttendance(21)],
+          meta: {
+            count: 21,
+            total: 21,
+            page,
+            per_page: 20,
+            last_page: 2,
+          },
+        };
+      }
+    );
+
+    renderAttendanceFlow('/cho/1/presensi');
+
+    const searchInput = await screen.findByLabelText('Cari absensi hari ini');
+    fireEvent.change(searchInput, { target: { value: 'Pegawai' } });
+
+    await waitFor(() => {
+      expect(apiClient.fetchEmployeeAttendances).toHaveBeenCalledWith(
+        expect.objectContaining({
+          attendance_date: today,
+          page: 1,
+          per_page: 20,
+          search: 'Pegawai',
+          sort: '-clock_in_at,-id',
+        })
+      );
+    });
+    expect(await screen.findByText('Pegawai 1')).toBeInTheDocument();
+
+    const table = screen.getByRole('table');
+    for (const header of [
+      'Pegawai',
+      'Perusahaaan',
+      'Tim',
+      'Jam Presensi Masuk',
+      'Jam Presensi Pulang',
+    ]) {
+      expect(
+        within(table).getByRole('columnheader', { name: header })
+      ).toBeInTheDocument();
+    }
+
+    fireEvent.click(
+      within(table).getByRole('button', { name: 'Urutkan Jam Presensi Masuk' })
+    );
+    await waitFor(() => {
+      expect(apiClient.fetchEmployeeAttendances).toHaveBeenCalledWith(
+        expect.objectContaining({
+          page: 1,
+          per_page: 20,
+          search: 'Pegawai',
+          sort: 'clock_in_at,-id',
+        })
+      );
+    });
+    expect(await screen.findByText('Pegawai 1')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Urutkan Pegawai' }));
+    await waitFor(() => {
+      expect(apiClient.fetchEmployeeAttendances).toHaveBeenCalledWith(
+        expect.objectContaining({
+          page: 1,
+          per_page: 20,
+          search: 'Pegawai',
+          sort: 'employee_name,-id',
+        })
+      );
+    });
+    expect(await screen.findByText('Pegawai 1')).toBeInTheDocument();
+
+    const scrollContainer = screen.getByTestId('attendance-today-scroll');
+    Object.defineProperties(scrollContainer, {
+      scrollHeight: { configurable: true, value: 1000 },
+      scrollTop: { configurable: true, value: 900 },
+      clientHeight: { configurable: true, value: 100 },
+    });
+    act(() => {
+      fireEvent.scroll(scrollContainer);
+    });
+
+    await waitFor(() => {
+      expect(apiClient.fetchEmployeeAttendances).toHaveBeenCalledWith(
+        expect.objectContaining({
+          page: 2,
+          per_page: 20,
+          search: 'Pegawai',
+          sort: 'employee_name,-id',
+        })
+      );
+    });
+    expect(await screen.findByText('Pegawai 21')).toBeInTheDocument();
+  });
+
+  it('shows an authorized non-superadmin only their personal QR code', async () => {
+    const today = getTodayDateString();
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 3,
+        name: 'Ayu Pratiwi',
+        email: 'ayu@foodlab.test',
+        roles: ['staff'],
+        permissions: ['menu.cho.scanner_absensi'],
+        is_superadmin: false,
+        employee: {
+          id: 31,
+          company_id: 1,
+          name: 'Ayu Pratiwi',
+          employee_attendance_code: 'EMP-AYU-31',
+        },
+      },
+    });
+    vi.mocked(apiClient.fetchEmployeeAttendances).mockResolvedValue({
+      data: [
+        {
+          id: 501,
+          company_id: 1,
+          employee_id: 31,
+          attendance_date: today,
+          clock_in_at: new Date(`${today}T08:02:00`).toISOString(),
+          clock_out_at: null,
+          late_minutes: 0,
+          overtime_minutes: 0,
+          status: 'present',
+        },
+      ],
+      meta: { count: 1 },
+    });
+
+    renderAttendanceFlow('/cho/1/presensi');
+
+    const qrCode = await screen.findByTestId('attendance-user-qr');
+    expect(qrCode).toHaveAttribute('role', 'img');
+    expect(qrCode).toHaveAttribute('viewBox');
+    expect(qrCode).not.toHaveTextContent('EMP-AYU-31');
+    expect(qrCode).toHaveClass('max-h-full', 'max-w-full');
+    expect(screen.getByTestId('attendance-scanner-page')).toHaveClass(
+      'h-[calc(100dvh-10rem)]',
+      'overflow-hidden'
+    );
+    expect(
+      await screen.findByTestId('attendance-clock-in-status')
+    ).toHaveTextContent('Sudah • 08:02:00');
+    expect(screen.getByTestId('attendance-clock-out-status')).toHaveTextContent(
+      'Belum'
+    );
+    expect(screen.getByTestId('attendance-brightness-hint')).toHaveTextContent(
+      'Atur kecerahan layar perangkat secara manual'
+    );
+    expect(apiClient.fetchEmployeeAttendances).toHaveBeenCalledWith({
+      employee_id: 31,
+      attendance_date: today,
+      per_page: 1,
+    });
+    expect(screen.queryByTestId('attendance-qr-scan-form')).not.toBeInTheDocument();
+    expect(apiClient.scanEmployeeAttendance).not.toHaveBeenCalled();
+  });
+
+  it('can refocus the hidden scanner input from the dashboard view', async () => {
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'Super Admin Absensi',
+        email: 'superadmin@foodlab.test',
+        roles: ['superadmin'],
+        permissions: [],
+        is_superadmin: true,
+      },
+    });
+    vi.mocked(apiClient.fetchEmployeeAttendances).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+
+    renderAttendanceFlow('/cho/1/presensi');
+
+    const qrInput = await screen.findByTestId('attendance-qr-input');
+    const activateScannerButton = screen.getByTestId(
+      'attendance-focus-scanner-btn'
+    );
+    fireEvent.click(activateScannerButton);
+
+    expect(qrInput).toHaveFocus();
+    expect(activateScannerButton).toHaveTextContent('Scanner aktif');
+  });
+
+  it('keeps the screen awake for QR users and superadmins when supported', async () => {
+    const requestWakeLock = vi.fn().mockResolvedValue({
+      released: false,
+      release: vi.fn(),
+    });
+    Object.defineProperty(navigator, 'wakeLock', {
+      configurable: true,
+      value: { request: requestWakeLock },
+    });
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValueOnce({
+      data: {
+        id: 3,
+        name: 'Ayu Pratiwi',
+        email: 'ayu@foodlab.test',
+        roles: ['staff'],
+        permissions: ['menu.cho.scanner_absensi'],
+        is_superadmin: false,
+        employee: {
+          id: 31,
+          company_id: 1,
+          name: 'Ayu Pratiwi',
+          employee_attendance_code: 'EMP-AYU-31',
+        },
+      },
+    });
+    vi.mocked(apiClient.fetchEmployeeAttendances).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+
+    const personalPage = renderAttendanceFlow('/cho/1/presensi');
+    await screen.findByTestId('attendance-user-qr');
+    await waitFor(() => {
+      expect(requestWakeLock).toHaveBeenNthCalledWith(1, 'screen');
+    });
+    personalPage.unmount();
+
+    window.localStorage.removeItem('erp_foodlab.auth_user');
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValueOnce({
+      data: {
+        id: 1,
+        name: 'Super Admin Absensi',
+        email: 'superadmin@foodlab.test',
+        roles: ['superadmin'],
+        permissions: [],
+        is_superadmin: true,
+      },
+    });
+
+    const superAdminPage = renderAttendanceFlow('/cho/1/presensi');
+    await screen.findByTestId('attendance-qr-input');
+    await waitFor(() => {
+      expect(requestWakeLock).toHaveBeenNthCalledWith(2, 'screen');
+    });
+    superAdminPage.unmount();
+  });
+
+  it('shows a device hint when screen wake lock is unavailable', async () => {
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'Super Admin Absensi',
+        email: 'superadmin@foodlab.test',
+        roles: ['superadmin'],
+        permissions: [],
+        is_superadmin: true,
+      },
+    });
+    vi.mocked(apiClient.fetchEmployeeAttendances).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+
+    renderAttendanceFlow('/cho/1/presensi');
+
+    expect(
+      await screen.findByTestId('attendance-wake-lock-unavailable')
+    ).toHaveTextContent(
+      'Layar perangkat perlu tetap dalam kondisi menyala agar QR dapat dipindai.'
+    );
+  });
+
+  it('shows an error when the scanner rejects a QR code', async () => {
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'Super Admin Absensi',
+        email: 'superadmin@foodlab.test',
+        roles: ['superadmin'],
+        permissions: [],
+        is_superadmin: true,
+      },
+    });
+    vi.mocked(apiClient.fetchEmployeeAttendances).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+    vi.mocked(apiClient.scanEmployeeAttendance).mockImplementation(
+      async () =>
+        new Promise((_, reject) => {
+          setTimeout(() => reject(new Error('Kode QR tidak valid.')), 200);
+        })
+    );
+
+    renderAttendanceFlow('/attendance');
+
+    const qrInput = await screen.findByTestId('attendance-qr-input');
+    fireEvent.change(qrInput, { target: { value: 'INVALID-CODE' } });
+    fireEvent.submit(screen.getByTestId('attendance-qr-scan-form'));
+    expect(await screen.findByTestId('attendance-scan-error')).toHaveTextContent(
+      'Gagal mencatat absensi melalui kode QR.'
+    );
+  });
+
+  it('shows a specific message when attendance was already checked in and out', async () => {
+    const alreadyCompletedMessage =
+      'Attendance for this employee on the specified date already has both clock-in and clock-out recorded.';
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'Super Admin Absensi',
+        email: 'superadmin@foodlab.test',
+        roles: ['superadmin'],
+        permissions: [],
+        is_superadmin: true,
+      },
+    });
+    vi.mocked(apiClient.fetchEmployeeAttendances).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+    vi.mocked(apiClient.scanEmployeeAttendance).mockRejectedValue(
+      new Error(
+        `Failed to scan employee attendance: 422 - ${alreadyCompletedMessage}`
+      )
+    );
+
+    renderAttendanceFlow('/cho/1/presensi');
+
+    const scannerInput = await screen.findByTestId('attendance-qr-input');
+    fireEvent.change(scannerInput, { target: { value: 'BagusOutlet7' } });
+    fireEvent.submit(screen.getByTestId('attendance-qr-scan-form'));
+
+    expect(await screen.findByTestId('attendance-scan-error')).toHaveTextContent(
+      'Presensi hadir dan pulang sudah tercatat untuk tanggal ini.'
+    );
+    expect(scannerInput).toHaveValue('');
+
+    fireEvent.change(scannerInput, {
+      target: { value: 'BuSTAFFB0002DiLokasi0005' },
+    });
+    fireEvent.submit(screen.getByTestId('attendance-qr-scan-form'));
+
+    await waitFor(() => {
+      expect(apiClient.scanEmployeeAttendance).toHaveBeenNthCalledWith(2, {
+        employee_attendance_code: 'BuSTAFFB0002DiLokasi0005',
+        attendance_date: getTodayDateString(),
+      });
+    });
+  });
+
   it('hides Scanner Absensi button and blocks /attendance when user lacks menu.cho.scanner_absensi', async () => {
     vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
       data: [DEFAULT_CHO_MODULE],
@@ -268,11 +694,7 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
       },
     });
 
-    const { unmount } = render(
-      <MemoryRouter initialEntries={['/dashboard-flow-simulator']}>
-        <App />
-      </MemoryRouter>
-    );
+    const { unmount } = renderAttendanceFlow();
 
     await screen.findByTestId('company-tab-1');
     expect(
@@ -281,11 +703,7 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
 
     unmount();
 
-    render(
-      <MemoryRouter initialEntries={['/attendance']}>
-        <App />
-      </MemoryRouter>
-    );
+    renderAttendanceFlow('/attendance');
 
     expect(
       await screen.findByTestId('attendance-scanner-unauthorized')
