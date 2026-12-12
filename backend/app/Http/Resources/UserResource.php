@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Enums\MenuPermission;
 use App\Models\User;
+use App\Support\UserAuthzCache;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -22,6 +23,9 @@ class UserResource extends JsonResource
             : $this->getRoleNames()->map(static fn ($name): string => (string) $name)->values()->all();
 
         $isSuperAdmin = in_array(User::SUPERADMIN_ROLE, $roles, true);
+        $allowedCompanyIds = $isSuperAdmin
+            ? null
+            : UserAuthzCache::resolve($this->resource)['allowed_company_ids'];
 
         if ($isSuperAdmin) {
             $permissions = MenuPermission::values();
@@ -55,6 +59,7 @@ class UserResource extends JsonResource
             'roles' => $roles,
             'permissions' => $permissions,
             'is_superadmin' => $isSuperAdmin,
+            'allowed_company_ids' => $allowedCompanyIds,
             'employee' => $this->whenLoaded('employee', function ($employee): ?array {
                 if ($employee === null) {
                     return null;

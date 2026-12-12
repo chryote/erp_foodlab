@@ -27,7 +27,9 @@ import {
   getDashboardMenuRoute,
 } from '@/pages/menuPages';
 import {
+  canAccessCompany,
   canAccessDashboardMenuRoute,
+  filterCompaniesByAccess,
   hasPermission,
   isRbacEnforced,
   isSuperAdminUser,
@@ -82,11 +84,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     loading: capitalLoading,
     error: capitalError,
   } = useCapitalOverviewResource(true);
+  const allowedCompanies = filterCompaniesByAccess(
+    companies,
+    currentUserQuery.data
+  );
 
   const activeCompanyId = routeCompanyId ?? selectedCompanyId;
   const selectedCompany =
-    companies.find((company) => company.id === activeCompanyId) ??
-    (activeCompanyId === null ? companies[0] : null) ??
+    allowedCompanies.find((company) => company.id === activeCompanyId) ??
+    (activeCompanyId === null ? allowedCompanies[0] : null) ??
     null;
 
   const syncCompany = useCallback(async (companyId: number | null) => {
@@ -183,11 +189,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     : userRole === 'admin';
   const isRouteUnauthorized =
     isMenuRoute &&
-    !canAccessDashboardMenuRoute(location.pathname, currentUserQuery.data);
+    (!canAccessDashboardMenuRoute(location.pathname, currentUserQuery.data) ||
+      (routeCompanyId !== null &&
+        !canAccessCompany(currentUserQuery.data, routeCompanyId)));
   const routeCompanyDoesNotExist =
     routeCompanyId !== null &&
     !capitalLoading &&
-    !companies.some((company) => company.id === routeCompanyId);
+    !allowedCompanies.some((company) => company.id === routeCompanyId);
 
   if (
     (isAdminMasterModalRoute || isLegacyMasterModalRoute || isMenuRoute) &&
@@ -221,7 +229,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   return (
     <div className="min-h-screen bg-background">
       <DashboardHeader
-        companies={companies}
+        companies={allowedCompanies}
         selectedSeries={selectedSeries ?? selectedCompany?.series ?? 1}
         selectedCompanyId={selectedCompany?.id ?? null}
         user={dashboardUser}

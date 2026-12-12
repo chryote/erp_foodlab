@@ -24,6 +24,7 @@ Route::prefix('cho')->group(function () {
     Route::get('/enums', [ChoController::class, 'enums'])->name('api.modules.cho.enums');
 
     Route::get('/permissions', [ChoRoleController::class, 'permissions'])->name('api.modules.cho.permissions.index');
+    Route::get('/role-companies', [ChoRoleController::class, 'companies'])->name('api.modules.cho.role-companies.index');
 
     Route::get('/roles', [ChoRoleController::class, 'index'])->name('api.modules.cho.roles.index');
     Route::post('/roles', [ChoRoleController::class, 'store'])->name('api.modules.cho.roles.store');

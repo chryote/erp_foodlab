@@ -5,6 +5,7 @@ namespace App\Modules\CHO\Controllers;
 use App\Enums\MenuPermission;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\CompanyResource;
 use App\Http\Resources\RoleResource;
 use App\Modules\CHO\Requests\SaveChoRoleRequest;
 use App\Modules\CHO\Services\ChoRoleService;
@@ -23,7 +24,7 @@ class ChoRoleController extends Controller implements HasMiddleware
         return [
             new Middleware(
                 'permission:'.MenuPermission::CHO_KELOLA_ROLE->value.'|'.MenuPermission::CHO_KELOLA_USER->value,
-                only: ['permissions', 'index', 'show']
+                only: ['permissions', 'companies', 'index', 'show']
             ),
             new Middleware(
                 'permission:'.MenuPermission::CHO_KELOLA_ROLE->value,
@@ -40,6 +41,13 @@ class ChoRoleController extends Controller implements HasMiddleware
     {
         return response()->json([
             'data' => $this->choRoleService->listPermissions(),
+        ]);
+    }
+
+    public function companies(): JsonResponse
+    {
+        return response()->json([
+            'data' => CompanyResource::collection($this->choRoleService->listAssignableCompanies()),
         ]);
     }
 
@@ -64,7 +72,7 @@ class ChoRoleController extends Controller implements HasMiddleware
     public function show(Role $role): JsonResponse
     {
         return (new RoleResource(
-            $role->load(['permissions'])->loadCount('users')
+            $this->choRoleService->loadRoleWithCompanies($role)
         ))->response();
     }
 

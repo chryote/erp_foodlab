@@ -14,13 +14,16 @@ use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketContractDocument;
 use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
+use App\Models\User;
 use App\Modules\CFO\Actions\SyncStakeholderUserAction;
 use App\Modules\CHO\Services\PayrollItemService;
 use App\Modules\CHO\Services\PayrollRunService;
 use App\Support\ActiveCompany;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
+use App\Support\UserAuthzCache;
 use App\Support\WriteGuard;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -43,21 +46,53 @@ class CompanyService
     /**
      * @return LengthAwarePaginator|Collection<int, Company>
      */
-    public function list(Request $request): LengthAwarePaginator|Collection
+    public function list(Request $request, ?User $actor = null): LengthAwarePaginator|Collection
     {
         $query = $this->query($request);
 
         IndexQuery::applyActiveCompanyFilter($query->getEloquentBuilder(), $request, 'id');
 
+        $allowedCompanyIds = null;
+        if ($actor !== null) {
+            $authz = UserAuthzCache::resolve($actor);
+            if (! $authz['is_superadmin']) {
+                $allowedCompanyIds = $authz['allowed_company_ids'];
+            }
+        }
+
         if (IndexQuery::isPaginated($request)) {
+            if ($allowedCompanyIds !== null) {
+                $query->getEloquentBuilder()->whereIn('id', $allowedCompanyIds === [] ? [-1] : $allowedCompanyIds);
+            }
+
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, Company> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            if ($allowedCompanyIds === null) {
+                return $cached;
+            }
+
+            return $cached
+                ->filter(static fn (Company $company): bool => in_array((int) $company->getKey(), $allowedCompanyIds, true))
+                ->values();
+        }
+
+        if ($allowedCompanyIds !== null) {
+            $query->getEloquentBuilder()->whereIn('id', $allowedCompanyIds === [] ? [-1] : $allowedCompanyIds);
         }
 
         return $query->get();
+    }
+
+    public function assertCompanyAccessible(?User $actor, Company $company): void
+    {
+        if ($actor !== null && ! UserAuthzCache::canAccessCompany($actor, (int) $company->getKey())) {
+            throw new AuthorizationException('Anda tidak memiliki akses ke perusahaan ini.');
+        }
     }
 
     public function createCompany(array $attributes): Company
@@ -290,8 +325,14 @@ class CompanyService
                     ->delete();
             }
 
+            if (Schema::hasTable('role_has_companies')) {
+                DB::table('role_has_companies')->where('company_id', $companyId)->delete();
+            }
+
             $locked->delete();
         });
+
+        UserAuthzCache::bumpVersion();
 
         ActiveCompany::forgetCompanyCache($companyId);
         if ((int) Cache::get(ActiveCompany::GLOBAL_CACHE_KEY) === $companyId) {
@@ -345,6 +386,7 @@ class CompanyService
             ExpenseItemService::CACHE_KEY_LIST,
             'erp_foodlab:cho:employees:list',
             'erp_foodlab:cho:users:list',
+            'erp_foodlab:cho:roles:list',
             'erp_foodlab:cho:employee_teams:list',
             'erp_foodlab:cho:employee_team_assignments:list',
             PayrollRunService::CACHE_KEY_LIST,

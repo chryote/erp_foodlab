@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type AuthUser,
   type ChoUserPayload,
+  type Company,
   type PermissionOption,
   type RolePayload,
   type RoleRecord,
@@ -11,6 +12,7 @@ import {
   deleteChoRole,
   deleteChoUser,
   fetchChoPermissions,
+  fetchChoRoleCompanies,
   fetchChoRoles,
   fetchChoUsers,
   fetchCurrentUser,
@@ -24,6 +26,7 @@ import { getAuthToken, getAuthUser, setAuthUser } from '@/lib/authStorage';
 export const choUserQueryKeys = {
   currentUser: ['auth', 'current-user'] as const,
   permissions: ['cho', 'permissions'] as const,
+  roleCompanies: ['cho', 'role-companies'] as const,
   roles: ['cho', 'roles'] as const,
   users: ['cho', 'users'] as const,
 };
@@ -72,10 +75,20 @@ export function useChoRoleManagementResource(enabled: boolean) {
     enabled,
   });
 
+  const companiesQuery = useQuery<Company[]>({
+    queryKey: choUserQueryKeys.roleCompanies,
+    queryFn: async () => {
+      const res = await fetchChoRoleCompanies();
+      return res?.data ?? [];
+    },
+    enabled,
+  });
+
   const invalidateAuthz = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: choUserQueryKeys.roles });
     void queryClient.invalidateQueries({ queryKey: choUserQueryKeys.users });
     void queryClient.invalidateQueries({ queryKey: choUserQueryKeys.currentUser });
+    void queryClient.invalidateQueries({ queryKey: ['cfo', 'companies'] });
   }, [queryClient]);
 
   const createRoleMutation = useMutation({
@@ -170,10 +183,12 @@ export function useChoRoleManagementResource(enabled: boolean) {
 
   return {
     permissions: permissionsQuery.data ?? [],
+    companies: companiesQuery.data ?? [],
     roles: rolesQuery.data ?? [],
     loading:
       rolesQuery.isLoading ||
       permissionsQuery.isLoading ||
+      companiesQuery.isLoading ||
       createRoleMutation.isPending ||
       updateRoleMutation.isPending ||
       deleteRoleMutation.isPending,

@@ -22,8 +22,10 @@ import { useCurrentUserQuery } from '@/lib/choUserResources';
 import {
   canAccessMenuItem,
   canAccessModule,
+  filterCompaniesByAccess,
   filterMenuItemsByPermission,
   hasPermission,
+  isCompanyRbacEnforced,
   isRbacEnforced,
 } from '@/lib/permissions';
 import {
@@ -93,6 +95,14 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
   const [selectedChildSubMenu, setSelectedChildSubMenu] =
     useState<HorizontalMenuItem | null>(null);
   const companyResource = useCompanyCrudResource(true);
+  const allowedCompanies = useMemo(
+    () => filterCompaniesByAccess(companyResource.companies, currentUser),
+    [companyResource.companies, currentUser]
+  );
+  const hasNoPermittedCompanies =
+    isCompanyRbacEnforced(currentUser) &&
+    !companyResource.loading &&
+    allowedCompanies.length === 0;
 
   const allowedCfoItems = useMemo(
     () => filterMenuItemsByPermission(CFO_MENU_ITEMS, currentUser),
@@ -197,12 +207,20 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
   ]);
 
   useEffect(() => {
-    if (!selectedCompany || companyResource.companies.length === 0) {
+    if (!selectedCompany) {
       return;
     }
-    const matched = companyResource.companies.find(
-      (c) => c.id === selectedCompany.id
-    );
+    if (isCompanyRbacEnforced(currentUser) && allowedCompanies.length === 0) {
+      setSelectedCompany(null);
+      setSelectedModule(null);
+      setSelectedSubMenu(null);
+      setSelectedChildSubMenu(null);
+      return;
+    }
+    if (allowedCompanies.length === 0) {
+      return;
+    }
+    const matched = allowedCompanies.find((c) => c.id === selectedCompany.id);
     if (matched) {
       if (
         matched.name !== selectedCompany.name ||
@@ -213,14 +231,14 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
       return;
     }
     if (selectedCompany.id === 0) {
-      setSelectedCompany(companyResource.companies[0]);
+      setSelectedCompany(allowedCompanies[0]);
       return;
     }
     setSelectedCompany(null);
     setSelectedModule(null);
     setSelectedSubMenu(null);
     setSelectedChildSubMenu(null);
-  }, [companyResource.companies, selectedCompany]);
+  }, [allowedCompanies, currentUser, selectedCompany]);
 
   useEffect(() => {
     setActiveCompanyId(selectedCompany?.id ?? null);
@@ -275,7 +293,8 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
         <PageHeader
           eyebrow="ENTERPRISE RESOURCE PLANNING"
           title="PT. Slaras Nusa Foodlab"
-          companies={companyResource.companies}
+          companies={allowedCompanies}
+          hideCompanyTabs={hasNoPermittedCompanies}
           selectedCompanyId={selectedCompany?.id ?? null}
           onSelectSeries={handleSelectSeries}
           onSelectCompany={handleSelectCompany}
@@ -328,7 +347,17 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
         />
 
         <main className="grid grid-cols-1 gap-6">
-          {selectedCompany && (
+          {hasNoPermittedCompanies && (
+            <div
+              data-testid="no-permitted-companies-notice"
+              className="rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground"
+            >
+              Role Anda belum memiliki akses ke perusahaan mana pun. Hubungi
+              superadmin atau CHO Manajemen Role untuk mengatur akses
+              perusahaan.
+            </div>
+          )}
+          {!hasNoPermittedCompanies && selectedCompany && (
             <>
               <section aria-label="ERP Executive Modules">
                 {!hasAnyPermittedModule ? (

@@ -1150,6 +1150,18 @@ CREATE TABLE `provinsi` (
   KEY `provinsi_del_island_name_id_idx` (`deleted_at`,`island_group`,`name`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `role_has_companies`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `role_has_companies` (
+  `role_id` bigint unsigned NOT NULL,
+  `company_id` bigint unsigned NOT NULL,
+  PRIMARY KEY (`role_id`,`company_id`),
+  KEY `role_has_companies_company_id_idx` (`company_id`),
+  CONSTRAINT `role_has_companies_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `role_has_companies_role_id_foreign` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `role_has_permissions`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -1354,5 +1366,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (94,'2026_12_09_120
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (95,'2026_12_12_100000_add_username_and_nullable_email_to_users_table',70);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (96,'2026_12_12_100100_add_user_id_to_capital_companies_table',70);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (97,'2026_12_12_100200_ensure_cho_scanner_absensi_permission',71);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (98,'2026_12_12_110000_create_role_has_companies_table',72);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;
