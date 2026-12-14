@@ -460,7 +460,7 @@ export const DefaultPackageWizardPanel: React.FC<
     const payload = buildWizardPayload();
     if (!payload) {
       setLocalError(
-        'Pastikan harga item dan total harga paket awal bernilai valid (>= 0).'
+        'Pastikan harga item dan harga paket awal bernilai valid (>= 0).'
       );
       return;
     }
@@ -497,7 +497,7 @@ export const DefaultPackageWizardPanel: React.FC<
               ? 'Informasi Paket & Vendor'
               : step === 2
                 ? 'Pilih Item & Quantity'
-                : 'Input Total Harga Paket Awal'}
+                : 'Input Harga Paket Awal'}
           </p>
         </div>
         <div className="flex items-center gap-1.5">
@@ -850,7 +850,7 @@ export const DefaultPackageWizardPanel: React.FC<
               <DecimalInput
                 id="paket-awal-wizard-total-price-input"
                 data-testid="paket-awal-wizard-total-price-input"
-                label="Total Harga Paket Awal (Rp)"
+                label="Harga Paket Awal (Rp)"
                 labelPlacement="left"
                 value={totalPrice}
                 onChange={(rawValue) => {
