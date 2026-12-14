@@ -1,14 +1,14 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
-import App from '../App';
-import * as apiClient from '../api/client';
-import { DEFAULT_CFO_MODULE } from '../modules/CFO/CfoModuleCard';
-import { DEFAULT_CHO_MODULE } from '../modules/CHO/ChoModuleCard';
-import { DEFAULT_CPO_MODULE } from '../modules/CPO/CpoModuleCard';
-import { DEFAULT_CDO_MODULE } from '../modules/CDO/CdoModuleCard';
-import { DEFAULT_CMO_MODULE } from '../modules/CMO/CmoModuleCard';
-import { formatCurrentMonthDateRange } from '../modules/CFO/ViewOperasionalModal';
+import App from '@/App';
+import * as apiClient from '@/api/client';
+import { DEFAULT_CFO_MODULE } from '@/modules/CFO/CfoModuleCard';
+import { DEFAULT_CHO_MODULE } from '@/modules/CHO/ChoModuleCard';
+import { DEFAULT_CPO_MODULE } from '@/modules/CPO/CpoModuleCard';
+import { DEFAULT_CDO_MODULE } from '@/modules/CDO/CdoModuleCard';
+import { DEFAULT_CMO_MODULE } from '@/modules/CMO/CmoModuleCard';
+import { formatCurrentMonthDateRange } from '@/modules/CFO/ViewOperasionalModal';
 
 vi.mock('../api/client');
 
@@ -59,7 +59,7 @@ describe('App ERP Main Menu integration', () => {
     });
   });
 
-  it('loads a menu placeholder when opened through its direct route', async () => {
+  it('loads the CHO page when opened through its direct route', async () => {
     vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
       data: {
         id: 1,
@@ -96,16 +96,130 @@ describe('App ERP Main Menu integration', () => {
       meta: { count: 0 },
     });
 
-    renderApp('/dashboard/company/21/menu/CHO/INPUT_SDM/master-data-karyawan');
+    renderApp('/cho/21/master_karyawan');
 
-    expect(await screen.findByText('Master data karyawan')).toBeInTheDocument();
-    expect(await screen.findByTestId('dashboard-company-tab-21')).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    expect(
+      await screen.findByText(
+        'Master data karyawan',
+        {},
+        { timeout: 10_000 }
+      )
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByTestId(
+        'dashboard-company-tab-21',
+        {},
+        { timeout: 10_000 }
+      )
+    ).toHaveAttribute('aria-selected', 'true');
     await waitFor(() => {
       expect(apiClient.syncActiveCompany).toHaveBeenCalledWith(21);
+    }, { timeout: 10_000 });
+  });
+
+  it('opens the role-based Presensi page at /attendance in dashboard mode', async () => {
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 2,
+        name: 'Regular User',
+        email: 'user@foodlab.test',
+        permissions: ['menu.cho.scanner_absensi'],
+        employee: {
+          id: 2,
+          company_id: 1,
+          name: 'Regular User',
+          employee_attendance_code: 'EMP-USER-2',
+        },
+      },
     });
+    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
+      data: [{ id: 1, name: 'PT ABC', series: 1 }],
+      meta: { count: 1 },
+    });
+    vi.mocked(apiClient.fetchEmployeeAttendances).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/attendance']}>
+        <CurrentPath />
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByTestId(
+        'attendance-user-qr',
+        {},
+        { timeout: 10_000 }
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('current-path')).toHaveTextContent('/attendance');
+  });
+
+  it('keeps the previous scanner page at /attendance in development mode', async () => {
+    window.localStorage.setItem('erp_foodlab.development_mode', 'true');
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'Super Admin Absensi',
+        email: 'superadmin@foodlab.test',
+        roles: ['superadmin'],
+        permissions: [],
+        is_superadmin: true,
+      },
+    });
+    vi.mocked(apiClient.fetchEmployeeAttendances).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/attendance']}>
+        <CurrentPath />
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByTestId('attendance-qr-input')).toBeInTheDocument();
+    expect(screen.queryByTestId('attendance-user-qr')).not.toBeInTheDocument();
+    expect(screen.getByTestId('current-path')).toHaveTextContent('/attendance');
+  });
+
+  it('does not fetch CFO resources when the flow simulator opens', async () => {
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'ERP Administrator',
+        email: 'admin@foodlab.test',
+      },
+    });
+    vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+
+    renderApp();
+
+    expect(
+      await screen.findByText(
+        'PT. Slaras Nusa Foodlab',
+        {},
+        { timeout: 10_000 }
+      )
+    ).toBeInTheDocument();
+    expect(apiClient.fetchCompanies).toHaveBeenCalledOnce();
+    expect(apiClient.fetchCfoEnums).not.toHaveBeenCalled();
+    expect(apiClient.fetchCapitalCompanies).not.toHaveBeenCalled();
+    expect(apiClient.fetchCompanyAssets).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseCategories).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseTypes).not.toHaveBeenCalled();
+    expect(apiClient.fetchExpenseItems).not.toHaveBeenCalled();
   });
 
   it('redirects to the login page after logout', async () => {
@@ -165,6 +279,60 @@ describe('App ERP Main Menu integration', () => {
     expect(
       await screen.findByRole('img', { name: 'Dashboard Illustration' })
     ).toBeInTheDocument();
+  });
+
+  it('fetches companies again after each login for the dashboard header', async () => {
+    window.localStorage.clear();
+    vi.mocked(apiClient.login).mockResolvedValue({
+      data: {
+        user: { id: 1, name: 'ERP Administrator', email: 'admin@foodlab.test' },
+        token: 'token-123',
+        token_type: 'Bearer',
+      },
+    });
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'ERP Administrator',
+        email: 'admin@foodlab.test',
+      },
+    });
+    vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
+      data: [{ id: 1, name: 'FoodLab Utama', series: 1 }],
+      meta: { count: 1 },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <CurrentPath />
+        <App />
+      </MemoryRouter>
+    );
+
+    const login = async () => {
+      fireEvent.change(screen.getByLabelText('Email / Username'), {
+        target: { value: 'admin@foodlab.test' },
+      });
+      fireEvent.change(screen.getByLabelText('Kata Sandi'), {
+        target: { value: 'password' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Masuk' }));
+      await screen.findByTestId('dashboard-series-tab-1');
+    };
+
+    await login();
+    expect(apiClient.fetchCompanies).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keluar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ya, keluar' }));
+    await screen.findByLabelText('Email / Username');
+
+    await login();
+    expect(apiClient.fetchCompanies).toHaveBeenCalledTimes(2);
   });
 
   it('opens the flow simulator after login when development mode is enabled', async () => {

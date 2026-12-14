@@ -25,7 +25,7 @@ import {
   parseShiftSchedulePayload,
 } from '@/modules/CHO/shiftScheduleHelpers';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
-import { EmployeeCombobox } from '@/pages/menu/CHO/INPUT_PRESENSI/EmployeeCombobox';
+import { EmployeeCombobox } from '@/modules/CHO/EmployeeCombobox';
 
 export type MasterPresensiTabKey = 'shift' | 'assignment' | 'holiday';
 

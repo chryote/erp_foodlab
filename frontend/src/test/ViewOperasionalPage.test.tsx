@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import CfoViewOperasionalPage from '@/pages/menu/CFO/INPUT_OPERASIONAL/view-operasional';
+import CfoViewOperasionalPage from '@/modules/CFO/pages/view_operasional';
 import { formatCurrentMonthDateRange } from '@/modules/CFO/ViewOperasionalModal';
 
 const resourceMocks = vi.hoisted(() => ({

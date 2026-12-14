@@ -19,7 +19,7 @@ import {
   MenubarSubContent,
   MenubarSubTrigger,
   MenubarTrigger,
-} from './shadcn/menubar';
+} from '@/components/ui/shadcn/menubar';
 import type { HorizontalMenuItem } from './HorizontalMenuCard';
 import {
   DEFAULT_CFO_MODULE,
@@ -37,13 +37,13 @@ import {
 import {
   DEFAULT_CMO_MODULE,
 } from '@/modules/CMO/CmoModuleCard';
-import { CMO_PAGE_MENU_ITEMS } from '@/pages/menu/CMO/cmoMenuItems';
+import { CMO_PAGE_MENU_ITEMS } from '@/modules/CMO/cmoMenuItems';
 import {
   canAccessModule,
   filterMenuItemsByPermission,
-  hasPermission,
+  hasAttendancePagePermission,
+  hasSuperAdminPermission,
   isRbacEnforced,
-  isSuperAdminUser,
 } from '@/lib/permissions';
 import { useTheme } from '@/lib/theme';
 
@@ -190,7 +190,11 @@ export interface DashboardHeaderProps {
     childItem?: HorizontalMenuItem
   ) => void;
   onNavigateAdminMasterModal?: () => void;
+  onNavigateAdminUserRoles?: () => void;
+  onNavigatePresensi?: () => void;
   isAdminMasterModalActive?: boolean;
+  isAdminUserRolesActive?: boolean;
+  isPresensiActive?: boolean;
   onLogout?: () => void | Promise<void>;
 }
 
@@ -211,7 +215,11 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   onSelectChildSubMenu,
   onSelectItem,
   onNavigateAdminMasterModal,
+  onNavigateAdminUserRoles,
+  onNavigatePresensi,
   isAdminMasterModalActive = false,
+  isAdminUserRolesActive = false,
+  isPresensiActive = false,
   onLogout,
 }) => {
   const theme = useTheme();
@@ -224,7 +232,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
     useState(false);
   useEffect(() => {
     setSeriesSelectedOnAdminPage(false);
-  }, [isAdminMasterModalActive]);
+  }, [isAdminMasterModalActive, isAdminUserRolesActive]);
   const seriesList = useMemo(
     () =>
       Array.from(new Set(companies.map((company) => company.series ?? 1))).sort(
@@ -237,9 +245,11 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       ? selectedSeries
       : (seriesList[0] ?? 1);
   const showSeriesAndCompanyIndicators =
-    !isAdminMasterModalActive || seriesSelectedOnAdminPage;
+    !(isAdminMasterModalActive || isAdminUserRolesActive) ||
+    seriesSelectedOnAdminPage;
   const showAdminPageIndicator =
-    isAdminMasterModalActive && !seriesSelectedOnAdminPage;
+    (isAdminMasterModalActive || isAdminUserRolesActive) &&
+    !seriesSelectedOnAdminPage;
   const companiesInActiveSeries = companies.filter(
     (company) => (company.series ?? 1) === activeSeries
   );
@@ -303,7 +313,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   aria-selected={isSelected}
                   data-testid={`dashboard-series-tab-${series}`}
                   onClick={() => {
-                    if (isAdminMasterModalActive) {
+                    if (isAdminMasterModalActive || isAdminUserRolesActive) {
                       setSeriesSelectedOnAdminPage(true);
                     }
                     onSelectSeries?.(series);
@@ -319,9 +329,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 </button>
               );
             })}
-            {(isRbacEnforced(user)
-              ? isSuperAdminUser(user) || hasPermission(user, 'menu.cfo.perusahaan')
-              : user?.role === 'admin') && (
+            {hasSuperAdminPermission(user, 'menu.cfo.perusahaan') && (
               <button
                 type="button"
                 aria-current={isAdminMasterModalActive ? 'page' : undefined}
@@ -332,12 +340,47 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 }}
                 className={cn(
                   'relative shrink-0 px-3 text-xs font-semibold transition-colors sm:px-4',
-                  showAdminPageIndicator
+                  isAdminMasterModalActive && showAdminPageIndicator
                     ? 'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-primary'
                     : ''
                 )}
               >
                 Kelola Perusahaan
+              </button>
+            )}
+            {hasSuperAdminPermission(user, 'menu.cho.kelola_role') && (
+              <button
+                type="button"
+                aria-current={isAdminUserRolesActive ? 'page' : undefined}
+                data-testid="dashboard-admin-user-roles"
+                onClick={() => {
+                  setSeriesSelectedOnAdminPage(false);
+                  onNavigateAdminUserRoles?.();
+                }}
+                className={cn(
+                  'relative shrink-0 px-3 text-xs font-semibold transition-colors sm:px-4',
+                  isAdminUserRolesActive && showAdminPageIndicator
+                    ? 'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-primary'
+                    : ''
+                )}
+              >
+                Manajemen User & Role
+              </button>
+            )}
+            {hasAttendancePagePermission(user) && (
+              <button
+                type="button"
+                aria-current={isPresensiActive ? 'page' : undefined}
+                data-testid="dashboard-presensi"
+                disabled={!selectedCompanyId}
+                onClick={() => onNavigatePresensi?.()}
+                className={cn(
+                  'relative shrink-0 px-3 text-xs font-semibold transition-colors sm:px-4',
+                  isPresensiActive &&
+                    'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-primary'
+                )}
+              >
+                Presensi
               </button>
             )}
           </div>

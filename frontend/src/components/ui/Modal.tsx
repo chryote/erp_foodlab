@@ -9,15 +9,15 @@ import {
 } from './DataTable';
 import { Pagination } from './Pagination';
 import { CardHeader } from './Card';
-import { ShadcnInput } from './shadcn/input';
-import { ShadcnLabel } from './shadcn/label';
+import { ShadcnInput } from '@/components/ui/shadcn/input';
+import { ShadcnLabel } from '@/components/ui/shadcn/label';
 import {
   Dialog as ShadcnDialog,
   DialogContent as ShadcnDialogContent,
   DialogDescription as ShadcnDialogDescription,
   DialogHeader as ShadcnDialogHeader,
   DialogTitle as ShadcnDialogTitle,
-} from './shadcn/dialog';
+} from '@/components/ui/shadcn/dialog';
 
 export interface ModalProps {
   isOpen: boolean;
@@ -95,7 +95,7 @@ export const Modal: React.FC<ModalProps> = ({
         className="mx-auto flex min-h-[calc(100dvh-12rem)] max-w-340 flex-col gap-4"
         data-testid={`${testId}-page`}
       >
-        <CardHeader title={title} subtitle={subtitle} />
+        {!hideHeaderText && <CardHeader title={title} subtitle={subtitle} />}
         <div className={cn('flex min-h-0 flex-1 flex-col gap-4', bodyClassName)}>
           {children}
         </div>

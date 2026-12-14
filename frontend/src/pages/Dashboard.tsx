@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -14,13 +14,9 @@ import {
 } from '@/components/ui';
 import { setActiveCompanyId } from '@/lib/activeCompanyStorage';
 import {
-  useCompanyAssetCrudResource,
-  useCapitalOverviewResource,
+  useCompaniesQuery,
   useErpModulesQuery,
-  useMasterOperasionalCrudResource,
 } from '@/lib/cfoResources';
-import { ExpenseItemCrudModal } from '@/modules/CFO/ExpenseItemCrudModal';
-import CfoMasterModalPage from '@/pages/menu/CFO/INPUT_MODAL/master-modal';
 import {
   getDashboardMenuCompanyId,
   getDashboardMenuPage,
@@ -30,11 +26,21 @@ import {
   canAccessCompany,
   canAccessDashboardMenuRoute,
   filterCompaniesByAccess,
-  hasPermission,
-  isRbacEnforced,
-  isSuperAdminUser,
+  hasAttendancePagePermission,
+  hasSuperAdminPermission,
 } from '@/lib/permissions';
 import { useTheme } from '@/lib/theme';
+import { PageSkeleton } from '@/components/PageSkeleton';
+
+const CfoMasterModalPage = lazy(
+  () => import('@/modules/CFO/pages/perusahaan')
+);
+const UserRoleManagementPage = lazy(
+  () => import('@/modules/CHO/pages/user_role_management')
+);
+const AttendanceDashboardPage = lazy(
+  () => import('@/pages/AttendanceDashboardPage')
+);
 
 export interface DashboardProps {
   onLogout?: () => void | Promise<void>;
@@ -50,13 +56,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   const navigate = useNavigate();
   const theme = useTheme();
   const routeCompanyId = getDashboardMenuCompanyId(location.pathname);
-  const isMenuRoute = location.pathname.startsWith('/dashboard/company/');
+  const isAttendanceRoute = location.pathname === '/attendance';
+  const isMenuRoute = /^\/(cdo|cfo|cho|cpo|cmo)\//.test(location.pathname);
   const isAdminMasterModalRoute =
     location.pathname === '/dashboard/admin/master-modal';
-  const isLegacyMasterModalRoute =
-    /^\/dashboard\/company\/\d+\/menu\/CFO\/INPUT_MODAL\/master-modal$/.test(
-      location.pathname
-    );
+  const isAdminUserRolesRoute =
+    location.pathname === '/dashboard/admin/user-roles';
   const [selectedCompanyId, setSelectedCompanyId] = useState<number | null>(
     routeCompanyId
   );
@@ -70,8 +75,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     useState<HorizontalMenuItem | null>(null);
   const [selectedChildSubMenu, setSelectedChildSubMenu] =
     useState<HorizontalMenuItem | null>(null);
-  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
-  const { modulesMap, error: modulesError } = useErpModulesQuery();
+  const MenuPage = getDashboardMenuPage(location.pathname);
   const currentUserQuery = useQuery<AuthUser>({
     queryKey: ['auth', 'current-user'],
     queryFn: async () => {
@@ -79,11 +83,44 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
       return response.data;
     },
   });
+  const isAdminMasterModalAuthorized = hasSuperAdminPermission(
+    currentUserQuery.data,
+    'menu.cfo.perusahaan'
+  );
+  const canAccessAdminUserRoles = hasSuperAdminPermission(
+    currentUserQuery.data,
+    'menu.cho.kelola_role'
+  );
+  const { modulesMap, error: modulesError } = useErpModulesQuery(
+    location.pathname !== '/404' &&
+      !isAttendanceRoute &&
+      !isAdminUserRolesRoute &&
+      (!isAdminMasterModalRoute || isAdminMasterModalAuthorized)
+  );
+  const routeIsAuthorized =
+    !isMenuRoute ||
+    (Boolean(currentUserQuery.data) &&
+      Boolean(MenuPage) &&
+      canAccessDashboardMenuRoute(location.pathname, currentUserQuery.data) &&
+      (routeCompanyId === null ||
+        canAccessCompany(currentUserQuery.data, routeCompanyId)));
+  const shouldLoadCompanies =
+    location.pathname !== '/404' &&
+    Boolean(currentUserQuery.data) &&
+    (isAttendanceRoute
+      ? hasAttendancePagePermission(currentUserQuery.data)
+      : isMenuRoute
+        ? routeIsAuthorized
+        : isAdminMasterModalRoute
+          ? isAdminMasterModalAuthorized
+          : isAdminUserRolesRoute
+            ? canAccessAdminUserRoles
+            : true);
   const {
     companies,
-    loading: capitalLoading,
-    error: capitalError,
-  } = useCapitalOverviewResource(true);
+    loading: companiesLoading,
+    error: companiesError,
+  } = useCompaniesQuery(shouldLoadCompanies);
   const allowedCompanies = filterCompaniesByAccess(
     companies,
     currentUserQuery.data
@@ -118,13 +155,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
       void syncCompany(routeCompanyId);
     }
   }, [routeCompanyId, selectedCompany?.id, selectedCompany?.series, syncCompany]);
-
-  const {
-    error: operationsError,
-  } = useMasterOperasionalCrudResource(Boolean(selectedCompany), selectedCompany);
-  const {
-    error: assetError,
-  } = useCompanyAssetCrudResource(Boolean(selectedCompany), selectedCompany);
 
   const handleSelectSeries = (series: number) => {
     setSelectedSeries(series);
@@ -169,12 +199,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     userError,
     activeCompanySyncError,
     modulesError,
-    capitalError,
-    operationsError,
-    assetError,
+    companiesError,
   ].filter((message): message is string => Boolean(message));
 
-  const MenuPage = getDashboardMenuPage(location.pathname);
   const userRole = currentUserQuery.data
     ? currentUserQuery.data.role ??
       STATIC_USER_ROLES[(currentUserQuery.data.email ?? '').trim().toLowerCase()] ??
@@ -183,22 +210,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   const dashboardUser = currentUserQuery.data
     ? { ...currentUserQuery.data, role: userRole }
     : undefined;
-  const isAdmin = isRbacEnforced(currentUserQuery.data)
-    ? isSuperAdminUser(currentUserQuery.data) ||
-      hasPermission(currentUserQuery.data, 'menu.cfo.perusahaan')
-    : userRole === 'admin';
-  const isRouteUnauthorized =
-    isMenuRoute &&
-    (!canAccessDashboardMenuRoute(location.pathname, currentUserQuery.data) ||
-      (routeCompanyId !== null &&
-        !canAccessCompany(currentUserQuery.data, routeCompanyId)));
   const routeCompanyDoesNotExist =
     routeCompanyId !== null &&
-    !capitalLoading &&
+    !companiesLoading &&
     !allowedCompanies.some((company) => company.id === routeCompanyId);
 
   if (
-    (isAdminMasterModalRoute || isLegacyMasterModalRoute || isMenuRoute) &&
+    (isAdminMasterModalRoute || isAdminUserRolesRoute || isMenuRoute) &&
     currentUserQuery.isLoading &&
     !currentUserQuery.data
   ) {
@@ -211,18 +229,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     );
   }
 
-  if (
-    (isAdminMasterModalRoute || isLegacyMasterModalRoute) &&
-    !isAdmin
-  ) {
+  if (isAdminMasterModalRoute && !isAdminMasterModalAuthorized) {
     return <Navigate to="/404" replace />;
   }
 
-  if (isLegacyMasterModalRoute) {
-    return <Navigate to="/dashboard/admin/master-modal" replace />;
+  if (isAdminUserRolesRoute && !canAccessAdminUserRoles) {
+    return <Navigate to="/404" replace />;
   }
 
-  if (isMenuRoute && (!MenuPage || routeCompanyDoesNotExist || isRouteUnauthorized)) {
+  if (isMenuRoute && (!MenuPage || routeCompanyDoesNotExist || !routeIsAuthorized)) {
     return <Navigate to="/404" replace />;
   }
 
@@ -242,7 +257,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
         onNavigateAdminMasterModal={() =>
           navigate('/dashboard/admin/master-modal')
         }
+        onNavigateAdminUserRoles={() =>
+          navigate('/dashboard/admin/user-roles')
+        }
+        onNavigatePresensi={() => navigate('/attendance')}
         isAdminMasterModalActive={isAdminMasterModalRoute}
+        isAdminUserRolesActive={isAdminUserRolesRoute}
+        isPresensiActive={isAttendanceRoute}
         onSelectCompany={handleSelectCompany}
         onSelectModule={handleSelectModule}
         onSelectSubMenu={handleSelectSubMenu}
@@ -270,10 +291,20 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
             {message}
           </div>
         ))}
-        {isAdminMasterModalRoute ? (
-          <CfoMasterModalPage />
-        ) : MenuPage ? (
-          <MenuPage />
+        {isAttendanceRoute ? (
+          <Suspense fallback={<PageSkeleton />}>
+            <AttendanceDashboardPage />
+          </Suspense>
+        ) : isAdminMasterModalRoute || isAdminUserRolesRoute || MenuPage ? (
+          <Suspense fallback={<PageSkeleton />}>
+            {isAdminMasterModalRoute ? (
+              <CfoMasterModalPage />
+            ) : isAdminUserRolesRoute && currentUserQuery.data ? (
+              <UserRoleManagementPage currentUser={currentUserQuery.data} />
+            ) : MenuPage ? (
+              <MenuPage />
+            ) : null}
+          </Suspense>
         ) : (
           <div className="flex flex-col items-center justify-center gap-4 rounded-xl bg-card/50 p-6 text-center">
             <img src={theme === 'dark' ? '/white-logo.png' : '/black-logo.png'}
@@ -285,12 +316,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
         )}
       </main>
 
-      <ExpenseItemCrudModal
-        isOpen={expenseModalOpen}
-        company={selectedCompany}
-        companies={companies}
-        onClose={() => setExpenseModalOpen(false)}
-      />
     </div>
   );
 };

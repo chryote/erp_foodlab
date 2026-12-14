@@ -73,11 +73,11 @@ import {
   updatePacket,
   updatePacketCategory,
   updatePacketVendor,
-} from '../api/client';
+} from '@/api/client';
 import {
   clearActiveCompanyId,
   setActiveCompanyId,
-} from '../lib/activeCompanyStorage';
+} from '@/lib/activeCompanyStorage';
 
 describe('General API Client Contract & Error Handling', () => {
   const originalFetch = globalThis.fetch;

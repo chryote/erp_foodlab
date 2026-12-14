@@ -1,5 +1,5 @@
 import { useParams } from 'react-router-dom';
-import { useCompanyCrudResource } from '@/lib/cfoResources';
+import { useCompaniesQuery } from '@/lib/cfoResources';
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
 
 export function useMenuCompany() {
@@ -9,7 +9,7 @@ export function useMenuCompany() {
     Number.isSafeInteger(parsedCompanyId) && parsedCompanyId > 0
       ? parsedCompanyId
       : getActiveCompanyId();
-  const companyResource = useCompanyCrudResource(true);
+  const companyResource = useCompaniesQuery(true);
   const company =
     companyResource.companies.find(
       (item) => item.id === selectedCompanyId

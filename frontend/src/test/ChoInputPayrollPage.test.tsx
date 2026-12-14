@@ -5,10 +5,10 @@ import type {
   PayrollWorkspaceData,
   PayrollWorkspaceRow,
   SaveEmployeePayrollPayload,
-} from '../api/client';
-import * as choResources from '../lib/choResources';
-import * as menuCompany from '../lib/useMenuCompany';
-import ChoInputPayrollPage from '../pages/menu/CHO/INPUT_PENGGAJIAN/input-payroll';
+} from '@/api/client';
+import * as choResources from '@/lib/choResources';
+import * as menuCompany from '@/lib/useMenuCompany';
+import ChoInputPayrollPage from '@/modules/CHO/pages/input_payroll';
 
 const activeCompany: Company = {
   id: 1,

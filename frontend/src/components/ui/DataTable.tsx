@@ -9,7 +9,7 @@ import {
   ShadcnTableHead,
   ShadcnTableHeader,
   ShadcnTableRow,
-} from './shadcn/table';
+} from '@/components/ui/shadcn/table';
 
 export interface DataTableColumn<T> {
   key: string;

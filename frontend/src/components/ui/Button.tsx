@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShadcnButton } from './shadcn/button';
+import { ShadcnButton } from '@/components/ui/shadcn/button';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost';
 
@@ -15,15 +15,19 @@ const VARIANT_MAP = {
   ghost: 'ghost',
 } as const;
 
-export const Button: React.FC<ButtonProps> = ({
-  variant = 'secondary',
-  type = 'button',
-  className,
-  children,
-  ...rest
-}) => {
-  return (
+export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
+  (
+    {
+      variant = 'secondary',
+      type = 'button',
+      className,
+      children,
+      ...rest
+    },
+    ref
+  ) => (
     <ShadcnButton
+      ref={ref}
       type={type}
       variant={VARIANT_MAP[variant]}
       className={className}
@@ -31,5 +35,7 @@ export const Button: React.FC<ButtonProps> = ({
     >
       {children}
     </ShadcnButton>
-  );
-};
+  )
+);
+
+Button.displayName = 'Button';

@@ -1,7 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
-import { SystemStatusCard } from '../components/SystemStatusCard';
-import type { HealthResponse } from '../api/client';
+import { SystemStatusCard } from '@/components/SystemStatusCard';
+import type { HealthResponse } from '@/api/client';
 
 describe('SystemStatusCard', () => {
   const mockHealth: HealthResponse = {

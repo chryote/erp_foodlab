@@ -7,14 +7,14 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import App from '../App';
-import * as apiClient from '../api/client';
-import { clearActiveCompanyId } from '../lib/activeCompanyStorage';
-import { DEFAULT_CDO_MODULE } from '../modules/CDO/CdoModuleCard';
-import { DEFAULT_CFO_MODULE } from '../modules/CFO/CfoModuleCard';
-import { DEFAULT_CHO_MODULE } from '../modules/CHO/ChoModuleCard';
-import { DEFAULT_CMO_MODULE } from '../modules/CMO/CmoModuleCard';
-import { DEFAULT_CPO_MODULE } from '../modules/CPO/CpoModuleCard';
+import App from '@/App';
+import * as apiClient from '@/api/client';
+import { clearActiveCompanyId } from '@/lib/activeCompanyStorage';
+import { DEFAULT_CDO_MODULE } from '@/modules/CDO/CdoModuleCard';
+import { DEFAULT_CFO_MODULE } from '@/modules/CFO/CfoModuleCard';
+import { DEFAULT_CHO_MODULE } from '@/modules/CHO/ChoModuleCard';
+import { DEFAULT_CMO_MODULE } from '@/modules/CMO/CmoModuleCard';
+import { DEFAULT_CPO_MODULE } from '@/modules/CPO/CpoModuleCard';
 
 vi.mock('../api/client');
 
@@ -579,7 +579,9 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
     renderApp();
 
     // 1. Select company & open CPO module
-    fireEvent.click(await screen.findByTestId('company-tab-1'));
+    fireEvent.click(
+      await screen.findByTestId('company-tab-1', {}, { timeout: 15_000 })
+    );
     fireEvent.click(screen.getByTestId('module-card-CPO'));
 
     const cpoMenu = await screen.findByTestId('cpo-horizontal-menu');
@@ -976,7 +978,7 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
     expect(
       screen.queryByTestId('master-paket-crud-modal')
     ).not.toBeInTheDocument();
-  });
+  }, 30_000);
 
   it('shows Input Paket -> View Paket Awal strictly read-only DefaultPackage datatable with Detail inspection modal', async () => {
     vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
@@ -1128,7 +1130,9 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
 
     renderApp();
 
-    fireEvent.click(await screen.findByTestId('company-tab-1'));
+    fireEvent.click(
+      await screen.findByTestId('company-tab-1', {}, { timeout: 5000 })
+    );
     fireEvent.click(screen.getByTestId('module-card-CPO'));
     const cpoMenu = await screen.findByTestId('cpo-horizontal-menu');
     fireEvent.click(

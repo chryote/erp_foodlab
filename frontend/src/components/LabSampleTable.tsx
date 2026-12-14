@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import type { LabSample } from '../api/client';
-import { Badge, Card, CardHeader, DataTable, type DataTableColumn, type BadgeVariant } from './ui';
+import type { LabSample } from '@/api/client';
+import { Badge, Card, CardHeader, DataTable, type DataTableColumn, type BadgeVariant } from '@/components/ui';
 
 interface LabSampleTableProps {
   samples: LabSample[];
