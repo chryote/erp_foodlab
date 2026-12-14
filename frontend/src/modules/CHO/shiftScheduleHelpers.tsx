@@ -1,6 +1,12 @@
-import type { EmployeeShift, EmployeeShiftPayload } from '@/api/client';
+import type {
+  EmployeeAttendance,
+  EmployeeShift,
+  EmployeeShiftPayload,
+} from '@/api/client';
 import { Button, type CrudFieldConfig } from '@/components/ui';
 import { cn } from '@/lib/utils';
+
+export const MAX_OVERNIGHT_SCAN_HOURS = 12;
 
 export const DEFAULT_WORK_DAYS = [1, 2, 3, 4, 5, 6];
 
@@ -290,4 +296,27 @@ export function parseShiftSchedulePayload(
     status: values.status === 'inactive' ? 'inactive' : 'active',
     description: description || null,
   };
+}
+
+export function isAttendanceMissingClockOut(
+  attendance?: EmployeeAttendance | null,
+  now: Date = new Date()
+): boolean {
+  if (!attendance || !attendance.clock_in_at || attendance.clock_out_at) {
+    return false;
+  }
+
+  if (typeof attendance.is_missing_clock_out === 'boolean') {
+    return attendance.is_missing_clock_out;
+  }
+
+  const normalized = attendance.clock_in_at.includes(' ') && !attendance.clock_in_at.includes('T')
+    ? attendance.clock_in_at.replace(' ', 'T')
+    : attendance.clock_in_at;
+  const clockIn = new Date(normalized);
+  if (Number.isNaN(clockIn.getTime())) {
+    return false;
+  }
+
+  return now.getTime() - clockIn.getTime() > MAX_OVERNIGHT_SCAN_HOURS * 3600 * 1000;
 }

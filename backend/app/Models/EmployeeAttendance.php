@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Enums\AttendanceStatusEnum;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +13,12 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class EmployeeAttendance extends Model
 {
     use HasFactory, SoftDeletes;
+
+    /**
+     * Maximum elapsed hours from clock_in_at within which a next-day scan
+     * closes an open attendance record as an overnight clock-out.
+     */
+    public const MAX_OVERNIGHT_SCAN_HOURS = 12;
 
     protected $table = 'employee_attendances';
 
@@ -59,5 +67,21 @@ class EmployeeAttendance extends Model
     public function employeeShift(): BelongsTo
     {
         return $this->belongsTo(EmployeeShift::class);
+    }
+
+    /**
+     * Determine whether the employee clocked in without clocking out within the overnight scan window.
+     */
+    public function isMissingClockOut(?CarbonInterface $referenceTime = null): bool
+    {
+        if ($this->clock_in_at === null || $this->clock_out_at !== null) {
+            return false;
+        }
+
+        $timezone = config('app.timezone', 'UTC');
+        $now = ($referenceTime ?? CarbonImmutable::now($timezone))->setTimezone($timezone);
+        $clockIn = CarbonImmutable::parse($this->clock_in_at)->setTimezone($timezone);
+
+        return $clockIn->diffInSeconds($now, false) > (self::MAX_OVERNIGHT_SCAN_HOURS * 3600);
     }
 }

@@ -559,4 +559,52 @@ describe('CHO Lihat Presensi page', () => {
       screen.queryByTestId(`presensi-status-102-${firstSaturdayDay}`)
     ).not.toBeInTheDocument();
   });
+
+  it('shows Tidak Absen Pulang indicator, detail badge, and monthly recap count when clock_out is missing', async () => {
+    const today = new Date();
+    const monthStr = String(today.getMonth() + 1).padStart(2, '0');
+    const monthDate = `${today.getFullYear()}-${monthStr}`;
+
+    vi.mocked(apiClient.fetchEmployeeAttendances).mockResolvedValue({
+      data: [
+        {
+          id: 901,
+          company_id: 1,
+          employee_id: 101,
+          attendance_date: `${monthDate}-01`,
+          clock_in_at: `${monthDate}-01T08:00:00`,
+          clock_out_at: null,
+          late_minutes: 0,
+          overtime_minutes: 0,
+          status: 'present',
+          is_missing_clock_out: true,
+        },
+      ],
+      meta: { count: 1, last_page: 1 },
+    });
+
+    renderPage();
+
+    // Primary status remains H (payroll/status unaffected), with missing clock-out corner indicator
+    expect(await screen.findByTestId('presensi-status-101-1')).toHaveTextContent('H');
+    expect(
+      screen.getByTestId('presensi-missing-clock-out-101-1')
+    ).toBeInTheDocument();
+
+    // Day detail modal surfaces Tidak Absen Pulang badge
+    fireEvent.click(screen.getByTestId('presensi-day-cell-101-1'));
+    expect(
+      await screen.findByTestId('presensi-day-missing-clock-out')
+    ).toHaveTextContent('Tidak Absen Pulang');
+    fireEvent.click(screen.getByRole('button', { name: 'Tutup Modal' }));
+
+    // Monthly recap modal counts Tidak Absen Pulang while keeping present count intact
+    fireEvent.click(screen.getByTestId('presensi-recap-button-101'));
+    expect(
+      await screen.findByTestId('presensi-summary-count-present')
+    ).toHaveTextContent('1');
+    expect(
+      screen.getByTestId('presensi-summary-count-missing-clock-out')
+    ).toHaveTextContent('1');
+  });
 });

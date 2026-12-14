@@ -247,6 +247,8 @@ class ItemService
                 AllowedFilter::exact('company_owner_id'),
                 AllowedFilter::exact('company_id'),
                 AllowedFilter::exact('packet_vendor_id'),
+                IndexQuery::nullableBooleanFilter('packet_vendor_id_is_null', 'packet_vendor_id', trueMeansNotNull: false),
+                IndexQuery::nullableBooleanFilter('has_packet_vendor', 'packet_vendor_id'),
                 AllowedFilter::exact('type'),
                 AllowedFilter::callback('code', function (Builder $query, mixed $value): void {
                     $escaped = IndexQuery::escapeLike($value);

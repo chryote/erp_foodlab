@@ -6,10 +6,12 @@ import type {
   EmployeeShift,
 } from '@/api/client';
 import {
+  Badge,
   type CrudComputedColumnConfig,
   type CrudFieldConfig,
   CrudModal,
 } from '@/components/ui';
+import { isAttendanceMissingClockOut } from '@/modules/CHO/shiftScheduleHelpers';
 import { useEmployeeAttendanceCrudResource } from '@/lib/choResources';
 import { useInfiniteEmployeeAttendancesQuery } from '@/lib/choResources';
 import { formatDateValue } from '@/lib/dateFormat';
@@ -217,7 +219,14 @@ export const InputAbsensiCrudModal: React.FC<InputAbsensiCrudModalProps> = ({
         label: 'Jam Pulang',
         type: 'datetime-local',
         optional: true,
-        renderValue: (row) => formatDateTimeDisplay(row.clock_out_at),
+        renderValue: (row) =>
+          row.clock_out_at ? (
+            formatDateTimeDisplay(row.clock_out_at)
+          ) : isAttendanceMissingClockOut(row) ? (
+            <Badge variant="warn">Tidak Absen Pulang</Badge>
+          ) : (
+            '-'
+          ),
       },
       {
         key: 'status',
