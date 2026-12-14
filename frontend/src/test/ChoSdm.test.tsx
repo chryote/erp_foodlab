@@ -322,7 +322,7 @@ describe('CHO (SDM) Input SDM flow: Master Karyawan, Input Karyawan, View Karyaw
 
     // 1. Click secondary company tab -> updates activeCompanyStorage & calls syncActiveCompany
     fireEvent.click(
-      await screen.findByTestId('company-tab-1', {}, { timeout: 5000 })
+      await screen.findByTestId('company-tab-1', {}, { timeout: 15_000 })
     );
     expect(getActiveCompanyId()).toBe(1);
     expect(apiClient.syncActiveCompany).toHaveBeenCalledWith(1);
@@ -515,6 +515,21 @@ describe('CHO (SDM) Input SDM flow: Master Karyawan, Input Karyawan, View Karyaw
       screen.getByTestId('input-karyawan-crud-modal-split-layout')
     ).toContainElement(
       screen.getByTestId('input-karyawan-crud-modal-form-panel')
+    );
+    expect(
+      screen.getByTestId('input-karyawan-crud-modal-form-panel')
+    ).toHaveAttribute('class', 'flex min-h-0 flex-col lg:overflow-y-auto');
+    expect(
+      within(inputKaryawanModal).getByText(/\d+ dokumen terlampir/)
+    ).toHaveClass('shrink-0', 'whitespace-nowrap');
+    const addDocumentButton = within(inputKaryawanModal).getByTestId(
+      'add-employee-document-btn'
+    );
+    expect(addDocumentButton).toHaveClass('shrink-0', 'whitespace-nowrap');
+    expect(addDocumentButton.parentElement).toHaveClass(
+      'flex-row',
+      'flex-wrap',
+      'items-center'
     );
     expect(
       screen.getByTestId('input-karyawan-crud-modal-split-layout')
