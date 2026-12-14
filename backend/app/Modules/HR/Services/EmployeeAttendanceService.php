@@ -8,6 +8,7 @@ use App\Models\EmployeeAttendance;
 use App\Models\EmployeeShift;
 use App\Modules\HR\Actions\RecordAttendanceAction;
 use App\Support\IndexQuery;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -156,6 +157,29 @@ class EmployeeAttendanceService
                     }
                 }),
                 AllowedFilter::exact('status'),
+                AllowedFilter::callback('missing_clock_out', function (Builder $query, mixed $value): void {
+                    $flag = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                    if ($flag === null) {
+                        return;
+                    }
+
+                    $cutoff = CarbonImmutable::now(config('app.timezone', 'UTC'))
+                        ->subHours(EmployeeAttendance::MAX_OVERNIGHT_SCAN_HOURS);
+
+                    if ($flag) {
+                        $query->whereNotNull('clock_in_at')
+                            ->whereNull('clock_out_at')
+                            ->where('clock_in_at', '<', $cutoff);
+
+                        return;
+                    }
+
+                    $query->where(function (Builder $sub) use ($cutoff): void {
+                        $sub->whereNull('clock_in_at')
+                            ->orWhereNotNull('clock_out_at')
+                            ->orWhere('clock_in_at', '>=', $cutoff);
+                    });
+                }),
             ])
             ->allowedSorts([
                 'id',

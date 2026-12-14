@@ -119,9 +119,10 @@ class RecordAttendanceAction
                 ? CarbonImmutable::parse((string) $attributes['scanned_at'], $timezone)->setTimezone($timezone)
                 : CarbonImmutable::now($timezone);
 
+            $scannedDate = $scannedAt->format('Y-m-d');
             $attendanceDate = isset($attributes['attendance_date'])
                 ? CarbonImmutable::parse((string) $attributes['attendance_date'], $timezone)->format('Y-m-d')
-                : $scannedAt->format('Y-m-d');
+                : $scannedDate;
 
             $existing = EmployeeAttendance::query()
                 ->where('company_id', $employee->company_id)
@@ -129,6 +130,32 @@ class RecordAttendanceAction
                 ->whereDate('attendance_date', $attendanceDate)
                 ->lockForUpdate()
                 ->first();
+
+            // Overnight lookback: if no record exists for today's scan date, close yesterday's
+            // open clock-in when the scan falls within MAX_OVERNIGHT_SCAN_HOURS.
+            if ($existing === null && $attendanceDate === $scannedDate) {
+                $previousDate = CarbonImmutable::parse($attendanceDate, $timezone)
+                    ->subDay()
+                    ->format('Y-m-d');
+
+                $previousOpen = EmployeeAttendance::query()
+                    ->where('company_id', $employee->company_id)
+                    ->where('employee_id', $employee->id)
+                    ->whereDate('attendance_date', $previousDate)
+                    ->whereNotNull('clock_in_at')
+                    ->whereNull('clock_out_at')
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($previousOpen !== null) {
+                    $previousClockIn = CarbonImmutable::parse($previousOpen->clock_in_at)->setTimezone($timezone);
+                    $elapsedSeconds = $previousClockIn->diffInSeconds($scannedAt, false);
+
+                    if ($elapsedSeconds >= 0 && $elapsedSeconds <= (EmployeeAttendance::MAX_OVERNIGHT_SCAN_HOURS * 3600)) {
+                        $existing = $previousOpen;
+                    }
+                }
+            }
 
             // First scan: record clock-in
             if ($existing === null || $existing->clock_in_at === null) {

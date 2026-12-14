@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { Company, Employee } from '@/api/client';
+import { formatDateValue } from '@/lib/dateFormat';
 import { resolveDocumentUrl } from '@/lib/utils';
 import {
   Badge,
@@ -270,7 +271,10 @@ export const ViewKaryawanModal: React.FC<ViewKaryawanModalProps> = ({
                 ['Nama Panggilan', selectedEmployee.nickname ?? '-'],
                 [
                   'Tempat, Tanggal Lahir',
-                  [selectedEmployee.birth_place, selectedEmployee.birth_date]
+                  [
+                    selectedEmployee.birth_place,
+                    formatDateValue(selectedEmployee.birth_date),
+                  ]
                     .filter(Boolean)
                     .join(', ') || '-',
                 ],

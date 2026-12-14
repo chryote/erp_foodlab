@@ -9,6 +9,7 @@ import type {
 import { type CrudFieldConfig, CrudModal } from '@/components/ui';
 import { useMasterPresensiCrudResource } from '@/lib/choResources';
 import { cn } from '@/lib/utils';
+import { formatDateValue } from '@/lib/dateFormat';
 import {
   useInfiniteEmployeeShiftAssignmentsQuery,
   useInfiniteEmployeeShiftsQuery,
@@ -259,7 +260,7 @@ export const MasterPresensiCrudModal: React.FC<
         type: 'date',
         defaultValue: todayDate,
         renderValue: (row) =>
-          row.effective_date ? row.effective_date.slice(0, 10) : '-',
+          formatDateValue(row.effective_date),
       },
       {
         key: 'end_date',
@@ -268,7 +269,7 @@ export const MasterPresensiCrudModal: React.FC<
         type: 'date',
         optional: true,
         renderValue: (row) =>
-          row.end_date ? row.end_date.slice(0, 10) : '-',
+          formatDateValue(row.end_date),
       },
       {
         key: 'notes',

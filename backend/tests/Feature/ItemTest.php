@@ -563,4 +563,78 @@ describe('Item CPO module', function () {
             'name' => 'Switched Owner Item',
         ])->assertCreated();
     });
+
+    it('filters items by packet_vendor_id_is_null (boolean true and false) and ignores invalid or blank values', function () {
+        $company = Company::factory()->create(['name' => 'PT. Filter Owner']);
+        $vendor = PacketVendor::factory()->create(['name' => 'Vendor Filter']);
+
+        $companyItem = Item::factory()->create([
+            'company_owner_id' => $company->id,
+            'company_id' => $company->id,
+            'packet_vendor_id' => null,
+            'name' => 'Alpha Company Item',
+        ]);
+        $vendorItem = Item::factory()->forPacketVendor($vendor)->create([
+            'company_owner_id' => $company->id,
+            'name' => 'Beta Vendor Item',
+        ]);
+
+        // Warm unfiltered cache first so flat alias test also confirms cache bypass
+        $this->getJson('/api/v1/modules/cpo/items')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+        expect(Cache::has(ItemService::CACHE_KEY_LIST))->toBeTrue();
+
+        // packet_vendor_id_is_null=true / 1 (nested & flat alias) -> only company items (packet_vendor_id IS NULL)
+        $this->getJson('/api/v1/modules/cpo/items?filter[packet_vendor_id_is_null]=true')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $companyItem->id);
+
+        $this->getJson('/api/v1/modules/cpo/items?filter[packet_vendor_id_is_null]=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $companyItem->id);
+
+        $this->getJson('/api/v1/modules/cpo/items?packet_vendor_id_is_null=true')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $companyItem->id);
+
+        // packet_vendor_id_is_null=false / 0 (nested & flat alias) -> only vendor items (packet_vendor_id IS NOT NULL)
+        $this->getJson('/api/v1/modules/cpo/items?filter[packet_vendor_id_is_null]=false')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $vendorItem->id);
+
+        $this->getJson('/api/v1/modules/cpo/items?filter[packet_vendor_id_is_null]=0')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $vendorItem->id);
+
+        $this->getJson('/api/v1/modules/cpo/items?packet_vendor_id_is_null=false')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $vendorItem->id);
+
+        // has_packet_vendor parity
+        $this->getJson('/api/v1/modules/cpo/items?filter[has_packet_vendor]=true')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $vendorItem->id);
+
+        $this->getJson('/api/v1/modules/cpo/items?filter[has_packet_vendor]=false')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $companyItem->id);
+
+        // Invalid or blank values are safely ignored
+        $this->getJson('/api/v1/modules/cpo/items?filter[packet_vendor_id_is_null]=invalid')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        $this->getJson('/api/v1/modules/cpo/items?filter[packet_vendor_id_is_null]=')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+    });
 });

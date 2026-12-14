@@ -1,6 +1,7 @@
 import React, { useMemo, useRef } from 'react';
 import type { Company, PayrollWorkspaceRow } from '@/api/client';
 import { Badge, Button, Modal } from '@/components/ui';
+import { formatDateValue } from '@/lib/dateFormat';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import {
   computePayrollDetailBreakdown,
@@ -29,14 +30,7 @@ function formatFinalizedAt(isoString?: string | null): string | null {
   if (!isoString) {
     return null;
   }
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) {
-    return isoString;
-  }
-  return date.toLocaleString('id-ID', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
+  return formatDateValue(isoString);
 }
 
 export const PayrollDetailModal: React.FC<PayrollDetailModalProps> = ({
@@ -177,7 +171,7 @@ export const PayrollDetailModal: React.FC<PayrollDetailModalProps> = ({
               <p className="mt-0.5 text-[11px] text-muted-foreground">
                 Rincian Perhitungan Payroll Karyawan
                 {cutoffStartDate && cutoffEndDate
-                  ? ` • Cutoff ${cutoffStartDate} s/d ${cutoffEndDate}`
+                  ? ` • Cutoff ${formatDateValue(cutoffStartDate)} s/d ${formatDateValue(cutoffEndDate)}`
                   : ''}
               </p>
             </div>
@@ -675,7 +669,7 @@ export const PayrollDetailModal: React.FC<PayrollDetailModalProps> = ({
               <p className="font-bold text-foreground">{companyName}</p>
               {cutoffStartDate && cutoffEndDate && (
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  Periode Absensi: {cutoffStartDate} s/d {cutoffEndDate}
+                  Periode Absensi: {formatDateValue(cutoffStartDate)} s/d {formatDateValue(cutoffEndDate)}
                 </p>
               )}
               <p className="text-[11px] text-muted-foreground">

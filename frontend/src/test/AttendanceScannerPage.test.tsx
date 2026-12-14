@@ -131,7 +131,7 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
     ).toHaveTextContent('BagusOutlet7');
   });
 
-  it('navigates to /attendance, scans QR codes for clock-in and clock-out, and displays today DataTable with team name', async () => {
+  it('navigates to /attendance, scans QR codes, dismisses scan success, and auto-clears it after five seconds', async () => {
     const today = getTodayDateString();
     const company: apiClient.Company = {
       id: 1,
@@ -242,6 +242,12 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
     expect(
       await within(scannerPage).findByTestId('attendance-scan-success')
     ).toHaveTextContent('Absen Masuk Tercatat');
+    fireEvent.click(
+      within(scannerPage).getByTestId('attendance-scan-success-dismiss')
+    );
+    expect(
+      within(scannerPage).queryByTestId('attendance-scan-success')
+    ).not.toBeInTheDocument();
     expect(within(scannerPage).getByTestId('attendance-qr-scan-form')).not.toHaveClass(
       'sr-only'
     );
@@ -283,10 +289,18 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
 
     // Both clock-in and clock-out times rendered in today's DataTable
     await waitFor(() => {
-      expect(within(table).getByText('08:02:00')).toBeInTheDocument();
-      expect(within(table).getByText('17:15:00')).toBeInTheDocument();
+      expect(within(table).getByText('08:02')).toBeInTheDocument();
+      expect(within(table).getByText('17:15')).toBeInTheDocument();
     });
-  });
+    await waitFor(
+      () => {
+        expect(
+          within(scannerPage).queryByTestId('attendance-scan-success')
+        ).not.toBeInTheDocument();
+      },
+      { timeout: 6500 }
+    );
+  }, 15000);
 
   it('searches, sorts, and lazy loads the dashboard attendance table', async () => {
     const today = getTodayDateString();
@@ -468,7 +482,7 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
     );
     expect(
       await screen.findByTestId('attendance-clock-in-status')
-    ).toHaveTextContent('Sudah • 08:02:00');
+    ).toHaveTextContent('Sudah • 08:02');
     expect(screen.getByTestId('attendance-clock-out-status')).toHaveTextContent(
       'Belum'
     );
@@ -506,8 +520,25 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
     const activateScannerButton = screen.getByTestId(
       'attendance-focus-scanner-btn'
     );
-    fireEvent.click(activateScannerButton);
+    expect(activateScannerButton).toHaveTextContent('Scanner aktif');
+    expect(activateScannerButton).toHaveClass('text-emerald-600');
+    expect(activateScannerButton.querySelector('svg')).toHaveClass(
+      'size-4',
+      'shrink-0'
+    );
+    expect(activateScannerButton.parentElement).toHaveClass('flex-wrap');
+    expect(screen.getByTestId('attendance-scan-status')).toHaveClass(
+      'min-w-0',
+      'flex-1'
+    );
 
+    act(() => {
+      qrInput.blur();
+    });
+    expect(activateScannerButton).toHaveTextContent('Aktifkan scanner');
+    expect(activateScannerButton).toHaveClass('bg-primary');
+
+    fireEvent.click(activateScannerButton);
     expect(qrInput).toHaveFocus();
     expect(activateScannerButton).toHaveTextContent('Scanner aktif');
   });
@@ -624,9 +655,11 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
     expect(await screen.findByTestId('attendance-scan-error')).toHaveTextContent(
       'Gagal mencatat absensi melalui kode QR.'
     );
+    fireEvent.click(screen.getByTestId('attendance-scan-error-dismiss'));
+    expect(screen.queryByTestId('attendance-scan-error')).not.toBeInTheDocument();
   });
 
-  it('shows a specific message when attendance was already checked in and out', async () => {
+  it('dismisses scan failures and returns to ready after five seconds', async () => {
     const alreadyCompletedMessage =
       'Attendance for this employee on the specified date already has both clock-in and clock-out recorded.';
     vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
@@ -658,6 +691,14 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
     expect(await screen.findByTestId('attendance-scan-error')).toHaveTextContent(
       'Presensi hadir dan pulang sudah tercatat untuk tanggal ini.'
     );
+    expect(screen.getByTestId('attendance-scan-status')).toHaveTextContent(
+      'Failed'
+    );
+    fireEvent.click(screen.getByTestId('attendance-scan-error-dismiss'));
+    expect(screen.queryByTestId('attendance-scan-error')).not.toBeInTheDocument();
+    expect(screen.getByTestId('attendance-scan-status')).toHaveTextContent(
+      'Ready to scan'
+    );
     expect(scannerInput).toHaveValue('');
 
     fireEvent.change(scannerInput, {
@@ -671,7 +712,19 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
         attendance_date: getTodayDateString(),
       });
     });
-  });
+    expect(await screen.findByTestId('attendance-scan-error')).toBeInTheDocument();
+    await waitFor(
+      () => {
+        expect(
+          screen.queryByTestId('attendance-scan-error')
+        ).not.toBeInTheDocument();
+        expect(
+          screen.getByTestId('attendance-scan-status')
+        ).toHaveTextContent('Ready to scan');
+      },
+      { timeout: 6500 }
+    );
+  }, 15000);
 
   it('hides Scanner Absensi button and blocks /attendance when user lacks menu.cho.scanner_absensi', async () => {
     vi.mocked(apiClient.fetchErpModules).mockResolvedValue({

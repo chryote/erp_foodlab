@@ -5,17 +5,20 @@ import type {
   EmployeeShift,
 } from '@/api/client';
 import {
+  Badge,
   CardHeader,
   type CrudComputedColumnConfig,
   type CrudFieldConfig,
   CrudModal,
 } from '@/components/ui';
 import { EmployeeCombobox } from '@/modules/CHO/EmployeeCombobox';
+import { isAttendanceMissingClockOut } from '@/modules/CHO/shiftScheduleHelpers';
 import {
   useEmployeeAttendanceCrudResource,
   useInfiniteEmployeeAttendancesQuery,
 } from '@/lib/choResources';
 import { useMenuCompany } from '@/lib/useMenuCompany';
+import { formatDateValue } from '@/lib/dateFormat';
 
 const ATTENDANCE_STATUS_OPTIONS = [
   { value: 'present', label: 'Hadir' },
@@ -46,7 +49,7 @@ function formatShiftLabel(shift: EmployeeShift): string {
 }
 
 function formatDateTimeDisplay(raw?: string | null): string {
-  return raw ? raw.slice(0, 16).replace('T', ' ') : '-';
+  return formatDateValue(raw);
 }
 
 function normalizeDateTimePayload(raw?: string): string | null {
@@ -176,7 +179,7 @@ export default function ChoInputAbsensiPage() {
         type: 'date',
         defaultValue: todayDate,
         sortable: true,
-        renderValue: (row) => row.attendance_date?.slice(0, 10) ?? '-',
+        renderValue: (row) => formatDateValue(row.attendance_date),
       },
       {
         key: 'clock_in_at',
@@ -192,7 +195,14 @@ export default function ChoInputAbsensiPage() {
         type: 'datetime-local',
         optional: true,
         sortable: true,
-        renderValue: (row) => formatDateTimeDisplay(row.clock_out_at),
+        renderValue: (row) =>
+          row.clock_out_at ? (
+            formatDateTimeDisplay(row.clock_out_at)
+          ) : isAttendanceMissingClockOut(row) ? (
+            <Badge variant="warn">Tidak Absen Pulang</Badge>
+          ) : (
+            '-'
+          ),
       },
       {
         key: 'status',

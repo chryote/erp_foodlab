@@ -7,6 +7,7 @@ import {
   SummaryBanner,
 } from '@/components/ui';
 import { useCompanyAssetCrudResource } from '@/lib/cfoResources';
+import { formatDateValue } from '@/lib/dateFormat';
 import { formatCapitalIdr } from './CapitalCompanyCrudModal';
 
 export interface ViewCompanyAssetModalProps {
@@ -37,7 +38,7 @@ export const ViewCompanyAssetModal: React.FC<
       {
         key: 'asset_date',
         label: 'Tanggal Aset',
-        renderValue: (row) => row.asset_date ?? '-',
+        renderValue: (row) => formatDateValue(row.asset_date),
       },
       {
         key: 'name',

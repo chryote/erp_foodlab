@@ -12,6 +12,7 @@ import {
   fetchHolidays,
 } from '@/api/client';
 import {
+  Badge,
   Button,
   CardHeader,
   Modal,
@@ -20,6 +21,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui';
+import { isAttendanceMissingClockOut } from '@/modules/CHO/shiftScheduleHelpers';
 import {
   choQueryKeys,
   useInfiniteEmployeeAttendancesQuery,
@@ -27,6 +29,7 @@ import {
 } from '@/lib/choResources';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import { useMenuCompany } from '@/lib/useMenuCompany';
+import { formatDateValue, formatTimeValue } from '@/lib/dateFormat';
 
 const ATTENDANCE_STATUSES = [
   {
@@ -97,12 +100,7 @@ function formatMonth(date: Date): string {
 }
 
 function formatDate(date: Date): string {
-  return date.toLocaleDateString('id-ID', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  return formatDateValue(date);
 }
 
 function resolveEmployeeWorkDaysForDate(
@@ -155,8 +153,7 @@ function formatClockTime(value?: string | null): string {
   if (!value) {
     return 'Belum tercatat';
   }
-  const time = value.includes('T') ? value.split('T')[1] : value.slice(11);
-  return time?.slice(0, 5) || 'Belum tercatat';
+  return formatTimeValue(value);
 }
 
 function getEmployeeInitials(name: string): string {
@@ -230,11 +227,15 @@ function EmployeeMonthlyRecapModal({
       ATTENDANCE_STATUSES.map((status) => [status.value, 0])
     );
     let unrecorded = 0;
+    let missingClockOut = 0;
 
     for (const date of dates) {
       const attendance = employee
         ? indexedRecords.get(`${employee.id}:${createDateKey(date)}`)
         : undefined;
+      if (isAttendanceMissingClockOut(attendance)) {
+        missingClockOut += 1;
+      }
       const dateKey = createDateKey(date);
       const workDays = resolveEmployeeWorkDaysForDate(
         employee?.id,
@@ -260,6 +261,7 @@ function EmployeeMonthlyRecapModal({
         count: statusCounts.get(status.value) ?? 0,
       })),
       unrecorded,
+      missingClockOut,
     };
   }, [assignmentsByEmployee, dates, employee, holidaysByDate, indexedRecords]);
   const isComplete =
@@ -322,6 +324,18 @@ function EmployeeMonthlyRecapModal({
               <p className="text-xs text-muted-foreground">hari</p>
             </div>
           ))}
+          <div className="rounded-lg border border-border bg-background p-3">
+            <span className="inline-flex rounded bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-300">
+              Tidak Absen Pulang
+            </span>
+            <p
+              className="mt-2 text-2xl font-semibold text-foreground"
+              data-testid="presensi-summary-count-missing-clock-out"
+            >
+              {counts.missingClockOut}
+            </p>
+            <p className="text-xs text-muted-foreground">hari</p>
+          </div>
           <div className="rounded-lg border border-border bg-background p-3">
             <span className="inline-flex rounded bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
               Belum diisi
@@ -609,6 +623,13 @@ export default function ChoLihatPresensiPage() {
             </li>
           );
         })}
+        <li className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span
+            aria-hidden="true"
+            className="size-2.5 rounded-full bg-amber-500"
+          />
+          Tidak Absen Pulang
+        </li>
       </ul>
 
       {queryError && (
@@ -793,6 +814,7 @@ export default function ChoLihatPresensiPage() {
                     holidaysByDate,
                     workDays
                   );
+                  const missingClockOut = isAttendanceMissingClockOut(attendance);
 
                   return (
                     <td
@@ -803,10 +825,10 @@ export default function ChoLihatPresensiPage() {
                         type="button"
                         aria-label={`Detail presensi ${employee.name}, ${formatDate(date)}${
                           status ? `, ${status.label}` : ''
-                        }`}
+                        }${missingClockOut ? ', Tidak Absen Pulang' : ''}`}
                         data-testid={`presensi-day-cell-${employee.id}-${date.getDate()}`}
                         data-status={status?.value}
-                        className="flex h-full min-h-8 w-full items-center justify-center rounded-sm p-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="relative flex h-full min-h-8 w-full items-center justify-center rounded-sm p-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         onClick={() => {
                           setFloatingEmployeeId(null);
                           setSelectedDay({
@@ -821,7 +843,11 @@ export default function ChoLihatPresensiPage() {
                           <span
                             data-testid={`presensi-status-${employee.id}-${date.getDate()}`}
                             aria-label={status.label}
-                            title={status.label}
+                            title={
+                              missingClockOut
+                                ? `${status.label} (Tidak Absen Pulang)`
+                                : status.label
+                            }
                             className={`flex h-full min-h-full w-full items-center justify-center rounded px-0 py-0 font-medium ${status.className}`}
                           >
                             {status.shortLabel}
@@ -830,6 +856,13 @@ export default function ChoLihatPresensiPage() {
                           <span className="flex h-full min-h-full w-full items-center justify-center text-muted-foreground/50 dark:text-slate-300">
                             —
                           </span>
+                        )}
+                        {missingClockOut && (
+                          <span
+                            aria-hidden="true"
+                            data-testid={`presensi-missing-clock-out-${employee.id}-${date.getDate()}`}
+                            className="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-amber-500 ring-1 ring-background"
+                          />
                         )}
                       </button>
                     </td>
@@ -949,9 +982,19 @@ export default function ChoLihatPresensiPage() {
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Jam Pulang</p>
-                <p className="font-medium text-foreground">
-                  {formatClockTime(selectedDay.attendance?.clock_out_at)}
-                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-medium text-foreground">
+                    {formatClockTime(selectedDay.attendance?.clock_out_at)}
+                  </p>
+                  {isAttendanceMissingClockOut(selectedDay.attendance) && (
+                    <Badge
+                      variant="warn"
+                      data-testid="presensi-day-missing-clock-out"
+                    >
+                      Tidak Absen Pulang
+                    </Badge>
+                  )}
+                </div>
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Terlambat</p>

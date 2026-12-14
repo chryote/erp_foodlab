@@ -916,11 +916,7 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
         >
           <div
             data-testid="input-karyawan-crud-modal-form-panel"
-            className={
-              inlineForm
-                ? 'flex min-h-0 flex-col lg:overflow-y-auto'
-                : 'flex min-h-0 flex-col rounded-xl border border-border bg-muted/25 p-4 lg:overflow-y-auto'
-            }
+            className="flex min-h-0 flex-col lg:overflow-y-auto"
           >
             <form
               noValidate
@@ -1312,19 +1308,23 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                      Dokumen Karyawan (EmployeeDocument)
+                      Dokumen Karyawan
                     </h4>
                     <p className="text-xs text-muted-foreground">
                       Minimal 1 dokumen wajib dilampirkan. Unggah berkas atau masukkan URL.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="neutral">
+                  <div className="flex flex-row flex-wrap items-center justify-end gap-2">
+                    <Badge
+                      variant="neutral"
+                      className="shrink-0 whitespace-nowrap"
+                    >
                       {filledDocuments.length} dokumen terlampir
                     </Badge>
                     <Button
                       type="button"
                       variant="secondary"
+                      className="shrink-0 whitespace-nowrap"
                       data-testid="add-employee-document-btn"
                       disabled={
                         documentRows.length >= enums.jenis_dokumen.length
@@ -1534,7 +1534,6 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
         <Modal
           isOpen={isOpen}
           title="Input Karyawan"
-          subtitle="Kelola data karyawan, enum agama & golongan darah, serta unggah dokumen"
           testId="input-karyawan-crud-modal"
           maxWidthClass="max-w-[95vw]"
           dialogClassName="h-[92vh] max-h-[92vh]"
