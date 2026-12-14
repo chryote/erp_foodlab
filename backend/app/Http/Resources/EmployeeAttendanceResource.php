@@ -28,6 +28,7 @@ class EmployeeAttendanceResource extends JsonResource
             'late_minutes' => (int) $this->late_minutes,
             'overtime_minutes' => (int) $this->overtime_minutes,
             'status' => $this->status instanceof AttendanceStatusEnum ? $this->status->value : $this->status,
+            'is_missing_clock_out' => $this->isMissingClockOut(),
             'notes' => $this->notes,
             'company' => $this->whenLoaded('company', fn ($company) => new CompanyResource($company)),
             'employee' => $this->whenLoaded('employee', fn ($employee) => new EmployeeResource($employee)),

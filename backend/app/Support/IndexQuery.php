@@ -6,6 +6,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Laravel\Scout\Searchable;
+use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\QueryBuilder;
 
 /**
@@ -47,6 +48,7 @@ final class IndexQuery
         'quantity_max',
         'brand_name',
         'packet_vendor_id',
+        'packet_vendor_id_is_null',
         'packet_category_id',
         'item_packet_id',
         'default_package_id',
@@ -319,5 +321,33 @@ final class IndexQuery
         }
 
         return $raw;
+    }
+
+    /**
+     * Build a boolean null/not-null AllowedFilter supporting true/false/1/0 values
+     * while ignoring blank, array, or invalid inputs.
+     */
+    public static function nullableBooleanFilter(
+        string $name,
+        string $column,
+        bool $trueMeansNotNull = true
+    ): AllowedFilter {
+        return AllowedFilter::callback($name, static function (Builder $query, mixed $value) use ($column, $trueMeansNotNull): void {
+            if (is_array($value)) {
+                return;
+            }
+
+            if (is_string($value) && trim($value) === '') {
+                return;
+            }
+
+            $parsed = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($parsed === null) {
+                return;
+            }
+
+            $shouldBeNotNull = $trueMeansNotNull ? $parsed : ! $parsed;
+            $shouldBeNotNull ? $query->whereNotNull($column) : $query->whereNull($column);
+        });
     }
 }

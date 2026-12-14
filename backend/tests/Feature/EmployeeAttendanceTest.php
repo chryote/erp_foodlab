@@ -805,4 +805,140 @@ describe('EmployeeAttendance HR module', function () {
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $budiAtt->id);
     });
+
+    it('closes yesterday open clock-in within MAX_OVERNIGHT_SCAN_HOURS (12h) for unassigned and overnight shifts, and flags missing clock-out past 12h without altering status', function () {
+        $company = Company::factory()->create(['name' => 'PT. Overnight Scan']);
+
+        // 1. Unassigned employee: clock in Dec 14 22:00, scan out Dec 15 06:00 (8h <= 12h) even with attendance_date=2026-12-15
+        $unassigned = Employee::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Andi Tanpa Shift',
+            'employee_attendance_code' => 'ANDI-NOSHIFT',
+        ]);
+
+        $day1In = $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $unassigned->employee_attendance_code,
+            'attendance_date' => '2026-12-14',
+            'scanned_at' => '2026-12-14 22:00:00',
+        ])->assertCreated()
+            ->assertJsonPath('meta.action', 'clock_in')
+            ->assertJsonPath('data.employee_shift_id', null)
+            ->assertJsonPath('data.attendance_date', '2026-12-14')
+            ->assertJsonPath('data.status', AttendanceStatusEnum::PRESENT->value);
+
+        $day1Id = $day1In->json('data.id');
+
+        $day2Out = $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $unassigned->employee_attendance_code,
+            'attendance_date' => '2026-12-15',
+            'scanned_at' => '2026-12-15 06:00:00',
+        ])->assertOk()
+            ->assertJsonPath('meta.action', 'clock_out')
+            ->assertJsonPath('data.id', $day1Id)
+            ->assertJsonPath('data.attendance_date', '2026-12-14')
+            ->assertJsonPath('data.late_minutes', 0)
+            ->assertJsonPath('data.overtime_minutes', 0)
+            ->assertJsonPath('data.is_missing_clock_out', false)
+            ->assertJsonPath('data.status', AttendanceStatusEnum::PRESENT->value);
+
+        expect($day2Out->json('data.clock_out_at'))->not->toBeNull();
+
+        // 2. Exact 12h boundary closes previous day (18:00 -> 06:00 next day)
+        $boundaryEmp = Employee::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Bima Batas 12J',
+            'employee_attendance_code' => 'BIMA-12H',
+        ]);
+
+        $boundaryIn = $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $boundaryEmp->employee_attendance_code,
+            'scanned_at' => '2026-12-14 18:00:00',
+        ])->assertCreated();
+
+        $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $boundaryEmp->employee_attendance_code,
+            'attendance_date' => '2026-12-15',
+            'scanned_at' => '2026-12-15 06:00:00',
+        ])->assertOk()
+            ->assertJsonPath('meta.action', 'clock_out')
+            ->assertJsonPath('data.id', $boundaryIn->json('data.id'));
+
+        // 3. Assigned overnight shift closes previous day and computes overtime
+        $nightShift = EmployeeShift::factory()->create([
+            'company_id' => $company->id,
+            'start_time' => '22:00:00',
+            'end_time' => '06:00:00',
+            'grace_period_minutes' => 10,
+            'is_overnight' => true,
+        ]);
+        $nightEmp = Employee::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Citra Shift Malam',
+            'employee_attendance_code' => 'CITRA-NIGHT',
+        ]);
+        EmployeeShiftAssignment::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $nightEmp->id,
+            'employee_shift_id' => $nightShift->id,
+            'effective_date' => '2026-12-01',
+        ]);
+
+        $nightIn = $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $nightEmp->employee_attendance_code,
+            'scanned_at' => '2026-12-14 22:05:00',
+        ])->assertCreated()
+            ->assertJsonPath('data.employee_shift_id', $nightShift->id)
+            ->assertJsonPath('data.late_minutes', 0);
+
+        $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $nightEmp->employee_attendance_code,
+            'attendance_date' => '2026-12-15',
+            'scanned_at' => '2026-12-15 06:30:00',
+        ])->assertOk()
+            ->assertJsonPath('meta.action', 'clock_out')
+            ->assertJsonPath('data.id', $nightIn->json('data.id'))
+            ->assertJsonPath('data.overtime_minutes', 30);
+
+        // 4. Forgot to check out (> 12h elapsed): next scan starts a new day, leaves yesterday open with is_missing_clock_out = true
+        $forgotEmp = Employee::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Dedi Lupa Pulang',
+            'employee_attendance_code' => 'DEDI-FORGOT',
+        ]);
+
+        $forgotDay1 = $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $forgotEmp->employee_attendance_code,
+            'scanned_at' => '2026-12-14 18:00:00',
+        ])->assertCreated();
+        $forgotDay1Id = $forgotDay1->json('data.id');
+
+        // 12h 5m later -> > 12h, starts new clock-in on Dec 15
+        $forgotDay2 = $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $forgotEmp->employee_attendance_code,
+            'attendance_date' => '2026-12-15',
+            'scanned_at' => '2026-12-15 06:05:00',
+        ])->assertCreated()
+            ->assertJsonPath('meta.action', 'clock_in')
+            ->assertJsonPath('data.attendance_date', '2026-12-15')
+            ->assertJsonPath('data.is_missing_clock_out', false);
+
+        expect($forgotDay2->json('data.id'))->not->toBe($forgotDay1Id);
+
+        // Day 1 remains open (clock_out_at = null), keeps status=present, and reports is_missing_clock_out = true past 12h
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-15 06:05:00', config('app.timezone')));
+
+        $this->getJson("/api/v1/modules/hr/employee-attendances/{$forgotDay1Id}")
+            ->assertOk()
+            ->assertJsonPath('data.clock_out_at', null)
+            ->assertJsonPath('data.status', AttendanceStatusEnum::PRESENT->value)
+            ->assertJsonPath('data.is_missing_clock_out', true);
+
+        // filter[missing_clock_out]=1 isolates only the forgotten record
+        $this->getJson('/api/v1/modules/hr/employee-attendances?filter[missing_clock_out]=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $forgotDay1Id);
+
+        $this->travelBack();
+    });
 });

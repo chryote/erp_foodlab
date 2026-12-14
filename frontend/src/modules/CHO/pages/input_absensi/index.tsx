@@ -5,12 +5,14 @@ import type {
   EmployeeShift,
 } from '@/api/client';
 import {
+  Badge,
   CardHeader,
   type CrudComputedColumnConfig,
   type CrudFieldConfig,
   CrudModal,
 } from '@/components/ui';
 import { EmployeeCombobox } from '@/modules/CHO/EmployeeCombobox';
+import { isAttendanceMissingClockOut } from '@/modules/CHO/shiftScheduleHelpers';
 import {
   useEmployeeAttendanceCrudResource,
   useInfiniteEmployeeAttendancesQuery,
@@ -192,7 +194,14 @@ export default function ChoInputAbsensiPage() {
         type: 'datetime-local',
         optional: true,
         sortable: true,
-        renderValue: (row) => formatDateTimeDisplay(row.clock_out_at),
+        renderValue: (row) =>
+          row.clock_out_at ? (
+            formatDateTimeDisplay(row.clock_out_at)
+          ) : isAttendanceMissingClockOut(row) ? (
+            <Badge variant="warn">Tidak Absen Pulang</Badge>
+          ) : (
+            '-'
+          ),
       },
       {
         key: 'status',
