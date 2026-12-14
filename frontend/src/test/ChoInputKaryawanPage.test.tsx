@@ -123,7 +123,7 @@ describe("Input Karyawan page", () => {
     expect(details).not.toHaveTextContent("Kode Absensi");
     expect(details).toHaveTextContent("Kode Presensi");
     expect(details).toHaveTextContent("Tempat, Tanggal Lahir");
-    expect(details).toHaveTextContent("Jakarta, 1995-05-10");
+    expect(details).toHaveTextContent("Jakarta, 10-05-1995");
     expect(details).toHaveTextContent("Dokumen Karyawan");
     expect(details.querySelector(".grid.gap-3")).toHaveAttribute(
       "class",

@@ -7,6 +7,7 @@ import {
   SummaryBanner,
 } from '@/components/ui';
 import { useCompanyAssetCrudResource } from '@/lib/cfoResources';
+import { formatDateValue } from '@/lib/dateFormat';
 import { formatCapitalIdr } from './CapitalCompanyCrudModal';
 
 function getTodayDateString(): string {
@@ -73,7 +74,7 @@ export const CompanyAssetCrudModal: React.FC<CompanyAssetCrudModalProps> = ({
         type: 'date',
         pickerOnly: true,
         defaultValue: todayDate,
-        renderValue: (row) => row.asset_date ?? '-',
+        renderValue: (row) => formatDateValue(row.asset_date),
       },
       {
         key: 'name',

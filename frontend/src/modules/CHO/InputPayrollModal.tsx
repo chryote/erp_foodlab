@@ -17,6 +17,7 @@ import {
   TextInput,
 } from '@/components/ui';
 import { usePayrollWorkspaceResource } from '@/lib/choResources';
+import { formatDateValue } from '@/lib/dateFormat';
 import { cn } from '@/lib/utils';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import { computePph21Preview } from './payrollCalculations';
@@ -479,7 +480,7 @@ export const InputPayrollModal: React.FC<InputPayrollModalProps> = ({
             </span>
             <span className="text-muted-foreground">
               {workspace
-                ? `${workspace.cutoff_start_date} s/d ${workspace.cutoff_end_date} • Efektif ${workspace.effective_work_days} hari kerja${
+                ? `${formatDateValue(workspace.cutoff_start_date)} s/d ${formatDateValue(workspace.cutoff_end_date)} • Efektif ${workspace.effective_work_days} hari kerja${
                     (workspace.public_holiday_days ?? 0) > 0
                       ? ` (${workspace.public_holiday_days} libur nasional)`
                       : ''

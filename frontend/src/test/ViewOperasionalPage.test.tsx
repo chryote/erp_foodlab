@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import CfoViewOperasionalPage from '@/modules/CFO/pages/view_operasional';
 import { formatCurrentMonthDateRange } from '@/modules/CFO/ViewOperasionalModal';
+import { formatDateValue } from '@/lib/dateFormat';
 
 const resourceMocks = vi.hoisted(() => ({
   useCompanyCrudResource: vi.fn(),
@@ -26,12 +27,7 @@ function formatDate(date: Date): string {
 }
 
 function formatRange(start: Date, end: Date): string {
-  const formatter = new Intl.DateTimeFormat('id-ID', {
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric',
-  });
-  return `${formatter.format(start)} - ${formatter.format(end)}`;
+  return `${formatDateValue(start)} - ${formatDateValue(end)}`;
 }
 
 describe('View Operasional date filter', () => {

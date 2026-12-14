@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { Eye, Maximize2, Pencil, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { Employee } from '@/api/client';
+import { formatDateValue } from '@/lib/dateFormat';
 import {
   Badge,
   Button,
@@ -381,7 +382,10 @@ export default function ChoInputKaryawanPage() {
                 ['Nama Panggilan', selectedEmployee.nickname],
                 [
                   'Tempat, Tanggal Lahir',
-                  [selectedEmployee.birth_place, selectedEmployee.birth_date]
+                  [
+                    selectedEmployee.birth_place,
+                    formatDateValue(selectedEmployee.birth_date),
+                  ]
                     .filter(Boolean)
                     .join(', '),
                 ],

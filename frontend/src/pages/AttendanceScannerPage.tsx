@@ -17,6 +17,7 @@ import { getDevelopmentMode } from '@/lib/authStorage';
 import { useAttendanceScannerResource } from '@/lib/choResources';
 import { useCurrentUserQuery } from '@/lib/choUserResources';
 import { hasPermission, isRbacEnforced } from '@/lib/permissions';
+import { formatDateValue, formatTimeValue } from '@/lib/dateFormat';
 
 function getTodayDateString(): string {
   const now = new Date();
@@ -27,20 +28,7 @@ function getTodayDateString(): string {
 }
 
 function formatAttendanceTime(raw?: string | null): string {
-  if (!raw) {
-    return '-';
-  }
-
-  const parsed = new Date(raw);
-  if (!Number.isNaN(parsed.getTime())) {
-    const hours = String(parsed.getHours()).padStart(2, '0');
-    const minutes = String(parsed.getMinutes()).padStart(2, '0');
-    const seconds = String(parsed.getSeconds()).padStart(2, '0');
-    return `${hours}:${minutes}:${seconds}`;
-  }
-
-  const match = raw.match(/(\d{2}:\d{2}(?::\d{2})?)/);
-  return match ? match[1] : raw;
+  return formatTimeValue(raw);
 }
 
 function resolveEmployeeTeamName(row: EmployeeAttendance): string {
@@ -239,7 +227,7 @@ export const AttendanceScannerPage: React.FC<AttendanceScannerPageProps> = ({
             Presensi
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Tanggal aktif: <strong className="text-foreground">{todayDate}</strong>
+            Tanggal aktif: <strong className="text-foreground">{formatDateValue(todayDate)}</strong>
           </p>
         </header>
       ) : (
@@ -252,7 +240,7 @@ export const AttendanceScannerPage: React.FC<AttendanceScannerPageProps> = ({
               Scanner Absensi Karyawan
             </h1>
             <p className="mt-0.5 text-sm text-muted-foreground">
-              Tanggal aktif: <strong className="text-foreground">{todayDate}</strong>
+              Tanggal aktif: <strong className="text-foreground">{formatDateValue(todayDate)}</strong>
             </p>
           </div>
           <div className="flex items-center gap-2.5">
@@ -372,7 +360,7 @@ export const AttendanceScannerPage: React.FC<AttendanceScannerPageProps> = ({
       <Card>
         <CardHeader
           eyebrow="REKAP HARIAN"
-          title={`Daftar Absensi Hari Ini (${todayDate})`}
+          title={`Daftar Absensi Hari Ini (${formatDateValue(todayDate)})`}
           subtitle={`${attendanceTotal} karyawan tercatat hari ini.`}
           actions={
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">

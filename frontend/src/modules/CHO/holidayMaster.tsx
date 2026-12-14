@@ -11,6 +11,7 @@ import {
   ConfirmDialog,
   type CrudFieldConfig,
 } from '@/components/ui';
+import { formatDateValue } from '@/lib/dateFormat';
 
 export const HOLIDAY_MONTH_OPTIONS: Array<{ value: string; label: string }> = [
   { value: '', label: 'Semua Bulan' },
@@ -69,7 +70,7 @@ export function createHolidayFields(
       type: 'date',
       defaultValue: defaultDate,
       renderValue: (row) =>
-        row.holiday_date ? row.holiday_date.slice(0, 10) : '-',
+        formatDateValue(row.holiday_date),
     },
     {
       key: 'name',

@@ -27,6 +27,7 @@ import {
   hasAttendancePagePermission,
   isSuperAdminUser,
 } from '@/lib/permissions';
+import { formatDateValue, formatTimeValue } from '@/lib/dateFormat';
 
 function getTodayDateString(): string {
   const now = new Date();
@@ -37,20 +38,7 @@ function getTodayDateString(): string {
 }
 
 function formatAttendanceTime(raw?: string | null): string {
-  if (!raw) {
-    return '-';
-  }
-
-  const parsed = new Date(raw);
-  if (!Number.isNaN(parsed.getTime())) {
-    const hours = String(parsed.getHours()).padStart(2, '0');
-    const minutes = String(parsed.getMinutes()).padStart(2, '0');
-    const seconds = String(parsed.getSeconds()).padStart(2, '0');
-    return `${hours}:${minutes}:${seconds}`;
-  }
-
-  const match = raw.match(/(\d{2}:\d{2}(?::\d{2})?)/);
-  return match ? match[1] : raw;
+  return formatTimeValue(raw);
 }
 
 function resolveEmployeeTeamName(row: EmployeeAttendance): string {
@@ -474,7 +462,7 @@ export const AttendanceDashboardPage: React.FC = () => {
       <CardHeader
         eyebrow="CHO / ABSENSI QR"
         title="Presensi"
-        subtitle={`Tanggal aktif: ${todayDate}`}
+        subtitle={`Tanggal aktif: ${formatDateValue(todayDate)}`}
       />
 
       <main className="grid min-h-0 grid-cols-1 gap-4 md:h-[calc(100dvh-12rem)] md:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] md:items-stretch">

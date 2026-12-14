@@ -22,6 +22,7 @@ import {
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import { formatCapitalInput } from '@/lib/utils';
+import { formatDateValue } from '@/lib/dateFormat';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 
 type SortDirection = 'asc' | 'desc';
@@ -208,7 +209,7 @@ export default function CfoMasterAsetPage() {
         key: 'asset_date',
         header: 'Tanggal Aset',
         sortable: true,
-        render: (asset) => asset.asset_date,
+        render: (asset) => formatDateValue(asset.asset_date),
       },
       {
         key: 'name',

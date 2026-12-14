@@ -33,6 +33,7 @@ import {
 } from '@/lib/cfoResources';
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { formatDateValue } from '@/lib/dateFormat';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 
 interface ItemFormValues {
@@ -275,7 +276,7 @@ export default function CfoItemOperasionalPage() {
         key: 'purchased_on',
         header: 'Tanggal',
         sortable: true,
-        render: (row) => row.purchased_on ?? '-',
+        render: (row) => formatDateValue(row.purchased_on),
       },
       {
         key: 'expense_type_id',

@@ -29,6 +29,7 @@ import {
   type DataTableColumn,
 } from '@/components/ui';
 import { usePayrollWorkspaceResource } from '@/lib/choResources';
+import { formatDateValue } from '@/lib/dateFormat';
 import { useMenuCompany } from '@/lib/useMenuCompany';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import { computePph21Preview } from '@/modules/CHO/payrollCalculations';
@@ -718,7 +719,7 @@ export default function ChoInputPayrollPage() {
             </span>
             <span className="break-words text-muted-foreground">
               {workspace
-                ? `${workspace.cutoff_start_date} s/d ${workspace.cutoff_end_date} · Efektif ${workspace.effective_work_days} hari kerja`
+                ? `${formatDateValue(workspace.cutoff_start_date)} s/d ${formatDateValue(workspace.cutoff_end_date)} · Efektif ${workspace.effective_work_days} hari kerja`
                 : 'Memuat rentang absensi...'}
             </span>
           </div>

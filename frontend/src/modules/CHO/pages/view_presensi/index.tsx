@@ -27,6 +27,7 @@ import {
 } from '@/lib/choResources';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import { useMenuCompany } from '@/lib/useMenuCompany';
+import { formatDateValue, formatTimeValue } from '@/lib/dateFormat';
 
 const ATTENDANCE_STATUSES = [
   {
@@ -97,12 +98,7 @@ function formatMonth(date: Date): string {
 }
 
 function formatDate(date: Date): string {
-  return date.toLocaleDateString('id-ID', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  return formatDateValue(date);
 }
 
 function resolveEmployeeWorkDaysForDate(
@@ -155,8 +151,7 @@ function formatClockTime(value?: string | null): string {
   if (!value) {
     return 'Belum tercatat';
   }
-  const time = value.includes('T') ? value.split('T')[1] : value.slice(11);
-  return time?.slice(0, 5) || 'Belum tercatat';
+  return formatTimeValue(value);
 }
 
 function getEmployeeInitials(name: string): string {

@@ -25,6 +25,7 @@ import {
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import { useMenuCompany } from '@/lib/useMenuCompany';
 import { cn } from '@/lib/utils';
+import { formatDateValue } from '@/lib/dateFormat';
 import { EmployeeCombobox } from '@/modules/CHO/EmployeeCombobox';
 
 type MasterPresensiTabKey = 'shift' | 'assignment' | 'holiday';
@@ -241,7 +242,7 @@ export default function ChoMasterPresensiPage() {
         type: 'date',
         defaultValue: todayDate,
         renderValue: (row) =>
-          row.effective_date ? row.effective_date.slice(0, 10) : '-',
+          formatDateValue(row.effective_date),
       },
       {
         key: 'end_date',
@@ -249,7 +250,7 @@ export default function ChoMasterPresensiPage() {
         sortable: true,
         type: 'date',
         optional: true,
-        renderValue: (row) => (row.end_date ? row.end_date.slice(0, 10) : '-'),
+        renderValue: (row) => formatDateValue(row.end_date),
       },
       {
         key: 'notes',

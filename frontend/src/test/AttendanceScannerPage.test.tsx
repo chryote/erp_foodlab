@@ -283,8 +283,8 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
 
     // Both clock-in and clock-out times rendered in today's DataTable
     await waitFor(() => {
-      expect(within(table).getByText('08:02:00')).toBeInTheDocument();
-      expect(within(table).getByText('17:15:00')).toBeInTheDocument();
+      expect(within(table).getByText('08:02')).toBeInTheDocument();
+      expect(within(table).getByText('17:15')).toBeInTheDocument();
     });
   });
 
@@ -468,7 +468,7 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
     );
     expect(
       await screen.findByTestId('attendance-clock-in-status')
-    ).toHaveTextContent('Sudah • 08:02:00');
+    ).toHaveTextContent('Sudah • 08:02');
     expect(screen.getByTestId('attendance-clock-out-status')).toHaveTextContent(
       'Belum'
     );

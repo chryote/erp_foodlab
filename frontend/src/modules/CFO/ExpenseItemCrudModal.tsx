@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import type { Company, ExpenseItem } from '@/api/client';
 import { type CrudFieldConfig, CrudModal } from '@/components/ui';
 import { useMasterOperasionalCrudResource } from '@/lib/cfoResources';
+import { formatDateValue } from '@/lib/dateFormat';
 import { formatCapitalIdr } from './CapitalCompanyCrudModal';
 
 function getTodayDateString(): string {
@@ -140,7 +141,7 @@ export const ExpenseItemCrudModal: React.FC<ExpenseItemCrudModalProps> = ({
         type: 'date',
         pickerOnly: true,
         defaultValue: todayDate,
-        renderValue: (row) => row.purchased_on ?? '-',
+        renderValue: (row) => formatDateValue(row.purchased_on),
       },
       {
         key: 'name',

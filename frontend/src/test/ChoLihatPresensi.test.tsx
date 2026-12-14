@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/api/client';
+import { formatDateValue } from '@/lib/dateFormat';
 import ChoLihatPresensiPage from '@/modules/CHO/pages/view_presensi';
 
 vi.mock('../api/client');
@@ -351,14 +352,7 @@ describe('CHO Lihat Presensi page', () => {
       new Date().getMonth(),
       1
     );
-    expect(detailModal).toHaveTextContent(
-      firstOfCurrentMonth.toLocaleDateString('id-ID', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-      })
-    );
+    expect(detailModal).toHaveTextContent(formatDateValue(firstOfCurrentMonth));
     expect(detailModal).toHaveTextContent('Tepat waktu');
     expect(detailModal).toHaveTextContent('08:03');
     expect(detailModal).toHaveTextContent('17:05');
