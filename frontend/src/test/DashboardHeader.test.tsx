@@ -275,6 +275,41 @@ describe('DashboardHeader', () => {
     expect(screen.queryByTestId('dashboard-presensi')).not.toBeInTheDocument();
   });
 
+  it('shows only the Presensi underline while the attendance page is active', () => {
+    render(
+      <DashboardHeader
+        companies={[{ id: 1, name: 'PT ABC' }]}
+        selectedCompanyId={1}
+        isPresensiActive
+        user={{
+          id: 1,
+          name: 'Admin User',
+          email: 'admin@foodlab.test',
+          roles: ['superadmin'],
+          permissions: [
+            'menu.cfo.perusahaan',
+            'menu.cho.kelola_role',
+            'menu.cho.scanner_absensi',
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getByTestId('dashboard-presensi')).toHaveClass(
+      'after:bg-primary'
+    );
+    expect(screen.getByTestId('dashboard-presensi')).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    expect(screen.getByTestId('dashboard-series-tab-1')).not.toHaveClass(
+      'after:bg-primary'
+    );
+    expect(screen.getByTestId('dashboard-company-tab-1')).not.toHaveClass(
+      'after:bg-primary'
+    );
+  });
+
   it('moves the underline from the admin page to series and company tabs when a series is opened', async () => {
     const user = userEvent.setup();
     const DashboardHeaderHarness = () => {

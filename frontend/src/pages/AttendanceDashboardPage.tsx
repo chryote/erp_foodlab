@@ -5,6 +5,7 @@ import {
   CircleX,
   LoaderCircle,
   QrCode,
+  X,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
@@ -129,7 +130,41 @@ export const AttendanceDashboardPage: React.FC = () => {
   const [inputError, setInputError] = useState<string | null>(null);
   const [wakeLockUnavailable, setWakeLockUnavailable] = useState(false);
   const [scannerInputFocused, setScannerInputFocused] = useState(false);
+  const [scanSuccessVisible, setScanSuccessVisible] = useState(false);
+  const [scanErrorVisible, setScanErrorVisible] = useState(false);
   const scannerInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!lastScanResult) {
+      return;
+    }
+
+    setScanSuccessVisible(true);
+    const timeout = window.setTimeout(
+      () => setScanSuccessVisible(false),
+      5000
+    );
+    return () => window.clearTimeout(timeout);
+  }, [lastScanResult]);
+
+  useEffect(() => {
+    if (inputError || error) {
+      setScanErrorVisible(true);
+    }
+  }, [error, inputError]);
+
+  useEffect(() => {
+    if (!scanErrorVisible) {
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      setScanErrorVisible(false);
+      setInputError(null);
+      clearError();
+    }, 5000);
+    return () => window.clearTimeout(timeout);
+  }, [clearError, scanErrorVisible]);
 
   useEffect(() => {
     const timeout = window.setTimeout(
@@ -284,14 +319,20 @@ export const AttendanceDashboardPage: React.FC = () => {
     const trimmed = qrInput.trim();
     if (!trimmed) {
       setInputError('Scan QR atau masukkan Kode Absensi karyawan.');
+      setScanErrorVisible(true);
       focusScannerInput();
       return;
     }
 
     setInputError(null);
+    setScanErrorVisible(false);
+    setScanSuccessVisible(false);
     clearError();
-    await scanCode(trimmed);
+    const result = await scanCode(trimmed);
     setQrInput('');
+    if (!result) {
+      setScanErrorVisible(true);
+    }
     focusScannerInput();
   };
 
@@ -439,11 +480,13 @@ export const AttendanceDashboardPage: React.FC = () => {
     );
   }
 
+  const scanErrorMessage = inputError ?? error;
+  const hasVisibleScanError = scanErrorVisible && Boolean(scanErrorMessage);
   const scanStatus = scanning
     ? 'reading'
-    : inputError || error
+    : hasVisibleScanError
       ? 'failed'
-      : lastScanResult
+      : lastScanResult && scanSuccessVisible
         ? 'success'
         : 'ready';
   const scanStatusLabel = {
@@ -452,77 +495,94 @@ export const AttendanceDashboardPage: React.FC = () => {
     success: 'Success',
     ready: 'Ready to scan',
   }[scanStatus];
-  const scanErrorMessage = inputError ?? error;
-
   return (
     <div
       data-testid="attendance-scanner-page"
       className="flex flex-col gap-4"
     >
-      <CardHeader
-        eyebrow="CHO / ABSENSI QR"
-        title="Presensi"
-        subtitle={`Tanggal aktif: ${formatDateValue(todayDate)}`}
-      />
-
       <main className="grid min-h-0 grid-cols-1 gap-4 md:h-[calc(100dvh-12rem)] md:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] md:items-stretch">
         <section
-          className="min-w-0 md:flex md:h-full md:min-h-0 md:flex-col md:overflow-hidden"
+          className="flex min-w-0 flex-col gap-4 md:h-full md:min-h-0 md:overflow-hidden"
           aria-label="Status absensi"
           data-testid="attendance-scan-status-section"
         >
+          <CardHeader
+            eyebrow="CHO / ABSENSI QR"
+            title="Presensi"
+            subtitle={`Tanggal aktif: ${formatDateValue(todayDate)}`}
+          />
           <CardHeader
             eyebrow="INPUT QR SCANNER"
             title="Scan kode absensi"
             subtitle="Arahkan scanner QR ke kode karyawan untuk mencatat absensi."
           />
           <div className="flex flex-col gap-3 py-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
               <p
                 role="status"
                 aria-live="polite"
                 data-testid="attendance-scan-status"
-                className="flex items-center gap-2 text-sm font-semibold text-foreground"
+                className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-foreground"
               >
                 {scanStatus === 'reading' ? (
                   <LoaderCircle
                     aria-hidden="true"
-                    className="size-4 animate-spin"
+                    className="size-4 shrink-0 animate-spin"
                   />
                 ) : scanStatus === 'failed' ? (
                   <CircleX
                     aria-hidden="true"
-                    className="size-4 text-destructive"
+                    className="size-4 shrink-0 text-destructive"
                   />
                 ) : scanStatus === 'success' ? (
                   <CheckCircle2
                     aria-hidden="true"
-                    className="size-4 text-emerald-600"
+                    className="size-4 shrink-0 text-emerald-600"
                   />
                 ) : (
-                  <QrCode aria-hidden="true" className="size-4" />
+                  <QrCode aria-hidden="true" className="size-4 shrink-0" />
                 )}
                 {scanStatusLabel}
               </p>
               <Button
                 type="button"
-                variant="secondary"
+                variant={scannerInputFocused ? 'ghost' : 'primary'}
                 data-testid="attendance-focus-scanner-btn"
                 onClick={focusScannerInput}
+                className={
+                  scannerInputFocused
+                    ? 'h-auto shrink-0 gap-1.5 px-2 py-1 font-semibold text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-700'
+                    : 'shrink-0'
+                }
               >
-                {scannerInputFocused
-                  ? 'Scanner aktif · Fokus ulang'
-                  : 'Aktifkan scanner'}
+                {scannerInputFocused && (
+                  <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+                )}
+                {scannerInputFocused ? 'Scanner aktif' : 'Aktifkan scanner'}
               </Button>
             </div>
-            {scanErrorMessage && (
-              <p
+            {hasVisibleScanError && (
+              <div
                 role="alert"
                 data-testid="attendance-scan-error"
-                className="text-sm text-destructive"
+                className="flex items-start justify-between gap-2 text-sm text-destructive"
               >
-                {scanErrorMessage}
-              </p>
+                <p className="min-w-0">{scanErrorMessage}</p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-label="Tutup notifikasi absensi"
+                  data-testid="attendance-scan-error-dismiss"
+                  onClick={() => {
+                    setScanErrorVisible(false);
+                    setInputError(null);
+                    clearError();
+                  }}
+                  className="size-7 shrink-0 p-0 text-muted-foreground"
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </Button>
+              </div>
             )}
             {wakeLockUnavailable && (
               <p
@@ -533,26 +593,41 @@ export const AttendanceDashboardPage: React.FC = () => {
                 Layar perangkat perlu tetap dalam kondisi menyala agar QR dapat dipindai.
               </p>
             )}
-            {lastScanResult && scanStatus === 'success' && (
-              <div data-testid="attendance-scan-success" className="space-y-1">
-                <p className="text-sm font-semibold text-foreground">
-                  {lastScanResult.meta?.action === 'clock_out'
-                    ? 'Absen Keluar Tercatat'
-                    : 'Absen Masuk Tercatat'}
-                  {' — '}
-                  {lastScanResult.data.employee?.name ??
-                    `Karyawan #${lastScanResult.data.employee_id}`}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {lastScanResult.data.company?.name ?? '-'}
-                  {' • Tim: '}
-                  {resolveEmployeeTeamName(lastScanResult.data)}
-                </p>
-                <Badge variant="ok">
-                  {lastScanResult.meta?.action === 'clock_out'
-                    ? 'Clock Out'
-                    : 'Clock In'}
-                </Badge>
+            {lastScanResult && scanStatus === 'success' && scanSuccessVisible && (
+              <div
+                data-testid="attendance-scan-success"
+                className="flex items-start justify-between gap-2"
+              >
+                <div className="min-w-0 space-y-1">
+                  <p className="text-sm font-semibold text-foreground">
+                    {lastScanResult.meta?.action === 'clock_out'
+                      ? 'Absen Keluar Tercatat'
+                      : 'Absen Masuk Tercatat'}
+                    {' — '}
+                    {lastScanResult.data.employee?.name ??
+                      `Karyawan #${lastScanResult.data.employee_id}`}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {lastScanResult.data.company?.name ?? '-'}
+                    {' • Tim: '}
+                    {resolveEmployeeTeamName(lastScanResult.data)}
+                  </p>
+                  <Badge variant="ok">
+                    {lastScanResult.meta?.action === 'clock_out'
+                      ? 'Clock Out'
+                      : 'Clock In'}
+                  </Badge>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-label="Tutup notifikasi absensi"
+                  data-testid="attendance-scan-success-dismiss"
+                  onClick={() => setScanSuccessVisible(false)}
+                  className="size-7 shrink-0 p-0 text-muted-foreground"
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </Button>
               </div>
             )}
           </div>

@@ -129,29 +129,29 @@ export function PageSkeleton() {
               ))}
             </div>
           </div>
+        </div>
       ) : shape === 'attendance' ? (
-          <div className="space-y-6">
-            <div className="flex items-end gap-3">
-              <div className="flex-1 space-y-2">
-                <SkeletonBlock className="h-4 w-40" />
-                <SkeletonBlock className="h-10 w-full" />
-              </div>
-              <SkeletonBlock className="h-10 w-32" />
+        <div className="space-y-6">
+          <div className="flex items-end gap-3">
+            <div className="flex-1 space-y-2">
+              <SkeletonBlock className="h-4 w-40" />
+              <SkeletonBlock className="h-10 w-full" />
             </div>
-            <div className="space-y-4">
-              <div className="flex justify-between gap-3">
-                <SkeletonBlock className="h-5 w-56" />
-                <SkeletonBlock className="h-10 w-64" />
-              </div>
-              {Array.from({ length: 6 }, (_, index) => (
-                <div key={index} className="flex gap-4 py-2">
-                  <SkeletonBlock className="h-4 w-1/4" />
-                  <SkeletonBlock className="h-4 flex-1" />
-                  <SkeletonBlock className="h-4 flex-1" />
-                  <SkeletonBlock className="h-4 flex-1" />
-                </div>
-              ))}
+            <SkeletonBlock className="h-10 w-32" />
+          </div>
+          <div className="space-y-4">
+            <div className="flex justify-between gap-3">
+              <SkeletonBlock className="h-5 w-56" />
+              <SkeletonBlock className="h-10 w-64" />
             </div>
+            {Array.from({ length: 6 }, (_, index) => (
+              <div key={index} className="flex gap-4 py-2">
+                <SkeletonBlock className="h-4 w-1/4" />
+                <SkeletonBlock className="h-4 flex-1" />
+                <SkeletonBlock className="h-4 flex-1" />
+                <SkeletonBlock className="h-4 flex-1" />
+              </div>
+            ))}
           </div>
         </div>
       ) : shape === 'dashboard' ? (

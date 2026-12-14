@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, QrCode, ScanLine } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, QrCode, ScanLine, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { EmployeeAttendance } from '@/api/client';
 import {
@@ -73,6 +73,8 @@ export const AttendanceScannerPage: React.FC<AttendanceScannerPageProps> = ({
   const [attendanceStatus, setAttendanceStatus] = useState('');
   const [sortKey, setSortKey] = useState('clock_in_at');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+  const [scanSuccessVisible, setScanSuccessVisible] = useState(false);
+  const [scanErrorVisible, setScanErrorVisible] = useState(false);
 
   useEffect(() => {
     const timeout = window.setTimeout(
@@ -102,6 +104,38 @@ export const AttendanceScannerPage: React.FC<AttendanceScannerPageProps> = ({
     sort: `${sortDirection === 'desc' ? '-' : ''}${sortKey},-id`,
     status: attendanceStatus || undefined,
   });
+
+  useEffect(() => {
+    if (!lastScanResult) {
+      return;
+    }
+
+    setScanSuccessVisible(true);
+    const timeout = window.setTimeout(
+      () => setScanSuccessVisible(false),
+      5000
+    );
+    return () => window.clearTimeout(timeout);
+  }, [lastScanResult]);
+
+  useEffect(() => {
+    if (inputError || error) {
+      setScanErrorVisible(true);
+    }
+  }, [error, inputError]);
+
+  useEffect(() => {
+    if (!scanErrorVisible) {
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      setScanErrorVisible(false);
+      setInputError(null);
+      clearError();
+    }, 5000);
+    return () => window.clearTimeout(timeout);
+  }, [clearError, scanErrorVisible]);
 
   const handleAttendanceSort = (key: string) => {
     if (sortKey === key) {
@@ -192,15 +226,20 @@ export const AttendanceScannerPage: React.FC<AttendanceScannerPageProps> = ({
     const trimmed = qrInput.trim();
     if (!trimmed) {
       setInputError('Scan QR atau masukkan Kode Absensi karyawan.');
+      setScanErrorVisible(true);
       focusScannerInput();
       return;
     }
 
     setInputError(null);
+    setScanErrorVisible(false);
+    setScanSuccessVisible(false);
     clearError();
     const result = await scanCode(trimmed);
     if (result) {
       setQrInput('');
+    } else {
+      setScanErrorVisible(true);
     }
     focusScannerInput();
   };
@@ -279,17 +318,34 @@ export const AttendanceScannerPage: React.FC<AttendanceScannerPageProps> = ({
           data-testid="attendance-qr-scan-form"
           className="flex flex-col gap-4 px-6 pb-6"
         >
-          {(inputError || error) && (
+          {scanErrorVisible && (inputError || error) && (
             <div
               role="alert"
               data-testid="attendance-scan-error"
-              className="rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+              className="flex items-start justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
             >
-              {inputError ?? error}
+              <p className="min-w-0">{inputError ?? error}</p>
+              <Button
+                type="button"
+                variant="ghost"
+                aria-label="Tutup notifikasi absensi"
+                data-testid="attendance-scan-error-dismiss"
+                onClick={() => {
+                  setScanErrorVisible(false);
+                  setInputError(null);
+                  clearError();
+                }}
+                className="size-7 shrink-0 p-0 text-muted-foreground"
+              >
+                <X aria-hidden="true" className="size-4" />
+              </Button>
             </div>
           )}
 
-          {lastScanResult && !inputError && !error && (
+          {lastScanResult &&
+            scanSuccessVisible &&
+            !inputError &&
+            !error && (
             <div
               role="status"
               data-testid="attendance-scan-success"
@@ -318,11 +374,23 @@ export const AttendanceScannerPage: React.FC<AttendanceScannerPageProps> = ({
                   </p>
                 </div>
               </div>
-              <Badge variant="ok">
-                {lastScanResult.meta?.action === 'clock_out'
-                  ? 'Clock Out'
-                  : 'Clock In'}
-              </Badge>
+              <div className="flex shrink-0 items-center gap-2">
+                <Badge variant="ok">
+                  {lastScanResult.meta?.action === 'clock_out'
+                    ? 'Clock Out'
+                    : 'Clock In'}
+                </Badge>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-label="Tutup notifikasi absensi"
+                  data-testid="attendance-scan-success-dismiss"
+                  onClick={() => setScanSuccessVisible(false)}
+                  className="size-7 p-0 text-muted-foreground"
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </Button>
+              </div>
             </div>
           )}
 
