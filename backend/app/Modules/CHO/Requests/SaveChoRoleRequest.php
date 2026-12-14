@@ -30,6 +30,16 @@ class SaveChoRoleRequest extends FormRequest
             ), static fn (string $perm): bool => $perm !== '')));
         }
 
+        if (is_array($this->input('company_ids'))) {
+            $normalized['company_ids'] = array_values(array_unique(array_map(
+                static fn (mixed $id): int => (int) $id,
+                array_filter(
+                    $this->input('company_ids'),
+                    static fn (mixed $id): bool => filter_var($id, FILTER_VALIDATE_INT) !== false
+                )
+            )));
+        }
+
         if ($normalized !== []) {
             $this->merge($normalized);
         }
@@ -56,6 +66,12 @@ class SaveChoRoleRequest extends FormRequest
             ],
             'permissions' => [$this->isMethod('PATCH') ? 'sometimes' : 'present', 'array'],
             'permissions.*' => ['required', 'string', Rule::enum(MenuPermission::class)],
+            'company_ids' => ['sometimes', 'array'],
+            'company_ids.*' => [
+                'required',
+                'integer',
+                Rule::exists('companies', 'id')->whereNull('deleted_at'),
+            ],
         ];
     }
 

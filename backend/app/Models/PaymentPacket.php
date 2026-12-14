@@ -21,6 +21,7 @@ class PaymentPacket extends Model
         'default_package_id',
         'expedition_id',
         'payment_type',
+        'is_reorder',
         'nik',
         'name',
         'jenis_kelamin',
@@ -35,6 +36,10 @@ class PaymentPacket extends Model
         'latitude_longitude',
     ];
 
+    protected $attributes = [
+        'is_reorder' => false,
+    ];
+
     protected $hidden = [
         'active_flag',
     ];
@@ -46,6 +51,7 @@ class PaymentPacket extends Model
             'default_package_id' => 'integer',
             'expedition_id' => 'integer',
             'payment_type' => PaymentType::class,
+            'is_reorder' => 'boolean',
             'provinsi_id' => 'integer',
             'kabupaten_kota_id' => 'integer',
             'kecamatan_id' => 'integer',

@@ -3,12 +3,14 @@
 namespace App\Support;
 
 use App\Enums\MenuPermission;
+use App\Models\Company;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 
 /**
- * Caches each user's effective Spatie roles and menu permissions so warm
- * authorization checks execute with zero SQL queries.
+ * Caches each user's effective Spatie roles, menu permissions, and allowed
+ * company IDs so warm authorization checks execute with zero SQL queries.
  */
 final class UserAuthzCache
 {
@@ -34,8 +36,18 @@ final class UserAuthzCache
         Cache::put(self::VERSION_KEY, self::version() + 1, now()->addDays(7));
     }
 
+    public static function canAccessCompany(User $user, int $companyId): bool
+    {
+        $authz = self::resolve($user);
+        if ($authz['is_superadmin'] || $authz['allowed_company_ids'] === null) {
+            return true;
+        }
+
+        return in_array($companyId, $authz['allowed_company_ids'], true);
+    }
+
     /**
-     * @return array{roles: list<string>, permissions: list<string>, is_superadmin: bool}
+     * @return array{roles: list<string>, permissions: list<string>, is_superadmin: bool, allowed_company_ids: list<int>|null}
      */
     public static function resolve(User $user): array
     {
@@ -57,6 +69,7 @@ final class UserAuthzCache
 
                 if ($isSuperAdmin) {
                     $permissions = MenuPermission::values();
+                    $allowedCompanyIds = null;
                 } else {
                     $permissions = $user->getAllPermissions()
                         ->pluck('name')
@@ -64,12 +77,34 @@ final class UserAuthzCache
                         ->unique()
                         ->values()
                         ->all();
+
+                    $roleIds = $user->roles
+                        ->pluck('id')
+                        ->map(static fn ($id): int => (int) $id)
+                        ->values()
+                        ->all();
+
+                    if ($roleIds === [] || ! Schema::hasTable('role_has_companies')) {
+                        $allowedCompanyIds = [];
+                    } else {
+                        $allowedCompanyIds = Company::query()
+                            ->join('role_has_companies', 'companies.id', '=', 'role_has_companies.company_id')
+                            ->whereIn('role_has_companies.role_id', $roleIds)
+                            ->whereNull('companies.deleted_at')
+                            ->distinct()
+                            ->orderBy('companies.id')
+                            ->pluck('companies.id')
+                            ->map(static fn ($id): int => (int) $id)
+                            ->values()
+                            ->all();
+                    }
                 }
 
                 return [
                     'roles' => $roles,
                     'permissions' => $permissions,
                     'is_superadmin' => $isSuperAdmin,
+                    'allowed_company_ids' => $allowedCompanyIds,
                 ];
             }
         );

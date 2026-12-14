@@ -1,22 +1,29 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import App from '../App';
-import * as apiClient from '../api/client';
-import { clearAuthToken } from '../lib/authStorage';
-import { DEFAULT_CDO_MODULE } from '../modules/CDO/CdoModuleCard';
-import { DEFAULT_CFO_MODULE } from '../modules/CFO/CfoModuleCard';
-import { DEFAULT_CHO_MODULE } from '../modules/CHO/ChoModuleCard';
-import { DEFAULT_CMO_MODULE } from '../modules/CMO/CmoModuleCard';
-import { DEFAULT_CPO_MODULE } from '../modules/CPO/CpoModuleCard';
+import * as apiClient from '@/api/client';
+import { clearAuthToken } from '@/lib/authStorage';
+import { DEFAULT_CDO_MODULE } from '@/modules/CDO/CdoModuleCard';
+import { DEFAULT_CFO_MODULE } from '@/modules/CFO/CfoModuleCard';
+import { DEFAULT_CHO_MODULE } from '@/modules/CHO/ChoModuleCard';
+import { DEFAULT_CMO_MODULE } from '@/modules/CMO/CmoModuleCard';
+import { DEFAULT_CPO_MODULE } from '@/modules/CPO/CpoModuleCard';
+import DashboardFlowSimulator from '@/pages/DashboardFlowSimulator';
 
 vi.mock('../api/client');
 
 function renderFlowSimulator() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
   return render(
-    <MemoryRouter initialEntries={['/dashboard-flow-simulator']}>
-      <App />
-    </MemoryRouter>
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/dashboard-flow-simulator']}>
+        <DashboardFlowSimulator />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 }
 
@@ -167,6 +174,7 @@ describe('DashboardFlowSimulator RBAC & CHO Manajemen User', () => {
       {
         id: 1,
         name: 'ERP Administrator',
+        username: 'erp',
         email: 'admin@foodlab.test',
         roles: ['superadmin'],
         permissions: permissionsCatalog.map((p) => p.name),
@@ -176,6 +184,7 @@ describe('DashboardFlowSimulator RBAC & CHO Manajemen User', () => {
       {
         id: 2,
         name: 'Nadia Putri',
+        username: 'nadia',
         email: 'nadia.putri@foodlab.test',
         roles: ['staff'],
         permissions: ['menu.cfo.view_operasional'],
@@ -188,10 +197,34 @@ describe('DashboardFlowSimulator RBAC & CHO Manajemen User', () => {
           employee_position: { id: 10, name: 'Analis Pangan' },
         },
       },
+      {
+        id: 3,
+        name: 'Rian Pratama',
+        username: 'rian',
+        email: null,
+        roles: ['staff'],
+        permissions: ['menu.cfo.view_operasional'],
+        is_superadmin: false,
+        employee: null,
+        capital_companies: [
+          {
+            id: 50,
+            company_id: 1,
+            stakeholder_name: 'Rian Pratama',
+            company: { id: 1, name: 'PT. Slaras Nusa Foodlab' },
+          },
+        ],
+      },
     ];
 
     vi.mocked(apiClient.fetchChoPermissions).mockResolvedValue({
       data: permissionsCatalog,
+    });
+    vi.mocked(apiClient.fetchChoRoleCompanies).mockResolvedValue({
+      data: [
+        { id: 1, name: 'PT. Slaras Nusa Foodlab', series: 1 },
+        { id: 2, name: 'PT. FoodLab Cabang Dua', series: 1 },
+      ],
     });
     vi.mocked(apiClient.fetchChoRoles).mockImplementation(async () => ({
       data: [...rolesStore],
@@ -202,6 +235,8 @@ describe('DashboardFlowSimulator RBAC & CHO Manajemen User', () => {
         id: 3,
         name: payload.name,
         guard_name: 'web',
+        all_companies: false,
+        company_ids: payload.company_ids ?? [],
         permissions: payload.permissions,
         users_count: 0,
       };
@@ -284,6 +319,7 @@ describe('DashboardFlowSimulator RBAC & CHO Manajemen User', () => {
     fireEvent.change(within(roleModal).getByLabelText('Nama Role'), {
       target: { value: 'hr_viewer' },
     });
+    fireEvent.click(within(roleModal).getByTestId('role-company-checkbox-1'));
     fireEvent.click(
       within(roleModal).getByTestId(
         'role-permission-checkbox-menu.cho.kelola_user'
@@ -296,6 +332,7 @@ describe('DashboardFlowSimulator RBAC & CHO Manajemen User', () => {
       expect(apiClient.createChoRole).toHaveBeenCalledWith({
         name: 'hr_viewer',
         permissions: ['menu.cho.kelola_user'],
+        company_ids: [1],
       });
     });
 
@@ -327,5 +364,116 @@ describe('DashboardFlowSimulator RBAC & CHO Manajemen User', () => {
         'supernewpass123'
       );
     });
+
+    // Pemegang Saham row shows badge, @username, and can be edited without a delete button
+    expect(within(superUserModal).getByText('Pemegang Saham')).toBeInTheDocument();
+    expect(within(superUserModal).getByText('@rian')).toBeInTheDocument();
+    expect(within(superUserModal).queryByTestId('delete-user-row-3')).not.toBeInTheDocument();
+
+    fireEvent.click(within(superUserModal).getByTestId('edit-user-row-3'));
+    const usernameInput = within(superUserModal).getByLabelText('Username') as HTMLInputElement;
+    expect(usernameInput.value).toBe('rian');
+    fireEvent.change(usernameInput, { target: { value: 'rian.edited' } });
+    fireEvent.click(within(superUserModal).getByRole('button', { name: 'Perbarui' }));
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => {
+      expect(apiClient.updateChoUser).toHaveBeenCalledWith(3, {
+        name: 'Rian Pratama',
+        username: 'rian.edited',
+        email: null,
+        roles: ['staff'],
+      });
+    });
+
+    // Adding a new user auto-generates username from first word of Nama Pengguna
+    vi.mocked(apiClient.createChoUser).mockImplementation(async (payload) => {
+      const created: apiClient.AuthUser = {
+        id: 4,
+        name: payload.name,
+        username: payload.username ?? 'siti',
+        email: payload.email ?? null,
+        roles: payload.roles,
+        is_superadmin: false,
+        employee: null,
+      };
+      usersStore = [created, ...usersStore];
+      return { data: created };
+    });
+
+    fireEvent.change(within(superUserModal).getByLabelText('Nama Pengguna'), {
+      target: { value: 'Siti Aminah' },
+    });
+    expect(
+      (within(superUserModal).getByLabelText('Username') as HTMLInputElement).value
+    ).toBe('siti');
+    fireEvent.click(within(superUserModal).getByRole('button', { name: 'Tambah' }));
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => {
+      expect(apiClient.createChoUser).toHaveBeenCalledWith({
+        name: 'Siti Aminah',
+        username: 'siti',
+        email: null,
+        roles: [],
+      });
+    });
+  });
+
+  it('restricts visible company header tabs in DashboardFlowSimulator by allowed_company_ids', async () => {
+    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
+      data: [
+        { id: 1, name: 'PT. Slaras Nusa Foodlab', series: 1 },
+        { id: 2, name: 'PT. FoodLab Cabang Dua', series: 1 },
+      ],
+      meta: { count: 2 },
+    });
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 21,
+        name: 'Branch Alpha Staff',
+        username: 'branchalpha',
+        email: null,
+        roles: ['branch_alpha'],
+        permissions: ['menu.cfo.view_operasional'],
+        is_superadmin: false,
+        allowed_company_ids: [1],
+      },
+    });
+
+    renderFlowSimulator();
+
+    expect(await screen.findByTestId('company-tab-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('company-tab-2')).not.toBeInTheDocument();
+  });
+
+  it('shows empty company notice and hides tabs when user has empty allowed_company_ids', async () => {
+    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
+      data: [
+        { id: 1, name: 'PT. Slaras Nusa Foodlab', series: 1 },
+        { id: 2, name: 'PT. FoodLab Cabang Dua', series: 1 },
+      ],
+      meta: { count: 2 },
+    });
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 22,
+        name: 'No Company User',
+        username: 'nocompany',
+        email: null,
+        roles: ['empty_company_role'],
+        permissions: ['menu.cfo.view_operasional'],
+        is_superadmin: false,
+        allowed_company_ids: [],
+      },
+    });
+
+    renderFlowSimulator();
+
+    expect(
+      await screen.findByTestId('no-permitted-companies-notice')
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('company-tab-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('company-tab-2')).not.toBeInTheDocument();
   });
 });

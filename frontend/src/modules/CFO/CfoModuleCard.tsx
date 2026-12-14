@@ -1,10 +1,10 @@
 import React from 'react';
-import type { ErpModuleOverview } from '../../api/client';
+import type { ErpModuleOverview } from '@/api/client';
 import {
   CascadingHorizontalMenu,
   type HorizontalMenuItem,
-} from '../../components/ui/HorizontalMenuCard';
-import { ModuleLauncherCard } from '../../components/ui/ModuleLauncherCard';
+} from '@/components/ui/HorizontalMenuCard';
+import { ModuleLauncherCard } from '@/components/ui/ModuleLauncherCard';
 
 export const CFO_INPUT_MODAL_ITEMS: HorizontalMenuItem[] = [
   { code: 'PERUSAHAAN', title: 'Master Modal', permission: 'menu.cfo.perusahaan' },

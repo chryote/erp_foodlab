@@ -8,12 +8,15 @@ import {
   Card,
   CardHeader,
   DataTable,
+  TableFilterBar,
   TextInput,
   ThemeToggle,
   type DataTableColumn,
 } from '@/components/ui';
 import { getDevelopmentMode } from '@/lib/authStorage';
 import { useAttendanceScannerResource } from '@/lib/choResources';
+import { useCurrentUserQuery } from '@/lib/choUserResources';
+import { hasPermission, isRbacEnforced } from '@/lib/permissions';
 
 function getTodayDateString(): string {
   const now = new Date();
@@ -49,22 +52,80 @@ function resolveEmployeeTeamName(row: EmployeeAttendance): string {
   return firstAssignment?.employee_team?.name ?? '-';
 }
 
-export const AttendanceScannerPage: React.FC = () => {
+const attendanceStatuses = [
+  { value: 'present', label: 'Hadir' },
+  { value: 'late', label: 'Terlambat' },
+  { value: 'absent', label: 'Alpa' },
+  { value: 'paid_leave', label: 'Cuti' },
+  { value: 'leave', label: 'Izin' },
+  { value: 'sick', label: 'Sakit' },
+  { value: 'holiday', label: 'Libur' },
+  { value: 'overtime', label: 'Lembur' },
+];
+
+interface AttendanceScannerPageProps {
+  dashboardMode?: boolean;
+}
+
+export const AttendanceScannerPage: React.FC<AttendanceScannerPageProps> = ({
+  dashboardMode = false,
+}) => {
   const navigate = useNavigate();
   const todayDate = useMemo(() => getTodayDateString(), []);
+  const currentUserQuery = useCurrentUserQuery();
+  const currentUser = currentUserQuery.data;
+  const canAccessScanner =
+    !isRbacEnforced(currentUser) ||
+    hasPermission(currentUser, 'menu.cho.scanner_absensi');
+
+  const [qrInput, setQrInput] = useState('');
+  const [inputError, setInputError] = useState<string | null>(null);
+  const [tableSearch, setTableSearch] = useState('');
+  const [debouncedTableSearch, setDebouncedTableSearch] = useState('');
+  const [attendanceStatus, setAttendanceStatus] = useState('');
+  const [sortKey, setSortKey] = useState('clock_in_at');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+
+  useEffect(() => {
+    const timeout = window.setTimeout(
+      () => setDebouncedTableSearch(tableSearch.trim()),
+      300
+    );
+    return () => window.clearTimeout(timeout);
+  }, [tableSearch]);
+
   const {
     attendances,
+    attendanceTotal,
+    hasMoreAttendances,
+    loadingMoreAttendances,
+    loadMoreAttendanceError,
+    loadMoreAttendances,
+    retryLoadMoreAttendances,
     loading,
     scanning,
     lastScanResult,
     error,
     clearError,
     scanCode,
-  } = useAttendanceScannerResource(true, todayDate);
+  } = useAttendanceScannerResource(canAccessScanner, todayDate, {
+    per_page: 20,
+    search: debouncedTableSearch || undefined,
+    sort: `${sortDirection === 'desc' ? '-' : ''}${sortKey},-id`,
+    status: attendanceStatus || undefined,
+  });
 
-  const [qrInput, setQrInput] = useState('');
-  const [inputError, setInputError] = useState<string | null>(null);
-  const [tableSearch, setTableSearch] = useState('');
+  const handleAttendanceSort = (key: string) => {
+    if (sortKey === key) {
+      setSortDirection((direction) =>
+        direction === 'asc' ? 'desc' : 'asc'
+      );
+      return;
+    }
+
+    setSortKey(key);
+    setSortDirection('asc');
+  };
 
   const focusScannerInput = () => {
     const el = document.getElementById(
@@ -77,29 +138,12 @@ export const AttendanceScannerPage: React.FC = () => {
     focusScannerInput();
   }, []);
 
-  const filteredAttendances = useMemo(() => {
-    const q = tableSearch.trim().toLowerCase();
-    if (!q) {
-      return attendances;
-    }
-
-    return attendances.filter((row) => {
-      const employeeName = (row.employee?.name ?? '').toLowerCase();
-      const companyName = (row.company?.name ?? '').toLowerCase();
-      const teamName = resolveEmployeeTeamName(row).toLowerCase();
-      return (
-        employeeName.includes(q) ||
-        companyName.includes(q) ||
-        teamName.includes(q)
-      );
-    });
-  }, [attendances, tableSearch]);
-
   const columns = useMemo<DataTableColumn<EmployeeAttendance>[]>(
     () => [
       {
         key: 'employee_name',
-        header: 'Nama Pegawai',
+        header: 'Pegawai',
+        sortable: true,
         render: (row) => (
           <div>
             <span className="block font-medium text-foreground">
@@ -115,12 +159,13 @@ export const AttendanceScannerPage: React.FC = () => {
       },
       {
         key: 'company_name',
-        header: 'Nama Perusahaan',
+        header: 'Perusahaaan',
+        sortable: true,
         render: (row) => row.company?.name ?? '-',
       },
       {
         key: 'team_name',
-        header: 'Nama Team',
+        header: 'Tim',
         render: (row) => {
           const teamName = resolveEmployeeTeamName(row);
           return teamName === '-' ? (
@@ -132,7 +177,8 @@ export const AttendanceScannerPage: React.FC = () => {
       },
       {
         key: 'clock_in_at',
-        header: 'Jam Absen Masuk',
+        header: 'Jam Presensi Masuk',
+        sortable: true,
         render: (row) => (
           <span className="font-mono text-sm text-foreground">
             {formatAttendanceTime(row.clock_in_at)}
@@ -141,7 +187,8 @@ export const AttendanceScannerPage: React.FC = () => {
       },
       {
         key: 'clock_out_at',
-        header: 'Jam Absen Keluar',
+        header: 'Jam Presensi Pulang',
+        sortable: true,
         render: (row) => (
           <span className="font-mono text-sm text-foreground">
             {formatAttendanceTime(row.clock_out_at)}
@@ -177,33 +224,62 @@ export const AttendanceScannerPage: React.FC = () => {
   return (
     <div
       data-testid="attendance-scanner-page"
-      className="mx-auto flex min-h-screen max-w-[1360px] flex-col gap-6 px-6 py-8"
+      className={
+        dashboardMode
+          ? 'flex flex-col gap-6'
+          : 'mx-auto flex min-h-screen max-w-[1360px] flex-col gap-6 px-6 py-8'
+      }
     >
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-        <div>
+      {dashboardMode ? (
+        <header className="border-b border-border pb-4">
           <span className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             CHO (SDM) • ABSENSI QR
           </span>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
-            Scanner Absensi Karyawan
+            Presensi
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Tanggal aktif: <strong className="text-foreground">{todayDate}</strong>
           </p>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <ThemeToggle showLabel />
-          <Button
-            variant="secondary"
-            onClick={() => navigate(backTarget)}
-            data-testid="attendance-back-btn"
-          >
-            <ArrowLeft className="mr-1.5 h-4 w-4" />
-            Kembali
-          </Button>
-        </div>
-      </header>
+        </header>
+      ) : (
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+          <div>
+            <span className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              CHO (SDM) • ABSENSI QR
+            </span>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
+              Scanner Absensi Karyawan
+            </h1>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              Tanggal aktif: <strong className="text-foreground">{todayDate}</strong>
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <ThemeToggle showLabel />
+            <Button
+              variant="secondary"
+              onClick={() => navigate(backTarget)}
+              data-testid="attendance-back-btn"
+            >
+              <ArrowLeft className="mr-1.5 h-4 w-4" />
+              Kembali
+            </Button>
+          </div>
+        </header>
+      )}
 
+      {!canAccessScanner ? (
+        <div
+          role="alert"
+          data-testid="attendance-scanner-unauthorized"
+          className="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700"
+        >
+          Anda tidak memiliki hak akses (permission{' '}
+          <code>menu.cho.scanner_absensi</code>) untuk membuka Scanner Absensi.
+        </div>
+      ) : (
+        <>
       <Card>
         <CardHeader
           eyebrow="INPUT QR SCANNER"
@@ -297,7 +373,7 @@ export const AttendanceScannerPage: React.FC = () => {
         <CardHeader
           eyebrow="REKAP HARIAN"
           title={`Daftar Absensi Hari Ini (${todayDate})`}
-          subtitle={`${attendances.length} karyawan tercatat hari ini.`}
+          subtitle={`${attendanceTotal} karyawan tercatat hari ini.`}
           actions={
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <QrCode className="h-4 w-4 text-primary" />
@@ -306,16 +382,46 @@ export const AttendanceScannerPage: React.FC = () => {
           }
         />
         <div className="px-6 pb-6">
-          <DataTable
-            columns={columns}
-            data={filteredAttendances}
-            rowKey={(row) => row.id}
-            stickyHeader
+          <TableFilterBar
             searchValue={tableSearch}
             onSearchChange={setTableSearch}
             searchLabel="Cari absensi hari ini"
-            searchPlaceholder="Cari nama pegawai, perusahaan, atau team..."
-            searchTestId="attendance-today-search-input"
+            searchPlaceholder="Cari pegawai atau kode absensi..."
+            testId="attendance-today-search"
+          >
+            <label className="flex min-w-48 flex-col gap-1.5 text-sm">
+              <span className="font-medium">Status presensi</span>
+              <select
+                aria-label="Filter status presensi"
+                data-testid="attendance-status-filter"
+                value={attendanceStatus}
+                onChange={(event) => setAttendanceStatus(event.target.value)}
+                className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+              >
+                <option value="">Semua status</option>
+                {attendanceStatuses.map((status) => (
+                  <option key={status.value} value={status.value}>
+                    {status.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </TableFilterBar>
+          <DataTable
+            columns={columns}
+            data={attendances}
+            rowKey={(row) => row.id}
+            stickyHeader
+            sortKey={sortKey}
+            sortDirection={sortDirection}
+            onSort={handleAttendanceSort}
+            showSearch={false}
+            hasMore={hasMoreAttendances}
+            onLoadMore={loadMoreAttendances}
+            isLoadingMore={loadingMoreAttendances}
+            loadMoreError={loadMoreAttendanceError}
+            onRetryLoadMore={retryLoadMoreAttendances}
+            scrollTestId="attendance-today-scroll"
             emptyMessage={
               loading
                 ? 'Memuat data absensi hari ini...'
@@ -325,6 +431,8 @@ export const AttendanceScannerPage: React.FC = () => {
           />
         </div>
       </Card>
+        </>
+      )}
     </div>
   );
 };

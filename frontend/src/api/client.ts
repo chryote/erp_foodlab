@@ -21,15 +21,25 @@ export interface AuthEmployeeSummary {
   employee_position?: { id: number; name: string } | null;
 }
 
+export interface AuthCapitalCompanySummary {
+  id: number;
+  company_id: number;
+  stakeholder_name: string;
+  company?: { id: number; name: string } | null;
+}
+
 export interface AuthUser {
   id: number;
   name: string;
-  email: string;
+  username?: string;
+  email: string | null;
   role?: string;
   roles?: string[];
   permissions?: string[];
   is_superadmin?: boolean;
+  allowed_company_ids?: number[] | null;
   employee?: AuthEmployeeSummary | null;
+  capital_companies?: AuthCapitalCompanySummary[];
   email_verified_at?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -47,6 +57,8 @@ export interface RoleRecord {
   id: number;
   name: string;
   guard_name: string;
+  all_companies?: boolean;
+  company_ids?: number[];
   permissions?: string[];
   users_count?: number;
   created_at?: string;
@@ -56,6 +68,7 @@ export interface RoleRecord {
 export interface RolePayload {
   name: string;
   permissions: string[];
+  company_ids?: number[];
 }
 
 export interface RolesListResponse {
@@ -72,7 +85,8 @@ export interface RolesListResponse {
 
 export interface ChoUserPayload {
   name: string;
-  email: string;
+  username?: string;
+  email?: string | null;
   roles: string[];
   password?: string;
 }
@@ -1655,6 +1669,7 @@ export interface PaymentPacket {
   default_package_id: number;
   expedition_id?: number | null;
   payment_type: PaymentType;
+  is_reorder?: boolean;
   nik: string;
   name: string;
   jenis_kelamin: 'Laki-laki' | 'Perempuan' | (string & {});
@@ -1689,6 +1704,7 @@ export interface PaymentPacketPayload {
   default_package_id: number;
   expedition_id?: number | null;
   payment_type: PaymentType;
+  is_reorder?: boolean;
   nik: string;
   name: string;
   jenis_kelamin: string;
@@ -1885,8 +1901,10 @@ interface ListRequestParams {
   include?: string;
   company_id?: number;
   employee_id?: number;
+  employee_name?: string;
   employee_team_id?: number;
   attendance_date?: string;
+  status?: string;
   company_owner_id?: number;
   owner_type?: 'company' | 'vendor';
   series?: number;
@@ -1935,11 +1953,17 @@ function buildListQuery(params?: ListRequestParams): string {
   if (params.employee_id !== undefined) {
     query.set('filter[employee_id]', String(params.employee_id));
   }
+  if (params.employee_name?.trim()) {
+    query.set('filter[employee_name]', params.employee_name.trim());
+  }
   if (params.employee_team_id !== undefined) {
     query.set('filter[employee_team_id]', String(params.employee_team_id));
   }
   if (params.attendance_date) {
     query.set('filter[attendance_date]', params.attendance_date);
+  }
+  if (params.status) {
+    query.set('filter[status]', params.status);
   }
   if (params.company_owner_id !== undefined) {
     query.set('filter[company_owner_id]', String(params.company_owner_id));
@@ -3982,6 +4006,16 @@ export async function fetchChoPermissions(): Promise<{
     '/v1/modules/cho/permissions',
     {},
     'Failed to fetch CHO permissions'
+  );
+}
+
+export async function fetchChoRoleCompanies(): Promise<{
+  data: Company[];
+}> {
+  return requestJson<{ data: Company[] }>(
+    '/v1/modules/cho/role-companies',
+    {},
+    'Failed to fetch role companies'
   );
 }
 

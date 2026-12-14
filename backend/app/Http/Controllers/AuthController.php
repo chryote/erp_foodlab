@@ -14,7 +14,7 @@ class AuthController extends Controller
     public function login(LoginRequest $request): JsonResponse
     {
         $user = $request->authenticate();
-        $user->loadMissing(['roles.permissions', 'permissions', 'employee.company', 'employee.employeePosition']);
+        $user->loadMissing(['roles.permissions', 'permissions', 'employee.company', 'employee.employeePosition', 'capitalCompanies.company']);
         $token = $user->createToken($request->string('device_name')->toString() ?: 'erp-web');
 
         return response()->json([
@@ -29,7 +29,7 @@ class AuthController extends Controller
     public function me(Request $request): JsonResponse
     {
         $user = $request->user();
-        $user->loadMissing(['roles.permissions', 'permissions', 'employee.company', 'employee.employeePosition']);
+        $user->loadMissing(['roles.permissions', 'permissions', 'employee.company', 'employee.employeePosition', 'capitalCompanies.company']);
 
         return (new UserResource($user))->response();
     }

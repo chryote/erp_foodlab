@@ -77,6 +77,7 @@ describe('PaymentPacket CMO module', function () {
                     'default_package_id',
                     'expedition_id',
                     'payment_type',
+                    'is_reorder',
                     'nik',
                     'name',
                     'jenis_kelamin',
@@ -109,7 +110,8 @@ describe('PaymentPacket CMO module', function () {
             ->assertJsonPath('data.wa_number', null)
             ->assertJsonPath('data.send_address', 'Jl. Merdeka No. 10 Bandung')
             ->assertJsonPath('data.latitude_longitude', '-6.917464, 107.619123')
-            ->assertJsonPath('data.payment_type', 'DP');
+            ->assertJsonPath('data.payment_type', 'DP')
+            ->assertJsonPath('data.is_reorder', false);
 
         expect(Cache::has(CmoService::CACHE_KEY))->toBeFalse();
 
@@ -184,6 +186,14 @@ describe('PaymentPacket CMO module', function () {
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $packetAlpha->id);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets?filter[is_reorder]=0')
+            ->assertOk()
+            ->assertJsonCount(3, 'data');
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets?filter[is_reorder]=1')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
 
         $this->getJson("/api/v1/modules/cmo/payment-packets?filter[provinsi_id]={$provinsi2->id}&filter[kabupaten_kota_id]={$kabupaten2->id}&filter[kecamatan_id]={$kecamatan2->id}&filter[kelurahan_id]={$kelurahan2->id}")
             ->assertOk()
@@ -280,8 +290,20 @@ describe('PaymentPacket CMO module', function () {
             ->assertJsonPath('data.name', 'Budi Revisi')
             ->assertJsonPath('data.wa_number', null)
             ->assertJsonPath('data.payment_type', 'Pelunasan')
+            ->assertJsonPath('data.is_reorder', false)
             ->assertJsonPath('data.default_package_id', $packageA->id)
             ->assertJsonPath('data.kelurahan_id', $kelurahan2->id);
+
+        // Partial PATCH updating is_reorder=true persists and survives subsequent PUT without is_reorder
+        $this->patchJson("/api/v1/modules/cmo/payment-packets/{$packetBudiId}", [
+            'is_reorder' => true,
+        ])->assertOk()
+            ->assertJsonPath('data.is_reorder', true);
+
+        $this->getJson('/api/v1/modules/cmo/payment-packets?filter[is_reorder]=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $packetBudiId);
 
         // Parent Expedition / DefaultPackage referenced by active PaymentPacket cannot be deleted
         $this->deleteJson("/api/v1/modules/cmo/expeditions/{$expeditionA->id}")
@@ -375,15 +397,16 @@ describe('PaymentPacket CMO module', function () {
             'company_owner_id' => null,
         ])->assertUnprocessable()->assertJsonValidationErrors(['company_owner_id']);
 
-        // Invalid payment_type, nik, jenis_kelamin, latitude_longitude fail with 422
+        // Invalid payment_type, is_reorder, nik, jenis_kelamin, latitude_longitude fail with 422
         $this->postJson('/api/v1/modules/cmo/payment-packets', [
             ...$basePayload,
             'payment_type' => 'Cicilan',
+            'is_reorder' => 'not-a-boolean',
             'nik' => '12345',
             'jenis_kelamin' => 'Other',
             'latitude_longitude' => 'invalid-coords',
         ])->assertUnprocessable()
-            ->assertJsonValidationErrors(['payment_type', 'nik', 'jenis_kelamin', 'latitude_longitude']);
+            ->assertJsonValidationErrors(['payment_type', 'is_reorder', 'nik', 'jenis_kelamin', 'latitude_longitude']);
 
         $this->postJson('/api/v1/modules/cmo/payment-packets', [
             ...$basePayload,
@@ -466,6 +489,7 @@ describe('PaymentPacket CMO module', function () {
                 'default_package_id',
                 'expedition_id',
                 'payment_type',
+                'is_reorder',
                 'nik',
                 'name',
                 'jenis_kelamin',
@@ -493,6 +517,7 @@ describe('PaymentPacket CMO module', function () {
             ->not->toHaveKey('contract');
 
         expect($unloaded['payment_type'])->toBe('DP');
+        expect($unloaded['is_reorder'])->toBeFalse();
 
         $packet->load(['companyOwner', 'defaultPackage', 'expedition', 'provinsi', 'kabupatenKota', 'kecamatan', 'kelurahan']);
         $loaded = (new PaymentPacketResource($packet))->resolve(Request::create('/'));

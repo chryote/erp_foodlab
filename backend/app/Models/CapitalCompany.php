@@ -15,6 +15,7 @@ class CapitalCompany extends Model
 
     protected $fillable = [
         'company_id',
+        'user_id',
         'stakeholder_name',
         'capital',
     ];
@@ -25,11 +26,17 @@ class CapitalCompany extends Model
 
     protected $casts = [
         'company_id' => 'integer',
+        'user_id' => 'integer',
         'capital' => 'float',
     ];
 
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
     }
 }

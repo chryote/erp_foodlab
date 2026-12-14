@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Enums\MenuPermission;
 use App\Models\User;
+use App\Support\UserAuthzCache;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -22,6 +23,9 @@ class UserResource extends JsonResource
             : $this->getRoleNames()->map(static fn ($name): string => (string) $name)->values()->all();
 
         $isSuperAdmin = in_array(User::SUPERADMIN_ROLE, $roles, true);
+        $allowedCompanyIds = $isSuperAdmin
+            ? null
+            : UserAuthzCache::resolve($this->resource)['allowed_company_ids'];
 
         if ($isSuperAdmin) {
             $permissions = MenuPermission::values();
@@ -50,10 +54,12 @@ class UserResource extends JsonResource
         return [
             'id' => (int) $this->id,
             'name' => $this->name,
+            'username' => $this->username,
             'email' => $this->email,
             'roles' => $roles,
             'permissions' => $permissions,
             'is_superadmin' => $isSuperAdmin,
+            'allowed_company_ids' => $allowedCompanyIds,
             'employee' => $this->whenLoaded('employee', function ($employee): ?array {
                 if ($employee === null) {
                     return null;
@@ -78,6 +84,24 @@ class UserResource extends JsonResource
                         ]
                         : null,
                 ];
+            }),
+            'capital_companies' => $this->whenLoaded('capitalCompanies', function ($capitalCompanies): array {
+                return $capitalCompanies
+                    ->map(static function ($capital): array {
+                        return [
+                            'id' => (int) $capital->id,
+                            'company_id' => (int) $capital->company_id,
+                            'stakeholder_name' => $capital->stakeholder_name,
+                            'company' => $capital->relationLoaded('company') && $capital->company !== null
+                                ? [
+                                    'id' => (int) $capital->company->id,
+                                    'name' => $capital->company->name,
+                                ]
+                                : null,
+                        ];
+                    })
+                    ->values()
+                    ->all();
             }),
             'email_verified_at' => $this->email_verified_at?->toISOString(),
             'created_at' => $this->created_at?->toISOString(),

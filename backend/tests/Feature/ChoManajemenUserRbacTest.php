@@ -269,4 +269,242 @@ describe('Spatie Permission & CHO Manajemen User RBAC', function () {
 
         expect($admin->fresh()->getRoleNames()->all())->toBe(['staff']);
     });
+
+    it('auto-generates unique first-word usernames, allows editing username and optional email, and syncs Pemegang Saham credentials', function () {
+        actingAsErpUser();
+
+        // Auto-generates first-word lowercase username when omitted, and increments suffix on collision
+        $user1 = $this->postJson('/api/v1/modules/cho/users', [
+            'name' => 'Budi Santoso',
+            'email' => null,
+            'roles' => ['staff'],
+        ])->assertCreated()
+            ->assertJsonPath('data.username', 'budi')
+            ->assertJsonPath('data.email', null);
+
+        $user2 = $this->postJson('/api/v1/modules/cho/users', [
+            'name' => 'Budi Hartono',
+            'roles' => ['staff'],
+        ])->assertCreated()
+            ->assertJsonPath('data.username', 'budi2');
+
+        $user2Id = (int) $user2->json('data.id');
+
+        // Rejects duplicate username (case-insensitive) and whitespace
+        $this->putJson("/api/v1/modules/cho/users/{$user2Id}", [
+            'name' => 'Budi Hartono',
+            'username' => 'BUDI',
+            'roles' => ['staff'],
+        ])->assertUnprocessable()->assertJsonValidationErrors(['username']);
+
+        $this->putJson("/api/v1/modules/cho/users/{$user2Id}", [
+            'name' => 'Budi Hartono',
+            'username' => 'budi hartono',
+            'roles' => ['staff'],
+        ])->assertUnprocessable()->assertJsonValidationErrors(['username']);
+
+        // Allows editing username and email cleanly
+        $this->putJson("/api/v1/modules/cho/users/{$user2Id}", [
+            'name' => 'Budi Hartono',
+            'username' => 'budih',
+            'email' => 'budih@foodlab.test',
+            'roles' => ['cfo'],
+        ])->assertOk()
+            ->assertJsonPath('data.username', 'budih')
+            ->assertJsonPath('data.email', 'budih@foodlab.test');
+
+        // Searchable by username
+        $this->getJson('/api/v1/modules/cho/users?search=budih')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $user2Id);
+
+        // Creating Pemegang Saham in CFO generates User with username, default password 123456789, and staff role
+        $companyA = Company::factory()->create(['name' => 'PT. Slaras Nusa Foodlab']);
+        $companyB = Company::factory()->create(['name' => 'PT. Foodlab Dua']);
+
+        $cap1 = $this->postJson('/api/v1/modules/cfo/capital-companies', [
+            'company_id' => $companyA->id,
+            'stakeholder_name' => 'Rian Pratama',
+            'capital' => 250000000,
+        ])->assertCreated();
+
+        $stakeholderUserId = (int) $cap1->json('data.user_id');
+        expect($stakeholderUserId)->toBeGreaterThan(0);
+
+        $stakeholderUser = User::query()->findOrFail($stakeholderUserId);
+        expect($stakeholderUser->username)->toBe('rian')
+            ->and($stakeholderUser->email)->toBeNull()
+            ->and(Hash::check('123456789', $stakeholderUser->password))->toBeTrue()
+            ->and($stakeholderUser->hasRole('staff'))->toBeTrue();
+
+        // Adding same stakeholder_name in another company shares the same User account
+        $cap2 = $this->postJson('/api/v1/modules/cfo/capital-companies', [
+            'company_id' => $companyB->id,
+            'stakeholder_name' => 'Rian Pratama',
+            'capital' => 100000000,
+        ])->assertCreated();
+
+        expect((int) $cap2->json('data.user_id'))->toBe($stakeholderUserId);
+
+        // Pemegang Saham can log in via username + default password 123456789
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'rian',
+            'password' => '123456789',
+        ])->assertOk()
+            ->assertJsonPath('data.user.id', $stakeholderUserId)
+            ->assertJsonPath('data.user.username', 'rian');
+
+        // Pemegang Saham account can be edited through Manajemen User (CHO)
+        actingAsErpUser();
+        $this->putJson("/api/v1/modules/cho/users/{$stakeholderUserId}", [
+            'name' => 'Rian Pratama',
+            'username' => 'rian.owner',
+            'email' => 'rian@foodlab.test',
+            'roles' => ['staff', 'cfo'],
+        ])->assertOk()
+            ->assertJsonPath('data.username', 'rian.owner')
+            ->assertJsonPath('data.email', 'rian@foodlab.test');
+
+        // Cannot delete user while still linked to an active Pemegang Saham
+        $this->deleteJson("/api/v1/modules/cho/users/{$stakeholderUserId}")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['user']);
+
+        // Soft-deleting all active Pemegang Saham records blocks login for that stakeholder
+        $this->deleteJson('/api/v1/modules/cfo/capital-companies/'.$cap1->json('data.id'))->assertOk();
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'rian.owner',
+            'password' => '123456789',
+        ])->assertOk();
+
+        $this->deleteJson('/api/v1/modules/cfo/capital-companies/'.$cap2->json('data.id'))->assertOk();
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'rian.owner',
+            'password' => '123456789',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['email']);
+    });
+
+    it('restricts company list and active company switching by role company_ids while superadmin retains full access', function () {
+        $companyA = Company::factory()->create(['name' => 'PT. FoodLab Alpha', 'series' => 1]);
+        $companyB = Company::factory()->create(['name' => 'PT. FoodLab Beta', 'series' => 1]);
+        $companyC = Company::factory()->create(['name' => 'PT. FoodLab Gamma', 'series' => 2]);
+
+        $superadmin = actingAsErpUser();
+
+        // Superadmin sees all companies and has allowed_company_ids = null
+        $this->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.is_superadmin', true)
+            ->assertJsonPath('data.allowed_company_ids', null);
+        $this->getJson('/api/v1/modules/cfo/companies')->assertOk()->assertJsonCount(3, 'data');
+        $this->getJson('/api/v1/modules/cho/role-companies')->assertOk()->assertJsonCount(3, 'data');
+
+        // Create two roles with distinct company privileges
+        $roleAlphaRes = $this->postJson('/api/v1/modules/cho/roles', [
+            'name' => 'branch_alpha',
+            'permissions' => [MenuPermission::CFO_VIEW_OPERASIONAL->value],
+            'company_ids' => [$companyA->id],
+        ])->assertCreated()
+            ->assertJsonPath('data.all_companies', false)
+            ->assertJsonPath('data.company_ids', [$companyA->id]);
+
+        $roleAlphaId = (int) $roleAlphaRes->json('data.id');
+
+        $this->postJson('/api/v1/modules/cho/roles', [
+            'name' => 'branch_gamma',
+            'permissions' => [MenuPermission::CFO_VIEW_ASET->value],
+            'company_ids' => [$companyC->id],
+        ])->assertCreated()
+            ->assertJsonPath('data.company_ids', [$companyC->id]);
+
+        $this->postJson('/api/v1/modules/cho/roles', [
+            'name' => 'no_company_role',
+            'permissions' => [MenuPermission::CFO_VIEW_OPERASIONAL->value],
+            'company_ids' => [],
+        ])->assertCreated()
+            ->assertJsonPath('data.company_ids', []);
+
+        // User with no_company_role sees 0 companies and is blocked from switching
+        $emptyUser = User::factory()->create(['name' => 'No Company User']);
+        $emptyUser->assignRole('no_company_role');
+        Sanctum::actingAs($emptyUser);
+
+        $this->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.allowed_company_ids', []);
+        $this->getJson('/api/v1/modules/cfo/companies')->assertOk()->assertJsonCount(0, 'data');
+        $this->postJson('/api/v1/active-company', ['company_id' => $companyA->id])->assertForbidden();
+
+        // User with branch_alpha only sees companyA and can only switch to companyA
+        $alphaUser = User::factory()->create([
+            'name' => 'Alpha User',
+            'username' => 'alphauser',
+            'password' => Hash::make('123456789'),
+        ]);
+        $alphaUser->assignRole('branch_alpha');
+
+        // Warm company cache as superadmin first to ensure filtered cache returns only allowed companies
+        Sanctum::actingAs($superadmin);
+        $this->getJson('/api/v1/modules/cfo/companies')->assertOk()->assertJsonCount(3, 'data');
+
+        Sanctum::actingAs($alphaUser);
+        $this->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.allowed_company_ids', [$companyA->id]);
+
+        $this->getJson('/api/v1/modules/cfo/companies')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $companyA->id);
+
+        $this->getJson('/api/v1/modules/cfo/companies?page=1&per_page=10')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.total', 1);
+
+        $this->postJson('/api/v1/active-company', ['company_id' => $companyA->id])->assertOk();
+        $this->postJson('/api/v1/active-company', ['company_id' => $companyB->id])->assertForbidden();
+
+        $this->withHeader('X-Active-Company-Id', (string) $companyA->id)
+            ->getJson('/api/v1/modules/cfo/expense-items')
+            ->assertOk();
+
+        $this->withHeader('X-Active-Company-Id', (string) $companyB->id)
+            ->getJson('/api/v1/modules/cfo/expense-items')
+            ->assertForbidden();
+
+        // Updating role company_ids immediately updates UserAuthzCache
+        Sanctum::actingAs($superadmin);
+        $this->putJson("/api/v1/modules/cho/roles/{$roleAlphaId}", [
+            'name' => 'branch_alpha',
+            'permissions' => [MenuPermission::CFO_VIEW_OPERASIONAL->value],
+            'company_ids' => [$companyB->id],
+        ])->assertOk()
+            ->assertJsonPath('data.company_ids', [$companyB->id]);
+
+        Sanctum::actingAs($alphaUser->fresh());
+        $this->getJson('/api/v1/modules/cfo/companies')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $companyB->id);
+        $this->postJson('/api/v1/active-company', ['company_id' => $companyA->id])->assertForbidden();
+        $this->postJson('/api/v1/active-company', ['company_id' => $companyB->id])->assertOk();
+
+        // Assigning multiple roles grants the union of their allowed companies
+        $alphaUser->assignRole('branch_gamma');
+        Sanctum::actingAs($superadmin);
+        $this->putJson("/api/v1/modules/cho/users/{$alphaUser->id}", [
+            'name' => 'Alpha User',
+            'username' => 'alphauser',
+            'roles' => ['branch_alpha', 'branch_gamma'],
+        ])->assertOk();
+
+        Sanctum::actingAs($alphaUser->fresh());
+        $this->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.allowed_company_ids', [$companyB->id, $companyC->id]);
+        $this->getJson('/api/v1/modules/cfo/companies')->assertOk()->assertJsonCount(2, 'data');
+    });
 });

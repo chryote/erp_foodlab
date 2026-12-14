@@ -222,6 +222,12 @@ class PaymentPacketService
                 AllowedFilter::exact('default_package_id'),
                 AllowedFilter::exact('expedition_id'),
                 AllowedFilter::exact('payment_type'),
+                AllowedFilter::callback('is_reorder', function (Builder $query, mixed $value): void {
+                    $parsed = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                    if ($parsed !== null) {
+                        $query->where('is_reorder', $parsed);
+                    }
+                }),
                 AllowedFilter::exact('provinsi_id'),
                 AllowedFilter::exact('kabupaten_kota_id'),
                 AllowedFilter::exact('kecamatan_id'),
@@ -337,6 +343,10 @@ class PaymentPacketService
             $attributes['expedition_id'] = $attributes['expedition_id'] !== null
                 ? (int) $attributes['expedition_id']
                 : null;
+        }
+
+        if (array_key_exists('is_reorder', $attributes)) {
+            $attributes['is_reorder'] = filter_var($attributes['is_reorder'], FILTER_VALIDATE_BOOLEAN);
         }
 
         return $attributes;

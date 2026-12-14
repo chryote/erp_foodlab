@@ -7,14 +7,14 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import App from '../App';
-import * as apiClient from '../api/client';
-import { clearActiveCompanyId } from '../lib/activeCompanyStorage';
-import { DEFAULT_CDO_MODULE } from '../modules/CDO/CdoModuleCard';
-import { DEFAULT_CFO_MODULE } from '../modules/CFO/CfoModuleCard';
-import { DEFAULT_CHO_MODULE } from '../modules/CHO/ChoModuleCard';
-import { DEFAULT_CMO_MODULE } from '../modules/CMO/CmoModuleCard';
-import { DEFAULT_CPO_MODULE } from '../modules/CPO/CpoModuleCard';
+import App from '@/App';
+import * as apiClient from '@/api/client';
+import { clearActiveCompanyId } from '@/lib/activeCompanyStorage';
+import { DEFAULT_CDO_MODULE } from '@/modules/CDO/CdoModuleCard';
+import { DEFAULT_CFO_MODULE } from '@/modules/CFO/CfoModuleCard';
+import { DEFAULT_CHO_MODULE } from '@/modules/CHO/ChoModuleCard';
+import { DEFAULT_CMO_MODULE } from '@/modules/CMO/CmoModuleCard';
+import { DEFAULT_CPO_MODULE } from '@/modules/CPO/CpoModuleCard';
 
 vi.mock('../api/client');
 
@@ -254,7 +254,7 @@ describe('CHO Input Penggajian flow: Input Payroll', () => {
     // Select company 1 -> CHO (SDM) -> Input Penggajian -> Input Payroll
     await waitFor(() => {
       expect(screen.getByTestId('company-tab-1')).toBeInTheDocument();
-    });
+    }, { timeout: 5000 });
     fireEvent.click(screen.getByTestId('company-tab-1'));
     fireEvent.click(screen.getByTestId('module-card-CHO'));
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { logout as logoutRequest } from '@/api/client';
 import {
@@ -11,12 +11,28 @@ import {
 } from '@/lib/authStorage';
 import { createAppQueryClient } from '@/lib/cfoResources';
 import { Route, Routes, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import AttendanceScannerPage from './pages/AttendanceScannerPage';
-import DashboardFlowSimulator from './pages/DashboardFlowSimulator';
-import Dashboard from './pages/Dashboard';
-import PageNotFound from './pages/PageNotFound';
-import { LoginPage } from './pages/LoginPage';
-import { PublicContractSignPage } from './pages/PublicContractSignPage';
+import { PageSkeleton } from '@/components/PageSkeleton';
+
+const AttendanceScannerPage = lazy(() => import('@/pages/AttendanceScannerPage'));
+const DashboardFlowSimulator = lazy(() => import('@/pages/DashboardFlowSimulator'));
+const Dashboard = lazy(() => import('@/pages/Dashboard'));
+const PageNotFound = lazy(() => import('@/pages/PageNotFound'));
+const LoginPage = lazy(() =>
+  import('@/pages/LoginPage').then((module) => ({ default: module.LoginPage }))
+);
+const PublicContractSignPage = lazy(() =>
+  import('@/pages/PublicContractSignPage').then((module) => ({
+    default: module.PublicContractSignPage,
+  }))
+);
+
+const dashboardModuleCodes = ['cdo', 'cfo', 'cho', 'cmo', 'cpo'] as const;
+
+const withPageSuspense = (page: React.ReactNode, routeKey?: string) => (
+  <Suspense key={routeKey} fallback={<PageSkeleton />}>
+    {page}
+  </Suspense>
+);
 
 export interface AppProps {
   queryClient?: QueryClient;
@@ -86,27 +102,29 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
       <QueryClientProvider client={client}>
         <Routes>
           <Route path="/" element={<Navigate to="/login" replace />} />
-          <Route path="/login" element={<LoginPage onAuthenticated={handleAuthenticated} />} />
+          <Route
+            path="/login"
+            element={withPageSuspense(
+              <LoginPage onAuthenticated={handleAuthenticated} />
+            )}
+          />
           <Route
             path="/dashboard"
             element={<Navigate to="/login" state={{ from: '/dashboard' }} replace />}
           />
-          <Route
-            path="/dashboard/company/:companyId/menu/*"
-            element={
-              <Navigate
-                to="/login"
-                state={{ from: '/dashboard' }}
-                replace
-              />
-            }
-          />
+          {dashboardModuleCodes.map((moduleCode) => (
+            <Route
+              key={moduleCode}
+              path={`/${moduleCode}/:companyId/:pageSlug`}
+              element={<Navigate to="/login" state={{ from: pathname }} replace />}
+            />
+          ))}
           <Route
             path="/dashboard/admin/*"
             element={
               <Navigate
                 to="/login"
-                state={{ from: '/dashboard/admin/master-modal' }}
+                state={{ from: pathname }}
                 replace
               />
             }
@@ -125,9 +143,9 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
           />
           <Route
             path="/contracts/:contractId/sign"
-            element={<PublicContractSignPage />}
+            element={withPageSuspense(<PublicContractSignPage />, pathname)}
           />
-          <Route path="/404" element={<PageNotFound />} />
+          <Route path="/404" element={withPageSuspense(<PageNotFound />)} />
           <Route path="*" element={<Navigate to="/404" replace />} />
         </Routes>
       </QueryClientProvider>
@@ -144,7 +162,7 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
               developmentMode ? (
                 <Navigate to="/dashboard-flow-simulator" replace />
               ) : (
-                <Dashboard onLogout={handleLogout} />
+                withPageSuspense(<Dashboard onLogout={handleLogout} />, pathname)
               )
             }
           />
@@ -155,37 +173,58 @@ export const App: React.FC<AppProps> = ({ queryClient: providedClient }) => {
               developmentMode ? (
                 <Navigate to="/dashboard-flow-simulator" replace />
               ) : (
-                <Dashboard onLogout={handleLogout} />
+                withPageSuspense(<Dashboard onLogout={handleLogout} />, pathname)
               )
             }
           />
-          <Route
-            path="/dashboard/company/:companyId/menu/*"
-            element={
-              developmentMode ? (
-                <Navigate to="/dashboard-flow-simulator" replace />
-              ) : (
-                <Dashboard onLogout={handleLogout} />
-              )
-            }
-          />
+          {dashboardModuleCodes.map((moduleCode) => (
+            <Route
+              key={moduleCode}
+              path={`/${moduleCode}/:companyId/:pageSlug`}
+              element={
+                developmentMode ? (
+                  <Navigate to="/dashboard-flow-simulator" replace />
+                ) : (
+                  withPageSuspense(<Dashboard onLogout={handleLogout} />, pathname)
+                )
+              }
+            />
+          ))}
           <Route
             path="/dashboard/admin/*"
             element={
               developmentMode ? (
                 <Navigate to="/dashboard-flow-simulator" replace />
               ) : (
-                <Dashboard onLogout={handleLogout} />
+                withPageSuspense(<Dashboard onLogout={handleLogout} />, pathname)
               )
             }
           />
-          <Route path="/dashboard-flow-simulator" element={<DashboardFlowSimulator onLogout={handleLogout} />} />
-          <Route path="/attendance" element={<AttendanceScannerPage />} />
+          <Route
+            path="/dashboard-flow-simulator"
+            element={withPageSuspense(
+              <DashboardFlowSimulator onLogout={handleLogout} />,
+              pathname
+            )}
+          />
+          <Route
+            path="/attendance"
+            element={
+              developmentMode ? (
+                withPageSuspense(<AttendanceScannerPage />)
+              ) : (
+                withPageSuspense(
+                  <Dashboard onLogout={handleLogout} />,
+                  pathname
+                )
+              )
+            }
+          />
           <Route
             path="/contracts/:contractId/sign"
-            element={<PublicContractSignPage />}
+            element={withPageSuspense(<PublicContractSignPage />, pathname)}
           />
-          <Route path="/404" element={<PageNotFound />} />
+          <Route path="/404" element={withPageSuspense(<PageNotFound />)} />
           <Route path="*" element={<Navigate to="/404" />} />
         </Routes>
       </QueryClientProvider>

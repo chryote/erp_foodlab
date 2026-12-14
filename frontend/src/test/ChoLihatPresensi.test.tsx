@@ -9,13 +9,13 @@ import {
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as apiClient from '../api/client';
-import { getDashboardMenuPage } from '../pages/menuPages';
+import * as apiClient from '@/api/client';
+import ChoLihatPresensiPage from '@/modules/CHO/pages/view_presensi';
 
 vi.mock('../api/client');
 
 const route =
-  '/dashboard/company/1/menu/CHO/INPUT_PRESENSI/lihat-presensi';
+  '/cho/1/view_presensi';
 const companies: apiClient.Company[] = [
   { id: 1, name: 'PT Slaras Nusa Foodlab', series: 1 },
 ];
@@ -56,18 +56,14 @@ function renderPage() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  const MenuPage = getDashboardMenuPage(route);
-  if (!MenuPage) {
-    throw new Error('Lihat Presensi route did not resolve to a page.');
-  }
 
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[route]}>
         <Routes>
           <Route
-            path="/dashboard/company/:companyId/menu/CHO/INPUT_PRESENSI/lihat-presensi"
-            element={<MenuPage />}
+            path="/cho/:companyId/view_presensi"
+            element={<ChoLihatPresensiPage />}
           />
         </Routes>
       </MemoryRouter>
@@ -143,7 +139,7 @@ describe('CHO Lihat Presensi page', () => {
     vi.unstubAllGlobals();
   });
 
-  it('resolves the route, renders the monthly attendance matrix, and lazy-loads more rows', async () => {
+  it('renders the monthly attendance matrix and lazy-loads more rows', async () => {
     renderPage();
 
     expect(await screen.findByTestId('cho-presensi-view')).toBeInTheDocument();
@@ -286,7 +282,7 @@ describe('CHO Lihat Presensi page', () => {
     );
     expect(columnToggle).toHaveClass('xl:hidden');
     expect(
-      screen.getByTestId('presensi-employee-row-101').querySelector('th')
+      (await screen.findByTestId('presensi-employee-row-101')).querySelector('th')
     ).toHaveClass('max-w-[120px]');
     expect(
       screen.getByTestId('presensi-employee-name-101').parentElement

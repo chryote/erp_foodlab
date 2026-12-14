@@ -10,8 +10,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/api/client';
 import type { CompanyAsset } from '@/api/client';
-import CfoMasterAsetPage from '@/pages/menu/CFO/INPUT_ASET/master-aset';
-import CfoViewAsetPage from '@/pages/menu/CFO/INPUT_ASET/view-aset';
+import CfoMasterAsetPage from '@/modules/CFO/pages/master_aset';
+import CfoViewAsetPage from '@/modules/CFO/pages/view_aset';
 
 vi.mock('@/api/client');
 

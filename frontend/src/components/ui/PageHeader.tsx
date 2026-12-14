@@ -9,6 +9,7 @@ export interface PageHeaderProps {
   subtitle?: string;
   actions?: React.ReactNode;
   companies?: Company[];
+  hideCompanyTabs?: boolean;
   selectedSeries?: number;
   selectedCompanyId?: number | null;
   onSelectSeries?: (series: number) => void;
@@ -21,6 +22,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   subtitle,
   actions,
   companies,
+  hideCompanyTabs = false,
   selectedSeries: controlledSeries,
   selectedCompanyId: controlledCompanyId,
   onSelectSeries,
@@ -130,6 +132,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
         </div>
       </div>
 
+      {!hideCompanyTabs && (
       <div data-testid="header-tiered-tabs" className="mt-3 flex flex-col">
         {/* Primary Tabs: Seri 1, Seri 2, Seri 3, ... */}
         <div
@@ -191,6 +194,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
           })}
         </div>
       </div>
+      )}
 
       {subtitle && (
         <p className="mt-2 text-sm text-muted-foreground">{subtitle}</p>

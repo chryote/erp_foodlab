@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/api/client';
-import CfoViewModalPage from '@/pages/menu/CFO/INPUT_MODAL/view-modal';
+import CfoViewModalPage from '@/modules/CFO/pages/daftar_kapital_perusahaan';
 
 vi.mock('@/api/client');
 

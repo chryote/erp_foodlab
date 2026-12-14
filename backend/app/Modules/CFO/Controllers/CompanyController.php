@@ -36,7 +36,7 @@ class CompanyController extends Controller implements HasMiddleware
     {
         return $this->respondWithList(
             CompanyResource::class,
-            $this->companyService->list($request),
+            $this->companyService->list($request, $request->user()),
             ['cache_key' => CompanyService::CACHE_KEY_LIST]
         );
     }
@@ -50,8 +50,10 @@ class CompanyController extends Controller implements HasMiddleware
             ->setStatusCode(201);
     }
 
-    public function show(Company $company): JsonResponse
+    public function show(Request $request, Company $company): JsonResponse
     {
+        $this->companyService->assertCompanyAccessible($request->user(), $company);
+
         return (new CompanyResource($company))->response();
     }
 

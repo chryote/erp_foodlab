@@ -2,9 +2,11 @@
 
 namespace App\Modules\CHO\Actions;
 
+use App\Models\CapitalCompany;
 use App\Models\Employee;
 use App\Models\User;
 use App\Support\UserAuthzCache;
+use App\Support\UsernameGenerator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -44,13 +46,22 @@ class SyncEmployeeUserAction
                 ->sharedLock()
                 ->exists();
 
-            if ($activeEmployeeExists || $existingUser->hasRole(User::SUPERADMIN_ROLE)) {
+            $activeStakeholderExists = CapitalCompany::query()
+                ->whereNull('deleted_at')
+                ->where('user_id', $existingUser->getKey())
+                ->sharedLock()
+                ->exists();
+
+            if ($activeEmployeeExists || $activeStakeholderExists || $existingUser->hasRole(User::SUPERADMIN_ROLE)) {
                 throw ValidationException::withMessages([
                     'email' => ['Email sudah digunakan oleh akun pengguna aktif lain.'],
                 ]);
             }
 
             $existingUser->name = $name;
+            if (trim((string) $existingUser->username) === '') {
+                $existingUser->username = UsernameGenerator::generateUnique($name, (int) $existingUser->getKey(), sharedLock: true);
+            }
             $existingUser->email = $email;
             $existingUser->password = Hash::make(User::DEFAULT_EMPLOYEE_PASSWORD);
             $existingUser->email_verified_at ??= now();
@@ -60,6 +71,7 @@ class SyncEmployeeUserAction
         } else {
             $user = User::query()->create([
                 'name' => $name,
+                'username' => UsernameGenerator::generateUnique($name, sharedLock: true),
                 'email' => $email,
                 'password' => Hash::make(User::DEFAULT_EMPLOYEE_PASSWORD),
                 'email_verified_at' => now(),
@@ -123,6 +135,10 @@ class SyncEmployeeUserAction
 
         if ($name !== '' && $user->name !== $name) {
             $user->name = $name;
+        }
+
+        if (trim((string) $user->username) === '' && $name !== '') {
+            $user->username = UsernameGenerator::generateUnique($name, (int) $user->getKey(), sharedLock: true);
         }
 
         if ($user->isDirty()) {

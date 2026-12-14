@@ -5,7 +5,7 @@ import {
   ShadcnCardDescription,
   ShadcnCardHeader,
   ShadcnCardTitle,
-} from './shadcn/card';
+} from '@/components/ui/shadcn/card';
 
 export interface CardProps extends React.HTMLAttributes<HTMLElement> {
   as?: 'section' | 'div' | 'article';

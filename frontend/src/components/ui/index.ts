@@ -9,4 +9,4 @@ export * from './ModuleLauncherCard';
 export * from './PageHeader';
 export * from './Pagination';
 export * from './ThemeToggle';
-export * from './shadcn';
+export * from '@/components/ui/shadcn';

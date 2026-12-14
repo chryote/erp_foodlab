@@ -97,6 +97,7 @@ class SavePaymentPacketRequest extends FormRequest
                 Rule::exists('expeditions', 'id')->whereNull('deleted_at'),
             ],
             'payment_type' => [...$presence, Rule::enum(PaymentType::class)],
+            'is_reorder' => ['sometimes', 'boolean'],
             'nik' => [...$presence, 'string', 'digits:16'],
             'name' => [...$presence, 'string', 'max:150'],
             'jenis_kelamin' => [...$presence, 'string', Rule::in(['Laki-laki', 'Perempuan'])],
@@ -296,6 +297,12 @@ class SavePaymentPacketRequest extends FormRequest
             $validated['expedition_id'] = $validated['expedition_id'] !== null
                 ? (int) $validated['expedition_id']
                 : null;
+        }
+
+        if (array_key_exists('is_reorder', $validated)) {
+            $validated['is_reorder'] = filter_var($validated['is_reorder'], FILTER_VALIDATE_BOOLEAN);
+        } elseif ($this->isMethod('POST')) {
+            $validated['is_reorder'] = false;
         }
 
         foreach (['nik', 'name', 'jenis_kelamin', 'phone_number', 'send_address'] as $textField) {

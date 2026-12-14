@@ -318,13 +318,14 @@ function getErrorMessage(err: unknown, fallback: string): string | null {
   return getApiErrorMessage(err, fallback);
 }
 
-export function useErpModulesQuery() {
+export function useErpModulesQuery(enabled = true) {
   const query = useQuery<ErpModuleOverview[]>({
     queryKey: cfoQueryKeys.modules,
     queryFn: async () => {
       const res = await fetchErpModules();
       return res?.data ?? [];
     },
+    enabled,
   });
 
   const modulesMap = useMemo(() => {
@@ -358,6 +359,23 @@ export function useCfoEnumsResource(enabled = true) {
     enums: enumsQuery.data ?? DEFAULT_CFO_ENUMS,
     loading: enumsQuery.isLoading,
     refetch: enumsQuery.refetch,
+  };
+}
+
+export function useCompaniesQuery(enabled = true) {
+  const companiesQuery = useQuery<Company[]>({
+    queryKey: cfoQueryKeys.companies,
+    queryFn: async () => {
+      const response = await fetchCompanies();
+      return response.data;
+    },
+    enabled,
+  });
+
+  return {
+    companies: companiesQuery.data ?? [],
+    loading: companiesQuery.isLoading,
+    error: getErrorMessage(companiesQuery.error, 'Gagal memuat data perusahaan.'),
   };
 }
 
@@ -416,6 +434,9 @@ export function useCompanyCrudResource(enabled = true) {
         queryKey: cfoQueryKeys.capitalCompanies,
       });
       void queryClient.invalidateQueries({
+        queryKey: ['cho', 'users'],
+      });
+      void queryClient.invalidateQueries({
         queryKey: cfoQueryKeys.expenseCategories,
       });
       void queryClient.invalidateQueries({
@@ -442,6 +463,9 @@ export function useCompanyCrudResource(enabled = true) {
       void queryClient.invalidateQueries({ queryKey: cfoQueryKeys.companies });
       void queryClient.invalidateQueries({
         queryKey: cfoQueryKeys.capitalCompanies,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['cho', 'users'],
       });
       void queryClient.invalidateQueries({
         queryKey: cfoQueryKeys.expenseCategories,
@@ -600,6 +624,9 @@ export function useStakeholderCrudResource(
       void queryClient.invalidateQueries({
         queryKey: cfoQueryKeys.capitalCompanies,
       });
+      void queryClient.invalidateQueries({
+        queryKey: ['cho', 'users'],
+      });
     },
   });
 
@@ -626,6 +653,9 @@ export function useStakeholderCrudResource(
       void queryClient.invalidateQueries({
         queryKey: cfoQueryKeys.capitalCompanies,
       });
+      void queryClient.invalidateQueries({
+        queryKey: ['cho', 'users'],
+      });
     },
   });
 
@@ -641,6 +671,9 @@ export function useStakeholderCrudResource(
       );
       void queryClient.invalidateQueries({
         queryKey: cfoQueryKeys.capitalCompanies,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['cho', 'users'],
       });
     },
   });

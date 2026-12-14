@@ -27,7 +27,7 @@ import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import {
   WilayahCombobox,
   type WilayahOption,
-} from '@/pages/menu/CPO/MASTER_EKSPEDISI/WilayahCombobox';
+} from '@/modules/CPO/WilayahCombobox';
 
 export interface ExpeditionDeliveryFeeModalProps {
   expedition: Expedition | null;

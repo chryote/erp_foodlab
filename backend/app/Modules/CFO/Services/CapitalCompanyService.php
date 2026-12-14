@@ -4,6 +4,7 @@ namespace App\Modules\CFO\Services;
 
 use App\Models\CapitalCompany;
 use App\Models\Company;
+use App\Modules\CFO\Actions\SyncStakeholderUserAction;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
 use App\Support\WriteGuard;
@@ -25,6 +26,10 @@ class CapitalCompanyService
      * @var array<int, string>
      */
     private const RELATIONS = ['company'];
+
+    public function __construct(
+        protected SyncStakeholderUserAction $syncStakeholderUser,
+    ) {}
 
     /**
      * @return LengthAwarePaginator|Collection<int, CapitalCompany>
@@ -92,12 +97,17 @@ class CapitalCompanyService
                 'Pemegang saham dengan nama yang sama sudah terdaftar pada perusahaan ini.'
             );
 
+            $userId = $this->syncStakeholderUser->createForAttributes($attributes);
+            if ($userId !== null) {
+                $attributes['user_id'] = $userId;
+            }
+
             return CapitalCompany::query()->create($attributes);
         });
 
         Cache::forget(self::CACHE_KEY_LIST);
 
-        return $capitalCompany->load(self::RELATIONS);
+        return $capitalCompany->load([...self::RELATIONS, 'user']);
     }
 
     public function updateCapitalCompany(CapitalCompany $capitalCompany, array $attributes): CapitalCompany
@@ -108,6 +118,7 @@ class CapitalCompanyService
 
         $updated = DB::transaction(function () use ($capitalCompany, $attributes): CapitalCompany {
             $locked = CapitalCompany::query()->lockForUpdate()->findOrFail($capitalCompany->getKey());
+            $previousName = (string) $locked->stakeholder_name;
             $companyId = (int) ($attributes['company_id'] ?? $locked->company_id);
             $this->assertActiveCompany($companyId);
 
@@ -124,19 +135,28 @@ class CapitalCompanyService
 
             $locked->update($attributes);
 
+            if (array_key_exists('stakeholder_name', $attributes) || $locked->user_id === null) {
+                $this->syncStakeholderUser->syncForUpdatedStakeholder($locked, $previousName);
+            }
+
             return $locked;
         });
 
         Cache::forget(self::CACHE_KEY_LIST);
 
-        return $updated->refresh()->load(self::RELATIONS);
+        return $updated->refresh()->load([...self::RELATIONS, 'user']);
     }
 
     public function deleteCapitalCompany(CapitalCompany $capitalCompany): void
     {
         DB::transaction(function () use ($capitalCompany): void {
             $locked = CapitalCompany::query()->lockForUpdate()->findOrFail($capitalCompany->getKey());
+            $userId = $locked->user_id;
             $locked->delete();
+
+            if ($userId !== null) {
+                $this->syncStakeholderUser->revokeIfOrphaned((int) $userId);
+            }
         });
 
         Cache::forget(self::CACHE_KEY_LIST);
@@ -170,7 +190,7 @@ class CapitalCompanyService
                 }),
             ])
             ->allowedSorts(['id', 'stakeholder_name', 'capital', 'created_at', 'updated_at'])
-            ->allowedIncludes(self::RELATIONS)
+            ->allowedIncludes([...self::RELATIONS, 'user'])
             ->defaultSort('-id');
     }
 

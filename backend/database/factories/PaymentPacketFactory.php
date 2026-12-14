@@ -35,6 +35,7 @@ class PaymentPacketFactory extends Factory
                 'company_owner_id' => $attributes['company_owner_id'],
             ])->id,
             'payment_type' => $this->faker->randomElement(PaymentType::values()),
+            'is_reorder' => false,
             'nik' => sprintf('3273%012d', $seq),
             'name' => $this->faker->name(),
             'jenis_kelamin' => $this->faker->randomElement(['Laki-laki', 'Perempuan']),

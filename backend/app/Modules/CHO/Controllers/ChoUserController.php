@@ -58,7 +58,7 @@ class ChoUserController extends Controller implements HasMiddleware
     public function show(User $user): JsonResponse
     {
         return (new UserResource(
-            $user->load(['roles.permissions', 'permissions', 'employee.company', 'employee.employeePosition'])
+            $user->load(['roles.permissions', 'permissions', 'employee.company', 'employee.employeePosition', 'capitalCompanies.company'])
         ))->response();
     }
 

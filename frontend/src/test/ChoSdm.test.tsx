@@ -7,15 +7,15 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import App from '../App';
-import * as apiClient from '../api/client';
-import { clearActiveCompanyId, getActiveCompanyId } from '../lib/activeCompanyStorage';
-import { DEFAULT_CHO_ENUMS } from '../lib/choResources';
-import { DEFAULT_CDO_MODULE } from '../modules/CDO/CdoModuleCard';
-import { DEFAULT_CFO_MODULE } from '../modules/CFO/CfoModuleCard';
-import { DEFAULT_CHO_MODULE } from '../modules/CHO/ChoModuleCard';
-import { DEFAULT_CMO_MODULE } from '../modules/CMO/CmoModuleCard';
-import { DEFAULT_CPO_MODULE } from '../modules/CPO/CpoModuleCard';
+import App from '@/App';
+import * as apiClient from '@/api/client';
+import { clearActiveCompanyId, getActiveCompanyId } from '@/lib/activeCompanyStorage';
+import { DEFAULT_CHO_ENUMS } from '@/lib/choResources';
+import { DEFAULT_CDO_MODULE } from '@/modules/CDO/CdoModuleCard';
+import { DEFAULT_CFO_MODULE } from '@/modules/CFO/CfoModuleCard';
+import { DEFAULT_CHO_MODULE } from '@/modules/CHO/ChoModuleCard';
+import { DEFAULT_CMO_MODULE } from '@/modules/CMO/CmoModuleCard';
+import { DEFAULT_CPO_MODULE } from '@/modules/CPO/CpoModuleCard';
 
 vi.mock('../api/client');
 
@@ -321,7 +321,9 @@ describe('CHO (SDM) Input SDM flow: Master Karyawan, Input Karyawan, View Karyaw
     renderApp();
 
     // 1. Click secondary company tab -> updates activeCompanyStorage & calls syncActiveCompany
-    fireEvent.click(await screen.findByTestId('company-tab-1'));
+    fireEvent.click(
+      await screen.findByTestId('company-tab-1', {}, { timeout: 5000 })
+    );
     expect(getActiveCompanyId()).toBe(1);
     expect(apiClient.syncActiveCompany).toHaveBeenCalledWith(1);
 
@@ -859,7 +861,9 @@ describe('CHO (SDM) Input SDM flow: Master Karyawan, Input Karyawan, View Karyaw
 
     renderApp();
 
-    fireEvent.click(await screen.findByTestId('company-tab-1'));
+    fireEvent.click(
+      await screen.findByTestId('company-tab-1', {}, { timeout: 5000 })
+    );
     fireEvent.click(screen.getByTestId('module-card-CHO'));
     fireEvent.click(
       await screen.findByTestId('horizontal-menu-card-INPUT_SDM')
