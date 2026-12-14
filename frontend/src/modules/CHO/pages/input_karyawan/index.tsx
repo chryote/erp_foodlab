@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Eye, Maximize2, Pencil, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import type { Employee } from '@/api/client';
+import { formatDateValue } from '@/lib/dateFormat';
 import {
   Badge,
   Button,
@@ -58,6 +60,7 @@ export default function ChoInputKaryawanPage() {
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(
     null
   );
+  const [isAttendanceQrOpen, setIsAttendanceQrOpen] = useState(false);
   const [previewImage, setPreviewImage] = useState<{
     src: string;
     title: string;
@@ -337,7 +340,10 @@ export default function ChoInputKaryawanPage() {
         }
         testId="input-karyawan-detail-modal"
         maxWidthClass="max-w-4xl"
-        onClose={() => setSelectedEmployee(null)}
+        onClose={() => {
+          setSelectedEmployee(null);
+          setIsAttendanceQrOpen(false);
+        }}
       >
         {selectedEmployee && (
           <div className="flex flex-col gap-4 text-sm">
@@ -364,9 +370,8 @@ export default function ChoInputKaryawanPage() {
                 />
               </button>
             )}
-            <div className="grid gap-3 rounded-xl border border-border bg-muted/25 p-4">
+            <div className="grid gap-3">
               {[
-                ['Kode Absensi', selectedEmployee.employee_attendance_code],
                 [
                   'Absensi Payroll',
                   selectedEmployee.is_full_attendance
@@ -377,7 +382,10 @@ export default function ChoInputKaryawanPage() {
                 ['Nama Panggilan', selectedEmployee.nickname],
                 [
                   'Tempat, Tanggal Lahir',
-                  [selectedEmployee.birth_place, selectedEmployee.birth_date]
+                  [
+                    selectedEmployee.birth_place,
+                    formatDateValue(selectedEmployee.birth_date),
+                  ]
                     .filter(Boolean)
                     .join(', '),
                 ],
@@ -409,7 +417,22 @@ export default function ChoInputKaryawanPage() {
                 </div>
               ))}
             </div>
-            <section className="rounded-xl border border-border bg-muted/20 p-4">
+            <div className="grid gap-1 border-b border-border/60 pb-2 last:border-b-0 last:pb-0 sm:grid-cols-[180px_minmax(0,1fr)]">
+              <span className="text-xs font-medium text-muted-foreground">
+                Kode Presensi
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                className="w-fit"
+                disabled={!selectedEmployee.employee_attendance_code}
+                data-testid="input-karyawan-show-attendance-qr"
+                onClick={() => setIsAttendanceQrOpen(true)}
+              >
+                Tampilkan QR Presensi
+              </Button>
+            </div>
+            <section>
               <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 Dokumen Karyawan
               </h3>
@@ -459,6 +482,33 @@ export default function ChoInputKaryawanPage() {
                 </ul>
               )}
             </section>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={isAttendanceQrOpen && selectedEmployee !== null}
+        title={`QR Presensi ${selectedEmployee?.name ?? 'Karyawan'}`}
+        subtitle="Gunakan QR ini pada halaman presensi."
+        testId="input-karyawan-presence-qr-modal"
+        maxWidthClass="max-w-sm"
+        onClose={() => setIsAttendanceQrOpen(false)}
+      >
+        {selectedEmployee?.employee_attendance_code && (
+          <div className="flex flex-col items-center gap-4">
+            <div
+              data-testid="input-karyawan-presence-qr-box"
+              className="flex aspect-square items-center justify-center rounded-xl border border-border bg-white p-3"
+            >
+              <QRCodeSVG
+                data-testid="input-karyawan-presence-qr-code"
+                value={selectedEmployee.employee_attendance_code}
+                size={192}
+                level="M"
+                includeMargin={false}
+                title={`QR Presensi ${selectedEmployee.name}`}
+              />
+            </div>
           </div>
         )}
       </Modal>

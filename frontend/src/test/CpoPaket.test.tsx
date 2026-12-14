@@ -822,7 +822,7 @@ describe('CPO Input Paket flow: Master Paket (Paket & Paket Awal)', () => {
 
     fireEvent.click(screen.getByTestId('paket-awal-wizard-next-2'));
 
-    // Screen 3: input per-item price (used only for Ingredient.price) and Total Harga Paket Awal (DefaultPackage.price untouched) and Simpan
+    // Screen 3: input per-item price (used only for Ingredient.price) and Harga Paket Awal (DefaultPackage.price untouched) and Simpan
     expect(screen.getByTestId('paket-awal-wizard-step-3')).toBeInTheDocument();
     expect(
       within(screen.getByTestId('wizard-price-row-0')).queryByText(/Qty:/)

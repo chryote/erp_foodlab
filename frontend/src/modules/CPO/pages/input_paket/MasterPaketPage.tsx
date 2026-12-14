@@ -763,7 +763,7 @@ export function MasterPaketPageContent({
                       <DecimalInput
                         id="cpo-package-total-price"
                         data-testid="cpo-package-total-price"
-                        label="Total Harga Paket Awal"
+                        label="Harga Paket Awal"
                         labelPlacement="left"
                         value={packagePrice}
                         className="min-w-0 max-w-full"

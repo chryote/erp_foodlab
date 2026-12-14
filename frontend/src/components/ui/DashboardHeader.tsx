@@ -245,8 +245,9 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       ? selectedSeries
       : (seriesList[0] ?? 1);
   const showSeriesAndCompanyIndicators =
-    !(isAdminMasterModalActive || isAdminUserRolesActive) ||
-    seriesSelectedOnAdminPage;
+    !isPresensiActive &&
+    (!(isAdminMasterModalActive || isAdminUserRolesActive) ||
+      seriesSelectedOnAdminPage);
   const showAdminPageIndicator =
     (isAdminMasterModalActive || isAdminUserRolesActive) &&
     !seriesSelectedOnAdminPage;

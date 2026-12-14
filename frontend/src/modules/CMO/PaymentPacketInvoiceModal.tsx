@@ -15,6 +15,7 @@ import {
   SummaryBanner,
 } from '@/components/ui';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { formatDateValue } from '@/lib/dateFormat';
 import {
   resolveLatestPacketInvoice,
   resolvePackageOwnerName,
@@ -50,14 +51,7 @@ export function formatInvoiceTimestamp(
   if (Number.isNaN(date.getTime())) {
     return null;
   }
-  return date.toLocaleString('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
+  return formatDateValue(iso);
 }
 
 export function parseMandiriVaDisplay(

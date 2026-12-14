@@ -14,6 +14,7 @@ import {
 import { isAttendanceMissingClockOut } from '@/modules/CHO/shiftScheduleHelpers';
 import { useEmployeeAttendanceCrudResource } from '@/lib/choResources';
 import { useInfiniteEmployeeAttendancesQuery } from '@/lib/choResources';
+import { formatDateValue } from '@/lib/dateFormat';
 
 const ATTENDANCE_STATUS_OPTIONS = [
   { value: 'present', label: 'Hadir' },
@@ -44,10 +45,7 @@ function formatShiftLabel(shift: EmployeeShift): string {
 }
 
 function formatDateTimeDisplay(raw?: string | null): string {
-  if (!raw) {
-    return '-';
-  }
-  return raw.slice(0, 16).replace('T', ' ');
+  return formatDateValue(raw);
 }
 
 function normalizeDateTimePayload(raw?: string): string | null {
@@ -206,7 +204,7 @@ export const InputAbsensiCrudModal: React.FC<InputAbsensiCrudModalProps> = ({
         type: 'date',
         defaultValue: todayDate,
         renderValue: (row) =>
-          row.attendance_date ? row.attendance_date.slice(0, 10) : '-',
+          formatDateValue(row.attendance_date),
       },
       {
         key: 'clock_in_at',

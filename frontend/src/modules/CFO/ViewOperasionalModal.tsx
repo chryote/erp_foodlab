@@ -12,6 +12,7 @@ import {
   SummaryBanner,
 } from '@/components/ui';
 import { useMasterOperasionalCrudResource } from '@/lib/cfoResources';
+import { formatDateValue } from '@/lib/dateFormat';
 import { formatCapitalIdr } from './CapitalCompanyCrudModal';
 
 export function formatOperasionalNumber(amount: number): string {
@@ -29,12 +30,7 @@ export function formatCurrentMonthDateRange(
   const month = referenceDate.getMonth();
   const start = new Date(year, month, 1);
   const end = new Date(year, month + 1, 0);
-  const formatter = new Intl.DateTimeFormat('id-ID', {
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric',
-  });
-  return `${formatter.format(start)} - ${formatter.format(end)}`;
+  return `${formatDateValue(start)} - ${formatDateValue(end)}`;
 }
 
 function isInMonth(
@@ -193,7 +189,7 @@ export const ViewOperasionalModal: React.FC<ViewOperasionalModalProps> = ({
       {
         key: 'purchased_on',
         label: 'Tanggal Transaksi',
-        renderValue: (row) => row.purchased_on ?? '-',
+        renderValue: (row) => formatDateValue(row.purchased_on),
       },
       {
         key: 'expense_type_id',

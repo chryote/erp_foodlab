@@ -24,6 +24,7 @@ import {
   useMasterOperasionalCrudResource,
 } from '@/lib/cfoResources';
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
+import { formatDateValue } from '@/lib/dateFormat';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import { formatOperasionalNumber } from '@/modules/CFO/ViewOperasionalModal';
 
@@ -64,13 +65,8 @@ function getMonthDateRange(referenceDate: Date): DateRange {
 }
 
 function formatDateRangeLabel(range: DateRange): string {
-  const formatter = new Intl.DateTimeFormat('id-ID', {
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric',
-  });
   if (!range.from) return 'Pilih rentang tanggal';
-  return `${formatter.format(range.from)} - ${formatter.format(range.to ?? range.from)}`;
+  return `${formatDateValue(range.from)} - ${formatDateValue(range.to ?? range.from)}`;
 }
 
 function resolveItemCategoryId(
