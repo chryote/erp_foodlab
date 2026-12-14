@@ -5078,6 +5078,18 @@
                       "disabled": true
                     },
                     {
+                      "key": "filter[packet_vendor_id_is_null]",
+                      "value": "true",
+                      "description": "Boolean null filter on `packet_vendor_id` (`true`/`1` = vendor id IS NULL, i.e. company-owned items; `false`/`0` = IS NOT NULL; blank/invalid ignored). Flat alias `?packet_vendor_id_is_null=` also works.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "filter[has_packet_vendor]",
+                      "value": "true",
+                      "description": "Boolean filter: `true`/`1` = `packet_vendor_id` IS NOT NULL (vendor-owned), `false`/`0` = IS NULL; blank/invalid ignored.",
+                      "disabled": true
+                    },
+                    {
                       "key": "filter[type]",
                       "value": "Bahan,Kelengkapan,Sarpras",
                       "description": "Exact match. Repeat the key for multiple values: `filter[type][]=a&filter[type][]=b` (OR-ed); `filter[type]=a,b` is matched literally. Values: Bahan, Kelengkapan, Sarpras.",
@@ -5115,7 +5127,7 @@
                     }
                   ]
                 },
-                "description": "`GET /api/v1/modules/cpo/items` — Items list.\n\n- Filters: `company_owner_id`, `company_id`, `packet_vendor_id`, `type`, `code`, `name`, `search`\n- Sorts: `id`, `code`, `name`, `type`, `company_owner_id`, `company_id`, `packet_vendor_id`, `created_at`, `updated_at` (default `name,id`)\n- Includes: `companyOwner`, `company`, `packetVendor`, `itemPackets`, `packets`, `ingredients` (default loaded: company, packetVendor)\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n- Full-text search: `filter[search]` / `?search=` accepts **multiple keywords** (Scout + Meilisearch, typo-tolerant, prefix on the last term). Exact filters take repeated arrays (`filter[x][]=a&filter[x][]=b`, OR-ed; comma-separated values are literal).\n- Tenant scope: automatically filtered by the active company (`company_owner_id`); the cache key is per owner, so `meta.cache_key` stays the base key.\n\nInventory item owned by **exactly one** company or packet vendor (`company_id` XOR `packet_vendor_id`; sending both or neither is rejected). `name`/`code` are unique within that owner and `type` is the `ItemType` enum (`Bahan`, `Kelengkapan`, `Sarpras`). Tenant-scoped by `company_owner_id` (defaults to the active company, then `company_id`); lists are automatically filtered to the active company. Deleting soft-deletes its item packets."
+                "description": "`GET /api/v1/modules/cpo/items` — Items list.\n\n- Filters: `company_owner_id`, `company_id`, `packet_vendor_id`, `packet_vendor_id_is_null` (boolean), `has_packet_vendor` (boolean), `type`, `code`, `name`, `search`\n- Sorts: `id`, `code`, `name`, `type`, `company_owner_id`, `company_id`, `packet_vendor_id`, `created_at`, `updated_at` (default `name,id`)\n- Includes: `companyOwner`, `company`, `packetVendor`, `itemPackets`, `packets`, `ingredients` (default loaded: company, packetVendor)\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n- Full-text search: `filter[search]` / `?search=` accepts **multiple keywords** (Scout + Meilisearch, typo-tolerant, prefix on the last term). Exact filters take repeated arrays (`filter[x][]=a&filter[x][]=b`, OR-ed; comma-separated values are literal).\n- Tenant scope: automatically filtered by the active company (`company_owner_id`); the cache key is per owner, so `meta.cache_key` stays the base key.\n\nInventory item owned by **exactly one** company or packet vendor (`company_id` XOR `packet_vendor_id`; sending both or neither is rejected). `name`/`code` are unique within that owner and `type` is the `ItemType` enum (`Bahan`, `Kelengkapan`, `Sarpras`). Tenant-scoped by `company_owner_id` (defaults to the active company, then `company_id`); lists are automatically filtered to the active company. Deleting soft-deletes its item packets."
               },
               "response": [
                 {
@@ -23074,6 +23086,12 @@
                       "disabled": true
                     },
                     {
+                      "key": "filter[missing_clock_out]",
+                      "value": "1",
+                      "description": "Boolean filter for forgotten clock-outs (`1`/`0`, `true`/`false`; blank/invalid ignored). `true` returns records with `clock_in_at` set, `clock_out_at` null and `clock_in_at` older than 12 hours (`MAX_OVERNIGHT_SCAN_HOURS`). `false` returns the complement.",
+                      "disabled": true
+                    },
+                    {
                       "key": "sort",
                       "value": "attendance_date,-late_minutes",
                       "description": "Allowed sorts: id, company_id, employee_id, employee_shift_id, attendance_date, clock_in_at, clock_out_at, late_minutes, overtime_minutes, status, notes, company_name, employee_name, employee_shift_name. Default: -attendance_date,-id. Multi-column: pass one comma-separated `sort` value (`sort=attendance_date,-late_minutes`; applied left to right, `-` = descending).",
@@ -23087,7 +23105,7 @@
                     }
                   ]
                 },
-                "description": "`GET /api/v1/modules/hr/employee-attendances` — Employee Attendances list.\n\n- Filters: `company_id`, `employee_id`, `employee_name` (employee name LIKE), `employee_attendance_code`, `search` (employee name/code + notes), `employee_shift_id`, `attendance_date` (exact), `date-start` / `date-end` (inclusive range), `status`\n- Sorts: `id`, `company_id`, `employee_id`, `employee_shift_id`, `attendance_date`, `clock_in_at`, `clock_out_at`, `late_minutes`, `overtime_minutes`, `status`, `notes`, `company_name`, `employee_name`, `employee_shift_name` (default `-attendance_date,-id`)\n- Includes: `company`, `employee`, `employee.employeeTeamAssignments.employeeTeam`, `employeeShift` (all loaded by default)\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n\nDate filters use strict `YYYY-MM-DD` parsing: `filter[attendance_date]`, `filter[date-start]` and `filter[date-end]` return `422` for malformed or array values. Attendance is shift- and holiday-aware: `late_minutes` / `overtime_minutes` use the effective shift window (including a configured Saturday window), and scans on a non-Sunday public holiday or a non-scheduled day are classified `status: overtime`. One active attendance is allowed per employee per date.\n\nThe embedded `employee` includes `team_name` and `employee_team_assignments` (from the loaded team relations)."
+                "description": "`GET /api/v1/modules/hr/employee-attendances` — Employee Attendances list.\n\n- Filters: `company_id`, `employee_id`, `employee_name` (employee name LIKE), `employee_attendance_code`, `search` (employee name/code + notes), `employee_shift_id`, `attendance_date` (exact), `date-start` / `date-end` (inclusive range), `status`, `missing_clock_out` (boolean; clock-in without clock-out older than 12 h)\n- Sorts: `id`, `company_id`, `employee_id`, `employee_shift_id`, `attendance_date`, `clock_in_at`, `clock_out_at`, `late_minutes`, `overtime_minutes`, `status`, `notes`, `company_name`, `employee_name`, `employee_shift_name` (default `-attendance_date,-id`)\n- Includes: `company`, `employee`, `employee.employeeTeamAssignments.employeeTeam`, `employeeShift` (all loaded by default)\n- Pagination: send `page`/`per_page`; without them the full filtered list is returned and cached for 60 s. `per_page` is capped at 100.\n\nDate filters use strict `YYYY-MM-DD` parsing: `filter[attendance_date]`, `filter[date-start]` and `filter[date-end]` return `422` for malformed or array values. Attendance is shift- and holiday-aware: `late_minutes` / `overtime_minutes` use the effective shift window (including a configured Saturday window), and scans on a non-Sunday public holiday or a non-scheduled day are classified `status: overtime`. One active attendance is allowed per employee per date.\n\nEach record also includes `is_missing_clock_out` (true when `clock_in_at` exists, `clock_out_at` is null and the clock-in is more than 12 hours old — flagging an open overnight record without changing `status`). The embedded `employee` includes `team_name` and `employee_team_assignments` (from the loaded team relations)."
               },
               "response": [
                 {
@@ -23338,7 +23356,7 @@
                     "scan"
                   ]
                 },
-                "description": "Barcode scan workflow for one `attendance_date` (requires `menu.cho.input_absensi` **or** `menu.cho.scanner_absensi`):\n\n- **First scan** records `clock_in_at` (auto-resolves the active shift assignment when `employee_shift_id` is omitted) and returns `201`. The effective shift window for that date is used (Saturday window when configured).\n- **Second scan** records `clock_out_at`, computes `overtime_minutes` against the shift end, and returns `200`.\n- A third scan is rejected with `422`.\n\nStatus: `present`, `late` (when `clock_in_at` exceeds the shift start + `grace_period_minutes`), or `overtime` for a non-Sunday public holiday / a day the assigned shift does not work. Send `status` to override.\n\nResolve the employee with `employee_attendance_code` (and optional `company_id`) or `employee_id`; `scanned_at` defaults to now."
+                "description": "Barcode scan workflow for one `attendance_date` (requires `menu.cho.input_absensi` **or** `menu.cho.scanner_absensi`):\n\n- **First scan** records `clock_in_at` (auto-resolves the active shift assignment when `employee_shift_id` is omitted) and returns `201`. The effective shift window for that date is used (Saturday window when configured).\n- **Second scan** records `clock_out_at`, computes `overtime_minutes` against the shift end, and returns `200`.\n- A third scan is rejected with `422`.\n- **Overnight lookback**: when no attendance exists for the scan date, an open record from the previous day is closed as that day’s clock-out if the scan is within 12 hours of its clock-in (covers unassigned and overnight shifts); older open records are left open and flagged `is_missing_clock_out: true`.\n\nStatus: `present`, `late` (when `clock_in_at` exceeds the shift start + `grace_period_minutes`), or `overtime` for a non-Sunday public holiday / a day the assigned shift does not work. Send `status` to override.\n\nResolve the employee with `employee_attendance_code` (and optional `company_id`) or `employee_id`; `scanned_at` defaults to now."
               },
               "response": [
                 {
@@ -23474,7 +23492,7 @@
                     }
                   ]
                 },
-                "description": "`GET /api/v1/modules/hr/employee-attendances/{employeeAttendance}` — returns one employee attendance with `company`, `employeeShift` and the employee loaded with `employeeTeamAssignments.employeeTeam` (so `team_name` / `employee_team_assignments` are present)."
+                "description": "`GET /api/v1/modules/hr/employee-attendances/{employeeAttendance}` — returns one employee attendance with `company`, `employeeShift` and the employee loaded with `employeeTeamAssignments.employeeTeam` (so `team_name` / `employee_team_assignments` are present). The payload includes `is_missing_clock_out` (clock-in without clock-out older than 12 h)."
               },
               "response": [
                 {
