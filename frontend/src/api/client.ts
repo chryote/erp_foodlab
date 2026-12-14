@@ -893,6 +893,7 @@ export interface EmployeeAttendance {
   late_minutes: number;
   overtime_minutes: number;
   status: string;
+  is_missing_clock_out?: boolean;
   notes?: string | null;
   company?: Company | null;
   employee?: Employee | null;
@@ -1907,6 +1908,7 @@ interface ListRequestParams {
   status?: string;
   company_owner_id?: number;
   owner_type?: 'company' | 'vendor';
+  packet_vendor_id_is_null?: boolean;
   series?: number;
   expense_category_id?: number;
   expense_type_id?: number;
@@ -1970,6 +1972,12 @@ function buildListQuery(params?: ListRequestParams): string {
   }
   if (params.owner_type !== undefined) {
     query.set('filter[owner_type]', params.owner_type);
+  }
+  if (params.packet_vendor_id_is_null !== undefined) {
+    query.set(
+      'filter[packet_vendor_id_is_null]',
+      String(params.packet_vendor_id_is_null)
+    );
   }
   if (params.expense_category_id !== undefined) {
     query.set(
