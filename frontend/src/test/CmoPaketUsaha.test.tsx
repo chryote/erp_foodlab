@@ -25,11 +25,6 @@ describe('CMO payment packet navigation', () => {
         hasChildren: false,
       },
       {
-        code: 'DAFTAR_MITRA',
-        title: 'Daftar mitra',
-        hasChildren: false,
-      },
-      {
         code: 'LIHAT_PETA_PERSEBARAN',
         title: 'Lihat peta persebaran',
         hasChildren: false,
@@ -62,9 +57,6 @@ describe('CMO payment packet navigation', () => {
     const inputReorderLink = screen.getByTestId(
       'horizontal-menu-card-INPUT_REORDER'
     );
-    const mitraListLink = screen.getByTestId(
-      'horizontal-menu-card-DAFTAR_MITRA'
-    );
     const distributionMapLink = screen.getByTestId(
       'horizontal-menu-card-LIHAT_PETA_PERSEBARAN'
     );
@@ -78,9 +70,11 @@ describe('CMO payment packet navigation', () => {
     expect(
       screen.queryByTestId('horizontal-menu-card-INPUT_EKSPEDISI')
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('horizontal-menu-card-DAFTAR_MITRA')
+    ).not.toBeInTheDocument();
     fireEvent.click(paymentPacketLink);
     fireEvent.click(inputReorderLink);
-    fireEvent.click(mitraListLink);
     fireEvent.click(distributionMapLink);
     fireEvent.click(potentialAnalysisLink);
     fireEvent.click(shippingSimulationLink);
@@ -90,7 +84,6 @@ describe('CMO payment packet navigation', () => {
     expect(onSelect).toHaveBeenNthCalledWith(3, CMO_PAGE_MENU_ITEMS[2]);
     expect(onSelect).toHaveBeenNthCalledWith(4, CMO_PAGE_MENU_ITEMS[3]);
     expect(onSelect).toHaveBeenNthCalledWith(5, CMO_PAGE_MENU_ITEMS[4]);
-    expect(onSelect).toHaveBeenNthCalledWith(6, CMO_PAGE_MENU_ITEMS[5]);
     expect(
       screen.queryByTestId('horizontal-submenu-PAKET_USAHA')
     ).not.toBeInTheDocument();

@@ -61,7 +61,6 @@ import {
 } from '@/modules/CMO/CmoModuleCard';
 import { CMO_SIMULATOR_MENU_ITEMS } from '@/modules/CMO/cmoMenuItems';
 import { InputEkspedisiCrudModal } from '@/modules/CMO/InputEkspedisiCrudModal';
-import CmoDaftarMitraPage from '@/modules/CMO/pages/daftar_mitra';
 import CmoInputReorderSimulatorPage from '@/modules/CMO/pages/input_reorder/SimulatorPage';
 import CmoPaketUsahaSimulatorPage from '@/modules/CMO/pages/paket_usaha/SimulatorPage';
 import { CmoLihatPetaPersebaranPage } from '@/modules/CMO/pages/lihat_peta_persebaran';
@@ -487,17 +486,6 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                     canAccessMenuItem(CMO_SIMULATOR_MENU_ITEMS, 'INPUT_REORDER', currentUser) && (
                       <CmoInputReorderSimulatorPage
                         company={selectedCompany}
-                      />
-                    )}
-
-                  {selectedSubMenu?.code === 'DAFTAR_MITRA' &&
-                    canAccessMenuItem(
-                      CMO_SIMULATOR_MENU_ITEMS,
-                      'DAFTAR_MITRA',
-                      currentUser
-                    ) && (
-                      <CmoDaftarMitraPage
-                        companyOwnerId={selectedCompany?.id ?? null}
                       />
                     )}
 
