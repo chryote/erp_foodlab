@@ -92,6 +92,24 @@ export function uniqueCpoRecordsById<T extends { id: number }>(
   return Array.from(uniqueRecords.values());
 }
 
+export function formatWeightKg(weight?: number | null): string {
+  return `${Number(weight ?? 0).toLocaleString('id-ID', {
+    maximumFractionDigits: 2,
+  })} kg`;
+}
+
+export function parseWeightKgInput(rawValue?: string): number | null {
+  const trimmed = (rawValue ?? '').trim();
+  if (!trimmed) {
+    return 0;
+  }
+  const parsed = parseFloat(trimmed);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return null;
+  }
+  return Math.round(parsed * 100) / 100;
+}
+
 function getUniqueCpoPageItems<T extends { id: number }>(
   pages: { data: T[] }[] | undefined
 ): T[] {

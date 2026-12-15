@@ -24,6 +24,7 @@ class Item extends Model
         'code',
         'name',
         'type',
+        'weight',
     ];
 
     protected $hidden = [
@@ -37,6 +38,7 @@ class Item extends Model
             'company_id' => 'integer',
             'packet_vendor_id' => 'integer',
             'type' => ItemType::class,
+            'weight' => 'float',
         ];
     }
 
@@ -91,6 +93,7 @@ class Item extends Model
             'code' => $this->code,
             'name' => $this->name,
             'type' => $this->type instanceof ItemType ? $this->type->value : $this->type,
+            'weight' => (float) ($this->weight ?? 0),
         ];
     }
 }

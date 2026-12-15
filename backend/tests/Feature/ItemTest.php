@@ -41,6 +41,7 @@ describe('Item CPO module', function () {
                     'code',
                     'name',
                     'type',
+                    'weight',
                     'company' => ['id', 'name'],
                     'created_at',
                     'updated_at',
@@ -52,6 +53,7 @@ describe('Item CPO module', function () {
             ->assertJsonPath('data.code', 'itm-100%')
             ->assertJsonPath('data.name', 'Sugar 100% Pure')
             ->assertJsonPath('data.type', ItemType::Bahan->value)
+            ->assertJsonPath('data.weight', 0)
             ->assertJsonPath('data.company.name', 'PT. Foodlab Alpha');
 
         expect(Cache::has(CpoService::CACHE_KEY))->toBeFalse();
@@ -63,6 +65,7 @@ describe('Item CPO module', function () {
             'code' => 'ITM-APL_1',
             'name' => 'Apple_Organic',
             'type' => ItemType::Bahan,
+            'weight' => 1.5,
         ]);
         $blender = Item::factory()->create([
             'company_owner_id' => $companyB->id,
@@ -70,6 +73,7 @@ describe('Item CPO module', function () {
             'code' => 'ITM-BLD-02',
             'name' => 'Blender Lab',
             'type' => ItemType::Kelengkapan,
+            'weight' => 4.25,
         ]);
 
         // Unfiltered list uses defaultSort('name', 'id') and populates cache
@@ -156,6 +160,12 @@ describe('Item CPO module', function () {
             ->assertJsonPath('data.1.id', $blender->id)
             ->assertJsonPath('data.2.id', $apple->id);
 
+        $this->getJson('/api/v1/modules/cpo/items?sort=-weight')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $blender->id)
+            ->assertJsonPath('data.1.id', $apple->id)
+            ->assertJsonPath('data.2.id', $sugarId);
+
         $this->getJson('/api/v1/modules/cpo/items?sort=-type,-name&per_page=2&page=1')
             ->assertOk()
             ->assertJsonCount(2, 'data')
@@ -202,22 +212,25 @@ describe('Item CPO module', function () {
             'code' => 'ITM-SUGAR-01',
             'name' => 'Sugar 100% Pure',
             'type' => ItemType::Kelengkapan->value,
+            'weight' => 2.75,
         ])->assertOk()
             ->assertJsonPath('data.code', 'ITM-SUGAR-01')
             ->assertJsonPath('data.name', 'Sugar 100% Pure')
-            ->assertJsonPath('data.type', 'Kelengkapan');
+            ->assertJsonPath('data.type', 'Kelengkapan')
+            ->assertJsonPath('data.weight', 2.75);
 
         expect(Cache::has(ItemService::CACHE_KEY_LIST))->toBeFalse();
 
-        // Partial PATCH with empty payload keeps existing values (including code)
+        // Partial PATCH with empty payload keeps existing values (including code and weight)
         $this->patchJson("/api/v1/modules/cpo/items/{$sugarId}", [])
             ->assertOk()
             ->assertJsonPath('data.company_id', $companyA->id)
             ->assertJsonPath('data.code', 'ITM-SUGAR-01')
             ->assertJsonPath('data.name', 'Sugar 100% Pure')
-            ->assertJsonPath('data.type', 'Kelengkapan');
+            ->assertJsonPath('data.type', 'Kelengkapan')
+            ->assertJsonPath('data.weight', 2.75);
 
-        // Partial PATCH updating name and type omits code and preserves existing code
+        // Partial PATCH updating name and type omits code/weight and preserves existing code/weight
         $this->patchJson("/api/v1/modules/cpo/items/{$sugarId}", [
             'name' => '  Cane   Sugar  ',
             'type' => ItemType::Bahan->value,
@@ -225,7 +238,19 @@ describe('Item CPO module', function () {
             ->assertJsonPath('data.company_id', $companyA->id)
             ->assertJsonPath('data.code', 'ITM-SUGAR-01')
             ->assertJsonPath('data.name', 'Cane Sugar')
-            ->assertJsonPath('data.type', 'Bahan');
+            ->assertJsonPath('data.type', 'Bahan')
+            ->assertJsonPath('data.weight', 2.75);
+
+        // Partial PATCH updating weight and resetting null weight back to 0
+        $this->patchJson("/api/v1/modules/cpo/items/{$sugarId}", [
+            'weight' => '  3.5  ',
+        ])->assertOk()
+            ->assertJsonPath('data.weight', 3.5);
+
+        $this->patchJson("/api/v1/modules/cpo/items/{$sugarId}", [
+            'weight' => null,
+        ])->assertOk()
+            ->assertJsonPath('data.weight', 0);
 
         // Partial PATCH updating code and then explicitly clearing code to null
         $this->patchJson("/api/v1/modules/cpo/items/{$sugarId}", [
@@ -264,14 +289,22 @@ describe('Item CPO module', function () {
             'code' => str_repeat('C', 51),
             'name' => '   ',
             'type' => 'InvalidType',
-        ])->assertUnprocessable()->assertJsonValidationErrors(['company_id', 'code', 'name', 'type']);
+            'weight' => -1,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['company_id', 'code', 'name', 'type', 'weight']);
 
         $this->postJson('/api/v1/modules/cpo/items', [
             'company_id' => $companyA->id,
             'code' => ['not-a-string'],
             'name' => str_repeat('A', 151),
             'type' => 'Invalid',
-        ])->assertUnprocessable()->assertJsonValidationErrors(['code', 'name', 'type']);
+            'weight' => '1.234',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['code', 'name', 'type', 'weight']);
+
+        $this->postJson('/api/v1/modules/cpo/items', [
+            'company_id' => $companyA->id,
+            'name' => 'Too Heavy Item',
+            'weight' => 100000000,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['weight']);
 
         // Multiple null/blank-normalized code items are allowed within the same company
         $this->postJson('/api/v1/modules/cpo/items', [

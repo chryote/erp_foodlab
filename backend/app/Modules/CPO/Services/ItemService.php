@@ -81,6 +81,7 @@ class ItemService
         }
 
         $attributes['type'] = $typeValue;
+        $attributes['weight'] = round((float) ($attributes['weight'] ?? 0), 2);
 
         $resolved = ExclusiveOwner::resolveForService($attributes);
         $companyId = $resolved['company_id'];
@@ -135,6 +136,10 @@ class ItemService
             }
 
             $attributes['type'] = $typeValue;
+        }
+
+        if (array_key_exists('weight', $attributes)) {
+            $attributes['weight'] = round((float) ($attributes['weight'] ?? 0), 2);
         }
 
         $oldCompanyId = $item->company_id !== null ? (int) $item->company_id : null;
@@ -275,7 +280,7 @@ class ItemService
                     }, request: $request);
                 }),
             ])
-            ->allowedSorts(['id', 'code', 'name', 'type', 'company_owner_id', 'company_id', 'packet_vendor_id', 'created_at', 'updated_at'])
+            ->allowedSorts(['id', 'code', 'name', 'type', 'weight', 'company_owner_id', 'company_id', 'packet_vendor_id', 'created_at', 'updated_at'])
             ->defaultSort('name', 'id');
 
         $availableIncludes = array_values(array_filter([

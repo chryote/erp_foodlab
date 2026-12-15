@@ -966,6 +966,7 @@ export interface Item {
   code?: string | null;
   name: string;
   type: ItemType;
+  weight?: number;
   company_owner?: Company | null;
   company?: Company | null;
   packet_vendor?: PacketVendor | null;
@@ -981,6 +982,7 @@ export interface ItemPayload {
   code?: string | null;
   name: string;
   type: ItemType;
+  weight?: number;
 }
 
 export interface ItemsListResponse {

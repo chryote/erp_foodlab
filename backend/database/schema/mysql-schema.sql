@@ -634,6 +634,7 @@ CREATE TABLE `items` (
   `code` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `type` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Bahan',
+  `weight` decimal(10,2) NOT NULL DEFAULT '0.00',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -1367,5 +1368,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (95,'2026_12_12_100
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (96,'2026_12_12_100100_add_user_id_to_capital_companies_table',70);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (97,'2026_12_12_100200_ensure_cho_scanner_absensi_permission',71);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (98,'2026_12_12_110000_create_role_has_companies_table',72);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (99,'2026_12_15_100000_add_weight_to_items_table',73);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;
