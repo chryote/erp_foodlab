@@ -755,6 +755,63 @@ CREATE TABLE `migrations` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `mitras`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `mitras` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `company_owner_id` bigint unsigned NOT NULL,
+  `payment_packet_id` bigint unsigned NOT NULL,
+  `default_package_id` bigint unsigned NOT NULL,
+  `payment_packet_invoice_id` bigint unsigned DEFAULT NULL,
+  `payment_packet_contract_id` bigint unsigned DEFAULT NULL,
+  `mitra_code` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `payment_type` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `is_reorder` tinyint(1) NOT NULL DEFAULT '0',
+  `nik` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `jenis_kelamin` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `email` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `phone_number` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `wa_number` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `send_address` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `provinsi_id` bigint unsigned NOT NULL,
+  `kabupaten_kota_id` bigint unsigned NOT NULL,
+  `kecamatan_id` bigint unsigned NOT NULL,
+  `kelurahan_id` bigint unsigned NOT NULL,
+  `latitude_longitude` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `paid_at` timestamp NULL DEFAULT NULL,
+  `contract_signed_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mitras_packet_active_unique` (`payment_packet_id`,`active_flag`),
+  UNIQUE KEY `mitras_code_active_unique` (`mitra_code`,`active_flag`),
+  KEY `mitras_default_package_id_foreign` (`default_package_id`),
+  KEY `mitras_payment_packet_invoice_id_foreign` (`payment_packet_invoice_id`),
+  KEY `mitras_payment_packet_contract_id_foreign` (`payment_packet_contract_id`),
+  KEY `mitras_provinsi_id_foreign` (`provinsi_id`),
+  KEY `mitras_kabupaten_kota_id_foreign` (`kabupaten_kota_id`),
+  KEY `mitras_kecamatan_id_foreign` (`kecamatan_id`),
+  KEY `mitras_kelurahan_id_foreign` (`kelurahan_id`),
+  KEY `mitras_owner_del_id_idx` (`company_owner_id`,`deleted_at`,`id`),
+  KEY `mitras_owner_del_nik_idx` (`company_owner_id`,`deleted_at`,`nik`),
+  KEY `mitras_owner_del_type_id_idx` (`company_owner_id`,`deleted_at`,`payment_type`,`id`),
+  KEY `mitras_del_created_id_idx` (`deleted_at`,`created_at`,`id`),
+  KEY `mitras_del_name_id_idx` (`deleted_at`,`name`,`id`),
+  CONSTRAINT `mitras_company_owner_id_foreign` FOREIGN KEY (`company_owner_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `mitras_default_package_id_foreign` FOREIGN KEY (`default_package_id`) REFERENCES `default_packages` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `mitras_kabupaten_kota_id_foreign` FOREIGN KEY (`kabupaten_kota_id`) REFERENCES `kabupaten_kotas` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `mitras_kecamatan_id_foreign` FOREIGN KEY (`kecamatan_id`) REFERENCES `kecamatans` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `mitras_kelurahan_id_foreign` FOREIGN KEY (`kelurahan_id`) REFERENCES `kelurahans` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `mitras_payment_packet_contract_id_foreign` FOREIGN KEY (`payment_packet_contract_id`) REFERENCES `payment_packet_contracts` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `mitras_payment_packet_id_foreign` FOREIGN KEY (`payment_packet_id`) REFERENCES `payment_packets` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `mitras_payment_packet_invoice_id_foreign` FOREIGN KEY (`payment_packet_invoice_id`) REFERENCES `payment_packet_invoices` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `mitras_provinsi_id_foreign` FOREIGN KEY (`provinsi_id`) REFERENCES `provinsi` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `model_has_permissions`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -1369,5 +1426,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (96,'2026_12_12_100
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (97,'2026_12_12_100200_ensure_cho_scanner_absensi_permission',71);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (98,'2026_12_12_110000_create_role_has_companies_table',72);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (99,'2026_12_15_100000_add_weight_to_items_table',73);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (100,'2026_12_15_120000_create_mitras_table',74);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

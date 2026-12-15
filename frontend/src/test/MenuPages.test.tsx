@@ -199,4 +199,27 @@ describe('Dashboard menu pages', () => {
     );
     expect(getDashboardMenuPage(route)).not.toBeNull();
   });
+
+  it('places Daftar mitra in CMO and resolves its page route', () => {
+    const cmoMenu = COMPANY_MENU_MODULES.find(
+      (module) => module.code === 'CMO'
+    );
+    const mitraMenu = cmoMenu?.items.find(
+      (menuItem) => menuItem.code === 'DAFTAR_MITRA'
+    );
+
+    expect(mitraMenu).toEqual(
+      expect.objectContaining({
+        code: 'DAFTAR_MITRA',
+        title: 'Daftar mitra',
+        permission: 'menu.cmo.paket_usaha',
+      })
+    );
+
+    const route = mitraMenu
+      ? getDashboardMenuRoute(1, 'CMO', mitraMenu)
+      : '';
+    expect(route).toBe('/cmo/1/daftar_mitra');
+    expect(getDashboardMenuPage(route)).not.toBeNull();
+  });
 });

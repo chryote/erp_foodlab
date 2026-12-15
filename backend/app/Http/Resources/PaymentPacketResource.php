@@ -77,6 +77,17 @@ class PaymentPacketResource extends JsonResource
                     ? new $resourceClass($this->contract)
                     : $this->contract;
             }),
+            'mitra' => $this->whenLoaded('mitra', function () {
+                if ($this->mitra === null) {
+                    return null;
+                }
+
+                $resourceClass = 'App\\Http\\Resources\\MitraResource';
+
+                return class_exists($resourceClass)
+                    ? new $resourceClass($this->mitra)
+                    : $this->mitra;
+            }),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
             'deleted_at' => $this->deleted_at?->toISOString(),

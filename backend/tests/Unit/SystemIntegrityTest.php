@@ -24,6 +24,7 @@ use App\Models\Ingredient;
 use App\Models\Item;
 use App\Models\ItemPacket;
 use App\Models\LabSample;
+use App\Models\Mitra;
 use App\Models\Packet;
 use App\Models\PacketCategory;
 use App\Models\PacketVendor;
@@ -152,6 +153,7 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
             'payment_packet_invoices' => PaymentPacketInvoice::query()->count(),
             'payment_packet_contracts' => PaymentPacketContract::query()->count(),
             'payment_packet_contract_documents' => PaymentPacketContractDocument::query()->count(),
+            'mitras' => Mitra::query()->count(),
             'lab_samples' => LabSample::query()->count(),
         ];
 
@@ -200,6 +202,7 @@ describe('General System Integrity, Schema, Storage & API Contract Guardrails', 
             'payment_packet_invoices' => PaymentPacketInvoice::query()->count(),
             'payment_packet_contracts' => PaymentPacketContract::query()->count(),
             'payment_packet_contract_documents' => PaymentPacketContractDocument::query()->count(),
+            'mitras' => Mitra::query()->count(),
             'lab_samples' => LabSample::query()->count(),
         ];
 

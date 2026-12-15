@@ -109,4 +109,9 @@ class PaymentPacket extends Model
     {
         return $this->hasOne(PaymentPacketContract::class, 'payment_packet_id');
     }
+
+    public function mitra(): HasOne
+    {
+        return $this->hasOne(Mitra::class, 'payment_packet_id');
+    }
 }

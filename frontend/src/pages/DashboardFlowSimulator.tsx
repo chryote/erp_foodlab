@@ -61,6 +61,7 @@ import {
 } from '@/modules/CMO/CmoModuleCard';
 import { CMO_SIMULATOR_MENU_ITEMS } from '@/modules/CMO/cmoMenuItems';
 import { InputEkspedisiCrudModal } from '@/modules/CMO/InputEkspedisiCrudModal';
+import CmoDaftarMitraPage from '@/modules/CMO/pages/daftar_mitra';
 import CmoPaketUsahaSimulatorPage from '@/modules/CMO/pages/paket_usaha/SimulatorPage';
 import { CmoLihatPetaPersebaranPage } from '@/modules/CMO/pages/lihat_peta_persebaran';
 import CmoAnalisisPotensiPage from '@/modules/CMO/pages/analisis_potensi';
@@ -478,6 +479,17 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                         company={selectedCompany}
                         initialBrandName={null}
                         initialPaymentType="DP"
+                      />
+                    )}
+
+                  {selectedSubMenu?.code === 'DAFTAR_MITRA' &&
+                    canAccessMenuItem(
+                      CMO_SIMULATOR_MENU_ITEMS,
+                      'DAFTAR_MITRA',
+                      currentUser
+                    ) && (
+                      <CmoDaftarMitraPage
+                        companyOwnerId={selectedCompany?.id ?? null}
                       />
                     )}
 

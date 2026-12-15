@@ -8,6 +8,7 @@ use App\Models\PaymentPacket;
 use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
+use App\Modules\CMO\Actions\SyncMitraFromPaymentPacketAction;
 use App\Modules\CMO\Support\PacketDocumentCodeGenerator;
 use App\Modules\CMO\Support\PaymentPacketEmailNotifier;
 use App\Support\CompanyOwnerScope;
@@ -132,6 +133,10 @@ class PaymentPacketInvoiceService
 
             $created = PaymentPacketInvoice::query()->create($attributes);
             $this->ensureContractForPaidInvoiceIfPaid($created);
+            app(SyncMitraFromPaymentPacketAction::class)->syncInsideTransaction(
+                (int) $created->payment_packet_id,
+                createIfMissing: $this->isPaidInvoice($created)
+            );
 
             return $created;
         });
@@ -209,6 +214,10 @@ class PaymentPacketInvoiceService
             $locked->update($attributes);
             $this->ensureContractForPaidInvoiceIfPaid($locked);
             $becamePaid = ! $wasPaidBefore && $this->isPaidInvoice($locked);
+            app(SyncMitraFromPaymentPacketAction::class)->syncInsideTransaction(
+                (int) $locked->payment_packet_id,
+                createIfMissing: $becamePaid
+            );
 
             return [
                 'invoice' => $locked,
@@ -236,7 +245,13 @@ class PaymentPacketInvoiceService
             $locked = PaymentPacketInvoice::query()->lockForUpdate()->findOrFail($invoice->getKey());
 
             $ownerId = (int) $locked->company_owner_id;
+            $packetId = (int) $locked->payment_packet_id;
             $locked->delete();
+
+            app(SyncMitraFromPaymentPacketAction::class)->syncInsideTransaction(
+                $packetId,
+                createIfMissing: false
+            );
 
             return $ownerId;
         });
@@ -299,6 +314,10 @@ class PaymentPacketInvoiceService
             $locked->update($updateData);
             $this->ensureContractForPaidInvoiceIfPaid($locked);
             $becamePaid = ! $wasPaidBefore && $this->isPaidInvoice($locked);
+            app(SyncMitraFromPaymentPacketAction::class)->syncInsideTransaction(
+                (int) $locked->payment_packet_id,
+                createIfMissing: $becamePaid
+            );
 
             return [
                 'invoice' => $locked,
@@ -630,6 +649,7 @@ class PaymentPacketInvoiceService
         CompanyOwnerScope::forgetListCache(PaymentPacketService::CACHE_KEY_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(PaymentPacketContractService::CACHE_KEY_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(PaymentPacketContractDocumentService::CACHE_KEY_LIST, $ownerId);
+        CompanyOwnerScope::forgetListCache(MitraService::CACHE_KEY_LIST, $ownerId);
         Cache::forget(CmoService::CACHE_KEY);
     }
 }
