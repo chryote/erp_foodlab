@@ -1014,6 +1014,7 @@ CREATE TABLE `payment_packets` (
   `phone_number` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `wa_number` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `send_address` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `outlet_address` text COLLATE utf8mb4_unicode_ci,
   `provinsi_id` bigint unsigned NOT NULL,
   `kabupaten_kota_id` bigint unsigned NOT NULL,
   `kecamatan_id` bigint unsigned NOT NULL,
@@ -1427,5 +1428,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (97,'2026_12_12_100
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (98,'2026_12_12_110000_create_role_has_companies_table',72);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (99,'2026_12_15_100000_add_weight_to_items_table',73);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (100,'2026_12_15_120000_create_mitras_table',74);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (101,'2026_12_15_140000_add_outlet_address_to_payment_packets_table',75);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

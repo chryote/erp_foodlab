@@ -30,6 +30,7 @@ class PaymentPacketResource extends JsonResource
             'phone_number' => $this->phone_number,
             'wa_number' => $this->wa_number,
             'send_address' => $this->send_address,
+            'outlet_address' => $this->outlet_address,
             'provinsi_id' => (int) $this->provinsi_id,
             'kabupaten_kota_id' => (int) $this->kabupaten_kota_id,
             'kecamatan_id' => (int) $this->kecamatan_id,

@@ -164,6 +164,7 @@ describe('CMO PaymentPacketWizard CRUD', () => {
         phone_number: '081234567890',
         wa_number: '081234567890',
         send_address: 'Jl. Merdeka No. 1',
+        outlet_address: 'Jl. Merdeka No. 1',
         provinsi_id: 32,
         kabupaten_kota_id: 3273,
         kecamatan_id: 327301,
@@ -307,6 +308,7 @@ describe('CMO PaymentPacketWizard CRUD', () => {
         phone_number: payload.phone_number,
         wa_number: payload.wa_number ?? null,
         send_address: payload.send_address,
+        outlet_address: payload.outlet_address ?? null,
         provinsi_id: payload.provinsi_id,
         kabupaten_kota_id: payload.kabupaten_kota_id,
         kecamatan_id: payload.kecamatan_id,
@@ -547,9 +549,34 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     fireEvent.change(screen.getByTestId('payment-packet-phone_number-input'), {
       target: { value: '081999888777' },
     });
-    fireEvent.change(screen.getByTestId('payment-packet-send_address-input'), {
+
+    const sameAddressCheckbox = screen.getByTestId(
+      'payment-packet-same-address-checkbox'
+    );
+    expect(sameAddressCheckbox).toBeChecked();
+    expect(
+      screen.queryByTestId('payment-packet-send_address-input')
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId('payment-packet-outlet_address-input'), {
       target: { value: 'Jl. Dago No. 50' },
     });
+
+    // Unchecking reveals Alamat Kirim; re-checking hides it and uses Alamat Gerai as send_address
+    fireEvent.click(sameAddressCheckbox);
+    expect(sameAddressCheckbox).not.toBeChecked();
+    const sendAddressInput = screen.getByTestId(
+      'payment-packet-send_address-input'
+    );
+    expect(sendAddressInput).toBeInTheDocument();
+    fireEvent.change(sendAddressInput, {
+      target: { value: 'Jl. Dipatiukur No. 10' },
+    });
+    fireEvent.click(sameAddressCheckbox);
+    expect(sameAddressCheckbox).toBeChecked();
+    expect(
+      screen.queryByTestId('payment-packet-send_address-input')
+    ).not.toBeInTheDocument();
 
     // Cascading Wilayah selection
     const provinceCombobox = screen.getByTestId(
@@ -608,6 +635,8 @@ describe('CMO PaymentPacketWizard CRUD', () => {
           nik: '3273010101990009',
           name: 'Dewi Wizard',
           email: 'dewi@example.com',
+          outlet_address: 'Jl. Dago No. 50',
+          send_address: 'Jl. Dago No. 50',
           latitude_longitude: '-6.885000, 107.613000',
         })
       );
@@ -882,7 +911,13 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     fireEvent.click(screen.getByTestId('edit-row-1'));
     expect(screen.getByTestId('payment-packet-name-input')).toHaveValue('Budi Existing');
     expect(screen.getByTestId('payment-packet-email-input')).toHaveValue('budi@example.com');
+    expect(screen.getByTestId('payment-packet-outlet_address-input')).toHaveValue('Jl. Merdeka No. 1');
+    expect(screen.getByTestId('payment-packet-same-address-checkbox')).toBeChecked();
 
+    fireEvent.click(screen.getByTestId('payment-packet-same-address-checkbox'));
+    fireEvent.change(screen.getByTestId('payment-packet-send_address-input'), {
+      target: { value: 'Jl. Kirim Baru No. 88' },
+    });
     fireEvent.change(screen.getByTestId('payment-packet-name-input'), {
       target: { value: 'Budi Revised' },
     });
@@ -891,7 +926,11 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     await waitFor(() => {
       expect(apiClient.updatePaymentPacket).toHaveBeenCalledWith(
         1,
-        expect.objectContaining({ name: 'Budi Revised' })
+        expect.objectContaining({
+          name: 'Budi Revised',
+          outlet_address: 'Jl. Merdeka No. 1',
+          send_address: 'Jl. Kirim Baru No. 88',
+        })
       );
     });
 

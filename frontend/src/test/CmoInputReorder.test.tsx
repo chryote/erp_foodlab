@@ -29,6 +29,31 @@ const defaultPackages: apiClient.DefaultPackage[] = [
         item_id: 201,
         price: 150000,
       },
+      {
+        id: 2,
+        default_package_id: 101,
+        item_id: 202,
+        price: 40000,
+      },
+    ],
+  },
+  {
+    id: 102,
+    company_owner_id: 21,
+    brand_name: 'Brand B',
+    packet_vendor_id: 5,
+    packet_category_id: 1,
+    packet_id: 11,
+    price: 6000000,
+    weight: 30,
+    packet: { id: 11, name: 'Paket Matcha B' },
+    ingredients: [
+      {
+        id: 3,
+        default_package_id: 102,
+        item_id: 204,
+        price: 75000,
+      },
     ],
   },
 ];
@@ -55,6 +80,47 @@ const mitrasList: apiClient.Mitra[] = [
     kelurahan_id: 3273011001,
     latitude_longitude: '-6.900000, 107.610000',
     default_package: defaultPackages[0],
+    provinsi: { id: 32, code: '32', name: 'JAWA BARAT' },
+    kabupaten_kota: {
+      id: 3273,
+      provinsi_id: 32,
+      code: '32.73',
+      name: 'KOTA BANDUNG',
+    },
+    kecamatan: {
+      id: 327301,
+      kabupaten_kota_id: 3273,
+      code: '32.73.01',
+      name: 'SUKASARI',
+    },
+    kelurahan: {
+      id: 3273011001,
+      kecamatan_id: 327301,
+      code: '32.73.01.1001',
+      name: 'GEGERKALONG',
+    },
+  },
+  {
+    id: 502,
+    company_owner_id: 21,
+    payment_packet_id: 12,
+    default_package_id: 102,
+    mitra_code: 'MTR-32-73-000002',
+    payment_type: 'Langsung Lunas',
+    is_reorder: false,
+    nik: '3273010101900002',
+    name: 'Budi Mitra',
+    jenis_kelamin: 'Laki-laki',
+    email: 'budi@example.com',
+    phone_number: '081299990000',
+    wa_number: '081299990000',
+    send_address: 'Jl. Riau No. 45',
+    provinsi_id: 32,
+    kabupaten_kota_id: 3273,
+    kecamatan_id: 327301,
+    kelurahan_id: 3273011001,
+    latitude_longitude: '-6.910000, 107.620000',
+    default_package: defaultPackages[1],
     provinsi: { id: 32, code: '32', name: 'JAWA BARAT' },
     kabupaten_kota: {
       id: 3273,
@@ -109,6 +175,15 @@ const ownerItems: apiClient.Item[] = [
     name: 'Blender Lab',
     type: 'Sarpras',
     weight: 3.0,
+  },
+  {
+    id: 204,
+    company_owner_id: 21,
+    company_id: 21,
+    code: 'BHN-03',
+    name: 'Bubuk Matcha',
+    type: 'Bahan',
+    weight: 1.0,
   },
 ];
 
@@ -229,8 +304,11 @@ describe('CMO Input Reorder Single-Screen CRUD Page', () => {
       meta: { count: 0 },
     });
     vi.mocked(apiClient.fetchIngredients).mockResolvedValue({
-      data: defaultPackages[0].ingredients ?? [],
-      meta: { count: 1 },
+      data: [
+        ...(defaultPackages[0].ingredients ?? []),
+        ...(defaultPackages[1].ingredients ?? []),
+      ],
+      meta: { count: 3 },
     });
     vi.mocked(apiClient.fetchMitras).mockResolvedValue({
       data: mitrasList,
@@ -407,9 +485,35 @@ describe('CMO Input Reorder Single-Screen CRUD Page', () => {
       })
     );
 
-    // 1. Pick Mitra from dropdown
+    // 1. Click Nama Brand to filter Pilih Mitra
+    const brandAButton = await screen.findByTestId('reorder-brand-option-brand-a');
+    const brandBButton = await screen.findByTestId('reorder-brand-option-brand-b');
+    fireEvent.click(brandBButton);
+    expect(brandBButton).toHaveAttribute('aria-pressed', 'true');
+
     const mitraTrigger = await screen.findByRole('combobox');
     fireEvent.click(mitraTrigger);
+    expect(
+      await screen.findByRole('option', {
+        name: /Budi Mitra \(MTR-32-73-000002\)/,
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', {
+        name: /Siti Mitra \(MTR-32-73-000001\)/,
+      })
+    ).not.toBeInTheDocument();
+
+    // Close dropdown before switching brand
+    fireEvent.click(mitraTrigger);
+    fireEvent.click(brandAButton);
+    expect(brandAButton).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(mitraTrigger);
+    expect(
+      screen.queryByRole('option', {
+        name: /Budi Mitra \(MTR-32-73-000002\)/,
+      })
+    ).not.toBeInTheDocument();
     fireEvent.click(
       await screen.findByRole('option', {
         name: /Siti Mitra \(MTR-32-73-000001\)/,
@@ -418,13 +522,32 @@ describe('CMO Input Reorder Single-Screen CRUD Page', () => {
 
     expect(
       await screen.findByTestId('reorder-selected-mitra-summary')
-    ).toHaveTextContent('Jl. Dago No. 12');
+    ).toBeInTheDocument();
+    const sendAddressInput = screen.getByTestId('reorder-send-address-input');
+    const phoneInput = screen.getByTestId('reorder-phone-number-input');
+    const waInput = screen.getByTestId('reorder-wa-number-input');
+    expect(sendAddressInput).toHaveValue('Jl. Dago No. 12');
+    expect(phoneInput).toHaveValue('081234567890');
+    expect(waInput).toHaveValue('081234567890');
 
-    // 2. Pick items from items table (only type Bahan) and input quantities
+    // Edit send_address, phone_number, and wa_number before saving
+    fireEvent.change(sendAddressInput, {
+      target: { value: 'Jl. Dago Baru No. 99' },
+    });
+    fireEvent.change(phoneInput, {
+      target: { value: '081200001111' },
+    });
+    fireEvent.change(waInput, {
+      target: { value: '081200002222' },
+    });
+
+    // 2. Pick items from items table (only Bahan items in selected default_package)
     const itemSearch = screen.getByTestId('reorder-item-search');
     fireEvent.focus(itemSearch);
     expect(await screen.findByTestId('reorder-item-option-201')).toBeInTheDocument();
+    expect(screen.getByTestId('reorder-item-option-202')).toBeInTheDocument();
     expect(screen.queryByTestId('reorder-item-option-203')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('reorder-item-option-204')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('reorder-item-option-201'));
 
     // Item 201 auto-fills ingredient price (150,000) and weight (2.5 kg)
@@ -432,6 +555,7 @@ describe('CMO Input Reorder Single-Screen CRUD Page', () => {
       'Tepung Premix'
     );
     expect(screen.getByTestId('reorder-item-price-0')).toHaveValue(150000);
+    expect(screen.getByTestId('reorder-item-price-0')).toBeDisabled();
     expect(screen.getByTestId('reorder-item-weight-0')).toHaveTextContent(
       '2,5 kg'
     );
@@ -447,15 +571,14 @@ describe('CMO Input Reorder Single-Screen CRUD Page', () => {
       '300.000'
     );
 
-    // Add second item (Saus Signature, not in ingredients -> fallback manual price input)
+    // Add second item (Saus Signature -> auto-fills ingredient price 40,000, price input disabled)
     fireEvent.focus(itemSearch);
     fireEvent.click(await screen.findByTestId('reorder-item-option-202'));
     fireEvent.change(screen.getByTestId('reorder-item-qty-1'), {
       target: { value: '2' },
     });
-    fireEvent.change(screen.getByTestId('reorder-item-price-1'), {
-      target: { value: '40000' },
-    });
+    expect(screen.getByTestId('reorder-item-price-1')).toHaveValue(40000);
+    expect(screen.getByTestId('reorder-item-price-1')).toBeDisabled();
 
     // Total weight = 5 + 3 = 8 kg, Subtotal = 300,000 + 80,000 = 380,000
     expect(screen.getByTestId('reorder-total-weight-banner')).toHaveTextContent(
@@ -499,6 +622,9 @@ describe('CMO Input Reorder Single-Screen CRUD Page', () => {
           is_reorder: true,
           nik: '3273010101900001',
           name: 'Siti Mitra',
+          phone_number: '081200001111',
+          wa_number: '081200002222',
+          send_address: 'Jl. Dago Baru No. 99',
         })
       );
       expect(apiClient.syncPaymentPacketItems).toHaveBeenCalledWith(12, [
@@ -547,6 +673,16 @@ describe('CMO Input Reorder Single-Screen CRUD Page', () => {
 
     // Edit existing reorder row
     fireEvent.click(screen.getByTestId('reorder-edit-row-11'));
+    expect(screen.getByTestId('reorder-brand-option-brand-a')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByTestId('reorder-send-address-input')).toHaveValue(
+      'Jl. Dago No. 12'
+    );
+    fireEvent.change(screen.getByTestId('reorder-send-address-input'), {
+      target: { value: 'Jl. Dago Edit No. 77' },
+    });
     expect(screen.getByTestId('reorder-item-qty-0')).toHaveValue(2);
     fireEvent.change(screen.getByTestId('reorder-item-qty-0'), {
       target: { value: '3' },
@@ -562,6 +698,7 @@ describe('CMO Input Reorder Single-Screen CRUD Page', () => {
         expect.objectContaining({
           is_reorder: true,
           payment_type: 'Langsung Lunas',
+          send_address: 'Jl. Dago Edit No. 77',
         })
       );
       expect(apiClient.syncPaymentPacketItems).toHaveBeenCalledWith(11, [

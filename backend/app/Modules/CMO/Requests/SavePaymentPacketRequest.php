@@ -42,6 +42,7 @@ class SavePaymentPacketRequest extends FormRequest
         'expedition_id',
         'email',
         'wa_number',
+        'outlet_address',
         'latitude_longitude',
     ];
 
@@ -105,6 +106,7 @@ class SavePaymentPacketRequest extends FormRequest
             'phone_number' => [...$presence, 'string', 'max:30'],
             'wa_number' => ['sometimes', 'nullable', 'string', 'max:30'],
             'send_address' => [...$presence, 'string'],
+            'outlet_address' => ['sometimes', 'nullable', 'string'],
             'provinsi_id' => [
                 ...$presence,
                 'integer',
@@ -311,7 +313,7 @@ class SavePaymentPacketRequest extends FormRequest
             }
         }
 
-        foreach (['email', 'wa_number', 'latitude_longitude'] as $nullableTextField) {
+        foreach (['email', 'wa_number', 'outlet_address', 'latitude_longitude'] as $nullableTextField) {
             if (array_key_exists($nullableTextField, $validated)) {
                 $normalizedValue = $validated[$nullableTextField] !== null
                     ? InputNormalizer::nullableText((string) $validated[$nullableTextField])

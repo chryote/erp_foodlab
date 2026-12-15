@@ -340,7 +340,7 @@ class PaymentPacketService
             }
         }
 
-        foreach (['email', 'wa_number', 'latitude_longitude'] as $nullableField) {
+        foreach (['email', 'wa_number', 'outlet_address', 'latitude_longitude'] as $nullableField) {
             if (array_key_exists($nullableField, $attributes)) {
                 $normalizedValue = $attributes[$nullableField] !== null
                     ? InputNormalizer::nullableText((string) $attributes[$nullableField])

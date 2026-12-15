@@ -355,6 +355,8 @@ export const PaymentPacketWizardPanel: React.FC<
   const [email, setEmail] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [waNumber, setWaNumber] = useState('');
+  const [outletAddress, setOutletAddress] = useState('');
+  const [sameAsOutletAddress, setSameAsOutletAddress] = useState(true);
   const [sendAddress, setSendAddress] = useState('');
   const [provinsiId, setProvinsiId] = useState('');
   const [kabupatenKotaId, setKabupatenKotaId] = useState('');
@@ -574,6 +576,8 @@ export const PaymentPacketWizardPanel: React.FC<
     setEmail('');
     setPhoneNumber('');
     setWaNumber('');
+    setOutletAddress('');
+    setSameAsOutletAddress(true);
     setSendAddress('');
     setProvinsiId('');
     setKabupatenKotaId('');
@@ -648,7 +652,15 @@ export const PaymentPacketWizardPanel: React.FC<
       setEmail(sourcePacket.email ?? '');
       setPhoneNumber(sourcePacket.phone_number ?? '');
       setWaNumber(sourcePacket.wa_number ?? '');
-      setSendAddress(sourcePacket.send_address ?? '');
+      const resolvedOutlet =
+        sourcePacket.outlet_address ?? sourcePacket.send_address ?? '';
+      const isSameAddress =
+        sourcePacket.outlet_address == null
+          ? true
+          : resolvedOutlet.trim() === (sourcePacket.send_address ?? '').trim();
+      setOutletAddress(resolvedOutlet);
+      setSameAsOutletAddress(isSameAddress);
+      setSendAddress(isSameAddress ? '' : (sourcePacket.send_address ?? ''));
       setProvinsiId(
         sourcePacket.provinsi_id ? String(sourcePacket.provinsi_id) : ''
       );
@@ -833,7 +845,15 @@ export const PaymentPacketWizardPanel: React.FC<
       setLocalError('Nomor seluler wajib diisi.');
       return;
     }
-    if (!sendAddress.trim()) {
+    const trimmedOutletAddress = outletAddress.trim();
+    if (!trimmedOutletAddress) {
+      setLocalError('Alamat Gerai wajib diisi.');
+      return;
+    }
+    const resolvedSendAddress = sameAsOutletAddress
+      ? trimmedOutletAddress
+      : sendAddress.trim();
+    if (!resolvedSendAddress) {
       setLocalError('Alamat Kirim wajib diisi.');
       return;
     }
@@ -863,7 +883,8 @@ export const PaymentPacketWizardPanel: React.FC<
       email: trimmedEmail || null,
       phone_number: phoneNumber.trim(),
       wa_number: waNumber.trim() || null,
-      send_address: sendAddress.trim(),
+      outlet_address: trimmedOutletAddress,
+      send_address: resolvedSendAddress,
       provinsi_id: provId,
       kabupaten_kota_id: kabId,
       kecamatan_id: kecId,
@@ -1462,17 +1483,53 @@ export const PaymentPacketWizardPanel: React.FC<
           />
 
           <TextareaInput
-            id="payment-packet-send_address-input"
-            data-testid="payment-packet-send_address-input"
-            label="Alamat Kirim"
+            id="payment-packet-outlet_address-input"
+            data-testid="payment-packet-outlet_address-input"
+            label="Alamat Gerai"
             labelPlacement="left"
-            placeholder="Alamat lengkap pengiriman..."
-            value={sendAddress}
+            placeholder="Alamat lengkap gerai..."
+            value={outletAddress}
             onChange={(e) => {
               setLocalError(null);
-              setSendAddress(e.target.value);
+              setOutletAddress(e.target.value);
             }}
           />
+
+          <div className="grid grid-cols-1 items-center gap-1.5 sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-3">
+            <span aria-hidden="true" className="hidden sm:block" />
+            <label
+              htmlFor="payment-packet-same-address-checkbox"
+              className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground select-none"
+            >
+              <input
+                id="payment-packet-same-address-checkbox"
+                data-testid="payment-packet-same-address-checkbox"
+                type="checkbox"
+                className="h-4 w-4 rounded border-input accent-primary"
+                checked={sameAsOutletAddress}
+                onChange={(e) => {
+                  setLocalError(null);
+                  setSameAsOutletAddress(e.target.checked);
+                }}
+              />
+              <span>Alamat gerai sama dengan alamat kirim</span>
+            </label>
+          </div>
+
+          {!sameAsOutletAddress && (
+            <TextareaInput
+              id="payment-packet-send_address-input"
+              data-testid="payment-packet-send_address-input"
+              label="Alamat Kirim"
+              labelPlacement="left"
+              placeholder="Alamat lengkap pengiriman..."
+              value={sendAddress}
+              onChange={(e) => {
+                setLocalError(null);
+                setSendAddress(e.target.value);
+              }}
+            />
+          )}
 
           <ApiCombobox
             id="payment-packet-provinsi_id-select"
