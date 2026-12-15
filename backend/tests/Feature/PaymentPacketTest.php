@@ -63,6 +63,7 @@ describe('PaymentPacket CMO module', function () {
             'phone_number' => ' 081234567890 ',
             'wa_number' => '   ',
             'send_address' => "  Jl. Merdeka   No. 10  \n Bandung  ",
+            'outlet_address' => "  Jl. Gerai   Utama No. 5  \n Bandung  ",
             'provinsi_id' => $provinsi1->id,
             'kabupaten_kota_id' => $kabupaten1->id,
             'kecamatan_id' => $kecamatan1->id,
@@ -87,6 +88,7 @@ describe('PaymentPacket CMO module', function () {
                     'phone_number',
                     'wa_number',
                     'send_address',
+                    'outlet_address',
                     'provinsi_id',
                     'kabupaten_kota_id',
                     'kecamatan_id',
@@ -112,6 +114,7 @@ describe('PaymentPacket CMO module', function () {
             ->assertJsonPath('data.name', 'Budi 100% Santoso')
             ->assertJsonPath('data.wa_number', null)
             ->assertJsonPath('data.send_address', 'Jl. Merdeka No. 10 Bandung')
+            ->assertJsonPath('data.outlet_address', 'Jl. Gerai Utama No. 5 Bandung')
             ->assertJsonPath('data.latitude_longitude', '-6.917464, 107.619123')
             ->assertJsonPath('data.payment_type', 'DP')
             ->assertJsonPath('data.is_reorder', false);
@@ -264,6 +267,7 @@ describe('PaymentPacket CMO module', function () {
             'phone_number' => '081234567899',
             'wa_number' => '081234567899',
             'send_address' => 'Jl. Sudirman No. 1',
+            'outlet_address' => 'Jl. Sudirman Gerai No. 2',
             'provinsi_id' => $provinsi2->id,
             'kabupaten_kota_id' => $kabupaten2->id,
             'kecamatan_id' => $kecamatan2->id,
@@ -273,6 +277,7 @@ describe('PaymentPacket CMO module', function () {
             ->assertJsonPath('data.name', 'Budi Santoso Updated')
             ->assertJsonPath('data.expedition_id', null)
             ->assertJsonPath('data.payment_type', 'Pelunasan')
+            ->assertJsonPath('data.outlet_address', 'Jl. Sudirman Gerai No. 2')
             ->assertJsonPath('data.provinsi_id', $provinsi2->id)
             ->assertJsonPath('data.kelurahan_id', $kelurahan2->id);
 
@@ -292,6 +297,7 @@ describe('PaymentPacket CMO module', function () {
         ])->assertOk()
             ->assertJsonPath('data.name', 'Budi Revisi')
             ->assertJsonPath('data.wa_number', null)
+            ->assertJsonPath('data.outlet_address', 'Jl. Sudirman Gerai No. 2')
             ->assertJsonPath('data.payment_type', 'Pelunasan')
             ->assertJsonPath('data.is_reorder', false)
             ->assertJsonPath('data.default_package_id', $packageA->id)

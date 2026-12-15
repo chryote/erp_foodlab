@@ -197,6 +197,10 @@ export const PaymentPacketDetailModal: React.FC<
           Alamat Pengiriman &amp; Lokasi Gerai
         </div>
         <div>
+          <span className="text-muted-foreground">Alamat Gerai:</span>{' '}
+          <span>{packet.outlet_address || '-'}</span>
+        </div>
+        <div>
           <span className="text-muted-foreground">Alamat Kirim:</span>{' '}
           <span>{packet.send_address}</span>
         </div>

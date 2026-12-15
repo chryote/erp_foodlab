@@ -29,6 +29,7 @@ class PaymentPacket extends Model
         'phone_number',
         'wa_number',
         'send_address',
+        'outlet_address',
         'provinsi_id',
         'kabupaten_kota_id',
         'kecamatan_id',

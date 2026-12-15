@@ -1680,6 +1680,7 @@ export interface PaymentPacket {
   phone_number: string;
   wa_number?: string | null;
   send_address: string;
+  outlet_address?: string | null;
   provinsi_id: number;
   kabupaten_kota_id: number;
   kecamatan_id: number;
@@ -1716,6 +1717,7 @@ export interface PaymentPacketPayload {
   phone_number: string;
   wa_number?: string | null;
   send_address: string;
+  outlet_address?: string | null;
   provinsi_id: number;
   kabupaten_kota_id: number;
   kecamatan_id: number;
@@ -1759,6 +1761,7 @@ export interface Mitra {
   phone_number: string;
   wa_number?: string | null;
   send_address: string;
+  outlet_address?: string | null;
   provinsi_id: number;
   kabupaten_kota_id: number;
   kecamatan_id: number;
