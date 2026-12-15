@@ -298,6 +298,12 @@ class PaymentPacketContractService
             ]);
         }
 
+        if ((bool) $paymentPacket->is_reorder) {
+            throw ValidationException::withMessages([
+                'payment_packet_id' => ['Transaksi reorder tidak memerlukan surat kontrak.'],
+            ]);
+        }
+
         return $paymentPacket;
     }
 

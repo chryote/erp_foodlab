@@ -20,6 +20,11 @@ describe('CMO payment packet navigation', () => {
         hasChildren: false,
       },
       {
+        code: 'INPUT_REORDER',
+        title: 'Input reorder',
+        hasChildren: false,
+      },
+      {
         code: 'DAFTAR_MITRA',
         title: 'Daftar mitra',
         hasChildren: false,
@@ -54,6 +59,9 @@ describe('CMO payment packet navigation', () => {
     const paymentPacketLink = screen.getByTestId(
       'horizontal-menu-card-PAKET_USAHA'
     );
+    const inputReorderLink = screen.getByTestId(
+      'horizontal-menu-card-INPUT_REORDER'
+    );
     const mitraListLink = screen.getByTestId(
       'horizontal-menu-card-DAFTAR_MITRA'
     );
@@ -71,6 +79,7 @@ describe('CMO payment packet navigation', () => {
       screen.queryByTestId('horizontal-menu-card-INPUT_EKSPEDISI')
     ).not.toBeInTheDocument();
     fireEvent.click(paymentPacketLink);
+    fireEvent.click(inputReorderLink);
     fireEvent.click(mitraListLink);
     fireEvent.click(distributionMapLink);
     fireEvent.click(potentialAnalysisLink);
@@ -81,6 +90,7 @@ describe('CMO payment packet navigation', () => {
     expect(onSelect).toHaveBeenNthCalledWith(3, CMO_PAGE_MENU_ITEMS[2]);
     expect(onSelect).toHaveBeenNthCalledWith(4, CMO_PAGE_MENU_ITEMS[3]);
     expect(onSelect).toHaveBeenNthCalledWith(5, CMO_PAGE_MENU_ITEMS[4]);
+    expect(onSelect).toHaveBeenNthCalledWith(6, CMO_PAGE_MENU_ITEMS[5]);
     expect(
       screen.queryByTestId('horizontal-submenu-PAKET_USAHA')
     ).not.toBeInTheDocument();

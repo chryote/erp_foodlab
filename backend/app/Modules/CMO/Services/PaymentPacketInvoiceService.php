@@ -101,27 +101,22 @@ class PaymentPacketInvoiceService
             }
 
             if (! array_key_exists('default_package_price', $attributes)) {
-                $attributes['default_package_price'] = round((float) ($defaultPackage->price ?? 0), 2);
+                $attributes['default_package_price'] = (bool) $paymentPacket->is_reorder
+                    ? 0.0
+                    : round((float) ($defaultPackage->price ?? 0), 2);
             }
 
             if (! array_key_exists('additional_items_total', $attributes)) {
                 $attributes['additional_items_total'] = round((float) PaymentPacketItem::query()
                     ->where('payment_packet_id', $paymentPacketId)
-                    ->where('is_addition', true)
+                    ->when(! (bool) $paymentPacket->is_reorder, static fn (Builder $q) => $q->where('is_addition', true))
                     ->whereNull('deleted_at')
                     ->sum('total'), 2);
             }
 
             if (! array_key_exists('expedition_delivery_fee', $attributes)) {
-                $attributes['expedition_delivery_fee'] = $paymentPacket->expedition_id !== null
-                    ? app(ExpeditionDeliveryFeeService::class)->resolveDeliveryFee(
-                        (int) $paymentPacket->expedition_id,
-                        (int) $paymentPacket->provinsi_id,
-                        $paymentPacket->kabupaten_kota_id !== null ? (int) $paymentPacket->kabupaten_kota_id : null,
-                        (float) ($defaultPackage->weight ?? 0),
-                        $paymentPacket->expedition
-                    )['delivery_fee']
-                    : 0.0;
+                $attributes['expedition_delivery_fee'] = app(ExpeditionDeliveryFeeService::class)
+                    ->resolveDeliveryFeeForPacket($paymentPacket)['delivery_fee'];
             }
 
             if (! array_key_exists('payment_status', $attributes)) {
@@ -615,6 +610,16 @@ class PaymentPacketInvoiceService
             return;
         }
 
+        $packet = $invoice->relationLoaded('paymentPacket') && $invoice->paymentPacket !== null
+            ? $invoice->paymentPacket
+            : PaymentPacket::query()
+                ->with(['provinsi', 'kabupatenKota'])
+                ->find($invoice->payment_packet_id);
+
+        if ($packet === null || (bool) $packet->is_reorder) {
+            return;
+        }
+
         $existing = PaymentPacketContract::query()
             ->where('payment_packet_id', $invoice->payment_packet_id)
             ->whereNull('deleted_at')
@@ -622,16 +627,8 @@ class PaymentPacketInvoiceService
             ->first();
 
         if ($existing === null) {
-            $packet = $invoice->relationLoaded('paymentPacket') && $invoice->paymentPacket !== null
-                ? $invoice->paymentPacket
-                : PaymentPacket::query()
-                    ->with(['provinsi', 'kabupatenKota'])
-                    ->find($invoice->payment_packet_id);
-
             $generator = app(PacketDocumentCodeGenerator::class);
-            $contractCode = $packet !== null
-                ? $generator->generateContractCode($packet)
-                : $generator->formatCode(PacketDocumentCodeGenerator::PREFIX_CONTRACT, null, null);
+            $contractCode = $generator->generateContractCode($packet);
 
             PaymentPacketContract::query()->create([
                 'payment_packet_id' => (int) $invoice->payment_packet_id,

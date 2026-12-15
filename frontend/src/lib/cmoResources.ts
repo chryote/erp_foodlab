@@ -788,7 +788,8 @@ export function useInfinitePaymentPacketsQuery(
   paymentType: string | null,
   search: string,
   sort: string,
-  enabled = true
+  enabled = true,
+  isReorder: boolean | null = null
 ) {
   return useInfiniteQuery({
     queryKey: [
@@ -797,6 +798,7 @@ export function useInfinitePaymentPacketsQuery(
       companyOwnerId,
       brandName,
       paymentType,
+      isReorder,
       search,
       sort,
     ],
@@ -807,6 +809,7 @@ export function useInfinitePaymentPacketsQuery(
         company_owner_id: companyOwnerId ?? undefined,
         brand_name: brandName ?? undefined,
         payment_type: paymentType ?? undefined,
+        is_reorder: isReorder ?? undefined,
         search: search.trim() || undefined,
         sort,
         include: PAYMENT_PACKET_INCLUDES,
@@ -826,7 +829,8 @@ export function usePaymentPacketWizardResource(
   filterBrandName: string | null,
   filterPaymentType: string | null,
   search: string,
-  sort = '-created_at,-id'
+  sort = '-created_at,-id',
+  isReorder: boolean | null = null
 ) {
   const queryClient = useQueryClient();
   const [mutationError, setMutationError] = useState<string | null>(null);
@@ -838,7 +842,8 @@ export function usePaymentPacketWizardResource(
     filterPaymentType,
     search,
     sort,
-    enabled
+    enabled,
+    isReorder
   );
 
   const paymentPackets = useMemo(
@@ -1642,6 +1647,37 @@ export function useMitraDetailQuery(mitraId: number | null) {
       return res.data;
     },
     enabled: mitraId !== null,
+  });
+}
+
+export function useInfiniteMitraOptionsQuery(
+  companyOwnerId: number | null,
+  search: string,
+  enabled = true
+) {
+  const effectiveCompanyOwnerId = companyOwnerId ?? getActiveCompanyId();
+
+  return useInfiniteQuery({
+    queryKey: [
+      ...cmoQueryKeys.mitras,
+      'options',
+      effectiveCompanyOwnerId,
+      search,
+    ],
+    queryFn: ({ pageParam }) =>
+      fetchMitras({
+        page: pageParam,
+        per_page: CMO_LIST_PAGE_SIZE,
+        company_owner_id: effectiveCompanyOwnerId ?? undefined,
+        search: search.trim() || undefined,
+        sort: 'name,id',
+        include:
+          'defaultPackage.packet,defaultPackage.ingredients.item,provinsi,kabupatenKota,kecamatan,kelurahan',
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextCmoListPage(lastPage, lastPageParam),
+    enabled: enabled && effectiveCompanyOwnerId !== null,
   });
 }
 

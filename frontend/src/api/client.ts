@@ -1726,6 +1726,7 @@ export interface PaymentPacketPayload {
 export interface PaymentPacketListParams extends ListRequestParams {
   brand_name?: string;
   payment_type?: string;
+  is_reorder?: boolean;
   include?: string;
 }
 
@@ -3908,6 +3909,9 @@ export async function fetchPaymentPackets(
   }
   if (params?.payment_type?.trim()) {
     query.set('filter[payment_type]', params.payment_type.trim());
+  }
+  if (params?.is_reorder !== undefined) {
+    query.set('filter[is_reorder]', params.is_reorder ? '1' : '0');
   }
   if (params?.include?.trim()) {
     query.set('include', params.include.trim());

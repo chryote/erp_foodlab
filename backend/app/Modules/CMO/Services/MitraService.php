@@ -269,6 +269,8 @@ class MitraService
                 ...self::RELATIONS,
                 'defaultPackage.packet',
                 'defaultPackage.packetVendor',
+                'defaultPackage.ingredients',
+                'defaultPackage.ingredients.item',
                 'paymentPacketContract.primaryDocument',
             ])
             ->defaultSort('-created_at', '-id');

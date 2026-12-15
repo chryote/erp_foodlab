@@ -391,6 +391,7 @@ export const PaymentPacketInvoiceModal: React.FC<
                 testId="invoice-modal-contract-link"
               />
             ) : (
+              !packet.is_reorder &&
               activeInvoice.payment_status === 'paid' &&
               onRequestCreateContract && (
                 <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3.5 py-2.5 text-xs">

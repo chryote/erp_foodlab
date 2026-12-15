@@ -108,7 +108,7 @@ describe('Mitra CMO module', function () {
         expect($pelunasanMitra->payment_packet_contract_id)->toBe($pelunasanContract->id);
         expect($pelunasanMitra->mitra_code)->toStartWith('MTR-');
 
-        // 3. Reorder packet (is_reorder = true) with Langsung Lunas, paid invoice & signed contract must NOT create Mitra
+        // 3. Reorder packet (is_reorder = true) with Langsung Lunas & paid invoice must skip contract creation and NOT create Mitra
         $reorderPacket = PaymentPacket::factory()->create([
             'company_owner_id' => $company->id,
             'default_package_id' => $package->id,
@@ -124,17 +124,16 @@ describe('Mitra CMO module', function () {
             'order_id' => 'INV-MITRA-REORDER-001',
             'payment_status' => PaymentInvoiceStatus::Paid->value,
         ])->assertCreated();
-        $reorderContract = PaymentPacketContract::query()->findOrFail($reorderInvoiceRes->json('data.contract.id'));
-        $tinyPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FAAhKDveksOjmAAAAAElFTkSuQmCC';
-
-        $this->postJson("/api/v1/public/contracts/{$reorderContract->id}/sign", [
-            'token' => $reorderContract->signingToken(),
-            'signature_data_url' => 'data:image/png;base64,'.$tinyPngBase64,
-        ])->assertOk();
-
+        expect($reorderInvoiceRes->json('data.contract'))->toBeNull();
+        expect(PaymentPacketContract::query()->where('payment_packet_id', $reorderPacket->id)->exists())->toBeFalse();
         expect(Mitra::query()->where('payment_packet_id', $reorderPacket->id)->exists())->toBeFalse();
 
-        // Manual POST for is_reorder = true packet must be rejected with 422
+        // Manual contract or Mitra creation for is_reorder = true packet must be rejected with 422
+        $this->postJson('/api/v1/modules/cmo/payment-packet-contracts', [
+            'payment_packet_id' => $reorderPacket->id,
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['payment_packet_id']);
+
         $this->postJson('/api/v1/modules/cmo/mitras', [
             'payment_packet_id' => $reorderPacket->id,
         ])->assertStatus(422)
@@ -162,6 +161,7 @@ describe('Mitra CMO module', function () {
         expect(Mitra::query()->where('payment_packet_id', $llPacket->id)->exists())->toBeFalse();
 
         $llContract = PaymentPacketContract::query()->findOrFail($llContractId);
+        $tinyPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FAAhKDveksOjmAAAAAElFTkSuQmCC';
 
         $this->postJson("/api/v1/public/contracts/{$llContract->id}/sign", [
             'token' => $llContract->signingToken(),
@@ -408,6 +408,9 @@ describe('Mitra CMO module', function () {
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $mitraId);
+
+        $this->getJson('/api/v1/modules/cmo/mitras?include=defaultPackage.packet,defaultPackage.ingredients.item,provinsi,kabupatenKota,kecamatan,kelurahan')
+            ->assertOk();
 
         $this->getJson('/api/v1/modules/cmo/mitras?page=1&per_page=99999')
             ->assertOk()

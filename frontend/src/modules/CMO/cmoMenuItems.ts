@@ -7,6 +7,11 @@ export const CMO_PAGE_MENU_ITEMS: HorizontalMenuItem[] = [
     permission: 'menu.cmo.paket_usaha',
   },
   {
+    code: 'INPUT_REORDER',
+    title: 'Input reorder',
+    permission: 'menu.cmo.paket_usaha',
+  },
+  {
     code: 'DAFTAR_MITRA',
     title: 'Daftar mitra',
     permission: 'menu.cmo.paket_usaha',

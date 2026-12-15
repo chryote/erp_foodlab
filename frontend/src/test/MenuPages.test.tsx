@@ -148,6 +148,22 @@ describe('Dashboard menu pages', () => {
       : '';
     expect(route).toBe('/cmo/1/paket_usaha');
     expect(getDashboardMenuPage(route)).not.toBeNull();
+
+    const inputReorderMenu = cmoMenu?.items.find(
+      (menuItem) => menuItem.code === 'INPUT_REORDER'
+    );
+    expect(inputReorderMenu).toEqual(
+      expect.objectContaining({
+        code: 'INPUT_REORDER',
+        title: 'Input reorder',
+        permission: 'menu.cmo.paket_usaha',
+      })
+    );
+    const reorderRoute = inputReorderMenu
+      ? getDashboardMenuRoute(1, 'CMO', inputReorderMenu)
+      : '';
+    expect(reorderRoute).toBe('/cmo/1/input_reorder');
+    expect(getDashboardMenuPage(reorderRoute)).not.toBeNull();
   });
 
   it('places Lihat peta persebaran in CMO and resolves its page route', () => {

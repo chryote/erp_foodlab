@@ -2,6 +2,7 @@
 
 namespace App\Modules\CMO\Requests;
 
+use App\Models\PaymentPacket;
 use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketContractDocument;
 use App\Support\InputNormalizer;
@@ -105,18 +106,30 @@ class SavePaymentPacketContractRequest extends FormRequest
                 if (
                     $effectivePacketId > 0
                     && ! $validator->errors()->has('payment_packet_id')
-                    && WriteGuard::existsCaseInsensitive(
-                        PaymentPacketContract::query(),
-                        'payment_packet_id',
-                        (string) $effectivePacketId,
-                        [],
-                        $routeContract?->getKey()
-                    )
                 ) {
-                    $validator->errors()->add(
-                        'payment_packet_id',
-                        'Paket pembayaran ini sudah memiliki kontrak aktif.'
-                    );
+                    $targetPacket = PaymentPacket::query()
+                        ->whereNull('deleted_at')
+                        ->find($effectivePacketId);
+
+                    if ($targetPacket !== null && (bool) $targetPacket->is_reorder) {
+                        $validator->errors()->add(
+                            'payment_packet_id',
+                            'Transaksi reorder tidak memerlukan surat kontrak.'
+                        );
+                    } elseif (
+                        WriteGuard::existsCaseInsensitive(
+                            PaymentPacketContract::query(),
+                            'payment_packet_id',
+                            (string) $effectivePacketId,
+                            [],
+                            $routeContract?->getKey()
+                        )
+                    ) {
+                        $validator->errors()->add(
+                            'payment_packet_id',
+                            'Paket pembayaran ini sudah memiliki kontrak aktif.'
+                        );
+                    }
                 }
 
                 $effectiveContractCode = $this->filled('contract_code')
