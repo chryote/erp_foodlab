@@ -272,11 +272,8 @@ export interface PaymentPacketWizardPanelProps {
   itemPackets: ItemPacket[];
   ingredients: Ingredient[];
   editingPacket: PaymentPacket | null;
-  reorderPacket?: PaymentPacket | null;
-  reorderNonce?: number;
   mutating: boolean;
   onCancelEdit: () => void;
-  onCancelReorder?: () => void;
   onClearExternalError: () => void;
   onCreatePacket: (
     payload: PaymentPacketPayload
@@ -325,11 +322,8 @@ export const PaymentPacketWizardPanel: React.FC<
   itemPackets,
   ingredients,
   editingPacket,
-  reorderPacket = null,
-  reorderNonce = 0,
   mutating,
   onCancelEdit,
-  onCancelReorder,
   onClearExternalError,
   onCreatePacket,
   onUpdatePacket,
@@ -381,7 +375,6 @@ export const PaymentPacketWizardPanel: React.FC<
   const [confirmExpeditionOpen, setConfirmExpeditionOpen] = useState(false);
 
   // Screen 3 fields
-  const [isReorder, setIsReorder] = useState(false);
   const [defaultItemRows, setDefaultItemRows] = useState<
     WizardPacketItemDraft[]
   >([]);
@@ -590,7 +583,6 @@ export const PaymentPacketWizardPanel: React.FC<
     setMapFocusCenter(null);
     setSelectedExpeditionId(null);
     setConfirmExpeditionOpen(false);
-    setIsReorder(false);
     setDefaultItemRows([]);
     setAdditionalRows([]);
     setItemSearch('');
@@ -601,7 +593,7 @@ export const PaymentPacketWizardPanel: React.FC<
 
   // Pre-select first package & payment_type when entering fresh
   useEffect(() => {
-    if (editingPacket || reorderPacket || draftPacket) {
+    if (editingPacket || draftPacket) {
       return;
     }
     if (initialPaymentType) {
@@ -630,22 +622,15 @@ export const PaymentPacketWizardPanel: React.FC<
     editingPacket,
     initialPaymentType,
     onBrandChange,
-    reorderPacket,
   ]);
 
   const hydratedEditPacketRef = useRef<PaymentPacket | null>(null);
-  const hydratedReorderNonceRef = useRef<number>(0);
 
   const hydrateFromPacket = useCallback(
-    (sourcePacket: PaymentPacket, mode: 'edit' | 'reorder') => {
+    (sourcePacket: PaymentPacket) => {
       setStep(1);
-      if (mode === 'edit') {
-        setDraftPacket(sourcePacket);
-        setGeneratedInvoice(sourcePacket.invoices?.[0] ?? null);
-      } else {
-        setDraftPacket(null);
-        setGeneratedInvoice(null);
-      }
+      setDraftPacket(sourcePacket);
+      setGeneratedInvoice(sourcePacket.invoices?.[0] ?? null);
       setStatusSyncMessage(null);
       setCountdownLabel(null);
       setDefaultPackageId(String(sourcePacket.default_package_id));
@@ -681,38 +666,21 @@ export const PaymentPacketWizardPanel: React.FC<
       setLatitudeLongitude(sourcePacket.latitude_longitude ?? '');
       setSelectedExpeditionId(sourcePacket.expedition_id ?? null);
       setConfirmExpeditionOpen(false);
-      setIsReorder(
-        mode === 'reorder' ? true : Boolean(sourcePacket.is_reorder)
-      );
 
       const existingItems = sourcePacket.items ?? [];
       let rowCounter = 1;
-      const defRows: WizardPacketItemDraft[] =
-        mode === 'edit'
-          ? existingItems
-              .filter((line) => !line.is_addition)
-              .map((line) => ({
-                rowId: rowCounter++,
-                item_id: Number(line.item_id),
-                item_name: line.item?.name ?? `Item #${line.item_id}`,
-                item_code: line.item?.code ?? '-',
-                quantity: String(line.quantity ?? 1),
-                price: String(line.price ?? 0),
-              }))
-          : [];
+      const defRows: WizardPacketItemDraft[] = existingItems
+        .filter((line) => !line.is_addition)
+        .map((line) => ({
+          rowId: rowCounter++,
+          item_id: Number(line.item_id),
+          item_name: line.item?.name ?? `Item #${line.item_id}`,
+          item_code: line.item?.code ?? '-',
+          quantity: String(line.quantity ?? 1),
+          price: String(line.price ?? 0),
+        }));
       const addRows: WizardPacketItemDraft[] = existingItems
-        .filter((line) => {
-          if (!line.is_addition) {
-            return false;
-          }
-          if (mode === 'reorder') {
-            const resolvedType =
-              line.item?.type ??
-              items.find((it) => Number(it.id) === Number(line.item_id))?.type;
-            return resolvedType == null || resolvedType === 'Bahan';
-          }
-          return true;
-        })
+        .filter((line) => line.is_addition)
         .map((line) => ({
           rowId: rowCounter++,
           item_id: Number(line.item_id),
@@ -729,7 +697,7 @@ export const PaymentPacketWizardPanel: React.FC<
       setDropdownOpen(false);
       setLocalError(null);
     },
-    [availableDefaultPackages, items, onBrandChange]
+    [availableDefaultPackages, onBrandChange]
   );
 
   // Hydrate when editing an existing packet
@@ -742,21 +710,8 @@ export const PaymentPacketWizardPanel: React.FC<
       return;
     }
     hydratedEditPacketRef.current = editingPacket;
-    hydrateFromPacket(editingPacket, 'edit');
+    hydrateFromPacket(editingPacket);
   }, [editingPacket, hydrateFromPacket]);
-
-  // Hydrate when reordering from an existing packet (creates a new packet with is_reorder=true)
-  useEffect(() => {
-    if (!reorderPacket || reorderNonce <= 0) {
-      hydratedReorderNonceRef.current = 0;
-      return;
-    }
-    if (hydratedReorderNonceRef.current === reorderNonce) {
-      return;
-    }
-    hydratedReorderNonceRef.current = reorderNonce;
-    hydrateFromPacket(reorderPacket, 'reorder');
-  }, [hydrateFromPacket, reorderNonce, reorderPacket]);
 
   const populateDefaultItemsFromPackage = useCallback(
     (packageId: number, existingPacket: PaymentPacket | null) => {
@@ -901,7 +856,7 @@ export const PaymentPacketWizardPanel: React.FC<
       default_package_id: pkgId,
       expedition_id: selectedExpeditionId,
       payment_type: paymentType as PaymentType,
-      is_reorder: isReorder,
+      is_reorder: false,
       nik: nik.trim(),
       name: name.trim(),
       jenis_kelamin: jenisKelamin,
@@ -1038,12 +993,7 @@ export const PaymentPacketWizardPanel: React.FC<
     selectedPackageObj,
   ]);
 
-  const addableBaseItems = useMemo(() => {
-    if (!isReorder) {
-      return currentPackageItems;
-    }
-    return currentPackageItems.filter((item) => item.type === 'Bahan');
-  }, [currentPackageItems, isReorder]);
+  const addableBaseItems = currentPackageItems;
 
   const addedAdditionalItemIds = useMemo(
     () => new Set(additionalRows.map((row) => row.item_id)),
@@ -1210,19 +1160,7 @@ export const PaymentPacketWizardPanel: React.FC<
       });
     }
 
-    let activePacket = draftPacket;
-    if (Boolean(activePacket.is_reorder ?? false) !== isReorder) {
-      const patchedPacket = await onPatchPacket(activePacket.id, {
-        is_reorder: isReorder,
-      });
-      if (!patchedPacket) {
-        return;
-      }
-      activePacket = patchedPacket;
-      setDraftPacket(patchedPacket);
-    }
-
-    const syncedPacket = await onSyncItems(activePacket.id, payloadItems);
+    const syncedPacket = await onSyncItems(draftPacket.id, payloadItems);
     if (!syncedPacket) {
       return;
     }
@@ -1298,9 +1236,6 @@ export const PaymentPacketWizardPanel: React.FC<
     if (editingPacket) {
       onCancelEdit();
     }
-    if (reorderPacket) {
-      onCancelReorder?.();
-    }
     resetWizard();
   };
 
@@ -1322,7 +1257,6 @@ export const PaymentPacketWizardPanel: React.FC<
   };
 
   const isEditing = editingPacket !== null;
-  const isReordering = !isEditing && reorderPacket !== null;
   const activeStepTitle =
     step === 1
       ? 'Data Pelanggan & Paket'
@@ -1344,18 +1278,14 @@ export const PaymentPacketWizardPanel: React.FC<
       <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
         <div>
           <h3 className="text-sm font-semibold text-foreground">
-            {isEditing
-              ? 'Edit Paket Pembayaran'
-              : isReordering
-                ? 'Reorder Paket Pembayaran'
-                : 'Input Paket Pembayaran'}
+            {isEditing ? 'Edit Paket Pembayaran' : 'Input Paket Pembayaran'}
           </h3>
           <p className="text-xs text-muted-foreground">
             Langkah {step} dari 4 — {activeStepTitle}
           </p>
         </div>
         <div className="flex items-center gap-1.5">
-          {(isEditing || isReordering || draftPacket !== null) && (
+          {(isEditing || draftPacket !== null) && (
             <Button
               type="button"
               variant="ghost"
@@ -1364,15 +1294,10 @@ export const PaymentPacketWizardPanel: React.FC<
               onClick={() => {
                 onClearExternalError();
                 onCancelEdit();
-                onCancelReorder?.();
                 resetWizard();
               }}
             >
-              {isEditing
-                ? 'Batal Edit'
-                : isReordering
-                  ? 'Batal Reorder'
-                  : 'Reset'}
+              {isEditing ? 'Batal Edit' : 'Reset'}
             </Button>
           )}
           <Badge
@@ -1859,24 +1784,6 @@ export const PaymentPacketWizardPanel: React.FC<
             )}
           </div>
 
-          <label
-            htmlFor="payment-packet-is_reorder-checkbox"
-            className="flex w-fit cursor-pointer items-center gap-2 rounded-md px-0.5 py-0.5 text-xs font-medium text-foreground select-none"
-          >
-            <input
-              id="payment-packet-is_reorder-checkbox"
-              data-testid="payment-packet-is_reorder-checkbox"
-              type="checkbox"
-              checked={isReorder}
-              onChange={(e) => {
-                setLocalError(null);
-                setIsReorder(e.target.checked);
-              }}
-              className="h-3.5 w-3.5 rounded border-input accent-primary"
-            />
-            <span>Pesanan ini adalah reorder</span>
-          </label>
-
           <div ref={searchContainerRef} className="relative">
             <TextInput
               id="payment-packet-additional-item-search"
@@ -1886,9 +1793,7 @@ export const PaymentPacketWizardPanel: React.FC<
               autoComplete="off"
               placeholder={
                 addableBaseItems.length === 0
-                  ? currentPackageItems.length === 0
-                    ? 'Tidak ada item pada paket default'
-                    : 'Tidak ada item tipe Bahan pada paket default'
+                  ? 'Tidak ada item pada paket default'
                   : 'Cari item bahan baku tambahan...'
               }
               disabled={addableBaseItems.length === 0}

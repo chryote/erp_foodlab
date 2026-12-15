@@ -22,6 +22,7 @@ use App\Models\Ingredient;
 use App\Models\Item;
 use App\Models\ItemPacket;
 use App\Models\LabSample;
+use App\Models\Mitra;
 use App\Models\Packet;
 use App\Models\PacketCategory;
 use App\Models\PacketVendor;
@@ -41,6 +42,7 @@ use App\Modules\CHO\Services\PayrollItemService;
 use App\Modules\CHO\Services\PayrollRunService;
 use App\Modules\CMO\Services\ExpeditionDeliveryFeeService;
 use App\Modules\CMO\Services\ExpeditionService;
+use App\Modules\CMO\Services\MitraService;
 use App\Modules\CMO\Services\PaymentPacketContractDocumentService;
 use App\Modules\CMO\Services\PaymentPacketContractService;
 use App\Modules\CMO\Services\PaymentPacketInvoiceService;
@@ -651,6 +653,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'expedition_delivery_fees' => ExpeditionDeliveryFee::class,
             'payment_packet_items' => PaymentPacketItem::class,
             'payment_packet_invoices' => PaymentPacketInvoice::class,
+            'mitras' => Mitra::class,
         ];
 
         foreach ($uniqueEntityMap as $table => $modelClass) {

@@ -30,6 +30,7 @@ class ItemFactory extends Factory
             'code' => sprintf('ITM-%04d', $seq),
             'name' => ucfirst($this->faker->unique()->words(2, true)).' #'.$seq,
             'type' => ItemType::Bahan,
+            'weight' => round($this->faker->randomFloat(2, 0.1, 25), 2),
         ];
     }
 

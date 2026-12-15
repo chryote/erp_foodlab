@@ -2,6 +2,7 @@
 
 namespace App\Modules\CMO\Actions;
 
+use App\Enums\ItemType;
 use App\Models\Item;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketItem;
@@ -48,6 +49,16 @@ class SyncPaymentPacketItemsAction
                         throw ValidationException::withMessages([
                             'items' => ['Item tidak sesuai dengan perusahaan pemilik paket pembayaran.'],
                         ]);
+                    }
+                    if ((bool) $lockedPacket->is_reorder) {
+                        $itemTypeValue = $item->type instanceof ItemType
+                            ? $item->type->value
+                            : (string) $item->type;
+                        if ($itemTypeValue !== ItemType::Bahan->value) {
+                            throw ValidationException::withMessages([
+                                'items' => ['Item reorder harus bertipe Bahan.'],
+                            ]);
+                        }
                     }
                 }
             }

@@ -159,6 +159,7 @@ describe('CPO Input Item consolidated Master Item flow', () => {
         code: payload.code ?? null,
         name: payload.name,
         type: payload.type,
+        weight: payload.weight ?? 0,
         company:
           companiesStore.find((c) => c.id === payload.company_id) ?? null,
         packet_vendor:
@@ -177,6 +178,7 @@ describe('CPO Input Item consolidated Master Item flow', () => {
         code: payload.code ?? null,
         name: payload.name,
         type: payload.type,
+        weight: payload.weight ?? 0,
         company:
           companiesStore.find((c) => c.id === payload.company_id) ?? null,
         packet_vendor:
@@ -303,6 +305,9 @@ describe('CPO Input Item consolidated Master Item flow', () => {
     fireEvent.change(within(modal).getByLabelText('Nama Item'), {
       target: { value: 'Sedotan Steril' },
     });
+    fireEvent.change(within(modal).getByLabelText('Berat (kg)'), {
+      target: { value: '1,25' },
+    });
     fireEvent.click(within(modal).getByRole('button', { name: 'Tambah' }));
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
 
@@ -312,14 +317,17 @@ describe('CPO Input Item consolidated Master Item flow', () => {
         code: 'KLP-002',
         name: 'Sedotan Steril',
         type: 'Kelengkapan',
+        weight: 1.25,
       });
       expect(
         within(tablePanel).getByText('Sedotan Steril')
       ).toBeInTheDocument();
+      expect(within(tablePanel).getByText('1,25 kg')).toBeInTheDocument();
     });
 
-    // Update vendor item including switching vendor & ItemType
+    // Update vendor item including switching vendor, ItemType, and Berat (kg)
     fireEvent.click(within(modal).getByTestId('edit-row-201'));
+    expect(within(modal).getByLabelText('Berat (kg)')).toHaveValue('1,25');
     fireEvent.change(vendorSelect, { target: { value: '10' } });
     fireEvent.change(vendorTypeSelect, { target: { value: 'Sarpras' } });
     fireEvent.change(within(modal).getByLabelText('Kode Item'), {
@@ -327,6 +335,9 @@ describe('CPO Input Item consolidated Master Item flow', () => {
     });
     fireEvent.change(within(modal).getByLabelText('Nama Item'), {
       target: { value: 'Rak Stainless' },
+    });
+    fireEvent.change(within(modal).getByLabelText('Berat (kg)'), {
+      target: { value: '2,5' },
     });
     fireEvent.click(within(modal).getByRole('button', { name: 'Perbarui' }));
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
@@ -337,8 +348,10 @@ describe('CPO Input Item consolidated Master Item flow', () => {
         code: null,
         name: 'Rak Stainless',
         type: 'Sarpras',
+        weight: 2.5,
       });
       expect(within(tablePanel).getByText('Rak Stainless')).toBeInTheDocument();
+      expect(within(tablePanel).getByText('2,5 kg')).toBeInTheDocument();
     });
 
     // Delete vendor item

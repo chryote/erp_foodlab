@@ -2,6 +2,7 @@
 
 namespace App\Modules\CMO\Requests;
 
+use App\Enums\ItemType;
 use App\Models\Item;
 use App\Models\PaymentPacket;
 use App\Support\InputNormalizer;
@@ -145,6 +146,18 @@ class SyncPaymentPacketItemsRequest extends FormRequest
                                 "items.{$idx}.item_id",
                                 'Item tidak sesuai dengan perusahaan pemilik paket pembayaran.'
                             );
+                        }
+
+                        if ($item !== null && (bool) $paymentPacket->is_reorder) {
+                            $itemTypeValue = $item->type instanceof ItemType
+                                ? $item->type->value
+                                : (string) $item->type;
+                            if ($itemTypeValue !== ItemType::Bahan->value) {
+                                $validator->errors()->add(
+                                    "items.{$idx}.item_id",
+                                    'Item reorder harus bertipe Bahan.'
+                                );
+                            }
                         }
                     }
                 }

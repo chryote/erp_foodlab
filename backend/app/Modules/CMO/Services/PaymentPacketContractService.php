@@ -6,6 +6,7 @@ use App\Models\PaymentPacket;
 use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketContractDocument;
 use App\Modules\CMO\Actions\SignPaymentPacketContractAction;
+use App\Modules\CMO\Actions\SyncMitraFromPaymentPacketAction;
 use App\Modules\CMO\Support\PacketDocumentCodeGenerator;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
@@ -126,7 +127,9 @@ class PaymentPacketContractService
             'new_owner_id' => $newOwnerId,
         ] = DB::transaction(function () use ($contract, $attributes): array {
             $locked = PaymentPacketContract::query()->lockForUpdate()->findOrFail($contract->getKey());
-            $oldPacket = PaymentPacket::withTrashed()->find($locked->payment_packet_id);
+            $wasSignedBefore = (bool) $locked->is_signed;
+            $oldPacketId = (int) $locked->payment_packet_id;
+            $oldPacket = PaymentPacket::withTrashed()->find($oldPacketId);
             $oldOwnerId = $oldPacket !== null ? (int) $oldPacket->company_owner_id : null;
 
             $targetPacketId = (int) ($attributes['payment_packet_id'] ?? $locked->payment_packet_id);
@@ -198,6 +201,13 @@ class PaymentPacketContractService
 
             $locked->update($attributes);
 
+            $syncAction = app(SyncMitraFromPaymentPacketAction::class);
+            if ($oldPacketId !== $targetPacketId) {
+                $syncAction->syncInsideTransaction($oldPacketId, createIfMissing: false);
+            }
+            $becameSigned = (! $wasSignedBefore || $oldPacketId !== $targetPacketId) && (bool) $locked->is_signed;
+            $syncAction->syncInsideTransaction($targetPacketId, createIfMissing: $becameSigned);
+
             return [
                 'contract' => $locked,
                 'old_owner_id' => $oldOwnerId,
@@ -217,9 +227,10 @@ class PaymentPacketContractService
     {
         $ownerId = DB::transaction(function () use ($contract): ?int {
             $locked = PaymentPacketContract::query()->lockForUpdate()->findOrFail($contract->getKey());
+            $packetId = (int) $locked->payment_packet_id;
 
             $ownerId = PaymentPacket::withTrashed()
-                ->whereKey($locked->payment_packet_id)
+                ->whereKey($packetId)
                 ->value('company_owner_id');
 
             PaymentPacketContractDocument::query()
@@ -228,6 +239,8 @@ class PaymentPacketContractService
                 ->delete();
 
             $locked->delete();
+
+            app(SyncMitraFromPaymentPacketAction::class)->syncInsideTransaction($packetId, createIfMissing: false);
 
             return $ownerId !== null ? (int) $ownerId : null;
         });
@@ -285,6 +298,12 @@ class PaymentPacketContractService
             ]);
         }
 
+        if ((bool) $paymentPacket->is_reorder) {
+            throw ValidationException::withMessages([
+                'payment_packet_id' => ['Transaksi reorder tidak memerlukan surat kontrak.'],
+            ]);
+        }
+
         return $paymentPacket;
     }
 
@@ -326,6 +345,7 @@ class PaymentPacketContractService
         CompanyOwnerScope::forgetListCache(self::CACHE_KEY_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(self::CACHE_KEY_CONTRACT_DOCUMENTS_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(PaymentPacketService::CACHE_KEY_LIST, $ownerId);
+        CompanyOwnerScope::forgetListCache(MitraService::CACHE_KEY_LIST, $ownerId);
         Cache::forget(CmoService::CACHE_KEY);
     }
 }

@@ -64,6 +64,7 @@ use App\Models\User;
 use App\Models\WhatsAppMessage;
 use App\Modules\CFO\Services\CapitalCompanyService;
 use App\Modules\CHO\Services\PayrollItemService;
+use App\Modules\CMO\Actions\SyncMitraFromPaymentPacketAction;
 use App\Modules\CMO\Services\ExpeditionDeliveryFeeService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Seeder;
@@ -133,6 +134,7 @@ class DatabaseSeeder extends Seeder
                 $this->seedCmoPaymentPacketInvoices($primaryCompany, $paymentPackets);
                 $contracts = $this->seedCmoPaymentPacketContracts($paymentPackets);
                 $this->seedCmoPaymentPacketContractDocuments($contracts);
+                $this->seedCmoMitras($paymentPackets);
             }
 
             if ($primaryCompany !== null) {
@@ -1646,13 +1648,13 @@ class DatabaseSeeder extends Seeder
             ->keyBy(fn (Item $item): string => ($item->company_id ?? 'v'.$item->packet_vendor_id).'|'.$item->code);
 
         $entries = [
-            ['company_id' => $primaryCompany->id, 'packet_vendor_id' => null, 'code' => 'ITM-001', 'name' => 'Apple', 'type' => ItemType::Bahan],
-            ['company_id' => $primaryCompany->id, 'packet_vendor_id' => null, 'code' => 'ITM-002', 'name' => 'Banana', 'type' => ItemType::Bahan],
-            ['company_id' => $primaryCompany->id, 'packet_vendor_id' => null, 'code' => 'ITM-003', 'name' => 'Orange', 'type' => ItemType::Bahan],
-            ['company_id' => $primaryCompany->id, 'packet_vendor_id' => null, 'code' => 'ITM-004', 'name' => 'Jackfruit', 'type' => ItemType::Bahan],
-            ['company_id' => $primaryCompany->id, 'packet_vendor_id' => null, 'code' => 'ITM-005', 'name' => 'Blender Lab', 'type' => ItemType::Kelengkapan],
-            ['company_id' => $primaryCompany->id, 'packet_vendor_id' => null, 'code' => 'ITM-006', 'name' => 'Timbangan Digital', 'type' => ItemType::Sarpras],
-            ['company_id' => null, 'packet_vendor_id' => $primaryVendor->id, 'code' => 'VND-ITM-001', 'name' => 'Kemasan Vendor A', 'type' => ItemType::Kelengkapan],
+            ['company_id' => $primaryCompany->id, 'packet_vendor_id' => null, 'code' => 'ITM-001', 'name' => 'Apple', 'type' => ItemType::Bahan, 'weight' => 1.00],
+            ['company_id' => $primaryCompany->id, 'packet_vendor_id' => null, 'code' => 'ITM-002', 'name' => 'Banana', 'type' => ItemType::Bahan, 'weight' => 1.50],
+            ['company_id' => $primaryCompany->id, 'packet_vendor_id' => null, 'code' => 'ITM-003', 'name' => 'Orange', 'type' => ItemType::Bahan, 'weight' => 1.25],
+            ['company_id' => $primaryCompany->id, 'packet_vendor_id' => null, 'code' => 'ITM-004', 'name' => 'Jackfruit', 'type' => ItemType::Bahan, 'weight' => 2.50],
+            ['company_id' => $primaryCompany->id, 'packet_vendor_id' => null, 'code' => 'ITM-005', 'name' => 'Blender Lab', 'type' => ItemType::Kelengkapan, 'weight' => 3.50],
+            ['company_id' => $primaryCompany->id, 'packet_vendor_id' => null, 'code' => 'ITM-006', 'name' => 'Timbangan Digital', 'type' => ItemType::Sarpras, 'weight' => 2.00],
+            ['company_id' => null, 'packet_vendor_id' => $primaryVendor->id, 'code' => 'VND-ITM-001', 'name' => 'Kemasan Vendor A', 'type' => ItemType::Kelengkapan, 'weight' => 0.50],
         ];
 
         $companyList = $companies->values();
@@ -1667,6 +1669,7 @@ class DatabaseSeeder extends Seeder
                     ? sprintf('Kelengkapan Uji %03d', $i)
                     : sprintf('Bahan Baku Uji %03d', $i),
                 'type' => $i % 2 === 0 ? ItemType::Kelengkapan : ItemType::Bahan,
+                'weight' => round(0.5 + (($i % 10) * 0.25), 2),
             ];
         }
 
@@ -1682,6 +1685,7 @@ class DatabaseSeeder extends Seeder
             $item->code = $entry['code'];
             $item->name = $entry['name'];
             $item->type = $entry['type'];
+            $item->weight = $entry['weight'];
             $item->deleted_at = null;
             $item->save();
             $items->push($item);
@@ -2278,6 +2282,30 @@ class DatabaseSeeder extends Seeder
                 'latitude_longitude' => null,
                 'expedition_id' => null,
             ],
+            [
+                'payment_type' => PaymentType::Pelunasan,
+                'nik' => '3273010101930004',
+                'name' => 'Dewi Lestari',
+                'jenis_kelamin' => 'Perempuan',
+                'email' => 'dewi.lestari@example.com',
+                'phone_number' => '081234567804',
+                'wa_number' => '081234567804',
+                'send_address' => 'Jl. Dago No. 45, Bandung',
+                'latitude_longitude' => '-6.890210, 107.613410',
+                'expedition_id' => $firstExpedition->id,
+            ],
+            [
+                'payment_type' => PaymentType::LangsungLunas,
+                'nik' => '3273010101940005',
+                'name' => 'Hendra Kusuma',
+                'jenis_kelamin' => 'Laki-laki',
+                'email' => 'hendra.kusuma@example.com',
+                'phone_number' => '081234567805',
+                'wa_number' => '081234567805',
+                'send_address' => 'Jl. Riau No. 112, Bandung',
+                'latitude_longitude' => '-6.906520, 107.624890',
+                'expedition_id' => $firstExpedition->id,
+            ],
         ];
 
         $seeded = new EloquentCollection;
@@ -2400,6 +2428,22 @@ class DatabaseSeeder extends Seeder
                 'expires_at' => now()->subDay(),
                 'paid_at' => null,
             ],
+            [
+                'order_id' => 'INV-CMO-PL-0004',
+                'payment_status' => PaymentInvoiceStatus::Paid,
+                'bank' => 'BCA',
+                'va_number' => '880012340004',
+                'expires_at' => now()->addDays(2),
+                'paid_at' => now()->subHours(2),
+            ],
+            [
+                'order_id' => 'INV-CMO-LL-0005',
+                'payment_status' => PaymentInvoiceStatus::Paid,
+                'bank' => 'BRI',
+                'va_number' => '880012340005',
+                'expires_at' => now()->addDays(2),
+                'paid_at' => now()->subHour(),
+            ],
         ];
 
         foreach ($paymentPackets->values() as $index => $packet) {
@@ -2515,12 +2559,24 @@ class DatabaseSeeder extends Seeder
                 }
             }
 
-            $isSigned = $index % 2 === 0;
+            $isSigned = $index % 2 === 0 || $index >= 3;
             $contract->payment_packet_contract_document_id = $primaryDocument?->id;
             $contract->is_signed = $isSigned;
             $contract->signed_at = $isSigned ? ($contract->signed_at ?? now()->subDay()) : null;
             $contract->deleted_at = null;
             $contract->save();
+        }
+    }
+
+    /**
+     * @param  EloquentCollection<int, PaymentPacket>  $paymentPackets
+     */
+    private function seedCmoMitras(EloquentCollection $paymentPackets): void
+    {
+        $syncAction = app(SyncMitraFromPaymentPacketAction::class);
+
+        foreach ($paymentPackets as $packet) {
+            $syncAction->syncInsideTransaction($packet, createIfMissing: true);
         }
     }
 

@@ -3,6 +3,7 @@
 namespace App\Modules\CMO\Support;
 
 use App\Models\KabupatenKota;
+use App\Models\Mitra;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketInvoice;
@@ -14,6 +15,8 @@ class PacketDocumentCodeGenerator
     public const PREFIX_CONTRACT = 'KTR';
 
     public const PREFIX_INVOICE = 'INV';
+
+    public const PREFIX_MITRA = 'MTR';
 
     /**
      * Two-letter codes keyed by Kemendagri 2-digit province code.
@@ -148,6 +151,17 @@ class PacketDocumentCodeGenerator
             $packet,
             static fn (string $candidate): bool => PaymentPacketInvoice::withTrashed()
                 ->where('order_id', $candidate)
+                ->exists()
+        );
+    }
+
+    public function generateMitraCode(PaymentPacket $packet): string
+    {
+        return $this->generateUniqueCode(
+            self::PREFIX_MITRA,
+            $packet,
+            static fn (string $candidate): bool => Mitra::withTrashed()
+                ->where('mitra_code', $candidate)
                 ->exists()
         );
     }

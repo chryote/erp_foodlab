@@ -56,14 +56,12 @@ class GeneratePaymentPacketInvoiceAction
             return $this->loadInvoiceRelations($existingPaid, includeContract: true);
         }
 
-        $packagePrice = round((float) ($defaultPackage->price ?? 0), 2);
-        $additionalItemsTotal = round((float) PaymentPacketItem::query()
-            ->where('payment_packet_id', $snapshotPacket->getKey())
-            ->where('is_addition', true)
-            ->whereNull('deleted_at')
-            ->sum('total'), 2);
-        $deliveryFee = $this->resolvePacketDeliveryFee($snapshotPacket);
-        $grossAmount = $this->computeGrossAmount($packagePrice, $additionalItemsTotal, $deliveryFee);
+        [
+            'package_price' => $packagePrice,
+            'additional_items_total' => $additionalItemsTotal,
+            'delivery_fee' => $deliveryFee,
+            'gross_amount' => $grossAmount,
+        ] = $this->resolveInvoiceAmounts($snapshotPacket, $defaultPackage);
 
         $existingPending = PaymentPacketInvoice::query()
             ->where('payment_packet_id', $snapshotPacket->getKey())
@@ -165,14 +163,12 @@ class GeneratePaymentPacketInvoiceAction
             }
 
             $ownerId = (int) $lockedPacket->company_owner_id;
-            $packagePrice = round((float) ($defaultPackage->price ?? 0), 2);
-            $additionalItemsTotal = round((float) PaymentPacketItem::query()
-                ->where('payment_packet_id', $lockedPacket->getKey())
-                ->where('is_addition', true)
-                ->whereNull('deleted_at')
-                ->sum('total'), 2);
-            $deliveryFee = $this->resolvePacketDeliveryFee($lockedPacket);
-            $grossAmount = $this->computeGrossAmount($packagePrice, $additionalItemsTotal, $deliveryFee);
+            [
+                'package_price' => $packagePrice,
+                'additional_items_total' => $additionalItemsTotal,
+                'delivery_fee' => $deliveryFee,
+                'gross_amount' => $grossAmount,
+            ] = $this->resolveInvoiceAmounts($lockedPacket, $defaultPackage);
 
             $packageName = InputNormalizer::text(
                 (string) ($defaultPackage->packet?->name ?: $defaultPackage->brand_name)
@@ -316,22 +312,37 @@ class GeneratePaymentPacketInvoiceAction
         return round($packagePrice + $additionalItemsTotal + $deliveryFee, 2);
     }
 
-    private function resolvePacketDeliveryFee(PaymentPacket $packet): float
+    /**
+     * @return array{package_price: float, additional_items_total: float, delivery_fee: float, gross_amount: float}
+     */
+    private function resolveInvoiceAmounts(PaymentPacket $packet, \App\Models\DefaultPackage $defaultPackage): array
     {
-        if ($packet->expedition_id === null) {
-            return 0.0;
+        $isReorder = (bool) $packet->is_reorder;
+        $packagePrice = $isReorder ? 0.0 : round((float) ($defaultPackage->price ?? 0), 2);
+
+        $itemsQuery = PaymentPacketItem::query()
+            ->where('payment_packet_id', $packet->getKey())
+            ->whereNull('deleted_at');
+
+        if (! $isReorder) {
+            $itemsQuery->where('is_addition', true);
         }
 
-        $weight = (float) ($packet->defaultPackage?->weight ?? 0);
-        $resolved = $this->deliveryFeeService->resolveDeliveryFee(
-            (int) $packet->expedition_id,
-            (int) $packet->provinsi_id,
-            $packet->kabupaten_kota_id !== null ? (int) $packet->kabupaten_kota_id : null,
-            $weight,
-            $packet->expedition
-        );
+        $additionalItemsTotal = round((float) $itemsQuery->sum('total'), 2);
+        $deliveryFee = $this->resolvePacketDeliveryFee($packet);
+        $grossAmount = $this->computeGrossAmount($packagePrice, $additionalItemsTotal, $deliveryFee);
 
-        return $resolved['delivery_fee'];
+        return [
+            'package_price' => $packagePrice,
+            'additional_items_total' => $additionalItemsTotal,
+            'delivery_fee' => $deliveryFee,
+            'gross_amount' => $grossAmount,
+        ];
+    }
+
+    private function resolvePacketDeliveryFee(PaymentPacket $packet): float
+    {
+        return $this->deliveryFeeService->resolveDeliveryFeeForPacket($packet)['delivery_fee'];
     }
 
     private function buildOrderId(PaymentPacket $packet): string

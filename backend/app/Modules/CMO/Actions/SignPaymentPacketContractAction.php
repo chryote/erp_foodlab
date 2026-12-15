@@ -7,6 +7,7 @@ use App\Models\PaymentPacket;
 use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketContractDocument;
 use App\Modules\CMO\Services\CmoService;
+use App\Modules\CMO\Services\MitraService;
 use App\Modules\CMO\Services\PaymentPacketContractDocumentService;
 use App\Modules\CMO\Services\PaymentPacketContractService;
 use App\Modules\CMO\Services\PaymentPacketService;
@@ -88,6 +89,8 @@ class SignPaymentPacketContractAction
                     'signed_at' => now(),
                 ]);
 
+                app(SyncMitraFromPaymentPacketAction::class)->syncInsideTransaction($packet, createIfMissing: true);
+
                 return (int) $packet->company_owner_id;
             });
         } catch (\Throwable $exception) {
@@ -98,6 +101,7 @@ class SignPaymentPacketContractAction
         CompanyOwnerScope::forgetListCache(PaymentPacketContractService::CACHE_KEY_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(PaymentPacketContractDocumentService::CACHE_KEY_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(PaymentPacketService::CACHE_KEY_LIST, $ownerId);
+        CompanyOwnerScope::forgetListCache(MitraService::CACHE_KEY_LIST, $ownerId);
         Cache::forget(CmoService::CACHE_KEY);
 
         return $contract->refresh()->load([

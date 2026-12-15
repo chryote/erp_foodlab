@@ -5,6 +5,8 @@ namespace App\Modules\CMO\Services;
 use App\Models\Expedition;
 use App\Models\ExpeditionDeliveryFee;
 use App\Models\KabupatenKota;
+use App\Models\PaymentPacket;
+use App\Models\PaymentPacketItem;
 use App\Models\Provinsi;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
@@ -229,6 +231,70 @@ class ExpeditionDeliveryFeeService
             'expedition_delivery_fee_id' => null,
             'matched_scope' => 'expedition_fallback',
         ];
+    }
+
+    /**
+     * Resolve total weight (kg) for a payment packet.
+     * Reorder packets sum active item weights (quantity * item.weight); regular packets use defaultPackage.weight.
+     */
+    public function resolvePacketWeight(PaymentPacket $packet): float
+    {
+        if (! (bool) $packet->is_reorder) {
+            return max(0.0, round((float) ($packet->defaultPackage?->weight ?? 0), 2));
+        }
+
+        if ($packet->relationLoaded('items')) {
+            $allItemsLoaded = $packet->items->every(
+                fn (PaymentPacketItem $line): bool => $line->relationLoaded('item')
+            );
+
+            if ($allItemsLoaded) {
+                $totalWeight = $packet->items->sum(function (PaymentPacketItem $line): float {
+                    if ($line->deleted_at !== null || $line->item === null || $line->item->deleted_at !== null) {
+                        return 0.0;
+                    }
+
+                    return ((int) $line->quantity) * ((float) ($line->item->weight ?? 0));
+                });
+
+                return max(0.0, round((float) $totalWeight, 2));
+            }
+        }
+
+        $totalWeight = (float) PaymentPacketItem::query()
+            ->join('items', 'items.id', '=', 'payment_packet_items.item_id')
+            ->where('payment_packet_items.payment_packet_id', $packet->getKey())
+            ->whereNull('payment_packet_items.deleted_at')
+            ->whereNull('items.deleted_at')
+            ->selectRaw('COALESCE(SUM(payment_packet_items.quantity * items.weight), 0) as total_weight')
+            ->value('total_weight');
+
+        return max(0.0, round($totalWeight, 2));
+    }
+
+    /**
+     * Resolve the delivery fee for a payment packet based on its destination and effective weight.
+     *
+     * @return array{delivery_fee: float, estimasi: ?string, expedition_delivery_fee_id: ?int, matched_scope: string}
+     */
+    public function resolveDeliveryFeeForPacket(PaymentPacket $packet): array
+    {
+        if ($packet->expedition_id === null) {
+            return [
+                'delivery_fee' => 0.0,
+                'estimasi' => null,
+                'expedition_delivery_fee_id' => null,
+                'matched_scope' => 'expedition_fallback',
+            ];
+        }
+
+        return $this->resolveDeliveryFee(
+            (int) $packet->expedition_id,
+            (int) $packet->provinsi_id,
+            $packet->kabupaten_kota_id !== null ? (int) $packet->kabupaten_kota_id : null,
+            $this->resolvePacketWeight($packet),
+            $packet->expedition
+        );
     }
 
     /**
