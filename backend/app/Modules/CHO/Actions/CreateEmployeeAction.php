@@ -3,6 +3,7 @@
 namespace App\Modules\CHO\Actions;
 
 use App\Models\Employee;
+use App\Support\UserAuthzCache;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
@@ -36,6 +37,10 @@ class CreateEmployeeAction
 
             if (is_array($documents) && $documents !== []) {
                 $this->syncEmployeeDocuments->execute($employee, $documents);
+            }
+
+            if ($employee->user_id !== null) {
+                UserAuthzCache::forgetForUser((int) $employee->user_id);
             }
 
             return $employee;

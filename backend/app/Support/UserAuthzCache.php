@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Enums\MenuPermission;
 use App\Models\Company;
+use App\Models\Employee;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
@@ -84,20 +85,29 @@ final class UserAuthzCache
                         ->values()
                         ->all();
 
-                    if ($roleIds === [] || ! Schema::hasTable('role_has_companies')) {
-                        $allowedCompanyIds = [];
-                    } else {
-                        $allowedCompanyIds = Company::query()
+                    $roleCompanyIds = ($roleIds !== [] && Schema::hasTable('role_has_companies'))
+                        ? Company::query()
                             ->join('role_has_companies', 'companies.id', '=', 'role_has_companies.company_id')
                             ->whereIn('role_has_companies.role_id', $roleIds)
                             ->whereNull('companies.deleted_at')
-                            ->distinct()
-                            ->orderBy('companies.id')
                             ->pluck('companies.id')
                             ->map(static fn ($id): int => (int) $id)
-                            ->values()
-                            ->all();
-                    }
+                            ->all()
+                        : [];
+
+                    $employeeCompanyIds = Schema::hasTable('employees')
+                        ? Employee::query()
+                            ->join('companies', 'employees.company_id', '=', 'companies.id')
+                            ->where('employees.user_id', $user->getKey())
+                            ->whereNull('employees.deleted_at')
+                            ->whereNull('companies.deleted_at')
+                            ->pluck('employees.company_id')
+                            ->map(static fn ($id): int => (int) $id)
+                            ->all()
+                        : [];
+
+                    $allowedCompanyIds = array_values(array_unique(array_merge($roleCompanyIds, $employeeCompanyIds)));
+                    sort($allowedCompanyIds);
                 }
 
                 return [
