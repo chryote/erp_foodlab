@@ -159,13 +159,19 @@ class RecordAttendanceAction
 
             // First scan: record clock-in
             if ($existing === null || $existing->clock_in_at === null) {
-                $shiftId = array_key_exists('employee_shift_id', $attributes)
-                    ? ($attributes['employee_shift_id'] !== null ? (int) $attributes['employee_shift_id'] : null)
+                $shiftId = isset($attributes['employee_shift_id'])
+                    ? (int) $attributes['employee_shift_id']
                     : ($existing?->employee_shift_id ?? $this->resolveActiveShiftId(
                         $employee->company_id,
                         $employee->id,
                         $attendanceDate,
                     ));
+
+                if ($shiftId === null) {
+                    throw ValidationException::withMessages([
+                        'employee_shift_id' => ['HRD belum assign shift'],
+                    ]);
+                }
 
                 $clockInPayload = [
                     'company_id' => $employee->company_id,

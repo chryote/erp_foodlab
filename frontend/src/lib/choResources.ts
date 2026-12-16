@@ -2174,13 +2174,17 @@ export function useAttendanceScannerResource(
           err,
           'Gagal mencatat absensi melalui kode QR.'
         );
+        const rawText = `${message ?? ''} ${err instanceof Error ? err.message : ''}`;
         const alreadyCompleted = /already has both clock-in and clock-out recorded/i.test(
-          `${message ?? ''} ${err instanceof Error ? err.message : ''}`
+          rawText
         );
+        const missingShiftAssignment = /hrd belum assign shift/i.test(rawText);
         setScanError(
           alreadyCompleted
             ? 'Presensi hadir dan pulang sudah tercatat untuk tanggal ini.'
-            : message
+            : missingShiftAssignment
+              ? 'HRD belum assign shift'
+              : message
         );
         return null;
       }
