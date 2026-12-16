@@ -45,11 +45,17 @@ function installGoogleMapsMock() {
     mapStyles: [] as Array<unknown>,
     centers: [] as Array<{ lat: number; lng: number }>,
     zooms: [] as number[],
+    mapOptions: [] as Array<{ gestureHandling?: string }>,
     fitBoundsCalls: 0,
   };
 
   class MockMap {
-    constructor() {}
+    constructor(
+      _container: HTMLElement,
+      options: { gestureHandling?: string }
+    ) {
+      state.mapOptions.push(options);
+    }
 
     setCenter(position: { lat: number; lng: number }) {
       state.centers.push(position);
@@ -213,6 +219,9 @@ describe('CMO Lihat peta persebaran', () => {
     );
     await waitFor(() => expect(mapState.activeMarkers).toHaveLength(2));
     expect(mapState.fitBoundsCalls).toBe(1);
+    expect(mapState.mapOptions).toEqual([
+      expect.objectContaining({ gestureHandling: 'greedy' }),
+    ]);
     expect(
       screen.getByRole('button', {
         name: 'Lihat Outlet Tanpa Koordinat di peta',

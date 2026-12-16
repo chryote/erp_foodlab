@@ -21,9 +21,17 @@ function installGoogleMapsMock() {
     string,
     Array<(event: { feature?: { getProperty: (name: string) => unknown } }) => void>
   > = {};
+  const mapOptions: Array<{ gestureHandling?: string }> = [];
   let fitBoundsCalls = 0;
 
   class MockMap {
+    constructor(
+      _container: HTMLElement,
+      options: { gestureHandling?: string }
+    ) {
+      mapOptions.push(options);
+    }
+
     data = {
       addGeoJson: (geoJson: Record<string, unknown>) => {
         addedGeoJson.push(geoJson);
@@ -124,6 +132,7 @@ function installGoogleMapsMock() {
       });
     },
     getFitBoundsCalls: () => fitBoundsCalls,
+    mapOptions,
     triggerPolygonClick: (props: Record<string, unknown>) => {
       (listeners.click ?? []).forEach((handler) =>
         handler({
@@ -294,6 +303,9 @@ describe('CMO Batas Wilayah page', () => {
       ).toBeInTheDocument();
       expect(mapMock.addedGeoJson.length).toBeGreaterThan(0);
     });
+    expect(mapMock.mapOptions).toContainEqual(
+      expect.objectContaining({ gestureHandling: 'greedy' })
+    );
 
     // Click province polygon on map to drill down to Jawa Barat
     act(() => {

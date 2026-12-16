@@ -86,6 +86,7 @@ export interface GoogleMapsNamespace {
       zoom: number;
       mapTypeControl?: boolean;
       streetViewControl?: boolean;
+      gestureHandling?: 'greedy';
     }
   ) => GoogleMapsMap;
   Marker: new (opts: {
@@ -647,6 +648,7 @@ export const OutletMapPicker: React.FC<OutletMapPickerProps> = ({
         zoom: 12,
         mapTypeControl: false,
         streetViewControl: false,
+        gestureHandling: 'greedy',
       });
 
       const marker = new maps.Marker({

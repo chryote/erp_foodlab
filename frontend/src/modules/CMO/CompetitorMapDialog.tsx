@@ -202,6 +202,7 @@ export function CompetitorMapDialog({
         zoom: 5,
         mapTypeControl: true,
         streetViewControl: false,
+        gestureHandling: 'greedy',
       });
       setMapStatus(null);
       setMapReady(true);

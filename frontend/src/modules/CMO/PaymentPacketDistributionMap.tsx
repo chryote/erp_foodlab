@@ -115,6 +115,7 @@ export function PaymentPacketDistributionMap({
         zoom: 5,
         mapTypeControl: false,
         streetViewControl: false,
+        gestureHandling: 'greedy',
       });
       setMapStatus(null);
       setMapReady(true);

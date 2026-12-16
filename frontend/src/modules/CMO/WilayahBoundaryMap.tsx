@@ -148,6 +148,7 @@ export function WilayahBoundaryMap({
         zoom: 5,
         mapTypeControl: true,
         streetViewControl: false,
+        gestureHandling: 'greedy',
       });
 
       if (map.data) {
