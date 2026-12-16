@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Eye, Pencil, Receipt, Trash2 } from 'lucide-react';
 import type {
   Company,
   DefaultPackage,
@@ -11,11 +11,10 @@ import type {
   PaymentPacketInvoice,
   PaymentPacketPayload,
   SyncPaymentPacketItemInput,
-} from '@/api/client';
+} from "@/api/client";
 import {
   Badge,
   Button,
-  CardHeader,
   ConfirmDialog,
   DataTable,
   ModalPresentationContext,
@@ -23,29 +22,30 @@ import {
   TextInput,
   TextareaInput,
   type DataTableColumn,
-} from '@/components/ui';
-import { Combobox } from '@/components/ui/shadcn/combobox';
-import { getApiErrorMessage } from '@/lib/apiErrors';
+} from "@/components/ui";
+import { Combobox } from "@/components/ui/shadcn/combobox";
+import { getApiErrorMessage } from "@/lib/apiErrors";
 import {
   useExpeditionDeliveryQuotesQuery,
   useInfiniteMitraOptionsQuery,
   usePaymentPacketWizardResource,
-} from '@/lib/cmoResources';
-import { useDebouncedSearch } from '@/lib/useDebouncedValue';
-import { cn } from '@/lib/utils';
-import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+} from "@/lib/cmoResources";
+import { useDebouncedSearch } from "@/lib/useDebouncedValue";
+import { cn } from "@/lib/utils";
+import { formatCapitalIdr } from "@/modules/CFO/CapitalCompanyCrudModal";
+import { copyTextToClipboard } from "@/modules/CMO/copyTextToClipboard";
 import {
   PaymentPacketDetailModal,
   resolveLatestPacketInvoice,
-} from '@/modules/CMO/PaymentPacketDetailModal';
+} from "@/modules/CMO/PaymentPacketDetailModal";
 import {
   PaymentPacketInvoiceModal,
   formatInvoiceTimestamp,
   formatVaNumberDisplay,
   getInvoiceStatusBadgeProps,
   parseMandiriVaDisplay,
-} from '@/modules/CMO/PaymentPacketInvoiceModal';
-import '@/modules/CMO/pages/paket_usaha/paymentPacketWorkspace.css';
+} from "@/modules/CMO/PaymentPacketInvoiceModal";
+import "@/modules/CMO/pages/paket_usaha/paymentPacketWorkspace.css";
 
 export interface CmoInputReorderWorkspaceProps {
   company: Company | null;
@@ -142,15 +142,15 @@ function toBrandSlug(brandName: string): string {
   return brandName
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 }
 
 function collectPackageItemInfo(
   packageId: number | null | undefined,
   defaultPackagesById: Map<number, DefaultPackage>,
   ingredients: Ingredient[],
-  extraPackage?: DefaultPackage | null
+  extraPackage?: DefaultPackage | null,
 ): { itemIds: Set<number>; fallbackItemsById: Map<number, Item> } {
   const itemIds = new Set<number>();
   const fallbackItemsById = new Map<number, Item>();
@@ -204,12 +204,12 @@ function collectPackageItemInfo(
 
 export function computePacketItemsWeight(
   packet: PaymentPacket,
-  itemsById?: Map<number, Item>
+  itemsById?: Map<number, Item>,
 ): number {
   const total = (packet.items ?? []).reduce((sum, line) => {
     const qty = Number(line.quantity ?? 0);
     const weight = Number(
-      line.item?.weight ?? itemsById?.get(Number(line.item_id))?.weight ?? 0
+      line.item?.weight ?? itemsById?.get(Number(line.item_id))?.weight ?? 0,
     );
     if (!Number.isFinite(qty) || !Number.isFinite(weight)) {
       return sum;
@@ -222,16 +222,16 @@ export function computePacketItemsWeight(
 export function CmoInputReorderWorkspace({
   company,
 }: CmoInputReorderWorkspaceProps) {
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState("");
   const [debouncedSearch, submitSearch] = useDebouncedSearch(search);
   const [sort, setSort] = useState<{
-    key: 'name' | 'created_at';
-    direction: 'asc' | 'desc';
+    key: "name" | "created_at";
+    direction: "asc" | "desc";
   } | null>(null);
 
   const sortParam = sort
-    ? `${sort.direction === 'desc' ? '-' : ''}${sort.key},-id`
-    : '-created_at,-id';
+    ? `${sort.direction === "desc" ? "-" : ""}${sort.key},-id`
+    : "-created_at,-id";
 
   const {
     paymentPackets,
@@ -258,13 +258,13 @@ export function CmoInputReorderWorkspace({
     null,
     debouncedSearch,
     sortParam,
-    true
+    true,
   );
 
   const mitrasQuery = useInfiniteMitraOptionsQuery(
     company?.id ?? null,
-    '',
-    Boolean(company)
+    "",
+    Boolean(company),
   );
   const {
     hasNextPage: hasMoreMitras,
@@ -280,23 +280,25 @@ export function CmoInputReorderWorkspace({
 
   const mitras = useMemo(
     () => mitrasQuery.data?.pages.flatMap((page) => page.data) ?? [],
-    [mitrasQuery.data]
+    [mitrasQuery.data],
   );
 
   // Single-screen form state
   const [editingPacket, setEditingPacket] = useState<PaymentPacket | null>(
-    null
+    null,
   );
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
+  const [wizardCompleted, setWizardCompleted] = useState(false);
   const [selectedBrandKey, setSelectedBrandKey] = useState<string | null>(null);
-  const [selectedMitraId, setSelectedMitraId] = useState<string>('');
+  const [selectedMitraId, setSelectedMitraId] = useState<string>("");
   const [fallbackSnapshot, setFallbackSnapshot] =
     useState<CustomerSnapshot | null>(null);
-  const [sendAddress, setSendAddress] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
-  const [waNumber, setWaNumber] = useState('');
+  const [sendAddress, setSendAddress] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [waNumber, setWaNumber] = useState("");
   const [itemRows, setItemRows] = useState<ReorderItemDraft[]>([]);
   const [nextRowId, setNextRowId] = useState(1);
-  const [itemSearch, setItemSearch] = useState('');
+  const [itemSearch, setItemSearch] = useState("");
   const [itemDropdownOpen, setItemDropdownOpen] = useState(false);
   const itemSearchContainerRef = useRef<HTMLDivElement | null>(null);
   const [selectedExpeditionId, setSelectedExpeditionId] = useState<
@@ -306,11 +308,11 @@ export function CmoInputReorderWorkspace({
     useState<PaymentPacketInvoice | null>(null);
   const [savedPacket, setSavedPacket] = useState<PaymentPacket | null>(null);
   const [statusSyncMessage, setStatusSyncMessage] = useState<string | null>(
-    null
+    null,
   );
   const [countdownLabel, setCountdownLabel] = useState<string | null>(null);
   const [copiedInvoiceField, setCopiedInvoiceField] = useState<
-    'bank' | 'va' | null
+    "bank" | "va" | null
   >(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
@@ -318,23 +320,25 @@ export function CmoInputReorderWorkspace({
   // Table action modals
   const [detailPacket, setDetailPacket] = useState<PaymentPacket | null>(null);
   const [invoicePacket, setInvoicePacket] = useState<PaymentPacket | null>(
-    null
+    null,
   );
   const [pendingDelete, setPendingDelete] = useState<PaymentPacket | null>(
-    null
+    null,
   );
 
   const resetForm = useCallback(() => {
     setEditingPacket(null);
+    setWizardStep(1);
+    setWizardCompleted(false);
     setSelectedBrandKey(null);
-    setSelectedMitraId('');
+    setSelectedMitraId("");
     setFallbackSnapshot(null);
-    setSendAddress('');
-    setPhoneNumber('');
-    setWaNumber('');
+    setSendAddress("");
+    setPhoneNumber("");
+    setWaNumber("");
     setItemRows([]);
     setNextRowId(1);
-    setItemSearch('');
+    setItemSearch("");
     setItemDropdownOpen(false);
     setSelectedExpeditionId(null);
     setGeneratedInvoice(null);
@@ -366,8 +370,8 @@ export function CmoInputReorderWorkspace({
         setItemDropdownOpen(false);
       }
     };
-    document.addEventListener('mousedown', handlePointerDown);
-    return () => document.removeEventListener('mousedown', handlePointerDown);
+    document.addEventListener("mousedown", handlePointerDown);
+    return () => document.removeEventListener("mousedown", handlePointerDown);
   }, [itemDropdownOpen]);
 
   const defaultPackagesById = useMemo(() => {
@@ -384,7 +388,7 @@ export function CmoInputReorderWorkspace({
       const rawBrand =
         mitra.default_package?.brand_name ??
         defaultPackagesById.get(Number(mitra.default_package_id))?.brand_name ??
-        '';
+        "";
       const label = rawBrand.trim();
       if (!label) {
         continue;
@@ -404,13 +408,13 @@ export function CmoInputReorderWorkspace({
       }
     }
     return Array.from(grouped.values()).sort((a, b) =>
-      a.label.localeCompare(b.label, 'id-ID')
+      a.label.localeCompare(b.label, "id-ID"),
     );
   }, [defaultPackagesById, mitras]);
 
   const selectedBrandGroup = useMemo(
     () => brandGroups.find((group) => group.key === selectedBrandKey) ?? null,
-    [brandGroups, selectedBrandKey]
+    [brandGroups, selectedBrandKey],
   );
 
   const filteredMitras = useMemo(() => {
@@ -418,14 +422,13 @@ export function CmoInputReorderWorkspace({
       return mitras;
     }
     return mitras.filter((mitra) =>
-      selectedBrandGroup.packageIds.has(Number(mitra.default_package_id))
+      selectedBrandGroup.packageIds.has(Number(mitra.default_package_id)),
     );
   }, [mitras, selectedBrandGroup]);
 
   const selectedMitra = useMemo(
-    () =>
-      mitras.find((m) => String(m.id) === selectedMitraId) ?? null,
-    [mitras, selectedMitraId]
+    () => mitras.find((m) => String(m.id) === selectedMitraId) ?? null,
+    [mitras, selectedMitraId],
   );
 
   const activeCustomer = useMemo<CustomerSnapshot | null>(() => {
@@ -442,7 +445,7 @@ export function CmoInputReorderWorkspace({
     return items.filter(
       (item) =>
         item.company_owner_id == null ||
-        Number(item.company_owner_id) === Number(company.id)
+        Number(item.company_owner_id) === Number(company.id),
     );
   }, [company, items]);
 
@@ -452,7 +455,9 @@ export function CmoInputReorderWorkspace({
         activeCustomer?.default_package_id ?? null,
         defaultPackagesById,
         ingredients,
-        selectedMitra?.default_package ?? editingPacket?.default_package ?? null
+        selectedMitra?.default_package ??
+          editingPacket?.default_package ??
+          null,
       ),
     [
       activeCustomer?.default_package_id,
@@ -460,7 +465,7 @@ export function CmoInputReorderWorkspace({
       editingPacket?.default_package,
       ingredients,
       selectedMitra?.default_package,
-    ]
+    ],
   );
 
   const reorderBaseItems = useMemo(() => {
@@ -469,17 +474,17 @@ export function CmoInputReorderWorkspace({
     }
     const mergedById = new Map<number, Item>();
     for (const item of ownerItems) {
-      if (item.type === 'Bahan') {
+      if (item.type === "Bahan") {
         mergedById.set(Number(item.id), item);
       }
     }
     for (const [itemId, item] of activePackageItemInfo.fallbackItemsById) {
-      if (!mergedById.has(itemId) && item.type === 'Bahan') {
+      if (!mergedById.has(itemId) && item.type === "Bahan") {
         mergedById.set(itemId, item);
       }
     }
     return Array.from(mergedById.values()).filter((item) =>
-      activePackageItemInfo.itemIds.has(Number(item.id))
+      activePackageItemInfo.itemIds.has(Number(item.id)),
     );
   }, [activeCustomer, activePackageItemInfo, ownerItems]);
 
@@ -501,12 +506,12 @@ export function CmoInputReorderWorkspace({
       if (packageId != null) {
         const pkgIng =
           selectedMitra?.default_package?.ingredients?.find(
-            (ing) => Number(ing.item_id) === Number(itemId)
+            (ing) => Number(ing.item_id) === Number(itemId),
           ) ??
           defaultPackagesById
             .get(Number(packageId))
             ?.ingredients?.find(
-              (ing) => Number(ing.item_id) === Number(itemId)
+              (ing) => Number(ing.item_id) === Number(itemId),
             );
         if (pkgIng && Number.isFinite(Number(pkgIng.price))) {
           return Number(pkgIng.price);
@@ -514,26 +519,26 @@ export function CmoInputReorderWorkspace({
         const matchedByPkg = ingredients.find(
           (ing: Ingredient) =>
             Number(ing.default_package_id) === Number(packageId) &&
-            Number(ing.item_id) === Number(itemId)
+            Number(ing.item_id) === Number(itemId),
         );
         if (matchedByPkg && Number.isFinite(Number(matchedByPkg.price))) {
           return Number(matchedByPkg.price);
         }
       }
       const anyIng = ingredients.find(
-        (ing: Ingredient) => Number(ing.item_id) === Number(itemId)
+        (ing: Ingredient) => Number(ing.item_id) === Number(itemId),
       );
       if (anyIng && Number.isFinite(Number(anyIng.price))) {
         return Number(anyIng.price);
       }
       return 0;
     },
-    [defaultPackagesById, ingredients, selectedMitra]
+    [defaultPackagesById, ingredients, selectedMitra],
   );
 
   const addedItemIds = useMemo(
     () => new Set(itemRows.map((row) => row.item_id)),
-    [itemRows]
+    [itemRows],
   );
 
   const selectableItems = useMemo(() => {
@@ -547,7 +552,7 @@ export function CmoInputReorderWorkspace({
       }
       return (
         item.name.toLowerCase().includes(term) ||
-        (item.code ?? '').toLowerCase().includes(term)
+        (item.code ?? "").toLowerCase().includes(term)
       );
     });
   }, [addedItemIds, itemSearch, reorderBaseItems]);
@@ -565,13 +570,13 @@ export function CmoInputReorderWorkspace({
       activeCustomer?.default_package_id ??
       null;
     if (currentPkgId == null || !group.packageIds.has(Number(currentPkgId))) {
-      setSelectedMitraId('');
+      setSelectedMitraId("");
       setFallbackSnapshot(null);
-      setSendAddress('');
-      setPhoneNumber('');
-      setWaNumber('');
+      setSendAddress("");
+      setPhoneNumber("");
+      setWaNumber("");
       setItemRows([]);
-      setItemSearch('');
+      setItemSearch("");
       setItemDropdownOpen(false);
     }
   };
@@ -585,14 +590,14 @@ export function CmoInputReorderWorkspace({
       const prevPackageId = activeCustomer?.default_package_id ?? null;
       const nextPackageId = Number(matched.default_package_id);
       setFallbackSnapshot(buildSnapshotFromMitra(matched));
-      setSendAddress(matched.send_address ?? '');
-      setPhoneNumber(matched.phone_number ?? '');
-      setWaNumber(matched.wa_number ?? '');
+      setSendAddress(matched.send_address ?? "");
+      setPhoneNumber(matched.phone_number ?? "");
+      setWaNumber(matched.wa_number ?? "");
 
       const matchedBrand = (
         matched.default_package?.brand_name ??
         defaultPackagesById.get(nextPackageId)?.brand_name ??
-        ''
+        ""
       ).trim();
       if (matchedBrand && !selectedBrandKey) {
         setSelectedBrandKey(matchedBrand.toLocaleLowerCase());
@@ -603,12 +608,12 @@ export function CmoInputReorderWorkspace({
           nextPackageId,
           defaultPackagesById,
           ingredients,
-          matched.default_package ?? null
+          matched.default_package ?? null,
         );
         setItemRows((prev) =>
-          prev.filter((row) => nextAllowed.itemIds.has(Number(row.item_id)))
+          prev.filter((row) => nextAllowed.itemIds.has(Number(row.item_id))),
         );
-        setItemSearch('');
+        setItemSearch("");
         setItemDropdownOpen(false);
       }
     }
@@ -623,7 +628,7 @@ export function CmoInputReorderWorkspace({
     }
     const defaultPrice = resolveDefaultItemPrice(
       itemId,
-      activeCustomer?.default_package_id ?? null
+      activeCustomer?.default_package_id ?? null,
     );
     setItemRows((prev) => [
       ...prev,
@@ -631,24 +636,24 @@ export function CmoInputReorderWorkspace({
         rowId: nextRowId,
         item_id: itemId,
         item_name: item.name,
-        item_code: item.code ?? '-',
+        item_code: item.code ?? "-",
         unit_weight: Number(item.weight ?? 0),
-        quantity: '1',
+        quantity: "1",
         price: String(defaultPrice),
       },
     ]);
     setNextRowId((prev) => prev + 1);
-    setItemSearch('');
+    setItemSearch("");
     setItemDropdownOpen(false);
   };
 
   const handleUpdateItemRow = (
     rowId: number,
-    patch: Partial<Pick<ReorderItemDraft, 'quantity' | 'price'>>
+    patch: Partial<Pick<ReorderItemDraft, "quantity" | "price">>,
   ) => {
     setLocalError(null);
     setItemRows((prev) =>
-      prev.map((row) => (row.rowId === rowId ? { ...row, ...patch } : row))
+      prev.map((row) => (row.rowId === rowId ? { ...row, ...patch } : row)),
     );
   };
 
@@ -672,7 +677,12 @@ export function CmoInputReorderWorkspace({
     const sum = itemRows.reduce((acc, row) => {
       const qty = parseInt(row.quantity, 10);
       const price = parseFloat(row.price);
-      if (!Number.isFinite(qty) || qty < 0 || !Number.isFinite(price) || price < 0) {
+      if (
+        !Number.isFinite(qty) ||
+        qty < 0 ||
+        !Number.isFinite(price) ||
+        price < 0
+      ) {
         return acc;
       }
       return acc + qty * price;
@@ -685,7 +695,7 @@ export function CmoInputReorderWorkspace({
     activeCustomer?.kabupaten_kota_id ?? null,
     totalItemsWeight,
     company?.id ?? null,
-    Boolean(activeCustomer?.provinsi_id)
+    Boolean(activeCustomer?.provinsi_id),
   );
 
   const quotesByExpeditionId = useMemo(() => {
@@ -700,7 +710,7 @@ export function CmoInputReorderWorkspace({
     () =>
       expeditions.find((e) => Number(e.id) === Number(selectedExpeditionId)) ??
       null,
-    [expeditions, selectedExpeditionId]
+    [expeditions, selectedExpeditionId],
   );
 
   const selectedDeliveryFee = useMemo(() => {
@@ -716,7 +726,7 @@ export function CmoInputReorderWorkspace({
 
   const estimatedGrandTotal = useMemo(
     () => Math.round((itemsSubtotal + selectedDeliveryFee) * 100) / 100,
-    [itemsSubtotal, selectedDeliveryFee]
+    [itemsSubtotal, selectedDeliveryFee],
   );
 
   const handleStartEdit = useCallback(
@@ -725,29 +735,34 @@ export function CmoInputReorderWorkspace({
       setLocalError(null);
       setStatusSyncMessage(null);
       setEditingPacket(packet);
+      setWizardStep(1);
+      setWizardCompleted(false);
       setSavedPacket(packet);
       setGeneratedInvoice(resolveLatestPacketInvoice(packet));
       setFallbackSnapshot(buildSnapshotFromPacket(packet));
-      setSendAddress(packet.send_address ?? '');
-      setPhoneNumber(packet.phone_number ?? '');
-      setWaNumber(packet.wa_number ?? '');
+      setSendAddress(packet.send_address ?? "");
+      setPhoneNumber(packet.phone_number ?? "");
+      setWaNumber(packet.wa_number ?? "");
 
       const matchedMitra =
         mitras.find((m) => m.nik === packet.nik) ??
         mitras.find(
           (m) =>
             m.name === packet.name &&
-            Number(m.default_package_id) === Number(packet.default_package_id)
+            Number(m.default_package_id) === Number(packet.default_package_id),
         ) ??
         null;
-      setSelectedMitraId(matchedMitra ? String(matchedMitra.id) : '');
+      setSelectedMitraId(matchedMitra ? String(matchedMitra.id) : "");
       const resolvedBrand = (
         packet.default_package?.brand_name ??
-        defaultPackagesById.get(Number(packet.default_package_id))?.brand_name ??
+        defaultPackagesById.get(Number(packet.default_package_id))
+          ?.brand_name ??
         matchedMitra?.default_package?.brand_name ??
-        ''
+        ""
       ).trim();
-      setSelectedBrandKey(resolvedBrand ? resolvedBrand.toLocaleLowerCase() : null);
+      setSelectedBrandKey(
+        resolvedBrand ? resolvedBrand.toLocaleLowerCase() : null,
+      );
       setSelectedExpeditionId(packet.expedition_id ?? null);
 
       let counter = 1;
@@ -759,19 +774,17 @@ export function CmoInputReorderWorkspace({
             item_id: Number(line.item_id),
             item_name:
               line.item?.name ?? catalogItem?.name ?? `Item #${line.item_id}`,
-            item_code: line.item?.code ?? catalogItem?.code ?? '-',
-            unit_weight: Number(
-              line.item?.weight ?? catalogItem?.weight ?? 0
-            ),
+            item_code: line.item?.code ?? catalogItem?.code ?? "-",
+            unit_weight: Number(line.item?.weight ?? catalogItem?.weight ?? 0),
             quantity: String(line.quantity ?? 1),
             price: String(line.price ?? 0),
           };
-        }
+        },
       );
       setItemRows(hydratedRows);
       setNextRowId(counter);
     },
-    [clearError, defaultPackagesById, itemsById, mitras]
+    [clearError, defaultPackagesById, itemsById, mitras],
   );
 
   const handleRequestSubmit = () => {
@@ -779,45 +792,91 @@ export function CmoInputReorderWorkspace({
     clearError();
 
     if (!company) {
-      setLocalError('Pilih perusahaan terlebih dahulu.');
+      setLocalError("Pilih perusahaan terlebih dahulu.");
       return;
     }
     if (!activeCustomer) {
-      setLocalError('Silakan pilih Mitra terlebih dahulu.');
+      setWizardStep(1);
+      setLocalError("Silakan pilih Mitra terlebih dahulu.");
       return;
     }
     if (!sendAddress.trim()) {
-      setLocalError('Alamat kirim wajib diisi.');
+      setWizardStep(1);
+      setLocalError("Alamat kirim wajib diisi.");
       return;
     }
     if (!phoneNumber.trim()) {
-      setLocalError('Nomor HP wajib diisi.');
+      setWizardStep(1);
+      setLocalError("Nomor HP wajib diisi.");
       return;
     }
-    if (itemRows.length === 0) {
-      setLocalError('Tambahkan minimal 1 item untuk reorder.');
-      return;
-    }
-
     for (const row of itemRows) {
       const qty = parseInt(row.quantity, 10);
       if (!Number.isFinite(qty) || qty < 1) {
+        setWizardStep(2);
         setLocalError(`Quantity item "${row.item_name}" minimal 1.`);
         return;
       }
       const price = parseFloat(row.price);
       if (!Number.isFinite(price) || price < 0) {
+        setWizardStep(2);
         setLocalError(`Harga item "${row.item_name}" tidak valid.`);
         return;
       }
     }
 
     if (!selectedExpeditionId) {
-      setLocalError('Silakan pilih ekspedisi terlebih dahulu.');
+      setWizardStep(3);
+      setLocalError("Silakan pilih ekspedisi terlebih dahulu.");
       return;
     }
 
     setConfirmSaveOpen(true);
+  };
+
+  const handleAdvanceWizard = () => {
+    setLocalError(null);
+    clearError();
+    setItemDropdownOpen(false);
+
+    if (wizardStep === 1) {
+      if (!activeCustomer) {
+        setLocalError("Pilih nama brand dan Mitra terlebih dahulu.");
+        return;
+      }
+      if (!sendAddress.trim()) {
+        setLocalError("Alamat kirim wajib diisi.");
+        return;
+      }
+      if (!phoneNumber.trim()) {
+        setLocalError("Nomor HP wajib diisi.");
+        return;
+      }
+    }
+
+    if (wizardStep === 2) {
+      for (const row of itemRows) {
+        const qty = parseInt(row.quantity, 10);
+        if (!Number.isFinite(qty) || qty < 1) {
+          setLocalError(`Quantity item "${row.item_name}" minimal 1.`);
+          return;
+        }
+        const price = parseFloat(row.price);
+        if (!Number.isFinite(price) || price < 0) {
+          setLocalError(`Harga item "${row.item_name}" tidak valid.`);
+          return;
+        }
+      }
+    }
+
+    setWizardStep((step) => (step === 1 ? 2 : 3));
+  };
+
+  const handleReturnWizard = () => {
+    setLocalError(null);
+    clearError();
+    setItemDropdownOpen(false);
+    setWizardStep((step) => (step === 3 ? 2 : 1));
   };
 
   const handleConfirmSubmit = async () => {
@@ -830,7 +889,7 @@ export function CmoInputReorderWorkspace({
       company_owner_id: company.id,
       default_package_id: activeCustomer.default_package_id,
       expedition_id: selectedExpeditionId,
-      payment_type: 'Langsung Lunas',
+      payment_type: "Langsung Lunas",
       is_reorder: true,
       nik: activeCustomer.nik,
       name: activeCustomer.name,
@@ -863,14 +922,14 @@ export function CmoInputReorderWorkspace({
 
     const syncedPacket = await syncPaymentPacketItems(
       persisted.id,
-      payloadItems
+      payloadItems,
     );
     if (!syncedPacket) {
       return;
     }
 
     const invoice = await generatePaymentPacketInvoice(syncedPacket.id, {
-      bank: 'mandiri',
+      bank: "mandiri",
       use_midtrans: true,
     });
     if (!invoice) {
@@ -881,12 +940,13 @@ export function CmoInputReorderWorkspace({
     setSavedPacket(syncedPacket);
     setGeneratedInvoice(invoice);
     setStatusSyncMessage(null);
+    setWizardCompleted(true);
   };
 
   useEffect(() => {
     if (
       !generatedInvoice?.expires_at ||
-      generatedInvoice.payment_status !== 'pending'
+      generatedInvoice.payment_status !== "pending"
     ) {
       setCountdownLabel(null);
       return;
@@ -899,15 +959,20 @@ export function CmoInputReorderWorkspace({
     }
 
     const updateCountdown = () => {
-      const diffSeconds = Math.max(0, Math.floor((expiryMs - Date.now()) / 1000));
+      const diffSeconds = Math.max(
+        0,
+        Math.floor((expiryMs - Date.now()) / 1000),
+      );
       if (diffSeconds <= 0) {
-        setCountdownLabel('Waktu habis — silakan cek status atau buat ulang VA');
+        setCountdownLabel(
+          "Waktu habis — silakan cek status atau buat ulang VA",
+        );
         return;
       }
       const mins = Math.floor(diffSeconds / 60);
       const secs = diffSeconds % 60;
       setCountdownLabel(
-        `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+        `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`,
       );
     };
 
@@ -931,104 +996,80 @@ export function CmoInputReorderWorkspace({
     setStatusSyncMessage(`Status terbaru dari Midtrans: ${badge.label}.`);
   };
 
-  const handleCopyInvoiceField = async (
-    field: 'bank' | 'va',
-    text: string
-  ) => {
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        setCopiedInvoiceField(field);
-        window.setTimeout(() => setCopiedInvoiceField(null), 2000);
-      }
-    } catch {
-      // Ignore clipboard failures in restricted contexts
+  const handleCopyInvoiceField = async (field: "bank" | "va", text: string) => {
+    const copied = await copyTextToClipboard(text);
+    if (copied) {
+      setCopiedInvoiceField(field);
+      window.setTimeout(() => setCopiedInvoiceField(null), 2000);
+    } else {
+      setLocalError(`Gagal menyalin ${field === "bank" ? "bank" : "VA"}.`);
     }
   };
 
   const handleSort = (key: string) => {
-    if (key !== 'name' && key !== 'created_at') {
+    if (key !== "name" && key !== "created_at") {
       return;
     }
     setSort((current) =>
       current?.key === key
         ? {
             key,
-            direction: current.direction === 'asc' ? 'desc' : 'asc',
+            direction: current.direction === "asc" ? "desc" : "asc",
           }
-        : { key, direction: 'asc' }
+        : { key, direction: "asc" },
     );
   };
 
   const columns = useMemo<DataTableColumn<PaymentPacket>[]>(
     () => [
       {
-        key: 'no',
-        header: 'No',
+        key: "no",
+        header: "No",
         render: (_row, index) => <code>{index + 1}</code>,
       },
       {
-        key: 'name',
-        header: 'Mitra / Pelanggan',
+        key: "name",
+        header: "Name - Brand",
         sortable: true,
         render: (row) => (
           <div className="min-w-0">
-            <div className="font-semibold text-foreground">{row.name}</div>
-            <div className="text-[11px] text-muted-foreground">
-              NIK: {row.nik}
+            <div className="font-semibold text-foreground">
+              {row.name}
+              {row.default_package?.brand_name && (
+                <span> - {row.default_package.brand_name}</span>
+              )}
             </div>
-            {row.default_package?.brand_name && (
-              <div className="text-[11px] text-muted-foreground">
-                {row.default_package.brand_name}
-              </div>
-            )}
           </div>
         ),
       },
       {
-        key: 'items',
-        header: 'Item & Berat',
+        key: "items",
+        header: "Item",
         render: (row) => {
           const count = row.items?.length ?? 0;
           const weight = computePacketItemsWeight(row, itemsById);
           return (
-            <div className="text-xs">
-              <div className="font-medium">{count} item</div>
-              <div className="text-[11px] text-muted-foreground">
-                {weight.toLocaleString('id-ID', { maximumFractionDigits: 2 })}{' '}
-                kg
-              </div>
-            </div>
+            <span className="text-xs">
+              {count} item (
+              {weight.toLocaleString("id-ID", { maximumFractionDigits: 2 })} kg)
+            </span>
           );
         },
       },
       {
-        key: 'expedition',
-        header: 'Ekspedisi',
+        key: "expedition",
+        header: "Ekspedisi",
         render: (row) => {
-          const latestInvoice = resolveLatestPacketInvoice(row);
           return row.expedition ? (
-            <div className="text-xs">
-              <div className="font-medium">{row.expedition.name}</div>
-              <div className="text-[11px] text-muted-foreground">
-                {formatCapitalIdr(
-                  Number(
-                    latestInvoice?.expedition_delivery_fee ??
-                      row.resolved_delivery_fee ??
-                      row.expedition.delivery_fee ??
-                      0
-                  )
-                )}
-              </div>
-            </div>
+            <span className="text-xs font-medium">{row.expedition.name}</span>
           ) : (
             <span className="text-xs text-muted-foreground">Belum dipilih</span>
           );
         },
       },
       {
-        key: 'invoice',
-        header: 'Invoice',
+        key: "invoice",
+        header: "Invoice",
         render: (row) => {
           const invoice = resolveLatestPacketInvoice(row);
           return invoice ? (
@@ -1036,39 +1077,58 @@ export function CmoInputReorderWorkspace({
               <div className="font-medium">
                 {formatCapitalIdr(Number(invoice.gross_amount ?? 0))}
               </div>
-              <Badge
-                variant={invoice.payment_status === 'paid' ? 'ok' : 'neutral'}
-              >
-                {invoice.payment_status}
-              </Badge>
             </div>
           ) : (
-            <span className="text-xs text-muted-foreground">Belum dibuat</span>
+            <span className="text-xs text-muted-foreground">-</span>
           );
         },
       },
       {
-        key: 'actions',
-        header: 'Aksi',
+        key: "status",
+        header: "Status",
+        render: (row) => {
+          const invoice = resolveLatestPacketInvoice(row);
+          if (!invoice) {
+            return (
+              <span className="text-xs text-muted-foreground">
+                Belum dibuat
+              </span>
+            );
+          }
+          const statusBadge = getInvoiceStatusBadgeProps(
+            invoice.payment_status,
+          );
+          return (
+            <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
+          );
+        },
+      },
+      {
+        key: "actions",
+        header: "Aksi",
         render: (row) => (
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex items-center gap-1">
             <Button
               type="button"
               variant="secondary"
-              className="h-7 px-2 py-1 text-xs"
+              className="h-8 w-8 p-0"
+              aria-label={`Detail ${row.name}`}
+              title={`Detail ${row.name}`}
               data-testid={`reorder-detail-row-${row.id}`}
               onClick={() => setDetailPacket(row)}
             >
-              Detail
+              <Eye className="h-4 w-4" aria-hidden="true" />
             </Button>
             <Button
               type="button"
               variant="secondary"
-              className="h-7 px-2 py-1 text-xs"
+              className="h-8 w-8 p-0"
+              aria-label={`Invoice ${row.name}`}
+              title={`Invoice ${row.name}`}
               data-testid={`reorder-invoice-row-${row.id}`}
               onClick={() => setInvoicePacket(row)}
             >
-              Invoice
+              <Receipt className="h-4 w-4" aria-hidden="true" />
             </Button>
             <Button
               type="button"
@@ -1096,7 +1156,7 @@ export function CmoInputReorderWorkspace({
         ),
       },
     ],
-    [handleStartEdit, itemsById]
+    [handleStartEdit, itemsById],
   );
 
   const resolvedDetailPacket = useMemo(
@@ -1105,7 +1165,7 @@ export function CmoInputReorderWorkspace({
         ? (paymentPackets.find((packet) => packet.id === detailPacket.id) ??
           detailPacket)
         : null,
-    [detailPacket, paymentPackets]
+    [detailPacket, paymentPackets],
   );
   const resolvedInvoicePacket = useMemo(
     () =>
@@ -1113,806 +1173,894 @@ export function CmoInputReorderWorkspace({
         ? (paymentPackets.find((packet) => packet.id === invoicePacket.id) ??
           invoicePacket)
         : null,
-    [invoicePacket, paymentPackets]
+    [invoicePacket, paymentPackets],
   );
 
   const displayedError =
     localError ??
     error ??
     (mitrasQuery.error
-      ? getApiErrorMessage(mitrasQuery.error, 'Gagal memuat data mitra.')
+      ? getApiErrorMessage(mitrasQuery.error, "Gagal memuat data mitra.")
       : null);
+
+  const activeStepTitle =
+    wizardStep === 1
+      ? "Pilih Brand & Mitra"
+      : wizardStep === 2
+        ? "Pilih Item & Quantity"
+        : "Pilih Ekspedisi";
 
   const mitraOptions = useMemo(
     () =>
       filteredMitras.map((mitra) => ({
         value: String(mitra.id),
-        label: `${mitra.name} (${mitra.mitra_code}) — ${mitra.default_package?.brand_name ?? ''}`,
+        label: `${mitra.name} (${mitra.mitra_code}) — ${mitra.default_package?.brand_name ?? ""}`,
       })),
-    [filteredMitras]
+    [filteredMitras],
   );
 
   return (
     <>
-      <div data-testid="input-reorder-crud-workspace">
-        <nav aria-label="Breadcrumb" className="mb-3">
-          <CardHeader eyebrow="CMO / Input Reorder" />
-        </nav>
-
+      <div
+        data-testid="input-reorder-crud-workspace"
+        className="min-w-0 lg:h-full lg:min-h-0"
+      >
         <div
           data-testid="input-reorder-split-layout"
-          className="grid min-h-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,480px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,520px)_minmax(0,1fr)]"
+          className="grid min-h-0 grid-cols-1 gap-6 lg:h-full lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:overflow-hidden"
         >
           <section
             data-testid="input-reorder-form-panel"
-            className="min-w-0 lg:max-h-[calc(100dvh-12rem)] lg:overflow-y-auto lg:pr-1"
+            className="min-w-0 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:pr-1"
           >
             <div
               data-testid="input-reorder-form-card"
-              className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 shadow-xs"
+              className="flex flex-col gap-4"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+              <div
+                hidden={wizardCompleted}
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3"
+              >
                 <div>
                   <h2 className="text-sm font-semibold text-foreground">
-                    {editingPacket ? 'Edit Reorder' : 'Input Reorder'}
+                    {editingPacket ? "Edit Reorder" : "Input Reorder"}
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    Pilih nama brand, mitra, item &amp; jumlah, serta ekspedisi
-                    dalam satu layar untuk membuat invoice reorder.
+                    Langkah {wizardStep} dari 3 — {activeStepTitle}
                   </p>
                 </div>
-                {editingPacket && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="h-7 px-2.5 text-xs"
-                    data-testid="reorder-cancel-edit-btn"
-                    onClick={resetForm}
+                <div className="flex items-center gap-1.5">
+                  {editingPacket && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="h-7 px-2.5 text-xs"
+                      data-testid="reorder-cancel-edit-btn"
+                      onClick={resetForm}
+                    >
+                      Batal Ubah
+                    </Button>
+                  )}
+                  <Badge
+                    variant="neutral"
+                    data-testid="reorder-wizard-step-badge"
                   >
-                    Batal Ubah
-                  </Button>
-                )}
+                    Screen {wizardStep}/3
+                  </Badge>
+                </div>
               </div>
 
               {displayedError && (
                 <p
                   role="alert"
                   data-testid="input-reorder-error"
+                  hidden={wizardCompleted}
                   className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"
                 >
                   {displayedError}
                 </p>
               )}
 
-              {/* 1. Clickable Nama Brand */}
-              <div className="space-y-2" data-testid="reorder-brand-section">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="block text-xs font-semibold uppercase tracking-wide text-primary">
-                    1. Pilih Nama Brand
-                  </span>
-                  {selectedBrandGroup && (
-                    <button
-                      type="button"
-                      data-testid="reorder-brand-clear-btn"
-                      onClick={() => setSelectedBrandKey(null)}
-                      className="text-[11px] font-medium text-muted-foreground hover:text-foreground hover:underline"
-                    >
-                      Semua Brand
-                    </button>
-                  )}
-                </div>
-
-                {mitrasQuery.isLoading ? (
-                  <p className="text-xs text-muted-foreground">
-                    Memuat nama brand...
-                  </p>
-                ) : brandGroups.length === 0 ? (
-                  <p className="rounded-xl border border-border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
-                    Belum ada nama brand dari mitra tersedia.
-                  </p>
-                ) : (
-                  <div
-                    role="group"
-                    aria-label="Nama Brand Mitra"
-                    className="flex flex-wrap gap-2"
-                  >
-                    {brandGroups.map((group) => {
-                      const isSelected = selectedBrandKey === group.key;
-                      return (
-                        <button
-                          key={group.key}
-                          type="button"
-                          aria-pressed={isSelected}
-                          data-testid={`reorder-brand-option-${toBrandSlug(group.label)}`}
-                          onClick={() => handleSelectBrand(group)}
-                          className={cn(
-                            'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all',
-                            isSelected
-                              ? 'border-primary bg-primary/10 text-primary ring-2 ring-primary/25'
-                              : 'border-border bg-background text-foreground hover:border-primary/50 hover:bg-muted/40'
-                          )}
-                        >
-                          <span>{group.label}</span>
-                          <span
-                            className={cn(
-                              'rounded-full px-1.5 py-0.5 text-[10px] font-medium',
-                              isSelected
-                                ? 'bg-primary/15 text-primary'
-                                : 'bg-muted text-muted-foreground'
-                            )}
-                          >
-                            {group.mitraCount}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* 2. Mitra Dropdown */}
-              <div className="space-y-2" data-testid="reorder-mitra-section">
-                <label
-                  htmlFor="reorder-mitra-combobox"
-                  className="block text-xs font-semibold uppercase tracking-wide text-primary"
-                >
-                  2. Pilih Mitra
-                </label>
-                <Combobox
-                  options={mitraOptions}
-                  value={selectedMitraId}
-                  onValueChange={handleSelectMitra}
-                  disabled={!company || mitrasQuery.isLoading}
-                  className="h-9 w-full justify-between rounded-lg border border-input bg-background px-3 py-1.5 text-sm font-normal text-foreground shadow-xs"
-                  placeholder={
-                    mitrasQuery.isLoading
-                      ? 'Memuat data mitra...'
-                      : activeCustomer && !selectedMitraId
-                        ? `${activeCustomer.name} (${activeCustomer.nik})`
-                        : selectedBrandGroup
-                          ? `Pilih Mitra (${selectedBrandGroup.label})...`
-                          : 'Pilih Mitra...'
-                  }
-                  searchPlaceholder="Cari nama, kode mitra, atau NIK..."
-                  emptyMessage="Mitra tidak ditemukan."
-                />
-
-                {activeCustomer && (
-                  <div
-                    data-testid="reorder-selected-mitra-summary"
-                    className="space-y-2.5 rounded-xl border border-border bg-muted/20 p-3 text-xs"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <strong className="text-foreground">
-                          {activeCustomer.name}
-                        </strong>
-                        {activeCustomer.brand_name && (
-                          <Badge variant="neutral">
-                            {activeCustomer.brand_name}
-                            {activeCustomer.package_name
-                              ? ` — ${activeCustomer.package_name}`
-                              : ''}
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="text-muted-foreground">
-                        NIK: {activeCustomer.nik}
-                      </div>
-                      {(activeCustomer.kelurahan_name ||
-                        activeCustomer.kecamatan_name ||
-                        activeCustomer.kabupaten_name ||
-                        activeCustomer.provinsi_name) && (
-                        <div className="text-muted-foreground">
-                          {[
-                            activeCustomer.kelurahan_name,
-                            activeCustomer.kecamatan_name,
-                            activeCustomer.kabupaten_name,
-                            activeCustomer.provinsi_name,
-                          ]
-                            .filter(Boolean)
-                            .join(', ')}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="space-y-2 border-t border-border/60 pt-2">
-                      <TextareaInput
-                        id="reorder-send-address-input"
-                        data-testid="reorder-send-address-input"
-                        label="Alamat Kirim"
-                        placeholder="Masukkan alamat pengiriman..."
-                        rows={2}
-                        value={sendAddress}
-                        onChange={(e) => {
-                          setLocalError(null);
-                          setSendAddress(e.target.value);
-                        }}
-                      />
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <TextInput
-                          id="reorder-phone-number-input"
-                          data-testid="reorder-phone-number-input"
-                          label="Nomor HP"
-                          maxLength={30}
-                          placeholder="08xxxxxxxxxx"
-                          value={phoneNumber}
-                          onChange={(e) => {
-                            setLocalError(null);
-                            setPhoneNumber(e.target.value);
-                          }}
-                        />
-                        <TextInput
-                          id="reorder-wa-number-input"
-                          data-testid="reorder-wa-number-input"
-                          label="Nomor WA"
-                          maxLength={30}
-                          placeholder="08xxxxxxxxxx (opsional)"
-                          value={waNumber}
-                          onChange={(e) => {
-                            setLocalError(null);
-                            setWaNumber(e.target.value);
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* 3. Item Picker & Quantity */}
-              <div className="space-y-2.5" data-testid="reorder-items-section">
-                <div className="text-xs font-semibold uppercase tracking-wide text-primary">
-                  3. Pilih Item &amp; Quantity
-                </div>
-
-                <div ref={itemSearchContainerRef} className="relative">
-                  <TextInput
-                    id="reorder-item-search"
-                    data-testid="reorder-item-search"
-                    label="Tambah Item"
-                    labelPlacement="left"
-                    autoComplete="off"
-                    placeholder={
-                      !activeCustomer
-                        ? 'Pilih Mitra terlebih dahulu...'
-                        : reorderBaseItems.length === 0
-                          ? 'Tidak ada item bahan pada paket ini'
-                          : 'Cari nama atau kode item bahan...'
-                    }
-                    disabled={!activeCustomer || reorderBaseItems.length === 0}
-                    value={itemSearch}
-                    onFocus={() => setItemDropdownOpen(true)}
-                    onChange={(e) => {
-                      setItemSearch(e.target.value);
-                      setItemDropdownOpen(true);
-                    }}
-                  />
-
-                  {itemDropdownOpen && reorderBaseItems.length > 0 && (
-                    <div
-                      role="listbox"
-                      data-testid="reorder-item-dropdown"
-                      className="absolute right-0 z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-border bg-card shadow-lg sm:w-[calc(100%-152px)]"
-                    >
-                      {selectableItems.length === 0 ? (
-                        <div className="px-3 py-2 text-xs text-muted-foreground">
-                          {addedItemIds.size >= reorderBaseItems.length
-                            ? 'Semua item bahan sudah ditambahkan.'
-                            : 'Item bahan tidak ditemukan.'}
-                        </div>
-                      ) : (
-                        selectableItems.map((item) => {
-                          const suggestedPrice = resolveDefaultItemPrice(
-                            Number(item.id),
-                            activeCustomer?.default_package_id ?? null
-                          );
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              role="option"
-                              aria-selected={false}
-                              data-testid={`reorder-item-option-${item.id}`}
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => handleAddItem(item)}
-                              className="flex w-full cursor-pointer items-center justify-between border-b border-border/50 px-3 py-2 text-left text-xs transition-colors last:border-b-0 hover:bg-muted/70"
-                            >
-                              <div>
-                                <span className="font-medium text-foreground">
-                                  {item.name}
-                                </span>
-                                <span className="ml-1.5 text-[11px] text-muted-foreground">
-                                  ({Number(item.weight ?? 0).toLocaleString('id-ID', {
-                                    maximumFractionDigits: 2,
-                                  })}{' '}
-                                  kg)
-                                </span>
-                              </div>
-                              <span className="ml-2 shrink-0 text-[11px] text-muted-foreground">
-                                {item.code ? `${item.code} • ` : ''}
-                                {formatCapitalIdr(suggestedPrice)}
-                              </span>
-                            </button>
-                          );
-                        })
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <div className="overflow-x-auto rounded-xl border border-border">
-                  <table
-                    data-testid="reorder-items-table"
-                    className="w-full text-left text-xs"
-                  >
-                    <thead className="border-b border-border bg-muted/40 text-muted-foreground">
-                      <tr>
-                        <th className="px-2.5 py-2">Item</th>
-                        <th className="w-20 px-2 py-2">Qty</th>
-                        <th className="w-20 px-2 py-2">Berat</th>
-                        <th className="w-28 px-2 py-2">Harga</th>
-                        <th className="px-2.5 py-2 text-right">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border/50">
-                      {itemRows.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={5}
-                            data-testid="reorder-items-empty"
-                            className="px-3 py-4 text-center text-muted-foreground"
-                          >
-                            Belum ada item dipilih.
-                          </td>
-                        </tr>
-                      ) : (
-                        itemRows.map((row, idx) => {
-                          const qty = Math.max(0, parseInt(row.quantity, 10) || 0);
-                          const price = Math.max(0, parseFloat(row.price) || 0);
-                          const rowWeight = Math.round(qty * row.unit_weight * 100) / 100;
-                          const rowTotal = Math.round(qty * price * 100) / 100;
-                          return (
-                            <tr
-                              key={row.rowId}
-                              data-testid={`reorder-item-row-${idx}`}
-                            >
-                              <td className="px-2.5 py-2">
-                                <div className="font-medium text-foreground">
-                                  {row.item_name}
-                                </div>
-                                <div className="text-[11px] text-muted-foreground">
-                                  {row.unit_weight.toLocaleString('id-ID', {
-                                    maximumFractionDigits: 2,
-                                  })}{' '}
-                                  kg/pcs
-                                </div>
-                                <button
-                                  type="button"
-                                  data-testid={`reorder-item-remove-${idx}`}
-                                  onClick={() => handleRemoveItemRow(row.rowId)}
-                                  className="text-[11px] text-destructive hover:underline"
-                                >
-                                  Hapus
-                                </button>
-                              </td>
-                              <td className="px-2 py-2">
-                                <TextInput
-                                  id={`reorder-item-qty-${idx}`}
-                                  data-testid={`reorder-item-qty-${idx}`}
-                                  type="number"
-                                  min={1}
-                                  step={1}
-                                  value={row.quantity}
-                                  onChange={(e) =>
-                                    handleUpdateItemRow(row.rowId, {
-                                      quantity: e.target.value,
-                                    })
-                                  }
-                                />
-                              </td>
-                              <td
-                                data-testid={`reorder-item-weight-${idx}`}
-                                className="px-2 py-2 whitespace-nowrap text-muted-foreground"
-                              >
-                                {rowWeight.toLocaleString('id-ID', {
-                                  maximumFractionDigits: 2,
-                                })}{' '}
-                                kg
-                              </td>
-                              <td className="px-2 py-2">
-                                <TextInput
-                                  id={`reorder-item-price-${idx}`}
-                                  data-testid={`reorder-item-price-${idx}`}
-                                  type="number"
-                                  min={0}
-                                  step="0.01"
-                                  disabled
-                                  value={row.price}
-                                />
-                              </td>
-                              <td
-                                data-testid={`reorder-item-total-${idx}`}
-                                className="px-2.5 py-2 text-right font-semibold whitespace-nowrap"
-                              >
-                                {formatCapitalIdr(rowTotal)}
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <SummaryBanner
-                    label="Total Berat"
-                    value={`${totalItemsWeight.toLocaleString('id-ID', {
-                      maximumFractionDigits: 2,
-                    })} kg`}
-                    testId="reorder-total-weight-banner"
-                  />
-                  <SummaryBanner
-                    label="Subtotal Item"
-                    value={formatCapitalIdr(itemsSubtotal)}
-                    testId="reorder-items-subtotal-banner"
-                  />
-                </div>
-              </div>
-
-              {/* 4. Expedition Picker (auto-calculated from total items weight) */}
               <div
-                className="space-y-2.5"
-                data-testid="reorder-expedition-section"
+                data-testid="reorder-form-sections"
+                hidden={wizardCompleted}
+                className="grid min-w-0 grid-cols-1 gap-4"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-primary">
-                    4. Pilih Ekspedisi
-                  </span>
-                  <Badge
-                    variant="neutral"
-                    data-testid="reorder-expedition-weight-badge"
+                <div className="min-w-0 space-y-4" hidden={wizardStep !== 1}>
+                  <div
+                    className="grid min-w-0 grid-cols-1 items-start gap-1.5 sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-3"
+                    data-testid="reorder-brand-section"
                   >
-                    Berat Kiriman:{' '}
-                    {totalItemsWeight.toLocaleString('id-ID', {
-                      maximumFractionDigits: 2,
-                    })}{' '}
-                    kg
-                  </Badge>
-                </div>
-
-                {!activeCustomer ? (
-                  <p className="rounded-xl border border-border bg-muted/20 px-3 py-3 text-xs text-muted-foreground">
-                    Pilih Mitra terlebih dahulu untuk menghitung tarif ekspedisi
-                    sesuai wilayah tujuan.
-                  </p>
-                ) : (
-                  <div className="overflow-hidden rounded-xl border border-border">
-                    <table className="w-full text-left text-xs">
-                      <thead className="border-b border-border bg-muted/40 text-muted-foreground">
-                        <tr>
-                          <th className="px-3 py-2 font-medium">
-                            Nama Ekspedisi
-                          </th>
-                          <th className="px-3 py-2 font-medium">
-                            Biaya Pengiriman
-                          </th>
-                          <th className="px-3 py-2 text-right font-medium">
-                            Pilih
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border/60">
-                        {expeditions.length === 0 ? (
-                          <tr>
-                            <td
-                              colSpan={3}
-                              className="px-3 py-4 text-center text-muted-foreground"
-                            >
-                              Belum ada data ekspedisi untuk perusahaan ini.
-                            </td>
-                          </tr>
-                        ) : (
-                          expeditions.map((exp) => {
-                            const isSelected =
-                              Number(selectedExpeditionId) === Number(exp.id);
-                            const quote = quotesByExpeditionId.get(
-                              Number(exp.id)
-                            );
-                            const resolvedFee = quote
-                              ? Number(quote.delivery_fee)
-                              : Number(exp.delivery_fee ?? 0);
+                    <span className="text-sm font-medium leading-snug text-foreground">
+                      Pilih nama brand
+                    </span>
+                    <div className="min-w-0 space-y-2">
+                      {mitrasQuery.isLoading ? (
+                        <p className="text-xs text-muted-foreground">
+                          Memuat nama brand...
+                        </p>
+                      ) : brandGroups.length === 0 ? (
+                        <p className="rounded-xl border border-border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+                          Belum ada nama brand dari mitra tersedia.
+                        </p>
+                      ) : (
+                        <div
+                          role="group"
+                          aria-label="Nama Brand Mitra"
+                          className="flex flex-wrap gap-2"
+                        >
+                          {brandGroups.map((group) => {
+                            const isSelected = selectedBrandKey === group.key;
                             return (
-                              <tr
-                                key={exp.id}
-                                data-testid={`reorder-expedition-row-${exp.id}`}
+                              <button
+                                key={group.key}
+                                type="button"
+                                aria-pressed={isSelected}
+                                data-testid={`reorder-brand-option-${toBrandSlug(group.label)}`}
+                                onClick={() => handleSelectBrand(group)}
                                 className={cn(
-                                  'transition-colors',
+                                  "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all",
                                   isSelected
-                                    ? 'bg-primary/10'
-                                    : 'hover:bg-muted/30'
+                                    ? "border-primary bg-primary/10 text-primary ring-2 ring-primary/25"
+                                    : "border-border bg-background text-foreground hover:border-primary/50 hover:bg-muted/40",
                                 )}
                               >
-                                <td className="px-3 py-2 font-medium text-foreground">
-                                  <div>{exp.name}</div>
-                                  {quote?.estimasi && (
-                                    <div className="text-[11px] font-normal text-muted-foreground">
-                                      Estimasi: {quote.estimasi} hari
-                                    </div>
+                                <span>{group.label}</span>
+                                <span
+                                  className={cn(
+                                    "rounded-full px-1.5 py-0.5 text-[10px] font-medium",
+                                    isSelected
+                                      ? "bg-primary/15 text-primary"
+                                      : "bg-muted text-muted-foreground",
                                   )}
-                                </td>
-                                <td
-                                  data-testid={`reorder-expedition-fee-${exp.id}`}
-                                  className="px-3 py-2"
                                 >
-                                  {deliveryQuotesQuery.isLoading
-                                    ? 'Menghitung tarif...'
-                                    : formatCapitalIdr(resolvedFee)}
-                                </td>
-                                <td className="px-3 py-2 text-right">
-                                  <Button
-                                    type="button"
-                                    variant={isSelected ? 'primary' : 'secondary'}
-                                    className="h-7 px-2.5 text-xs"
-                                    data-testid={`reorder-select-expedition-${exp.id}`}
-                                    onClick={() => {
-                                      setLocalError(null);
-                                      setSelectedExpeditionId(exp.id);
-                                    }}
-                                  >
-                                    {isSelected ? 'Dipilih' : 'Pilih'}
-                                  </Button>
-                                </td>
-                              </tr>
+                                  {group.mitraCount}
+                                </span>
+                              </button>
                             );
-                          })
-                        )}
-                      </tbody>
-                    </table>
+                          })}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                )}
 
-                <SummaryBanner
-                  label="Estimasi Total Tagihan"
-                  value={formatCapitalIdr(estimatedGrandTotal)}
-                  testId="reorder-estimated-total-banner"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                <Button
-                  type="button"
-                  disabled={mutating || expeditions.length === 0}
-                  data-testid="reorder-submit-btn"
-                  onClick={handleRequestSubmit}
-                >
-                  {mutating
-                    ? 'Memproses...'
-                    : editingPacket
-                      ? 'Perbarui & Buat Invoice'
-                      : 'Simpan & Buat Invoice'}
-                </Button>
-              </div>
-
-              {/* 4. Generated Invoice Result (same flow as PaymentPacketWizard Step 4) */}
-              {generatedInvoice && savedPacket && (() => {
-                const statusBadge = getInvoiceStatusBadgeProps(
-                  generatedInvoice.payment_status
-                );
-                const { billerCode, billKey } = parseMandiriVaDisplay(
-                  generatedInvoice.va_number
-                );
-                const displayVaNumber = formatVaNumberDisplay(
-                  generatedInvoice.va_number
-                );
-                const formattedExpiry = formatInvoiceTimestamp(
-                  generatedInvoice.expires_at
-                );
-                const formattedPaidAt = formatInvoiceTimestamp(
-                  generatedInvoice.paid_at
-                );
-
-                return (
                   <div
-                    data-testid="reorder-invoice-result"
-                    className="mt-2 flex flex-col gap-3 border-t border-border pt-4"
+                    className="space-y-2"
+                    data-testid="reorder-mitra-section"
                   >
-                    <div className="flex items-center justify-between rounded-xl border border-border bg-muted/30 px-3.5 py-2.5 text-xs">
-                      <div>
-                        <span className="text-muted-foreground">Order ID:</span>{' '}
-                        <strong data-testid="reorder-invoice-order-id">
-                          {generatedInvoice.order_id}
-                        </strong>
-                      </div>
-                      <Badge
-                        variant={statusBadge.variant}
-                        data-testid="reorder-invoice-status-badge"
+                    <div className="grid grid-cols-1 items-center gap-1.5 sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-3">
+                      <label
+                        htmlFor="reorder-mitra-combobox"
+                        className="text-sm font-medium leading-snug text-foreground"
                       >
-                        {statusBadge.label}
-                      </Badge>
+                        Pilih Mitra
+                      </label>
+                      <Combobox
+                        options={mitraOptions}
+                        value={selectedMitraId}
+                        onValueChange={handleSelectMitra}
+                        disabled={!company || mitrasQuery.isLoading}
+                        className="h-9 w-full justify-between rounded-lg border border-input bg-background px-3 py-1.5 text-sm font-normal text-foreground shadow-xs"
+                        placeholder={
+                          mitrasQuery.isLoading
+                            ? "Memuat data mitra..."
+                            : activeCustomer && !selectedMitraId
+                              ? `${activeCustomer.name} (${activeCustomer.nik})`
+                              : selectedBrandGroup
+                                ? `Pilih Mitra (${selectedBrandGroup.label})...`
+                                : "Pilih Mitra..."
+                        }
+                        searchPlaceholder="Cari nama, kode mitra, atau NIK..."
+                        emptyMessage="Mitra tidak ditemukan."
+                      />
                     </div>
 
-                    {statusSyncMessage && (
+                    {activeCustomer && (
                       <div
-                        data-testid="reorder-invoice-status-sync-banner"
-                        className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground"
+                        data-testid="reorder-selected-mitra-summary"
+                        className="space-y-2.5 rounded-xl border border-border bg-muted/20 p-3 text-xs"
                       >
-                        {statusSyncMessage}
-                      </div>
-                    )}
-
-                    <div className="divide-y divide-border rounded-xl border border-border bg-background text-xs">
-                      <div className="flex items-center justify-between px-3.5 py-2">
-                        <span className="text-muted-foreground">Harga Paket</span>
-                        <span data-testid="reorder-invoice-package-price">
-                          {formatCapitalIdr(
-                            Number(generatedInvoice.default_package_price ?? 0)
-                          )}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between px-3.5 py-2">
-                        <span className="text-muted-foreground">
-                          Total Item Reorder
-                        </span>
-                        <span data-testid="reorder-invoice-items-total">
-                          {formatCapitalIdr(
-                            Number(generatedInvoice.additional_items_total ?? 0)
-                          )}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between px-3.5 py-2">
-                        <span className="text-muted-foreground">
-                          Ongkos Kirim (
-                          {selectedExpedition?.name ??
-                            savedPacket.expedition?.name ??
-                            '-'}
-                          )
-                        </span>
-                        <span data-testid="reorder-invoice-delivery-fee">
-                          {formatCapitalIdr(
-                            Number(generatedInvoice.expedition_delivery_fee ?? 0)
-                          )}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between px-3.5 py-2">
-                        <span className="text-muted-foreground">
-                          Metode Pembayaran
-                        </span>
-                        <strong data-testid="reorder-invoice-bank">
-                          {generatedInvoice.bank
-                            ? `${generatedInvoice.bank} Virtual Account`
-                            : 'Mandiri Virtual Account'}
-                        </strong>
-                      </div>
-                      <div className="flex flex-col gap-1 px-3.5 py-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-muted-foreground">
-                            Nomor VA Mandiri
-                          </span>
-                          <code
-                            data-testid="reorder-invoice-va-number"
-                            className="font-semibold text-foreground"
-                          >
-                            {displayVaNumber || 'Menunggu VA Midtrans'}
-                          </code>
-                        </div>
-                        {billerCode && billKey && (
-                          <div className="text-right text-[11px] text-muted-foreground">
-                            Kode Perusahaan: <strong>{billerCode}</strong> •
-                            Kode Bayar: <strong>{billKey}</strong>
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <strong className="text-foreground">
+                              {activeCustomer.name}
+                            </strong>
+                            {activeCustomer.brand_name && (
+                              <Badge variant="neutral">
+                                {activeCustomer.brand_name}
+                                {activeCustomer.package_name
+                                  ? ` — ${activeCustomer.package_name}`
+                                  : ""}
+                              </Badge>
+                            )}
                           </div>
-                        )}
-                        <div className="flex items-center justify-end gap-2 pt-1">
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            className="h-7 px-2.5 text-[11px]"
-                            data-testid="reorder-invoice-bank-copy-btn"
-                            onClick={() => {
-                              const bank = generatedInvoice.bank || 'Mandiri';
-                              void handleCopyInvoiceField('bank', bank);
-                            }}
-                          >
-                            {copiedInvoiceField === 'bank'
-                              ? 'Bank Tersalin'
-                              : 'Salin Bank'}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            className="h-7 px-2.5 text-[11px]"
-                            data-testid="reorder-invoice-va-copy-btn"
-                            disabled={!displayVaNumber}
-                            onClick={() => {
-                              if (!displayVaNumber) return;
-                              void handleCopyInvoiceField(
-                                'va',
-                                displayVaNumber
-                              );
-                            }}
-                          >
-                            {copiedInvoiceField === 'va'
-                              ? 'VA Tersalin'
-                              : 'Salin VA'}
-                          </Button>
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 px-3.5 py-2">
-                        <span className="text-muted-foreground">
-                          Batas Waktu (10 Menit)
-                        </span>
-                        <div className="text-right">
-                          <div data-testid="reorder-invoice-expires-at">
-                            {formattedExpiry ?? '10 menit setelah dibuat'}
+                          <div className="text-muted-foreground">
+                            NIK: {activeCustomer.nik}
                           </div>
-                          {countdownLabel && (
-                            <div
-                              data-testid="reorder-invoice-countdown"
-                              className="text-[11px] font-medium text-amber-600"
-                            >
-                              Sisa waktu: {countdownLabel}
+                          {(activeCustomer.kelurahan_name ||
+                            activeCustomer.kecamatan_name ||
+                            activeCustomer.kabupaten_name ||
+                            activeCustomer.provinsi_name) && (
+                            <div className="text-muted-foreground">
+                              {[
+                                activeCustomer.kelurahan_name,
+                                activeCustomer.kecamatan_name,
+                                activeCustomer.kabupaten_name,
+                                activeCustomer.provinsi_name,
+                              ]
+                                .filter(Boolean)
+                                .join(", ")}
                             </div>
                           )}
                         </div>
+
+                        <div className="space-y-2 border-t border-border/60 pt-2">
+                          <TextareaInput
+                            id="reorder-send-address-input"
+                            data-testid="reorder-send-address-input"
+                            label="Alamat Kirim"
+                            labelPlacement="left"
+                            placeholder="Masukkan alamat pengiriman..."
+                            rows={2}
+                            value={sendAddress}
+                            onChange={(e) => {
+                              setLocalError(null);
+                              setSendAddress(e.target.value);
+                            }}
+                          />
+                          <TextInput
+                            id="reorder-phone-number-input"
+                            data-testid="reorder-phone-number-input"
+                            label="Nomor HP"
+                            labelPlacement="left"
+                            maxLength={30}
+                            placeholder="08xxxxxxxxxx"
+                            value={phoneNumber}
+                            onChange={(e) => {
+                              setLocalError(null);
+                              setPhoneNumber(e.target.value);
+                            }}
+                          />
+                          <TextInput
+                            id="reorder-wa-number-input"
+                            data-testid="reorder-wa-number-input"
+                            label="Nomor WA"
+                            labelPlacement="left"
+                            maxLength={30}
+                            placeholder="08xxxxxxxxxx (opsional)"
+                            value={waNumber}
+                            onChange={(e) => {
+                              setLocalError(null);
+                              setWaNumber(e.target.value);
+                            }}
+                          />
+                        </div>
                       </div>
-                      {formattedPaidAt && (
-                        <div className="flex items-center justify-between px-3.5 py-2">
-                          <span className="text-muted-foreground">
-                            Waktu Lunas
-                          </span>
-                          <span
-                            data-testid="reorder-invoice-paid-at"
-                            className="font-medium text-emerald-600"
-                          >
-                            {formattedPaidAt}
-                          </span>
+                    )}
+                  </div>
+                </div>
+                <div className="min-w-0 space-y-4">
+                  {/* 3. Item Picker & Quantity */}
+                  <div
+                    className="space-y-2.5"
+                    data-testid="reorder-items-section"
+                    hidden={wizardCompleted || wizardStep !== 2}
+                  >
+                    <div className="text-sm font-medium leading-snug text-foreground">
+                      Pilih Item &amp; Quantity
+                    </div>
+
+                    <div ref={itemSearchContainerRef} className="relative">
+                      <TextInput
+                        id="reorder-item-search"
+                        data-testid="reorder-item-search"
+                        label="Tambah Item"
+                        labelPlacement="left"
+                        autoComplete="off"
+                        placeholder={
+                          !activeCustomer
+                            ? "Pilih Mitra terlebih dahulu..."
+                            : reorderBaseItems.length === 0
+                              ? "Tidak ada item bahan pada paket ini"
+                              : "Cari nama atau kode item bahan..."
+                        }
+                        disabled={
+                          !activeCustomer || reorderBaseItems.length === 0
+                        }
+                        value={itemSearch}
+                        onFocus={() => setItemDropdownOpen(true)}
+                        onChange={(e) => {
+                          setItemSearch(e.target.value);
+                          setItemDropdownOpen(true);
+                        }}
+                      />
+
+                      {itemDropdownOpen && reorderBaseItems.length > 0 && (
+                        <div
+                          role="listbox"
+                          data-testid="reorder-item-dropdown"
+                          className="absolute right-0 z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-border bg-card shadow-lg sm:w-[calc(100%-152px)]"
+                        >
+                          {selectableItems.length === 0 ? (
+                            <div className="px-3 py-2 text-xs text-muted-foreground">
+                              {addedItemIds.size >= reorderBaseItems.length
+                                ? "Semua item bahan sudah ditambahkan."
+                                : "Item bahan tidak ditemukan."}
+                            </div>
+                          ) : (
+                            selectableItems.map((item) => {
+                              const suggestedPrice = resolveDefaultItemPrice(
+                                Number(item.id),
+                                activeCustomer?.default_package_id ?? null,
+                              );
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={false}
+                                  data-testid={`reorder-item-option-${item.id}`}
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() => handleAddItem(item)}
+                                  className="flex w-full cursor-pointer items-center justify-between border-b border-border/50 px-3 py-2 text-left text-xs transition-colors last:border-b-0 hover:bg-muted/70"
+                                >
+                                  <div>
+                                    <span className="font-medium text-foreground">
+                                      {item.name}
+                                    </span>
+                                    <span className="ml-1.5 text-[11px] text-muted-foreground">
+                                      (
+                                      {Number(item.weight ?? 0).toLocaleString(
+                                        "id-ID",
+                                        {
+                                          maximumFractionDigits: 2,
+                                        },
+                                      )}{" "}
+                                      kg)
+                                    </span>
+                                  </div>
+                                  <span className="ml-2 shrink-0 text-[11px] text-muted-foreground">
+                                    {item.code ? `${item.code} • ` : ""}
+                                    {formatCapitalIdr(suggestedPrice)}
+                                  </span>
+                                </button>
+                              );
+                            })
+                          )}
                         </div>
                       )}
                     </div>
 
-                    <SummaryBanner
-                      label="Total Tagihan"
-                      value={formatCapitalIdr(
-                        Number(generatedInvoice.gross_amount ?? 0)
-                      )}
-                      testId="reorder-invoice-gross-total"
-                    />
+                    <div className="overflow-x-auto rounded-xl border border-border">
+                      <table
+                        data-testid="reorder-items-table"
+                        className="w-full text-left text-xs"
+                      >
+                        <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+                          <tr>
+                            <th className="px-2.5 py-2">Item</th>
+                            <th className="w-20 px-2 py-2">Qty</th>
+                            <th className="w-20 px-2 py-2">Berat</th>
+                            <th className="w-28 px-2 py-2">Harga</th>
+                            <th className="px-2.5 py-2 text-right">Total</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/50">
+                          {itemRows.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={5}
+                                data-testid="reorder-items-empty"
+                                className="px-3 py-4 text-center text-muted-foreground"
+                              >
+                                Belum ada item dipilih.
+                              </td>
+                            </tr>
+                          ) : (
+                            itemRows.map((row, idx) => {
+                              const qty = Math.max(
+                                0,
+                                parseInt(row.quantity, 10) || 0,
+                              );
+                              const price = Math.max(
+                                0,
+                                parseFloat(row.price) || 0,
+                              );
+                              const rowWeight =
+                                Math.round(qty * row.unit_weight * 100) / 100;
+                              const rowTotal =
+                                Math.round(qty * price * 100) / 100;
+                              return (
+                                <tr
+                                  key={row.rowId}
+                                  data-testid={`reorder-item-row-${idx}`}
+                                >
+                                  <td className="px-2.5 py-2">
+                                    <div className="font-medium text-foreground">
+                                      {row.item_name}
+                                    </div>
+                                    <div className="text-[11px] text-muted-foreground">
+                                      {row.unit_weight.toLocaleString("id-ID", {
+                                        maximumFractionDigits: 2,
+                                      })}{" "}
+                                      kg/pcs
+                                    </div>
+                                    <button
+                                      type="button"
+                                      data-testid={`reorder-item-remove-${idx}`}
+                                      onClick={() =>
+                                        handleRemoveItemRow(row.rowId)
+                                      }
+                                      className="text-[11px] text-destructive hover:underline"
+                                    >
+                                      Hapus
+                                    </button>
+                                  </td>
+                                  <td className="px-2 py-2">
+                                    <TextInput
+                                      id={`reorder-item-qty-${idx}`}
+                                      data-testid={`reorder-item-qty-${idx}`}
+                                      type="number"
+                                      min={1}
+                                      step={1}
+                                      value={row.quantity}
+                                      onChange={(e) =>
+                                        handleUpdateItemRow(row.rowId, {
+                                          quantity: e.target.value,
+                                        })
+                                      }
+                                    />
+                                  </td>
+                                  <td
+                                    data-testid={`reorder-item-weight-${idx}`}
+                                    className="px-2 py-2 whitespace-nowrap text-muted-foreground"
+                                  >
+                                    {rowWeight.toLocaleString("id-ID", {
+                                      maximumFractionDigits: 2,
+                                    })}{" "}
+                                    kg
+                                  </td>
+                                  <td className="px-2 py-2">
+                                    <TextInput
+                                      id={`reorder-item-price-${idx}`}
+                                      data-testid={`reorder-item-price-${idx}`}
+                                      type="number"
+                                      min={0}
+                                      step="0.01"
+                                      disabled
+                                      value={row.price}
+                                    />
+                                  </td>
+                                  <td
+                                    data-testid={`reorder-item-total-${idx}`}
+                                    className="px-2.5 py-2 text-right font-semibold whitespace-nowrap"
+                                  >
+                                    {formatCapitalIdr(rowTotal)}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <SummaryBanner
+                        label="Total Berat"
+                        value={`${totalItemsWeight.toLocaleString("id-ID", {
+                          maximumFractionDigits: 2,
+                        })} kg`}
+                        testId="reorder-total-weight-banner"
+                      />
+                      <SummaryBanner
+                        label="Subtotal Item"
+                        value={formatCapitalIdr(itemsSubtotal)}
+                        testId="reorder-items-subtotal-banner"
+                      />
+                    </div>
+                  </div>
+
+                  {/* 4. Expedition Picker (auto-calculated from total items weight) */}
+                  <div
+                    className="space-y-2.5"
+                    data-testid="reorder-expedition-section"
+                    hidden={wizardCompleted || wizardStep !== 3}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-medium leading-snug text-foreground">
+                        Pilih Ekspedisi
+                      </span>
+                      <Badge
+                        variant="neutral"
+                        data-testid="reorder-expedition-weight-badge"
+                      >
+                        Berat Kiriman:{" "}
+                        {totalItemsWeight.toLocaleString("id-ID", {
+                          maximumFractionDigits: 2,
+                        })}{" "}
+                        kg
+                      </Badge>
+                    </div>
+
+                    {!activeCustomer ? (
+                      <p className="rounded-xl border border-border bg-muted/20 px-3 py-3 text-xs text-muted-foreground">
+                        Pilih Mitra terlebih dahulu untuk menghitung tarif
+                        ekspedisi sesuai wilayah tujuan.
+                      </p>
+                    ) : (
+                      <div className="overflow-hidden rounded-xl border border-border">
+                        <table className="w-full text-left text-xs">
+                          <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+                            <tr>
+                              <th className="px-3 py-2 font-medium">
+                                Nama Ekspedisi
+                              </th>
+                              <th className="px-3 py-2 font-medium">
+                                Biaya Pengiriman
+                              </th>
+                              <th className="px-3 py-2 text-right font-medium">
+                                Pilih
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/60">
+                            {expeditions.length === 0 ? (
+                              <tr>
+                                <td
+                                  colSpan={3}
+                                  className="px-3 py-4 text-center text-muted-foreground"
+                                >
+                                  Belum ada data ekspedisi untuk perusahaan ini.
+                                </td>
+                              </tr>
+                            ) : (
+                              expeditions.map((exp) => {
+                                const isSelected =
+                                  Number(selectedExpeditionId) ===
+                                  Number(exp.id);
+                                const quote = quotesByExpeditionId.get(
+                                  Number(exp.id),
+                                );
+                                const resolvedFee = quote
+                                  ? Number(quote.delivery_fee)
+                                  : Number(exp.delivery_fee ?? 0);
+                                return (
+                                  <tr
+                                    key={exp.id}
+                                    data-testid={`reorder-expedition-row-${exp.id}`}
+                                    className={cn(
+                                      "transition-colors",
+                                      isSelected
+                                        ? "bg-primary/10"
+                                        : "hover:bg-muted/30",
+                                    )}
+                                  >
+                                    <td className="px-3 py-2 font-medium text-foreground">
+                                      <div>{exp.name}</div>
+                                      {quote?.estimasi && (
+                                        <div className="text-[11px] font-normal text-muted-foreground">
+                                          Estimasi: {quote.estimasi} hari
+                                        </div>
+                                      )}
+                                    </td>
+                                    <td
+                                      data-testid={`reorder-expedition-fee-${exp.id}`}
+                                      className="px-3 py-2"
+                                    >
+                                      {deliveryQuotesQuery.isLoading
+                                        ? "Menghitung tarif..."
+                                        : formatCapitalIdr(resolvedFee)}
+                                    </td>
+                                    <td className="px-3 py-2 text-right">
+                                      <Button
+                                        type="button"
+                                        variant={
+                                          isSelected ? "primary" : "secondary"
+                                        }
+                                        className="h-7 px-2.5 text-xs"
+                                        data-testid={`reorder-select-expedition-${exp.id}`}
+                                        onClick={() => {
+                                          setLocalError(null);
+                                          setSelectedExpeditionId(exp.id);
+                                        }}
+                                      >
+                                        {isSelected ? "Dipilih" : "Pilih"}
+                                      </Button>
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    <div hidden={wizardCompleted}>
+                      <SummaryBanner
+                        label="Estimasi Total Tagihan"
+                        value={formatCapitalIdr(estimatedGrandTotal)}
+                        testId="reorder-estimated-total-banner"
+                      />
+                    </div>
+                  </div>
+
+                  <div
+                    hidden={wizardCompleted}
+                    className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3"
+                  >
+                    {wizardStep > 1 ? (
                       <Button
                         type="button"
                         variant="secondary"
                         disabled={mutating}
-                        data-testid="reorder-invoice-check-status-btn"
-                        onClick={handleCheckPaymentStatus}
+                        data-testid={`reorder-wizard-back-${wizardStep}`}
+                        onClick={handleReturnWizard}
                       >
-                        {mutating ? 'Memeriksa...' : 'Cek Status Pembayaran'}
+                        Kembali
                       </Button>
+                    ) : (
+                      <span />
+                    )}
+                    {wizardStep < 3 ? (
                       <Button
                         type="button"
-                        data-testid="reorder-reset-btn"
-                        onClick={resetForm}
+                        disabled={mutating}
+                        data-testid={`reorder-wizard-next-${wizardStep}`}
+                        onClick={handleAdvanceWizard}
                       >
-                        Buat Reorder Baru
+                        Lanjut
                       </Button>
-                    </div>
+                    ) : (
+                      <Button
+                        type="button"
+                        disabled={mutating || expeditions.length === 0}
+                        data-testid="reorder-submit-btn"
+                        onClick={handleRequestSubmit}
+                      >
+                        {mutating
+                          ? "Memproses..."
+                          : editingPacket
+                            ? "Perbarui & Buat Invoice"
+                            : "Simpan & Buat Invoice"}
+                      </Button>
+                    )}
                   </div>
-                );
-              })()}
+                </div>
+              </div>
+              {wizardCompleted &&
+                generatedInvoice &&
+                savedPacket &&
+                (() => {
+                  const statusBadge = getInvoiceStatusBadgeProps(
+                    generatedInvoice.payment_status,
+                  );
+                  const { billerCode, billKey } = parseMandiriVaDisplay(
+                    generatedInvoice.va_number,
+                  );
+                  const displayVaNumber = formatVaNumberDisplay(
+                    generatedInvoice.va_number,
+                  );
+                  const formattedExpiry = formatInvoiceTimestamp(
+                    generatedInvoice.expires_at,
+                  );
+                  const formattedPaidAt = formatInvoiceTimestamp(
+                    generatedInvoice.paid_at,
+                  );
+
+                  return (
+                    <div
+                      data-testid="reorder-invoice-result"
+                      className="flex flex-col gap-3"
+                    >
+                      <div className="flex items-center justify-between rounded-xl border border-border bg-muted/30 px-3.5 py-2.5 text-xs">
+                        <div>
+                          <span className="text-muted-foreground">
+                            Order ID:
+                          </span>{" "}
+                          <strong data-testid="reorder-invoice-order-id">
+                            {generatedInvoice.order_id}
+                          </strong>
+                        </div>
+                        <Badge
+                          variant={statusBadge.variant}
+                          data-testid="reorder-invoice-status-badge"
+                        >
+                          {statusBadge.label}
+                        </Badge>
+                      </div>
+
+                      {statusSyncMessage && (
+                        <div
+                          data-testid="reorder-invoice-status-sync-banner"
+                          className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground"
+                        >
+                          {statusSyncMessage}
+                        </div>
+                      )}
+
+                      <div className="divide-y divide-border rounded-xl border border-border bg-background text-xs">
+                        <div className="flex items-center justify-between px-3.5 py-2">
+                          <span className="text-muted-foreground">
+                            Harga Paket
+                          </span>
+                          <span data-testid="reorder-invoice-package-price">
+                            {formatCapitalIdr(
+                              Number(
+                                generatedInvoice.default_package_price ?? 0,
+                              ),
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between px-3.5 py-2">
+                          <span className="text-muted-foreground">
+                            Total Item Reorder
+                          </span>
+                          <span data-testid="reorder-invoice-items-total">
+                            {formatCapitalIdr(
+                              Number(
+                                generatedInvoice.additional_items_total ?? 0,
+                              ),
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between px-3.5 py-2">
+                          <span className="text-muted-foreground">
+                            Ongkos Kirim (
+                            {selectedExpedition?.name ??
+                              savedPacket.expedition?.name ??
+                              "-"}
+                            )
+                          </span>
+                          <span data-testid="reorder-invoice-delivery-fee">
+                            {formatCapitalIdr(
+                              Number(
+                                generatedInvoice.expedition_delivery_fee ?? 0,
+                              ),
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between px-3.5 py-2">
+                          <span className="text-muted-foreground">
+                            Metode Pembayaran
+                          </span>
+                          <strong data-testid="reorder-invoice-bank">
+                            {generatedInvoice.bank
+                              ? `${generatedInvoice.bank} Virtual Account`
+                              : "Mandiri Virtual Account"}
+                          </strong>
+                        </div>
+                        <div className="flex flex-col gap-1 px-3.5 py-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-muted-foreground">
+                              Nomor VA Mandiri
+                            </span>
+                            <code
+                              data-testid="reorder-invoice-va-number"
+                              className="font-semibold text-foreground"
+                            >
+                              {displayVaNumber || "Menunggu VA Midtrans"}
+                            </code>
+                          </div>
+                          {billerCode && billKey && (
+                            <div className="text-right text-[11px] text-muted-foreground">
+                              Kode Perusahaan: <strong>{billerCode}</strong> •
+                              Kode Bayar: <strong>{billKey}</strong>
+                            </div>
+                          )}
+                          <div className="flex items-center justify-end gap-2 pt-1">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              className="h-7 px-2.5 text-[11px]"
+                              data-testid="reorder-invoice-bank-copy-btn"
+                              onClick={() => {
+                                const bank = generatedInvoice.bank || "Mandiri";
+                                void handleCopyInvoiceField("bank", bank);
+                              }}
+                            >
+                              {copiedInvoiceField === "bank"
+                                ? "Bank Tersalin"
+                                : "Salin Bank"}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              className="h-7 px-2.5 text-[11px]"
+                              data-testid="reorder-invoice-va-copy-btn"
+                              disabled={!displayVaNumber}
+                              onClick={() => {
+                                if (!displayVaNumber) return;
+                                void handleCopyInvoiceField(
+                                  "va",
+                                  displayVaNumber,
+                                );
+                              }}
+                            >
+                              {copiedInvoiceField === "va"
+                                ? "VA Tersalin"
+                                : "Salin VA"}
+                            </Button>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 px-3.5 py-2">
+                          <span className="text-muted-foreground">
+                            Batas Waktu (10 Menit)
+                          </span>
+                          <div className="text-right">
+                            <div data-testid="reorder-invoice-expires-at">
+                              {formattedExpiry ?? "10 menit setelah dibuat"}
+                            </div>
+                            {countdownLabel && (
+                              <div
+                                data-testid="reorder-invoice-countdown"
+                                className="text-[11px] font-medium text-amber-600"
+                              >
+                                Sisa waktu: {countdownLabel}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        {formattedPaidAt && (
+                          <div className="flex items-center justify-between px-3.5 py-2">
+                            <span className="text-muted-foreground">
+                              Waktu Lunas
+                            </span>
+                            <span
+                              data-testid="reorder-invoice-paid-at"
+                              className="font-medium text-emerald-600"
+                            >
+                              {formattedPaidAt}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      <SummaryBanner
+                        label="Total Tagihan"
+                        value={formatCapitalIdr(
+                          Number(generatedInvoice.gross_amount ?? 0),
+                        )}
+                        testId="reorder-invoice-gross-total"
+                      />
+
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          disabled={mutating}
+                          data-testid="reorder-invoice-check-status-btn"
+                          onClick={handleCheckPaymentStatus}
+                        >
+                          {mutating ? "Memeriksa..." : "Cek Status Pembayaran"}
+                        </Button>
+                        <Button
+                          type="button"
+                          data-testid="reorder-reset-btn"
+                          onClick={resetForm}
+                        >
+                          Buat Reorder Baru
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })()}
             </div>
           </section>
 
           <section
             data-testid="input-reorder-table-panel"
-            className="flex min-h-0 min-w-0 flex-col gap-3"
+            className="flex min-h-0 min-w-0 flex-col gap-3 lg:overflow-hidden"
           >
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <DataTable
                 columns={columns}
                 data={paymentPackets}
                 rowKey={(row) => row.id}
                 emptyMessage="Belum ada data transaksi reorder."
+                isLoading={loading && paymentPackets.length === 0}
+                loadingMessage="Memuat transaksi reorder..."
                 searchValue={search}
                 onSearchChange={setSearch}
                 onSearchSubmit={submitSearch}
@@ -1923,7 +2071,7 @@ export function CmoInputReorderWorkspace({
                 onSort={handleSort}
                 stickyHeader
                 scrollTestId="input-reorder-table-scroll"
-                scrollContainerClassName="max-h-[calc(100dvh-16rem)] lg:max-h-[34rem]"
+                scrollContainerClassName="max-h-[calc(100dvh-16rem)] lg:max-h-full"
                 hasMore={Boolean(pageQuery.hasNextPage)}
                 onLoadMore={() => {
                   if (pageQuery.hasNextPage && !pageQuery.isFetchingNextPage) {
@@ -1933,7 +2081,7 @@ export function CmoInputReorderWorkspace({
                 isLoadingMore={pageQuery.isFetchingNextPage}
                 loadMoreError={
                   pageQuery.isFetchNextPageError
-                    ? 'Gagal memuat transaksi reorder berikutnya.'
+                    ? "Gagal memuat transaksi reorder berikutnya."
                     : null
                 }
                 onRetryLoadMore={() => {
@@ -1942,11 +2090,6 @@ export function CmoInputReorderWorkspace({
                     : pageQuery.refetch());
                 }}
               />
-              {loading && paymentPackets.length === 0 && (
-                <p className="py-4 text-center text-xs text-muted-foreground">
-                  Memuat transaksi reorder...
-                </p>
-              )}
             </div>
           </section>
         </div>
@@ -1976,17 +2119,17 @@ export function CmoInputReorderWorkspace({
         nested
         title={
           editingPacket
-            ? 'Konfirmasi Perbarui Reorder'
-            : 'Konfirmasi Simpan Reorder'
+            ? "Konfirmasi Perbarui Reorder"
+            : "Konfirmasi Simpan Reorder"
         }
         message={`${
-          editingPacket ? 'Perbarui' : 'Simpan'
-        } transaksi reorder untuk mitra "${activeCustomer?.name ?? ''}" dengan ${
+          editingPacket ? "Perbarui" : "Simpan"
+        } transaksi reorder untuk mitra "${activeCustomer?.name ?? ""}" dengan ${
           itemRows.length
-        } item (${totalItemsWeight.toLocaleString('id-ID', {
+        } item (${totalItemsWeight.toLocaleString("id-ID", {
           maximumFractionDigits: 2,
         })} kg) dan estimasi total ${formatCapitalIdr(estimatedGrandTotal)}?`}
-        confirmLabel={editingPacket ? 'Ya, Perbarui' : 'Ya, Simpan'}
+        confirmLabel={editingPacket ? "Ya, Perbarui" : "Ya, Simpan"}
         cancelLabel="Batal"
         loading={mutating}
         onConfirm={handleConfirmSubmit}
@@ -1997,7 +2140,7 @@ export function CmoInputReorderWorkspace({
         isOpen={pendingDelete !== null}
         nested
         title="Konfirmasi Hapus Data"
-        message={`Apakah Anda yakin ingin menghapus transaksi reorder "${pendingDelete?.name ?? ''}"?`}
+        message={`Apakah Anda yakin ingin menghapus transaksi reorder "${pendingDelete?.name ?? ""}"?`}
         confirmLabel="Ya, Hapus"
         cancelLabel="Batal"
         loading={mutating}

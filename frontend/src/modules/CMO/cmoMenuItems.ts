@@ -3,12 +3,7 @@ import type { HorizontalMenuItem } from '@/components/ui/HorizontalMenuCard';
 export const CMO_PAGE_MENU_ITEMS: HorizontalMenuItem[] = [
   {
     code: 'PAKET_USAHA',
-    title: 'Input paket pembayaran',
-    permission: 'menu.cmo.paket_usaha',
-  },
-  {
-    code: 'INPUT_REORDER',
-    title: 'Input reorder',
+    title: 'Input paket',
     permission: 'menu.cmo.paket_usaha',
   },
   {

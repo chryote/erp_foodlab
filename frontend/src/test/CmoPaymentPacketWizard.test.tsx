@@ -147,6 +147,33 @@ function renderPage(initialUrl = '/cmo/21/paket_usaha?brand=Brand%20A&payment_ty
 describe('CMO PaymentPacketWizard CRUD', () => {
   let packetsStore: apiClient.PaymentPacket[];
 
+  it('shows only the loading message until the empty transaction list finishes loading', async () => {
+    packetsStore = [];
+    vi.mocked(apiClient.fetchPaymentPackets).mockImplementation(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 100));
+      return {
+        data: [],
+        meta: { count: 0, total: 0, page: 1, per_page: 10, last_page: 1 },
+      };
+    });
+
+    renderPage();
+
+    expect(
+      await screen.findByText('Memuat transaksi paket usaha...')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Belum ada data transaksi paket usaha.')
+    ).not.toBeInTheDocument();
+
+    expect(
+      await screen.findByText('Belum ada data transaksi paket usaha.')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Memuat transaksi paket usaha...')
+    ).not.toBeInTheDocument();
+  });
+
   beforeEach(() => {
     vi.resetAllMocks();
 
@@ -464,6 +491,28 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     });
   });
 
+  it('shows a validation dialog and field-specific errors for the current wizard step', async () => {
+    renderPage();
+    await screen.findByTestId('payment-packet-wizard-step-1');
+
+    fireEvent.click(screen.getByTestId('payment-packet-wizard-next-1'));
+
+    expect(
+      await screen.findByTestId('payment-packet-wizard-validation-dialog')
+    ).toHaveTextContent('Periksa Form Langkah 1');
+    expect(
+      screen.getByTestId('payment-packet-wizard-validation-dialog')
+    ).toHaveTextContent('NIK wajib terdiri dari 16 digit angka.');
+    expect(screen.getByTestId('payment-packet-nik-input')).toHaveAttribute(
+      'aria-invalid',
+      'true'
+    );
+    expect(screen.getByTestId('payment-packet-send_address-input')).toHaveAttribute(
+      'aria-invalid',
+      'true'
+    );
+  });
+
   it('renders split CRUD layout and completes the 4-screen PaymentPacketWizard flow', async () => {
     renderPage();
 
@@ -500,6 +549,51 @@ describe('CMO PaymentPacketWizard CRUD', () => {
 
     // Existing row appears in right DataTable
     expect(await screen.findByText('Budi Existing')).toBeInTheDocument();
+    const packetTable = screen.getByTestId('payment-packet-table-panel');
+    expect(
+      within(packetTable)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent?.trim())
+    ).toEqual([
+      'No',
+      'Pelanggan',
+      'Paket - Brand',
+      'Ekspedisi',
+      'Invoice',
+      'Status',
+      'Aksi',
+    ]);
+    const existingPacketRow = within(packetTable).getByRole('row', {
+      name: /Budi Existing/,
+    });
+    expect(existingPacketRow).toHaveTextContent('Paket Hemat A - Brand A');
+    expect(existingPacketRow).toHaveTextContent('pending');
+    expect(existingPacketRow).not.toHaveTextContent('3273010101900001');
+    expect(existingPacketRow).not.toHaveTextContent('budi@example.com');
+    const sendAddressGroup = screen.getByTestId(
+      'payment-packet-send-address-group'
+    );
+    const outletAddressGroup = screen.getByTestId(
+      'payment-packet-outlet-address-group'
+    );
+    expect(
+      Boolean(
+        sendAddressGroup.compareDocumentPosition(outletAddressGroup) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    ).toBe(true);
+    expect(
+      screen.getByRole('combobox', { name: 'Provinsi kirim' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('combobox', { name: 'Kabupaten/Kota kirim' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('combobox', { name: 'Kecamatan kirim' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('combobox', { name: 'Kelurahan kirim' })
+    ).toBeInTheDocument();
 
     // The brand selector precedes Pilih Paket and scopes the available packages.
     const packageSelect = screen.getByRole('combobox', { name: 'Pilih Paket' });
@@ -555,28 +649,31 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     );
     expect(sameAddressCheckbox).toBeChecked();
     expect(
-      screen.queryByTestId('payment-packet-send_address-input')
+      screen.queryByTestId('payment-packet-outlet_address-input')
     ).not.toBeInTheDocument();
-
-    fireEvent.change(screen.getByTestId('payment-packet-outlet_address-input'), {
-      target: { value: 'Jl. Dago No. 50' },
-    });
-
-    // Unchecking reveals Alamat Kirim; re-checking hides it and uses Alamat Gerai as send_address
-    fireEvent.click(sameAddressCheckbox);
-    expect(sameAddressCheckbox).not.toBeChecked();
     const sendAddressInput = screen.getByTestId(
       'payment-packet-send_address-input'
     );
-    expect(sendAddressInput).toBeInTheDocument();
     fireEvent.change(sendAddressInput, {
-      target: { value: 'Jl. Dipatiukur No. 10' },
+      target: { value: 'Jl. Dago No. 50' },
+    });
+
+    // Unchecking reveals Alamat Gerai; re-checking uses Alamat Kirim for both addresses.
+    fireEvent.click(sameAddressCheckbox);
+    expect(sameAddressCheckbox).not.toBeChecked();
+    const outletAddressInput = screen.getByTestId(
+      'payment-packet-outlet_address-input'
+    );
+    expect(outletAddressInput).toBeInTheDocument();
+    fireEvent.change(outletAddressInput, {
+      target: { value: 'Jl. Outlet Berbeda No. 5' },
     });
     fireEvent.click(sameAddressCheckbox);
     expect(sameAddressCheckbox).toBeChecked();
     expect(
-      screen.queryByTestId('payment-packet-send_address-input')
+      screen.queryByTestId('payment-packet-outlet_address-input')
     ).not.toBeInTheDocument();
+    expect(sendAddressInput).toBeInTheDocument();
 
     // Cascading Wilayah selection
     const provinceCombobox = screen.getByTestId(
@@ -716,8 +813,17 @@ describe('CMO PaymentPacketWizard CRUD', () => {
       configurable: true,
       value: { writeText: writeTextMock },
     });
+    fireEvent.click(screen.getByTestId('wizard-invoice-bank-copy-btn'));
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenNthCalledWith(1, 'MANDIRI');
+    });
     fireEvent.click(screen.getByTestId('wizard-invoice-va-copy-btn'));
-    expect(writeTextMock).toHaveBeenCalledWith('70012998877665544');
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenNthCalledWith(
+        2,
+        '70012998877665544'
+      );
+    });
     expect(screen.getByTestId('wizard-invoice-status-badge')).toHaveTextContent('Pending');
     expect(screen.getByTestId('wizard-invoice-gross-total')).toHaveTextContent('5.325.000');
 
@@ -873,6 +979,30 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     expect(within(invoiceModal).queryByLabelText('Nomor VA')).not.toBeInTheDocument();
     expect(within(invoiceModal).queryByLabelText('Status')).not.toBeInTheDocument();
 
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+    fireEvent.click(
+      within(invoiceModal).getByTestId('invoice-modal-bank-copy-btn')
+    );
+    await waitFor(() => {
+      expect(
+        within(invoiceModal).getByTestId('invoice-modal-bank-copy-btn')
+      ).toHaveTextContent('Bank Tersalin');
+      expect(writeTextMock).toHaveBeenNthCalledWith(1, 'BCA');
+    });
+    fireEvent.click(
+      within(invoiceModal).getByTestId('invoice-modal-va-copy-btn')
+    );
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenNthCalledWith(2, '880011223344');
+      expect(
+        within(invoiceModal).getByTestId('invoice-modal-va-copy-btn')
+      ).toHaveTextContent('VA Tersalin');
+    });
+
     // Perbarui Invoice regenerates a new Mandiri VA via Midtrans
     fireEvent.click(screen.getByTestId('invoice-modal-save-btn'));
     fireEvent.click(await screen.findByRole('button', { name: 'Ya, Perbarui' }));
@@ -911,10 +1041,18 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     fireEvent.click(screen.getByTestId('edit-row-1'));
     expect(screen.getByTestId('payment-packet-name-input')).toHaveValue('Budi Existing');
     expect(screen.getByTestId('payment-packet-email-input')).toHaveValue('budi@example.com');
-    expect(screen.getByTestId('payment-packet-outlet_address-input')).toHaveValue('Jl. Merdeka No. 1');
+    expect(
+      screen.queryByTestId('payment-packet-outlet_address-input')
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('payment-packet-send_address-input')).toHaveValue(
+      'Jl. Merdeka No. 1'
+    );
     expect(screen.getByTestId('payment-packet-same-address-checkbox')).toBeChecked();
 
     fireEvent.click(screen.getByTestId('payment-packet-same-address-checkbox'));
+    expect(screen.getByTestId('payment-packet-outlet_address-input')).toHaveValue(
+      'Jl. Merdeka No. 1'
+    );
     fireEvent.change(screen.getByTestId('payment-packet-send_address-input'), {
       target: { value: 'Jl. Kirim Baru No. 88' },
     });
@@ -1031,7 +1169,7 @@ describe('CMO PaymentPacketWizard CRUD', () => {
       expect(apiClient.createPaymentPacketContract).toHaveBeenCalledWith(1);
     });
 
-    expect(await screen.findByTestId('row-contract-badge-1')).toHaveTextContent('Belum TTD');
+    expect(screen.queryByTestId('row-contract-badge-1')).not.toBeInTheDocument();
     expect(screen.queryByTestId('create-contract-row-1')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('detail-row-1'));
@@ -1130,5 +1268,45 @@ describe('CMO PaymentPacketWizard CRUD', () => {
     expect(
       screen.queryByTestId('payment-packet-is_reorder-checkbox')
     ).not.toBeInTheDocument();
+  });
+
+  it('switches from franchise input to the reorder workspace tab', async () => {
+    renderPage();
+
+    expect(await screen.findByTestId('cmo-input-paket-workspace')).toBeInTheDocument();
+    expect(screen.getAllByRole('navigation', { name: 'Breadcrumb' })).toHaveLength(
+      1
+    );
+    expect(screen.getByTestId('payment-packet-split-layout')).toHaveClass(
+      'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',
+      'lg:h-full'
+    );
+    expect(
+      within(screen.getByTestId('payment-packet-form-panel')).getByRole(
+        'tablist',
+        { name: 'Jenis pembayaran' }
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('payment-packet-form-scroll')).toHaveClass(
+      'lg:overflow-y-auto'
+    );
+    const reorderTab = screen.getByRole('tab', {
+      name: 'Reorder bahan baku',
+    });
+
+    fireEvent.click(reorderTab);
+    expect(reorderTab).toHaveAttribute('aria-selected', 'true');
+    expect(
+      await screen.findByTestId('input-reorder-crud-workspace')
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('navigation', { name: 'Breadcrumb' })).toHaveLength(
+      1
+    );
+    expect(screen.getByTestId('input-reorder-split-layout')).toHaveClass(
+      'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]'
+    );
+    expect(screen.getByTestId('reorder-form-sections')).toHaveClass(
+      'xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]'
+    );
   });
 });

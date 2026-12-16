@@ -20,6 +20,7 @@ import {
   Badge,
   Button,
   ConfirmDialog,
+  Modal,
   SelectInput,
   SummaryBanner,
   TextInput,
@@ -32,6 +33,7 @@ import {
 } from '@/lib/cmoResources';
 import { cn } from '@/lib/utils';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { copyTextToClipboard } from '@/modules/CMO/copyTextToClipboard';
 import {
   OutletMapPicker,
   formatLatLngString,
@@ -75,6 +77,7 @@ interface ApiComboboxProps {
   loadingMore?: boolean;
   hasMore?: boolean;
   error?: string | null;
+  validationError?: string;
   onOpenChange?: (open: boolean) => void;
   onSearchChange?: (search: string) => void;
   onLoadMore?: () => void;
@@ -93,6 +96,7 @@ const ApiCombobox: React.FC<ApiComboboxProps> = ({
   loadingMore = false,
   hasMore = false,
   error = null,
+  validationError,
   onOpenChange,
   onSearchChange,
   onLoadMore,
@@ -156,6 +160,8 @@ const ApiCombobox: React.FC<ApiComboboxProps> = ({
           aria-controls={`${id}-listbox`}
           autoComplete="off"
           disabled={disabled}
+          aria-invalid={Boolean(validationError)}
+          aria-describedby={validationError ? `${id}-validation-error` : undefined}
           value={open ? search : (selected?.label ?? '')}
           placeholder={placeholder}
           onFocus={() => {
@@ -185,8 +191,19 @@ const ApiCombobox: React.FC<ApiComboboxProps> = ({
               updateOpen(false);
             }
           }}
-          className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+          className={`h-9 w-full rounded-lg border bg-background px-3 text-sm text-foreground shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 ${
+            validationError ? 'border-destructive' : 'border-input'
+          }`}
         />
+        {validationError && (
+          <p
+            id={`${id}-validation-error`}
+            role="alert"
+            className="mt-1 text-xs text-destructive"
+          >
+            {validationError}
+          </p>
+        )}
         {open && !disabled && (
           <div
             id={`${id}-listbox`}
@@ -387,10 +404,43 @@ export const PaymentPacketWizardPanel: React.FC<
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [nextRowId, setNextRowId] = useState(1);
 
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [localError, setLocalErrorState] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [validationDialog, setValidationDialog] = useState<{
+    step: 1 | 2 | 3 | 4;
+    messages: string[];
+  } | null>(null);
+  const setLocalError = (message: string | null) => {
+    setLocalErrorState(message);
+    setValidationDialog(
+      message ? { step, messages: [message] } : null
+    );
+  };
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const [brandSearch, setBrandSearch] = useState('');
   const [brandComboboxOpen, setBrandComboboxOpen] = useState(false);
+
+  const showValidationErrors = (
+    errorStep: 1 | 2 | 3 | 4,
+    errors: Record<string, string>
+  ) => {
+    setFieldErrors(errors);
+    setValidationDialog({
+      step: errorStep,
+      messages: Object.values(errors),
+    });
+  };
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((previous) => {
+      if (!(field in previous)) {
+        return previous;
+      }
+      const next = { ...previous };
+      delete next[field];
+      return next;
+    });
+  };
 
   useEffect(() => {
     const handleOutside = (event: MouseEvent) => {
@@ -592,7 +642,9 @@ export const PaymentPacketWizardPanel: React.FC<
     setItemSearch('');
     setDropdownOpen(false);
     setNextRowId(1);
+    setFieldErrors({});
     setLocalError(null);
+    setValidationDialog(null);
   }, [availableDefaultPackages, brandPackages, initialPaymentType]);
 
   // Pre-select first package & payment_type when entering fresh
@@ -660,7 +712,11 @@ export const PaymentPacketWizardPanel: React.FC<
           : resolvedOutlet.trim() === (sourcePacket.send_address ?? '').trim();
       setOutletAddress(resolvedOutlet);
       setSameAsOutletAddress(isSameAddress);
-      setSendAddress(isSameAddress ? '' : (sourcePacket.send_address ?? ''));
+      setSendAddress(
+        isSameAddress
+          ? (sourcePacket.send_address ?? resolvedOutlet)
+          : (sourcePacket.send_address ?? '')
+      );
       setProvinsiId(
         sourcePacket.provinsi_id ? String(sourcePacket.provinsi_id) : ''
       );
@@ -820,57 +876,46 @@ export const PaymentPacketWizardPanel: React.FC<
     const kecId = Number(kecamatanId);
     const kelId = Number(kelurahanId);
 
-    if (!pkgId) {
-      setLocalError('Pilih Paket wajib dipilih.');
-      return;
-    }
-    if (!/^\d{16}$/.test(nik.trim())) {
-      setLocalError('NIK wajib terdiri dari 16 digit angka.');
-      return;
-    }
-    if (!name.trim()) {
-      setLocalError('Nama wajib diisi.');
-      return;
-    }
-    if (!jenisKelamin) {
-      setLocalError('Jenis Kelamin wajib dipilih.');
-      return;
-    }
     const trimmedEmail = email.trim();
+    const trimmedOutletAddress = outletAddress.trim();
+    const trimmedSendAddress = sendAddress.trim();
+    const trimmedLatLng = latitudeLongitude.trim();
+    const errors: Record<string, string> = {};
+
+    if (!pkgId) errors.package = 'Pilih Paket wajib dipilih.';
+    if (!/^\d{16}$/.test(nik.trim())) {
+      errors.nik = 'NIK wajib terdiri dari 16 digit angka.';
+    }
+    if (!name.trim()) errors.name = 'Nama wajib diisi.';
+    if (!jenisKelamin) errors.gender = 'Jenis Kelamin wajib dipilih.';
     if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setLocalError('Format email tidak valid.');
-      return;
+      errors.email = 'Format email tidak valid.';
     }
     if (!phoneNumber.trim()) {
-      setLocalError('Nomor seluler wajib diisi.');
-      return;
+      errors.phone = 'Nomor seluler wajib diisi.';
     }
-    const trimmedOutletAddress = outletAddress.trim();
-    if (!trimmedOutletAddress) {
-      setLocalError('Alamat Gerai wajib diisi.');
-      return;
+    if (!sameAsOutletAddress && !trimmedOutletAddress) {
+      errors.outletAddress = 'Alamat Gerai wajib diisi.';
     }
-    const resolvedSendAddress = sameAsOutletAddress
-      ? trimmedOutletAddress
-      : sendAddress.trim();
-    if (!resolvedSendAddress) {
-      setLocalError('Alamat Kirim wajib diisi.');
-      return;
+    if (!trimmedSendAddress) {
+      errors.sendAddress = 'Alamat Kirim wajib diisi.';
     }
-    if (!provId || !kabId || !kecId || !kelId) {
-      setLocalError(
-        'Provinsi, Kabupaten/Kota, Kecamatan, dan Kelurahan wajib dipilih.'
-      );
-      return;
-    }
-    const trimmedLatLng = latitudeLongitude.trim();
+    if (!provId) errors.province = 'Provinsi kirim wajib dipilih.';
+    if (!kabId) errors.city = 'Kabupaten/Kota kirim wajib dipilih.';
+    if (!kecId) errors.district = 'Kecamatan kirim wajib dipilih.';
+    if (!kelId) errors.village = 'Kelurahan kirim wajib dipilih.';
     if (trimmedLatLng && !parseLatLngString(trimmedLatLng)) {
-      setLocalError(
-        'Format koordinat harus "latitude, longitude" (contoh: -6.917464, 107.619123).'
-      );
+      errors.coordinates =
+        'Format koordinat harus "latitude, longitude" (contoh: -6.917464, 107.619123).';
+    }
+    if (Object.keys(errors).length > 0) {
+      showValidationErrors(1, errors);
       return;
     }
 
+    const resolvedOutletAddress = sameAsOutletAddress
+      ? trimmedSendAddress
+      : trimmedOutletAddress;
     const payload: PaymentPacketPayload = {
       ...(activeCompany ? { company_owner_id: activeCompany.id } : {}),
       default_package_id: pkgId,
@@ -883,8 +928,8 @@ export const PaymentPacketWizardPanel: React.FC<
       email: trimmedEmail || null,
       phone_number: phoneNumber.trim(),
       wa_number: waNumber.trim() || null,
-      outlet_address: trimmedOutletAddress,
-      send_address: resolvedSendAddress,
+      outlet_address: resolvedOutletAddress,
+      send_address: trimmedSendAddress,
       provinsi_id: provId,
       kabupaten_kota_id: kabId,
       kecamatan_id: kecId,
@@ -910,11 +955,15 @@ export const PaymentPacketWizardPanel: React.FC<
     setLocalError(null);
     onClearExternalError();
     if (!draftPacket) {
-      setLocalError('Data paket pembayaran belum tersimpan.');
+      showValidationErrors(2, {
+        draft: 'Data paket pembayaran belum tersimpan.',
+      });
       return;
     }
     if (!selectedExpeditionId) {
-      setLocalError('Silakan pilih ekspedisi terlebih dahulu.');
+      showValidationErrors(2, {
+        expedition: 'Silakan pilih ekspedisi terlebih dahulu.',
+      });
       return;
     }
     setConfirmExpeditionOpen(true);
@@ -1119,6 +1168,12 @@ export const PaymentPacketWizardPanel: React.FC<
 
   const handleRemoveAdditionalRow = (rowId: number) => {
     setLocalError(null);
+    setFieldErrors((previous) => {
+      const next = { ...previous };
+      delete next[`additional-${rowId}-quantity`];
+      delete next[`additional-${rowId}-price`];
+      return next;
+    });
     setAdditionalRows((prev) => prev.filter((row) => row.rowId !== rowId));
   };
 
@@ -1141,7 +1196,9 @@ export const PaymentPacketWizardPanel: React.FC<
     onClearExternalError();
 
     if (!draftPacket) {
-      setLocalError('Data paket pembayaran belum tersedia.');
+      showValidationErrors(3, {
+        draft: 'Data paket pembayaran belum tersedia.',
+      });
       return;
     }
 
@@ -1158,27 +1215,29 @@ export const PaymentPacketWizardPanel: React.FC<
       });
     }
 
+    const errors: Record<string, string> = {};
     for (const row of additionalRows) {
       const qty = parseInt(row.quantity, 10);
       if (!Number.isFinite(qty) || qty < 1) {
-        setLocalError(
-          `Quantity bahan tambahan "${row.item_name}" minimal 1.`
-        );
-        return;
+        errors[`additional-${row.rowId}-quantity`] =
+          `Quantity bahan tambahan "${row.item_name}" minimal 1.`;
       }
       const price = row.price ? parseFloat(row.price) : 0;
       if (!Number.isFinite(price) || price < 0) {
-        setLocalError(
-          `Harga bahan tambahan "${row.item_name}" tidak valid.`
-        );
-        return;
+        errors[`additional-${row.rowId}-price`] =
+          `Harga bahan tambahan "${row.item_name}" tidak valid.`;
       }
+      if (Object.keys(errors).length > 0) continue;
       payloadItems.push({
         item_id: row.item_id,
         is_addition: true,
         quantity: qty,
         price: Math.round(price * 100) / 100,
       });
+    }
+    if (Object.keys(errors).length > 0) {
+      showValidationErrors(3, errors);
+      return;
     }
 
     const syncedPacket = await onSyncItems(draftPacket.id, payloadItems);
@@ -1264,16 +1323,12 @@ export const PaymentPacketWizardPanel: React.FC<
     field: 'bank' | 'va',
     text: string
   ) => {
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        setCopiedInvoiceField(field);
-        window.setTimeout(() => setCopiedInvoiceField(null), 2000);
-      }
-    } catch {
-      // Ignore clipboard failures in restricted contexts
-      // wip, don't forget to delete on production
-      console.warn('Failed to copy to clipboard');
+    const copied = await copyTextToClipboard(text);
+    if (copied) {
+      setCopiedInvoiceField(field);
+      window.setTimeout(() => setCopiedInvoiceField(null), 2000);
+    } else {
+      setLocalError(`Gagal menyalin ${field === 'bank' ? 'bank' : 'VA'}.`);
     }
   };
 
@@ -1386,8 +1441,10 @@ export const PaymentPacketWizardPanel: React.FC<
             options={packageOptions}
             value={defaultPackageId}
             placeholder="Pilih paket default..."
+            validationError={fieldErrors.package}
             onChange={(nextValue) => {
               setLocalError(null);
+              clearFieldError('package');
               setDefaultPackageId(nextValue);
               const selectedPackage = availableDefaultPackages.find(
                 (pkg) => String(pkg.id) === nextValue
@@ -1407,8 +1464,10 @@ export const PaymentPacketWizardPanel: React.FC<
             inputMode="numeric"
             placeholder="16 digit NIK"
             value={nik}
+            error={fieldErrors.nik}
             onChange={(e) => {
               setLocalError(null);
+              clearFieldError('nik');
               setNik(e.target.value.replace(/\D/g, '').slice(0, 16));
             }}
           />
@@ -1420,8 +1479,10 @@ export const PaymentPacketWizardPanel: React.FC<
             labelPlacement="left"
             placeholder="Nama lengkap pelanggan"
             value={name}
+            error={fieldErrors.name}
             onChange={(e) => {
               setLocalError(null);
+              clearFieldError('name');
               setName(e.target.value);
             }}
           />
@@ -1436,8 +1497,10 @@ export const PaymentPacketWizardPanel: React.FC<
               { value: 'Perempuan', label: 'Perempuan' },
             ]}
             value={jenisKelamin}
+            error={fieldErrors.gender}
             onChange={(e) => {
               setLocalError(null);
+              clearFieldError('gender');
               setJenisKelamin(e.target.value);
             }}
           />
@@ -1450,8 +1513,10 @@ export const PaymentPacketWizardPanel: React.FC<
             type="email"
             placeholder="contoh@email.com"
             value={email}
+            error={fieldErrors.email}
             onChange={(e) => {
               setLocalError(null);
+              clearFieldError('email');
               setEmail(e.target.value);
             }}
           />
@@ -1463,8 +1528,10 @@ export const PaymentPacketWizardPanel: React.FC<
             labelPlacement="left"
             placeholder="08xxxxxxxxxx"
             value={phoneNumber}
+            error={fieldErrors.phone}
             onChange={(e) => {
               setLocalError(null);
+              clearFieldError('phone');
               setPhoneNumber(e.target.value);
             }}
           />
@@ -1482,21 +1549,168 @@ export const PaymentPacketWizardPanel: React.FC<
             }}
           />
 
-          <TextareaInput
-            id="payment-packet-outlet_address-input"
-            data-testid="payment-packet-outlet_address-input"
-            label="Alamat Gerai"
-            labelPlacement="left"
-            placeholder="Alamat lengkap gerai..."
-            value={outletAddress}
-            onChange={(e) => {
-              setLocalError(null);
-              setOutletAddress(e.target.value);
-            }}
-          />
+          <section
+            aria-label="Alamat Kirim"
+            data-testid="payment-packet-send-address-group"
+            className="space-y-3 rounded-xl border border-border p-3"
+          >
+            <h3 className="text-sm font-semibold text-foreground">
+              Alamat Kirim
+            </h3>
+            <TextareaInput
+              id="payment-packet-send_address-input"
+              data-testid="payment-packet-send_address-input"
+              label="Alamat Kirim"
+              labelPlacement="left"
+              placeholder="Alamat lengkap pengiriman..."
+              value={sendAddress}
+              error={fieldErrors.sendAddress}
+              onChange={(e) => {
+                setLocalError(null);
+                clearFieldError('sendAddress');
+                setSendAddress(e.target.value);
+              }}
+            />
 
-          <div className="grid grid-cols-1 items-center gap-1.5 sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-3">
-            <span aria-hidden="true" className="hidden sm:block" />
+            <ApiCombobox
+              id="payment-packet-provinsi_id-select"
+              label="Provinsi kirim"
+              placeholder={
+                loadingProvinsi ? 'Memuat provinsi...' : 'Pilih provinsi...'
+              }
+              options={provinsiList.map((p) => ({
+                value: String(p.id),
+                label: p.name,
+              }))}
+              value={provinsiId}
+              validationError={fieldErrors.province}
+              onChange={(nextProvId) => {
+                setLocalError(null);
+                clearFieldError('province');
+                setProvinsiId(nextProvId);
+                setKabupatenKotaId('');
+                setKecamatanId('');
+                setKelurahanId('');
+
+                const matchedProv = provinsiList.find(
+                  (p) => String(p.id) === nextProvId
+                );
+                const center = getProvinsiCenter(matchedProv);
+                if (center) {
+                  setLatitudeLongitude(
+                    formatLatLngString(center.lat, center.lng)
+                  );
+                  setMapFocusCenter((prev) => ({
+                    lat: center.lat,
+                    lng: center.lng,
+                    zoom: 10,
+                    seq: (prev?.seq ?? 0) + 1,
+                  }));
+                }
+              }}
+            />
+
+            <ApiCombobox
+              id="payment-packet-kabupaten_kota_id-select"
+              label="Kabupaten/Kota kirim"
+              disabled={!provinsiId || loadingKabupaten}
+              placeholder={
+                !provinsiId
+                  ? 'Pilih provinsi dahulu...'
+                  : loadingKabupaten
+                    ? 'Memuat kab/kota...'
+                    : 'Pilih kabupaten/kota...'
+              }
+              options={kabupatenList.map((k) => ({
+                value: String(k.id),
+                label: k.name,
+              }))}
+              value={kabupatenKotaId}
+              validationError={fieldErrors.city}
+              onChange={(nextId) => {
+                setLocalError(null);
+                clearFieldError('city');
+                setKabupatenKotaId(nextId);
+                setKecamatanId('');
+                setKelurahanId('');
+              }}
+            />
+
+            <ApiCombobox
+              id="payment-packet-kecamatan_id-select"
+              label="Kecamatan kirim"
+              disabled={!kabupatenKotaId || loadingKecamatan}
+              placeholder={
+                !kabupatenKotaId
+                  ? 'Pilih kab/kota dahulu...'
+                  : loadingKecamatan
+                    ? 'Memuat kecamatan...'
+                    : 'Pilih kecamatan...'
+              }
+              options={kecamatanList.map((k) => ({
+                value: String(k.id),
+                label: k.name,
+              }))}
+              value={kecamatanId}
+              validationError={fieldErrors.district}
+              onChange={(nextId) => {
+                setLocalError(null);
+                clearFieldError('district');
+                setKecamatanId(nextId);
+                setKelurahanId('');
+              }}
+            />
+
+            <ApiCombobox
+              id="payment-packet-kelurahan_id-select"
+              label="Kelurahan kirim"
+              disabled={!kecamatanId || loadingKelurahan}
+              placeholder={
+                !kecamatanId
+                  ? 'Pilih kecamatan dahulu...'
+                  : loadingKelurahan
+                    ? 'Memuat kelurahan...'
+                    : 'Pilih kelurahan...'
+              }
+              options={kelurahanList.map((k) => ({
+                value: String(k.id),
+                label: k.name,
+              }))}
+              value={kelurahanId}
+              validationError={fieldErrors.village}
+              onChange={(nextId) => {
+                setLocalError(null);
+                clearFieldError('village');
+                setKelurahanId(nextId);
+              }}
+            />
+          </section>
+
+          <section
+            aria-label="Alamat Gerai"
+            data-testid="payment-packet-outlet-address-group"
+            className="space-y-3 rounded-xl border border-border p-3"
+          >
+            <h3 className="text-sm font-semibold text-foreground">
+              Alamat Gerai
+            </h3>
+            {!sameAsOutletAddress && (
+              <TextareaInput
+                id="payment-packet-outlet_address-input"
+                data-testid="payment-packet-outlet_address-input"
+                label="Alamat Gerai"
+                labelPlacement="left"
+                placeholder="Alamat lengkap gerai..."
+                value={outletAddress}
+                error={fieldErrors.outletAddress}
+                onChange={(e) => {
+                  setLocalError(null);
+                  clearFieldError('outletAddress');
+                  setOutletAddress(e.target.value);
+                }}
+              />
+            )}
+
             <label
               htmlFor="payment-packet-same-address-checkbox"
               className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground select-none"
@@ -1509,142 +1723,38 @@ export const PaymentPacketWizardPanel: React.FC<
                 checked={sameAsOutletAddress}
                 onChange={(e) => {
                   setLocalError(null);
+                  clearFieldError('outletAddress');
+                  clearFieldError('sendAddress');
                   setSameAsOutletAddress(e.target.checked);
                 }}
               />
               <span>Alamat gerai sama dengan alamat kirim</span>
             </label>
-          </div>
 
-          {!sameAsOutletAddress && (
-            <TextareaInput
-              id="payment-packet-send_address-input"
-              data-testid="payment-packet-send_address-input"
-              label="Alamat Kirim"
-              labelPlacement="left"
-              placeholder="Alamat lengkap pengiriman..."
-              value={sendAddress}
-              onChange={(e) => {
+            <OutletMapPicker
+              value={latitudeLongitude}
+              onChange={(next) => {
                 setLocalError(null);
-                setSendAddress(e.target.value);
+                clearFieldError('coordinates');
+                setLatitudeLongitude(next);
               }}
-            />
-          )}
-
-          <ApiCombobox
-            id="payment-packet-provinsi_id-select"
-            label="Provinsi"
-            placeholder={loadingProvinsi ? 'Memuat provinsi...' : 'Pilih provinsi...'}
-            options={provinsiList.map((p) => ({
-              value: String(p.id),
-              label: p.name,
-            }))}
-            value={provinsiId}
-            onChange={(nextProvId) => {
-              setLocalError(null);
-              setProvinsiId(nextProvId);
-              setKabupatenKotaId('');
-              setKecamatanId('');
-              setKelurahanId('');
-
-              const matchedProv = provinsiList.find(
-                (p) => String(p.id) === nextProvId
-              );
-              const center = getProvinsiCenter(matchedProv);
-              if (center) {
-                setLatitudeLongitude(
-                  formatLatLngString(center.lat, center.lng)
-                );
-                setMapFocusCenter((prev) => ({
-                  lat: center.lat,
-                  lng: center.lng,
-                  zoom: 10,
-                  seq: (prev?.seq ?? 0) + 1,
-                }));
+              defaultSearchQuery={
+                sameAsOutletAddress ? sendAddress : outletAddress
               }
-            }}
-          />
-
-          <ApiCombobox
-            id="payment-packet-kabupaten_kota_id-select"
-            label="Kabupaten / Kota"
-            disabled={!provinsiId || loadingKabupaten}
-            placeholder={
-              !provinsiId
-                ? 'Pilih provinsi dahulu...'
-                : loadingKabupaten
-                  ? 'Memuat kab/kota...'
-                  : 'Pilih kabupaten/kota...'
-            }
-            options={kabupatenList.map((k) => ({
-              value: String(k.id),
-              label: k.name,
-            }))}
-            value={kabupatenKotaId}
-            onChange={(nextId) => {
-              setLocalError(null);
-              setKabupatenKotaId(nextId);
-              setKecamatanId('');
-              setKelurahanId('');
-            }}
-          />
-
-          <ApiCombobox
-            id="payment-packet-kecamatan_id-select"
-            label="Kecamatan"
-            disabled={!kabupatenKotaId || loadingKecamatan}
-            placeholder={
-              !kabupatenKotaId
-                ? 'Pilih kab/kota dahulu...'
-                : loadingKecamatan
-                  ? 'Memuat kecamatan...'
-                  : 'Pilih kecamatan...'
-            }
-            options={kecamatanList.map((k) => ({
-              value: String(k.id),
-              label: k.name,
-            }))}
-            value={kecamatanId}
-            onChange={(nextId) => {
-              setLocalError(null);
-              setKecamatanId(nextId);
-              setKelurahanId('');
-            }}
-          />
-
-          <ApiCombobox
-            id="payment-packet-kelurahan_id-select"
-            label="Kelurahan"
-            disabled={!kecamatanId || loadingKelurahan}
-            placeholder={
-              !kecamatanId
-                ? 'Pilih kecamatan dahulu...'
-                : loadingKelurahan
-                  ? 'Memuat kelurahan...'
-                  : 'Pilih kelurahan...'
-            }
-            options={kelurahanList.map((k) => ({
-              value: String(k.id),
-              label: k.name,
-            }))}
-            value={kelurahanId}
-            onChange={(nextId) => {
-              setLocalError(null);
-              setKelurahanId(nextId);
-            }}
-          />
-
-          <OutletMapPicker
-            value={latitudeLongitude}
-            onChange={(next) => {
-              setLocalError(null);
-              setLatitudeLongitude(next);
-            }}
-            defaultSearchQuery={sendAddress}
-            focusCenter={mapFocusCenter}
-            centerPinMode
-            centerPinColor="#4285F4"
-          />
+              focusCenter={mapFocusCenter}
+              centerPinMode
+              centerPinColor="#4285F4"
+            />
+            {fieldErrors.coordinates && (
+              <p
+                role="alert"
+                data-testid="payment-packet-coordinates-error"
+                className="text-xs text-destructive"
+              >
+                {fieldErrors.coordinates}
+              </p>
+            )}
+          </section>
 
           <div className="flex justify-end pt-2">
             <Button
@@ -1751,6 +1861,7 @@ export const PaymentPacketWizardPanel: React.FC<
                             data-testid={`select-expedition-btn-${exp.id}`}
                             onClick={() => {
                               setLocalError(null);
+                              clearFieldError('expedition');
                               setSelectedExpeditionId(exp.id);
                             }}
                           >
@@ -1764,6 +1875,16 @@ export const PaymentPacketWizardPanel: React.FC<
               </tbody>
             </table>
           </div>
+
+          {fieldErrors.expedition && (
+            <p
+              role="alert"
+              data-testid="payment-packet-expedition-error"
+              className="text-xs text-destructive"
+            >
+              {fieldErrors.expedition}
+            </p>
+          )}
 
           <div className="flex items-center justify-between pt-2">
             <Button
@@ -1961,11 +2082,19 @@ export const PaymentPacketWizardPanel: React.FC<
                             min={1}
                             step={1}
                             value={row.quantity}
-                            onChange={(e) =>
+                            error={
+                              fieldErrors[
+                                `additional-${row.rowId}-quantity`
+                              ]
+                            }
+                            onChange={(e) => {
+                              clearFieldError(
+                                `additional-${row.rowId}-quantity`
+                              );
                               handleUpdateAdditionalRow(row.rowId, {
                                 quantity: e.target.value,
-                              })
-                            }
+                              });
+                            }}
                           />
                         </td>
                         <td className="px-2.5 py-2">
@@ -1976,6 +2105,11 @@ export const PaymentPacketWizardPanel: React.FC<
                           >
                             {formatCapitalIdr(parseFloat(row.price) || 0)}
                           </span>
+                          {fieldErrors[`additional-${row.rowId}-price`] && (
+                            <p role="alert" className="mt-1 text-xs text-destructive">
+                              {fieldErrors[`additional-${row.rowId}-price`]}
+                            </p>
+                          )}
                         </td>
                         <td
                           data-testid={`additional-item-total-${idx}`}
@@ -2257,6 +2391,27 @@ export const PaymentPacketWizardPanel: React.FC<
         onConfirm={handleConfirmSaveExpedition}
         onCancel={() => setConfirmExpeditionOpen(false)}
       />
+      <Modal
+        isOpen={validationDialog !== null}
+        title={`Periksa Form Langkah ${validationDialog?.step ?? step}`}
+        testId="payment-packet-wizard-validation-dialog"
+        onClose={() => setValidationDialog(null)}
+        footer={
+          <Button
+            type="button"
+            data-testid="payment-packet-wizard-validation-close"
+            onClick={() => setValidationDialog(null)}
+          >
+            Tutup
+          </Button>
+        }
+      >
+        <ul className="list-disc space-y-1 pl-5 text-sm text-destructive">
+          {validationDialog?.messages.map((message, index) => (
+            <li key={`${index}-${message}`}>{message}</li>
+          ))}
+        </ul>
+      </Modal>
     </div>
   );
 };

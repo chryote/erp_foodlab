@@ -128,7 +128,7 @@ describe('Dashboard menu pages', () => {
     ).toBeNull();
   });
 
-  it('places Input paket pembayaran in CMO and resolves its page', () => {
+  it('routes Input paket directly and keeps reorder as a tab destination', () => {
     const cmoMenu = COMPANY_MENU_MODULES.find(
       (module) => module.code === 'CMO'
     );
@@ -139,31 +139,25 @@ describe('Dashboard menu pages', () => {
     expect(paketUsahaMenu).toEqual(
       expect.objectContaining({
         code: 'PAKET_USAHA',
-        title: 'Input paket pembayaran',
+        title: 'Input paket',
       })
     );
 
+    expect(cmoMenu?.items.map(({ title }) => title)).toEqual([
+      'Input paket',
+      'Lihat peta persebaran',
+      'Analisis potensi wilayah',
+      'Simulasi ongkir',
+    ]);
+
+    expect(paketUsahaMenu?.children).toBeUndefined();
     const route = paketUsahaMenu
       ? getDashboardMenuRoute(1, 'CMO', paketUsahaMenu)
       : '';
     expect(route).toBe('/cmo/1/paket_usaha');
     expect(getDashboardMenuPage(route)).not.toBeNull();
 
-    const inputReorderMenu = cmoMenu?.items.find(
-      (menuItem) => menuItem.code === 'INPUT_REORDER'
-    );
-    expect(inputReorderMenu).toEqual(
-      expect.objectContaining({
-        code: 'INPUT_REORDER',
-        title: 'Input reorder',
-        permission: 'menu.cmo.paket_usaha',
-      })
-    );
-    const reorderRoute = inputReorderMenu
-      ? getDashboardMenuRoute(1, 'CMO', inputReorderMenu)
-      : '';
-    expect(reorderRoute).toBe('/cmo/1/input_reorder');
-    expect(getDashboardMenuPage(reorderRoute)).not.toBeNull();
+    expect(getDashboardMenuPage('/cmo/1/input_reorder')).not.toBeNull();
   });
 
   it('places Lihat peta persebaran in CMO and resolves its page route', () => {

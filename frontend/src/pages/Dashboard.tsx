@@ -58,6 +58,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   const routeCompanyId = getDashboardMenuCompanyId(location.pathname);
   const isAttendanceRoute = location.pathname === '/attendance';
   const isMenuRoute = /^\/(cdo|cfo|cho|cpo|cmo)\//.test(location.pathname);
+  const isCmoPaketUsahaRoute = /^\/cmo\/\d+\/paket_usaha$/.test(
+    location.pathname
+  );
   const isAdminMasterModalRoute =
     location.pathname === '/dashboard/admin/master-modal';
   const isAdminUserRolesRoute =
@@ -242,7 +245,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div
+      className={
+        isCmoPaketUsahaRoute
+          ? 'flex min-h-screen flex-col bg-background lg:h-dvh lg:min-h-0 lg:overflow-hidden'
+          : 'min-h-screen bg-background'
+      }
+    >
       <DashboardHeader
         companies={allowedCompanies}
         selectedSeries={selectedSeries ?? selectedCompany?.series ?? 1}
@@ -281,7 +290,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
         onLogout={onLogout}
       />
 
-      <main className="mx-auto max-w-340 px-4 py-7 sm:px-6 lg:px-8">
+      <main
+        className={
+          isCmoPaketUsahaRoute
+            ? 'min-w-0 flex-1 lg:min-h-0 lg:overflow-hidden px-4 py-7 sm:px-6 lg:px-8'
+            : 'mx-auto max-w-340 px-4 py-7 sm:px-6 lg:px-8'
+        }
+      >
         {errors.map((message) => (
           <div
             key={message}

@@ -1,8 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/api/client';
+import { CmoInputReorderWorkspace } from '@/modules/CMO/pages/input_reorder/InputReorderWorkspace';
 import CmoInputReorderPage from '@/modules/CMO/pages/input_reorder';
 
 vi.mock('@/api/client');
@@ -200,15 +207,18 @@ function renderPage() {
   const qc = createQueryClient();
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/cmo/21/input_reorder']}>
-        <Routes>
-          <Route
-            path="/cmo/:companyId/input_reorder"
-            element={<CmoInputReorderPage />}
-          />
-        </Routes>
-      </MemoryRouter>
+      <CmoInputReorderWorkspace company={companies[0]} />
     </QueryClientProvider>
+  );
+}
+
+function LegacyReorderDestination() {
+  const location = useLocation();
+  return (
+    <output data-testid="legacy-reorder-destination">
+      {location.pathname}
+      {location.search}
+    </output>
   );
 }
 
@@ -468,10 +478,135 @@ describe('CMO Input Reorder Single-Screen CRUD Page', () => {
     });
   });
 
+  it('renders compact reorder columns and icon-only row actions', async () => {
+    renderPage();
+
+    const tablePanel = screen.getByTestId('input-reorder-table-panel');
+    await within(tablePanel).findByText('Siti Mitra');
+
+    expect(
+      within(tablePanel)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent?.trim())
+    ).toEqual([
+      'No',
+      'Name - Brand',
+      'Item',
+      'Ekspedisi',
+      'Invoice',
+      'Status',
+      'Aksi',
+    ]);
+
+    const row = within(tablePanel).getByRole('row', { name: /Siti Mitra/ });
+    expect(row).toHaveTextContent('Brand A');
+    expect(row).not.toHaveTextContent('3273010101900001');
+    expect(row).toHaveTextContent('1 item (5 kg)');
+    expect(row).toHaveTextContent('JNE Cargo');
+    expect(row).not.toHaveTextContent(/Rp\s*45\.000/);
+    expect(row).toHaveTextContent('345.000');
+    expect(row).toHaveTextContent('Paid (Lunas)');
+
+    for (const [testId, accessibleName] of [
+      ['reorder-detail-row-11', 'Detail Siti Mitra'],
+      ['reorder-invoice-row-11', 'Invoice Siti Mitra'],
+      ['reorder-edit-row-11', 'Ubah Siti Mitra'],
+      ['reorder-delete-row-11', 'Hapus Siti Mitra'],
+    ]) {
+      const action = within(row).getByTestId(testId);
+      expect(action).toHaveAccessibleName(accessibleName);
+      expect(action).not.toHaveTextContent(/\S/);
+    }
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     delete (HTMLElement.prototype as { scrollIntoView?: () => void })
       .scrollIntoView;
+  });
+
+  it('redirects the former reorder route to the reorder tab', () => {
+    render(
+      <MemoryRouter initialEntries={['/cmo/21/input_reorder']}>
+        <Routes>
+          <Route
+            path="/cmo/:companyId/input_reorder"
+            element={<CmoInputReorderPage />}
+          />
+          <Route
+            path="/cmo/:companyId/paket_usaha"
+            element={<LegacyReorderDestination />}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTestId('legacy-reorder-destination')).toHaveTextContent(
+      '/cmo/21/paket_usaha?workspace=reorder'
+    );
+  });
+
+  it('submits a reorder when no additional items are selected', async () => {
+    renderPage();
+
+    await screen.findByText('Siti Mitra');
+    expect(screen.getByTestId('reorder-wizard-step-badge')).toHaveTextContent(
+      'Screen 1/3'
+    );
+    expect(
+      screen.queryByTestId('reorder-wizard-stepper')
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('reorder-wizard-next-1')).toHaveTextContent(
+      'Lanjut'
+    );
+    fireEvent.click(screen.getByTestId('reorder-wizard-next-1'));
+    expect(await screen.findByTestId('input-reorder-error')).toHaveTextContent(
+      'Pilih nama brand dan Mitra terlebih dahulu.'
+    );
+    fireEvent.click(await screen.findByTestId('reorder-brand-option-brand-a'));
+    expect(screen.queryByText('Semua Brand')).not.toBeInTheDocument();
+    const mitraTrigger = await screen.findByRole('combobox');
+    fireEvent.click(mitraTrigger);
+    fireEvent.click(
+      await screen.findByRole('option', {
+        name: /Siti Mitra \(MTR-32-73-000001\)/,
+      })
+    );
+
+    await screen.findByTestId('reorder-selected-mitra-summary');
+    fireEvent.click(screen.getByTestId('reorder-wizard-next-1'));
+    expect(screen.getByTestId('reorder-wizard-step-badge')).toHaveTextContent(
+      'Screen 2/3'
+    );
+    expect(
+      screen.getByText('Langkah 2 dari 3 — Pilih Item & Quantity')
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('reorder-wizard-next-2')).toHaveTextContent(
+      'Lanjut'
+    );
+    fireEvent.click(screen.getByTestId('reorder-wizard-next-2'));
+    expect(screen.getByTestId('reorder-wizard-step-badge')).toHaveTextContent(
+      'Screen 3/3'
+    );
+    expect(screen.getByTestId('reorder-wizard-back-3')).toHaveTextContent(
+      'Kembali'
+    );
+    await screen.findByTestId('reorder-expedition-fee-301');
+    fireEvent.click(screen.getByTestId('reorder-select-expedition-301'));
+
+    fireEvent.click(screen.getByTestId('reorder-submit-btn'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ya, Simpan' }));
+
+    await waitFor(() => {
+      expect(apiClient.createPaymentPacket).toHaveBeenCalledWith(
+        expect.objectContaining({ is_reorder: true, expedition_id: 301 })
+      );
+      expect(apiClient.syncPaymentPacketItems).toHaveBeenCalledWith(12, []);
+      expect(apiClient.generatePaymentPacketInvoice).toHaveBeenCalledWith(12, {
+        bank: 'mandiri',
+        use_midtrans: true,
+      });
+    });
   });
 
   it('creates a reorder via single-screen CRUD: Mitra dropdown, items & quantity weight/total calc, weight-based expedition fee, and PaymentPacketWizard invoice flow', async () => {
@@ -486,8 +621,33 @@ describe('CMO Input Reorder Single-Screen CRUD Page', () => {
     );
 
     // 1. Click Nama Brand to filter Pilih Mitra
+    const formSections = screen.getByTestId('reorder-form-sections');
+    expect(formSections).toHaveClass('grid-cols-1');
+    expect(formSections.className).not.toContain('xl:grid-cols-');
+    const brandLabel = screen.getByText('Pilih nama brand');
+    expect(brandLabel).toHaveClass(
+      'text-sm',
+      'font-medium',
+      'leading-snug',
+      'text-foreground'
+    );
+    expect(screen.getByText('Pilih Item & Quantity')).toHaveClass(
+      'text-sm',
+      'font-medium',
+      'leading-snug',
+      'text-foreground'
+    );
+    expect(screen.getByText('Pilih Ekspedisi')).toHaveClass(
+      'text-sm',
+      'font-medium',
+      'leading-snug',
+      'text-foreground'
+    );
     const brandAButton = await screen.findByTestId('reorder-brand-option-brand-a');
     const brandBButton = await screen.findByTestId('reorder-brand-option-brand-b');
+    expect(
+      screen.getByRole('group', { name: 'Nama Brand Mitra' })
+    ).toBeInTheDocument();
     fireEvent.click(brandBButton);
     expect(brandBButton).toHaveAttribute('aria-pressed', 'true');
 
@@ -540,6 +700,7 @@ describe('CMO Input Reorder Single-Screen CRUD Page', () => {
     fireEvent.change(waInput, {
       target: { value: '081200002222' },
     });
+    fireEvent.click(screen.getByTestId('reorder-wizard-next-1'));
 
     // 2. Pick items from items table (only Bahan items in selected default_package)
     const itemSearch = screen.getByTestId('reorder-item-search');
@@ -587,6 +748,8 @@ describe('CMO Input Reorder Single-Screen CRUD Page', () => {
     expect(
       screen.getByTestId('reorder-items-subtotal-banner')
     ).toHaveTextContent('380.000');
+
+    fireEvent.click(screen.getByTestId('reorder-wizard-next-2'));
 
     // 3. Expedition fee auto-calculates using total items weight (8 kg -> SiCepat Kargo = 48,000)
     await waitFor(() => {
@@ -638,6 +801,10 @@ describe('CMO Input Reorder Single-Screen CRUD Page', () => {
     });
 
     const invoiceResult = await screen.findByTestId('reorder-invoice-result');
+    expect(screen.getByTestId('reorder-form-sections')).not.toBeVisible();
+    expect(
+      screen.getByTestId('reorder-wizard-step-badge')
+    ).not.toBeVisible();
     expect(invoiceResult).toHaveTextContent('INV-REORDER-12');
     expect(
       screen.getByTestId('reorder-invoice-package-price')
@@ -654,6 +821,12 @@ describe('CMO Input Reorder Single-Screen CRUD Page', () => {
     expect(
       screen.getByTestId('reorder-invoice-va-number')
     ).toHaveTextContent('700129988776655');
+
+    fireEvent.click(screen.getByTestId('reorder-reset-btn'));
+    expect(screen.getByTestId('reorder-wizard-step-badge')).toHaveTextContent(
+      'Screen 1/3'
+    );
+    expect(screen.getByTestId('reorder-form-sections')).toBeInTheDocument();
   });
 
   it('supports editing, deleting, and viewing reorder detail/invoice without contract creation', async () => {
@@ -683,10 +856,12 @@ describe('CMO Input Reorder Single-Screen CRUD Page', () => {
     fireEvent.change(screen.getByTestId('reorder-send-address-input'), {
       target: { value: 'Jl. Dago Edit No. 77' },
     });
+    fireEvent.click(screen.getByTestId('reorder-wizard-next-1'));
     expect(screen.getByTestId('reorder-item-qty-0')).toHaveValue(2);
     fireEvent.change(screen.getByTestId('reorder-item-qty-0'), {
       target: { value: '3' },
     });
+    fireEvent.click(screen.getByTestId('reorder-wizard-next-2'));
     fireEvent.click(screen.getByTestId('reorder-submit-btn'));
     fireEvent.click(
       await screen.findByRole('button', { name: 'Ya, Perbarui' })
