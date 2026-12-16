@@ -588,6 +588,8 @@ describe('CHO (SDM) Input SDM flow: Master Karyawan, Input Karyawan, View Karyaw
     const fullAttendanceCheckbox = within(inputKaryawanModal).getByTestId(
       'employee-full-attendance-checkbox'
     ) as HTMLInputElement;
+    expect(fullAttendanceCheckbox.checked).toBe(true);
+    fireEvent.click(fullAttendanceCheckbox);
     expect(fullAttendanceCheckbox.checked).toBe(false);
     fireEvent.click(fullAttendanceCheckbox);
     expect(fullAttendanceCheckbox.checked).toBe(true);

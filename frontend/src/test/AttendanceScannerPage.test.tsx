@@ -726,6 +726,49 @@ describe('Dedicated QR Attendance Scanner Page & View Karyawan Square QR', () =>
     );
   }, 15000);
 
+  it('shows "HRD belum assign shift" alert when scanning an employee without a shift assignment', async () => {
+    vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
+      data: [DEFAULT_CHO_MODULE],
+      meta: { count: 1 },
+    });
+    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
+      data: [{ id: 1, name: 'PT. Slaras Nusa Foodlab', series: 1 }],
+      meta: { count: 1 },
+    });
+    vi.mocked(apiClient.fetchCurrentUser).mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'Super Admin Absensi',
+        email: 'superadmin@foodlab.test',
+        roles: ['superadmin'],
+        permissions: [],
+        is_superadmin: true,
+      },
+    });
+    vi.mocked(apiClient.fetchEmployeeAttendances).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+    vi.mocked(apiClient.scanEmployeeAttendance).mockRejectedValue(
+      new Error(
+        'Failed to scan employee attendance: 422 - HRD belum assign shift'
+      )
+    );
+
+    renderAttendanceFlow();
+
+    const openScannerBtn = await screen.findByTestId('open-attendance-scanner-btn');
+    fireEvent.click(openScannerBtn);
+
+    const qrInput = await screen.findByTestId('attendance-qr-input');
+    fireEvent.change(qrInput, { target: { value: 'RINA-NOSHIFT' } });
+    fireEvent.submit(screen.getByTestId('attendance-qr-scan-form'));
+
+    expect(await screen.findByTestId('attendance-scan-error')).toHaveTextContent(
+      'HRD belum assign shift'
+    );
+  });
+
   it('hides Scanner Absensi button and blocks /attendance when user lacks menu.cho.scanner_absensi', async () => {
     vi.mocked(apiClient.fetchErpModules).mockResolvedValue({
       data: [DEFAULT_CHO_MODULE],
