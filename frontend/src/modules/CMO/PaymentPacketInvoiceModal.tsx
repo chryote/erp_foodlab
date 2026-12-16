@@ -20,6 +20,7 @@ import {
   resolveLatestPacketInvoice,
   resolvePackageOwnerName,
 } from './PaymentPacketDetailModal';
+import { copyTextToClipboard } from './copyTextToClipboard';
 
 export function getInvoiceStatusBadgeProps(status: string): {
   variant: BadgeVariant;
@@ -190,6 +191,10 @@ export const PaymentPacketInvoiceModal: React.FC<
   const [activeInvoice, setActiveInvoice] =
     useState<PaymentPacketInvoice | null>(null);
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
+  const [copiedInvoiceField, setCopiedInvoiceField] = useState<
+    'bank' | 'va' | null
+  >(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
   useEffect(() => {
     const latest = resolveLatestPacketInvoice(packet);
@@ -240,6 +245,20 @@ export const PaymentPacketInvoiceModal: React.FC<
     const synced = await onSyncInvoice(activeInvoice.id);
     if (synced) {
       setActiveInvoice(synced);
+    }
+  };
+
+  const handleCopyInvoiceField = async (
+    field: 'bank' | 'va',
+    text: string
+  ) => {
+    const copied = await copyTextToClipboard(text);
+    if (copied) {
+      setCopiedInvoiceField(field);
+      setCopyError(null);
+      window.setTimeout(() => setCopiedInvoiceField(null), 2000);
+    } else {
+      setCopyError(`Gagal menyalin ${field === 'bank' ? 'bank' : 'VA'}.`);
     }
   };
 
@@ -431,16 +450,34 @@ export const PaymentPacketInvoiceModal: React.FC<
               <div className="divide-y divide-border/70 rounded-lg border border-border/80 bg-muted/20 px-3 text-sm">
                 <div className="flex items-center justify-between gap-4 py-2">
                   <span className="text-muted-foreground">Bank</span>
-                  <span
-                    className="font-medium text-foreground"
-                    data-testid="invoice-modal-bank"
-                  >
-                    {activeInvoice.bank?.trim() || '-'}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="font-medium text-foreground"
+                      data-testid="invoice-modal-bank"
+                    >
+                      {activeInvoice.bank?.trim() || '-'}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="h-7 px-2.5 text-[11px]"
+                      data-testid="invoice-modal-bank-copy-btn"
+                      onClick={() =>
+                        void handleCopyInvoiceField(
+                          'bank',
+                          activeInvoice.bank?.trim() || 'Mandiri'
+                        )
+                      }
+                    >
+                      {copiedInvoiceField === 'bank'
+                        ? 'Bank Tersalin'
+                        : 'Salin Bank'}
+                    </Button>
+                  </div>
                 </div>
                 <div className="flex items-start justify-between gap-4 py-2">
                   <span className="text-muted-foreground">Nomor VA</span>
-                  <div className="text-right">
+                  <div className="flex flex-col items-end gap-1 text-right">
                     <div
                       className="font-mono font-semibold text-foreground"
                       data-testid="invoice-modal-va-number"
@@ -453,6 +490,22 @@ export const PaymentPacketInvoiceModal: React.FC<
                         Bayar: {mandiriVaParts.billKey}
                       </div>
                     )}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="h-7 px-2.5 text-[11px]"
+                      data-testid="invoice-modal-va-copy-btn"
+                      disabled={!formattedVaNumber}
+                      onClick={() => {
+                        if (formattedVaNumber) {
+                          void handleCopyInvoiceField('va', formattedVaNumber);
+                        }
+                      }}
+                    >
+                      {copiedInvoiceField === 'va'
+                        ? 'VA Tersalin'
+                        : 'Salin VA'}
+                    </Button>
                   </div>
                 </div>
                 <div className="flex items-center justify-between gap-4 py-2">
@@ -466,6 +519,11 @@ export const PaymentPacketInvoiceModal: React.FC<
                 </div>
               </div>
             </div>
+            {copyError && (
+              <p role="alert" className="text-xs text-destructive">
+                {copyError}
+              </p>
+            )}
           </div>
         )}
       </Modal>

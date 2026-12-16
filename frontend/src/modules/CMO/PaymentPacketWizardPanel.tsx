@@ -31,6 +31,7 @@ import {
 } from '@/lib/cmoResources';
 import { cn } from '@/lib/utils';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { copyTextToClipboard } from './copyTextToClipboard';
 import {
   OutletMapPicker,
   formatLatLngString,
@@ -805,14 +806,12 @@ export const PaymentPacketWizardPanel: React.FC<
     field: 'bank' | 'va',
     text: string
   ) => {
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        setCopiedInvoiceField(field);
-        window.setTimeout(() => setCopiedInvoiceField(null), 2000);
-      }
-    } catch {
-      // Ignore clipboard failures in restricted contexts
+    const copied = await copyTextToClipboard(text);
+    if (copied) {
+      setCopiedInvoiceField(field);
+      window.setTimeout(() => setCopiedInvoiceField(null), 2000);
+    } else {
+      setLocalError(`Gagal menyalin ${field === 'bank' ? 'bank' : 'VA'}.`);
     }
   };
 
