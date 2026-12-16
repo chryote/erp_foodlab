@@ -339,6 +339,8 @@ export function CmoDaftarMitraPage({
           data={mitras}
           rowKey={(row) => row.id}
           emptyMessage="Belum ada mitra resmi yang memenuhi syarat (non-reorder, Pelunasan / Langsung Lunas, invoice lunas, dan kontrak ditandatangani)."
+          isLoading={loading && mitras.length === 0}
+          loadingMessage="Memuat daftar mitra..."
           searchValue={search}
           onSearchChange={setSearch}
           onSearchSubmit={submitSearch}
@@ -369,11 +371,6 @@ export function CmoDaftarMitraPage({
           }}
         />
 
-        {loading && mitras.length === 0 && (
-          <p className="py-4 text-center text-xs text-muted-foreground">
-            Memuat daftar mitra...
-          </p>
-        )}
       </Card>
 
       <Modal

@@ -743,12 +743,12 @@ export const ExpeditionDeliveryFeeModal: React.FC<
           sortKey={sort?.key ?? null}
           sortDirection={sort?.direction}
           onSort={toggleSort}
+          isLoading={loading && fees.length === 0}
+          loadingMessage="Memuat tarif ongkir..."
           emptyMessage={
-            loading && fees.length === 0
-              ? 'Memuat tarif ongkir...'
-              : expedition
-                ? 'Belum ada tarif ongkir terdaftar untuk ekspedisi ini.'
-                : 'Pilih ekspedisi untuk melihat tarif ongkir.'
+            expedition
+              ? 'Belum ada tarif ongkir terdaftar untuk ekspedisi ini.'
+              : 'Pilih ekspedisi untuk melihat tarif ongkir.'
           }
           emptyTestId="expedition-delivery-fees-empty"
         />

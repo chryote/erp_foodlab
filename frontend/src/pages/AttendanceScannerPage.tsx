@@ -478,11 +478,9 @@ export const AttendanceScannerPage: React.FC<AttendanceScannerPageProps> = ({
             loadMoreError={loadMoreAttendanceError}
             onRetryLoadMore={retryLoadMoreAttendances}
             scrollTestId="attendance-today-scroll"
-            emptyMessage={
-              loading
-                ? 'Memuat data absensi hari ini...'
-                : 'Belum ada karyawan yang melakukan absensi hari ini.'
-            }
+            isLoading={loading && attendances.length === 0}
+            loadingMessage="Memuat data absensi hari ini..."
+            emptyMessage="Belum ada karyawan yang melakukan absensi hari ini."
             emptyTestId="attendance-today-empty"
           />
         </div>

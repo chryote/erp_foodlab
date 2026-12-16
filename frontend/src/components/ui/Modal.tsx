@@ -1299,6 +1299,10 @@ export function CrudModal<T extends CrudEntity>({
       data={pageMode ? (displayItems ?? items) : paginatedItems}
       rowKey={(row) => row.id}
       emptyMessage={emptyMessage}
+      isLoading={
+        pageMode && loading && (displayItems ?? items).length === 0
+      }
+      loadingMessage="Memuat data..."
       stickyHeader={pageMode}
       scrollTestId={pageMode ? `${testId}-table-scroll` : undefined}
       hasMore={pageMode && hasMore}

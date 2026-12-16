@@ -694,16 +694,14 @@ export const AttendanceDashboardPage: React.FC = () => {
             loadMoreError={loadMoreAttendanceError}
             onRetryLoadMore={retryLoadMoreAttendances}
             scrollTestId="attendance-today-scroll"
+            isLoading={loading && attendances.length === 0}
+            loadingMessage="Memuat data absensi hari ini..."
             searchValue={tableSearch}
             onSearchChange={setTableSearch}
             searchLabel="Cari absensi hari ini"
             searchPlaceholder="Cari pegawai atau kode absensi..."
             searchTestId="attendance-today-search-input"
-            emptyMessage={
-              loading
-                ? 'Memuat data absensi hari ini...'
-                : 'Belum ada karyawan yang melakukan absensi hari ini.'
-            }
+            emptyMessage="Belum ada karyawan yang melakukan absensi hari ini."
             emptyTestId="attendance-today-empty"
           />
           </div>

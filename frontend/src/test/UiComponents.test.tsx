@@ -90,6 +90,27 @@ describe('Reusable UI Components (src/components/ui)', () => {
     expect(screen.getByText('Verified')).toBeInTheDocument();
   });
 
+  it.each([false, true])(
+    'shows only the loading state for an empty table (stickyHeader=%s)',
+    (stickyHeader) => {
+      const rows: Array<{ id: number; name: string }> = [];
+      render(
+        <DataTable
+          columns={[{ key: 'name', header: 'Nama', render: (row) => row.name }]}
+          data={rows}
+          rowKey={(row) => row.id}
+          stickyHeader={stickyHeader}
+          isLoading
+          loadingMessage="Memuat daftar..."
+          emptyMessage="Belum ada data."
+        />
+      );
+
+      expect(screen.getByRole('status')).toHaveTextContent('Memuat daftar...');
+      expect(screen.queryByText('Belum ada data.')).not.toBeInTheDocument();
+    }
+  );
+
   it('renders reusable HorizontalMenuCard and HorizontalMenu with text-only items', () => {
     const onSelect = vi.fn();
     const items = [

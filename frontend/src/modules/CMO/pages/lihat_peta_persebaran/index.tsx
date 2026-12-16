@@ -161,11 +161,6 @@ export function CmoLihatPetaPersebaranPage({
           Pilih perusahaan untuk melihat data pembayaran.
         </p>
       )}
-      {packetsQuery.isLoading && activeCompanyOwnerId !== null && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Memuat data pembayaran...
-        </p>
-      )}
       {packetsQuery.isError && (
         <p role="alert" className="text-sm text-destructive">
           {errorMessage}
@@ -186,6 +181,12 @@ export function CmoLihatPetaPersebaranPage({
               showSearch={false}
               scrollContainerClassName="max-h-[520px] overflow-auto"
               emptyMessage="Belum ada data pembayaran."
+              isLoading={
+                packetsQuery.isLoading &&
+                activeCompanyOwnerId !== null &&
+                packets.length === 0
+              }
+              loadingMessage="Memuat data pembayaran..."
               emptyTestId="payment-packet-map-empty"
             />
             {packetsQuery.isFetchingNextPage && (

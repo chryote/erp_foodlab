@@ -54,6 +54,8 @@ export interface DataTableProps<T> extends DataTableSearchProps {
   scrollTestId?: string;
   hasMore?: boolean;
   onLoadMore?: () => void;
+  isLoading?: boolean;
+  loadingMessage?: string;
   isLoadingMore?: boolean;
   loadMoreError?: string | null;
   onRetryLoadMore?: () => void;
@@ -173,6 +175,8 @@ export function DataTable<T>({
   scrollTestId,
   hasMore = false,
   onLoadMore,
+  isLoading = false,
+  loadingMessage = 'Memuat data...',
   isLoadingMore = false,
   loadMoreError,
   onRetryLoadMore,
@@ -223,8 +227,9 @@ export function DataTable<T>({
       <p
         className="py-8 text-center text-sm text-muted-foreground"
         data-testid={emptyTestId}
+        role={isLoading ? 'status' : undefined}
       >
-        {emptyMessage}
+        {isLoading ? loadingMessage : emptyMessage}
       </p>
     );
   }
@@ -355,8 +360,9 @@ export function DataTable<T>({
             <p
               className="py-8 text-center text-sm text-muted-foreground"
               data-testid={emptyTestId}
+              role={isLoading ? 'status' : undefined}
             >
-              {emptyMessage}
+              {isLoading ? loadingMessage : emptyMessage}
             </p>
           ) : (
             <table className="w-max min-w-full table-auto caption-bottom text-sm">

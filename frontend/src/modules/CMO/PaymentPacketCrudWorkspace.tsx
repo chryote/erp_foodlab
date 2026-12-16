@@ -420,6 +420,8 @@ export const PaymentPacketCrudWorkspace: React.FC<
                 data={paymentPackets}
                 rowKey={(row) => row.id}
                 emptyMessage="Belum ada data transaksi paket usaha."
+                isLoading={loading && paymentPackets.length === 0}
+                loadingMessage="Memuat transaksi paket usaha..."
                 searchValue={search}
                 onSearchChange={setSearch}
                 onSearchSubmit={submitSearch}
@@ -450,11 +452,6 @@ export const PaymentPacketCrudWorkspace: React.FC<
                   }
                 }}
               />
-              {loading && paymentPackets.length === 0 && (
-                <p className="py-4 text-center text-xs text-muted-foreground">
-                  Memuat transaksi paket usaha...
-                </p>
-              )}
             </div>
           </div>
         </div>
