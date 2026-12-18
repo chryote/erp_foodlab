@@ -24,6 +24,7 @@ import {
   type KabupatenKota,
   type Kecamatan,
   type Kelurahan,
+  type MitraPayload,
   type PaymentPacket,
   type PaymentPacketInvoice,
   type PaymentPacketPayload,
@@ -38,12 +39,14 @@ import {
   createCompetitor,
   createExpedition,
   createExpeditionDeliveryFee,
+  createMitra,
   createPaymentPacket,
   createPaymentPacketContract,
   deleteCompetitor,
   deleteCompetitorPlace,
   deleteExpedition,
   deleteExpeditionDeliveryFee,
+  deleteMitra,
   deletePaymentPacket,
   fetchCmoEnums,
   fetchCompetitorPlaces,
@@ -58,12 +61,15 @@ import {
   fetchKabupatenKotas,
   fetchKecamatans,
   fetchKelurahans,
+  fetchMitra,
+  fetchMitras,
   fetchPaymentPacket,
   fetchPaymentPackets,
   fetchProvinsi,
   fetchWilayahBoundaries,
   fetchWilayahBoundary,
   generatePaymentPacketInvoice,
+  patchMitra,
   patchPaymentPacket,
   syncCompetitorPlaces,
   syncPaymentPacketInvoiceMidtrans,
@@ -71,6 +77,7 @@ import {
   updateCompetitor,
   updateExpedition,
   updateExpeditionDeliveryFee,
+  updateMitra,
   updatePaymentPacket,
   updatePaymentPacketInvoice,
 } from '@/api/client';
@@ -95,6 +102,8 @@ export const cmoQueryKeys = {
   paketUsahaPackages: ['cmo', 'paket-usaha-packages'] as const,
   paymentPackets: ['cmo', 'payment-packets'] as const,
   paymentPacketDetail: ['cmo', 'payment-packet-detail'] as const,
+  mitras: ['cmo', 'mitras'] as const,
+  mitraDetail: ['cmo', 'mitra-detail'] as const,
   wilayahProvinsi: ['wilayah', 'provinsi'] as const,
   wilayahKabupaten: ['wilayah', 'kabupaten-kotas'] as const,
   wilayahKecamatan: ['wilayah', 'kecamatans'] as const,
@@ -779,7 +788,8 @@ export function useInfinitePaymentPacketsQuery(
   paymentType: string | null,
   search: string,
   sort: string,
-  enabled = true
+  enabled = true,
+  isReorder: boolean | null = null
 ) {
   return useInfiniteQuery({
     queryKey: [
@@ -788,6 +798,7 @@ export function useInfinitePaymentPacketsQuery(
       companyOwnerId,
       brandName,
       paymentType,
+      isReorder,
       search,
       sort,
     ],
@@ -798,6 +809,7 @@ export function useInfinitePaymentPacketsQuery(
         company_owner_id: companyOwnerId ?? undefined,
         brand_name: brandName ?? undefined,
         payment_type: paymentType ?? undefined,
+        is_reorder: isReorder ?? undefined,
         search: search.trim() || undefined,
         sort,
         include: PAYMENT_PACKET_INCLUDES,
@@ -817,7 +829,8 @@ export function usePaymentPacketWizardResource(
   filterBrandName: string | null,
   filterPaymentType: string | null,
   search: string,
-  sort = '-created_at,-id'
+  sort = '-created_at,-id',
+  isReorder: boolean | null = null
 ) {
   const queryClient = useQueryClient();
   const [mutationError, setMutationError] = useState<string | null>(null);
@@ -829,7 +842,8 @@ export function usePaymentPacketWizardResource(
     filterPaymentType,
     search,
     sort,
-    enabled
+    enabled,
+    isReorder
   );
 
   const paymentPackets = useMemo(
@@ -924,6 +938,12 @@ export function usePaymentPacketWizardResource(
       }),
       queryClient.invalidateQueries({
         queryKey: cmoQueryKeys.paymentPacketDetail,
+      }),
+      queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.mitras,
+      }),
+      queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.mitraDetail,
       }),
       queryClient.invalidateQueries({ queryKey: cfoQueryKeys.modules }),
     ]);
@@ -1613,5 +1633,202 @@ export function useCompetitorPlacesFetcher() {
     isSyncing: syncMutation.isPending,
     removePlace: deletePlaceMutation.mutateAsync,
     isDeletingPlace: deletePlaceMutation.isPending,
+  };
+}
+
+export function useMitraDetailQuery(mitraId: number | null) {
+  return useQuery({
+    queryKey: [...cmoQueryKeys.mitraDetail, mitraId],
+    queryFn: async () => {
+      if (mitraId === null) {
+        throw new Error('Mitra ID is required');
+      }
+      const res = await fetchMitra(mitraId);
+      return res.data;
+    },
+    enabled: mitraId !== null,
+  });
+}
+
+export function useInfiniteMitraOptionsQuery(
+  companyOwnerId: number | null,
+  search: string,
+  enabled = true
+) {
+  const effectiveCompanyOwnerId = companyOwnerId ?? getActiveCompanyId();
+
+  return useInfiniteQuery({
+    queryKey: [
+      ...cmoQueryKeys.mitras,
+      'options',
+      effectiveCompanyOwnerId,
+      search,
+    ],
+    queryFn: ({ pageParam }) =>
+      fetchMitras({
+        page: pageParam,
+        per_page: CMO_LIST_PAGE_SIZE,
+        company_owner_id: effectiveCompanyOwnerId ?? undefined,
+        search: search.trim() || undefined,
+        sort: 'name,id',
+        include:
+          'defaultPackage.packet,defaultPackage.ingredients.item,provinsi,kabupatenKota,kecamatan,kelurahan',
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextCmoListPage(lastPage, lastPageParam),
+    enabled: enabled && effectiveCompanyOwnerId !== null,
+  });
+}
+
+export function useMitraCrudResource(
+  enabled: boolean,
+  companyOwnerId: number | null = null,
+  paymentType: string | null = null,
+  search = '',
+  sort = '-created_at,-id'
+) {
+  const queryClient = useQueryClient();
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const effectiveCompanyOwnerId = companyOwnerId ?? getActiveCompanyId();
+
+  const pageQuery = useInfiniteQuery({
+    queryKey: [
+      ...cmoQueryKeys.mitras,
+      'infinite',
+      effectiveCompanyOwnerId,
+      paymentType,
+      search,
+      sort,
+    ],
+    queryFn: ({ pageParam }) =>
+      fetchMitras({
+        page: pageParam,
+        per_page: CMO_LIST_PAGE_SIZE,
+        company_owner_id: effectiveCompanyOwnerId ?? undefined,
+        payment_type: paymentType || undefined,
+        search: search.trim() || undefined,
+        sort,
+        include:
+          'companyOwner,paymentPacket,defaultPackage.packet,paymentPacketInvoice,paymentPacketContract.primaryDocument,provinsi,kabupatenKota,kecamatan,kelurahan',
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) => {
+      const currentPage = lastPage.meta.page ?? lastPageParam;
+      const last = lastPage.meta.last_page;
+      if (last !== undefined) {
+        return currentPage < last ? currentPage + 1 : undefined;
+      }
+      return lastPage.data.length >= CMO_LIST_PAGE_SIZE
+        ? currentPage + 1
+        : undefined;
+    },
+    enabled,
+  });
+
+  const mitras = useMemo(
+    () => pageQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    [pageQuery.data]
+  );
+
+  const runMutation = useCallback(
+    async <T>(operation: () => Promise<T>, fallback: string): Promise<T | null> => {
+      setMutationError(null);
+      try {
+        return await operation();
+      } catch (error) {
+        setMutationError(getErrorMessage(error, fallback));
+        return null;
+      }
+    },
+    []
+  );
+
+  const invalidateMitras = useCallback(() => {
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: cmoQueryKeys.mitras }),
+      queryClient.invalidateQueries({ queryKey: cmoQueryKeys.mitraDetail }),
+      queryClient.invalidateQueries({ queryKey: cmoQueryKeys.paymentPackets }),
+      queryClient.invalidateQueries({ queryKey: cfoQueryKeys.modules }),
+    ]);
+  }, [queryClient]);
+
+  const createMutation = useMutation({
+    mutationFn: async (payload: MitraPayload) => {
+      const res = await createMitra(payload);
+      return res.data;
+    },
+    onSuccess: invalidateMitras,
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async (input: { id: number; payload: MitraPayload }) => {
+      const res = await updateMitra(input.id, input.payload);
+      return res.data;
+    },
+    onSuccess: invalidateMitras,
+  });
+
+  const patchMutation = useMutation({
+    mutationFn: async (input: { id: number; payload: Partial<MitraPayload> }) => {
+      const res = await patchMitra(input.id, input.payload);
+      return res.data;
+    },
+    onSuccess: invalidateMitras,
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await deleteMitra(id);
+      return id;
+    },
+    onSuccess: invalidateMitras,
+  });
+
+  const isMutating =
+    createMutation.isPending ||
+    updateMutation.isPending ||
+    patchMutation.isPending ||
+    deleteMutation.isPending;
+
+  return {
+    effectiveCompanyOwnerId,
+    mitras,
+    pageQuery,
+    loading: (pageQuery.isLoading && mitras.length === 0) || isMutating,
+    mutating: isMutating,
+    error:
+      mutationError ??
+      getErrorMessage(pageQuery.error, 'Gagal memuat data mitra.'),
+    clearError: useCallback(() => setMutationError(null), []),
+    createMitra: useCallback(
+      (payload: MitraPayload) =>
+        runMutation(() => createMutation.mutateAsync(payload), 'Gagal menambahkan mitra.'),
+      [createMutation, runMutation]
+    ),
+    updateMitra: useCallback(
+      (id: number, payload: MitraPayload) =>
+        runMutation(
+          () => updateMutation.mutateAsync({ id, payload }),
+          'Gagal memperbarui data mitra.'
+        ),
+      [runMutation, updateMutation]
+    ),
+    patchMitra: useCallback(
+      (id: number, payload: Partial<MitraPayload>) =>
+        runMutation(
+          () => patchMutation.mutateAsync({ id, payload }),
+          'Gagal memperbarui data mitra.'
+        ),
+      [patchMutation, runMutation]
+    ),
+    removeMitra: useCallback(
+      async (id: number) =>
+        (await runMutation(
+          () => deleteMutation.mutateAsync(id),
+          'Gagal menghapus mitra.'
+        )) !== null,
+      [deleteMutation, runMutation]
+    ),
   };
 }

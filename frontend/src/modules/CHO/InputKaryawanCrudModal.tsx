@@ -89,7 +89,7 @@ function createEmptyEmployeeForm(defaultCompanyId: string): EmployeeFormState {
     bpjs_kesehatan: '',
     npwp_number: '',
     photo_url: '',
-    is_full_attendance: false,
+    is_full_attendance: true,
   };
 }
 

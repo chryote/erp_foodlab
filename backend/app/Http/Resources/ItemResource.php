@@ -29,6 +29,7 @@ class ItemResource extends JsonResource
             'code' => $this->code,
             'name' => $this->name,
             'type' => $type,
+            'weight' => (float) ($this->weight ?? 0),
             'company_owner' => $this->whenLoaded('companyOwner', fn ($company) => $company !== null ? new CompanyResource($company) : null),
             'company' => $this->whenLoaded('company', fn ($company) => $company !== null ? new CompanyResource($company) : null),
             'packet_vendor' => $this->whenLoaded('packetVendor', fn ($vendor) => $vendor !== null ? new PacketVendorResource($vendor) : null),

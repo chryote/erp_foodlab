@@ -455,11 +455,27 @@ describe('EmployeeAttendance HR module', function () {
         ])->assertUnprocessable()
             ->assertJsonValidationErrors(['employee_attendance_code']);
 
+        $shiftB = EmployeeShift::factory()->create([
+            'company_id' => $companyB->id,
+            'code' => 'SHIFT-SCAN-B',
+            'start_time' => '08:00:00',
+            'end_time' => '17:00:00',
+            'grace_period_minutes' => 15,
+            'is_overnight' => false,
+        ]);
+        EmployeeShiftAssignment::factory()->create([
+            'company_id' => $companyB->id,
+            'employee_id' => $employeeB->id,
+            'employee_shift_id' => $shiftB->id,
+            'effective_date' => '2026-11-01',
+            'end_date' => null,
+        ]);
+
         // 6. Direct RecordAttendanceAction::scan() call (on-time first scan -> present)
         $action = app(RecordAttendanceAction::class);
         $directClockIn = $action->scan([
             'employee_attendance_code' => $employeeB->employee_attendance_code,
-            'scanned_at' => '2026-11-22 08:00:00',
+            'scanned_at' => '2026-11-23 08:00:00',
         ]);
         expect($directClockIn->employee_id)->toBe($employeeB->id)
             ->and($directClockIn->status)->toBe(AttendanceStatusEnum::PRESENT)
@@ -467,7 +483,7 @@ describe('EmployeeAttendance HR module', function () {
 
         $directClockOut = $action->scan([
             'employee_attendance_code' => $employeeB->employee_attendance_code,
-            'scanned_at' => '2026-11-22 17:00:00',
+            'scanned_at' => '2026-11-23 17:00:00',
         ]);
         expect($directClockOut->id)->toBe($directClockIn->id)
             ->and($directClockOut->clock_out_at)->not->toBeNull();
@@ -702,6 +718,18 @@ describe('EmployeeAttendance HR module', function () {
             'employee_team_id' => $team->id,
             'employee_id' => $employee->id,
         ]);
+        $shift = EmployeeShift::factory()->create([
+            'company_id' => $company->id,
+            'start_time' => '08:00:00',
+            'end_time' => '17:00:00',
+            'grace_period_minutes' => 15,
+        ]);
+        EmployeeShiftAssignment::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $employee->id,
+            'employee_shift_id' => $shift->id,
+            'effective_date' => '2026-12-01',
+        ]);
 
         $scanRes = $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
             'employee_attendance_code' => $employee->employee_attendance_code,
@@ -725,6 +753,17 @@ describe('EmployeeAttendance HR module', function () {
         $employee = Employee::factory()->create([
             'company_id' => $company->id,
             'name' => 'Scanner Target',
+        ]);
+        $shift = EmployeeShift::factory()->create([
+            'company_id' => $company->id,
+            'start_time' => '08:00:00',
+            'end_time' => '17:00:00',
+        ]);
+        EmployeeShiftAssignment::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $employee->id,
+            'employee_shift_id' => $shift->id,
+            'effective_date' => '2026-12-01',
         ]);
 
         actingAsErpUserWithRole('attendance_scanner_only', [
@@ -806,40 +845,105 @@ describe('EmployeeAttendance HR module', function () {
             ->assertJsonPath('data.0.id', $budiAtt->id);
     });
 
-    it('closes yesterday open clock-in within MAX_OVERNIGHT_SCAN_HOURS (12h) for unassigned and overnight shifts, and flags missing clock-out past 12h without altering status', function () {
-        $company = Company::factory()->create(['name' => 'PT. Overnight Scan']);
-
-        // 1. Unassigned employee: clock in Dec 14 22:00, scan out Dec 15 06:00 (8h <= 12h) even with attendance_date=2026-12-15
-        $unassigned = Employee::factory()->create([
+    it('rejects QR scan attendance with "HRD belum assign shift" when employee has no active shift assignment, while allowing explicit shift override', function () {
+        $company = Company::factory()->create(['name' => 'PT. Shift Guard']);
+        $employee = Employee::factory()->create([
             'company_id' => $company->id,
-            'name' => 'Andi Tanpa Shift',
-            'employee_attendance_code' => 'ANDI-NOSHIFT',
+            'name' => 'Rina Belum Shift',
+            'employee_attendance_code' => 'RINA-NOSHIFT',
+        ]);
+
+        // 1. No shift assignment at all -> 422 "HRD belum assign shift"
+        $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $employee->employee_attendance_code,
+            'attendance_date' => '2026-12-16',
+            'scanned_at' => '2026-12-16 08:00:00',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['employee_shift_id'])
+            ->assertJsonPath('errors.employee_shift_id.0', 'HRD belum assign shift');
+
+        expect(EmployeeAttendance::query()->where('employee_id', $employee->id)->exists())->toBeFalse();
+
+        // 2. Shift assignment exists only outside attendance_date -> 422 "HRD belum assign shift"
+        $shift = EmployeeShift::factory()->create([
+            'company_id' => $company->id,
+            'start_time' => '08:00:00',
+            'end_time' => '17:00:00',
+            'grace_period_minutes' => 15,
+        ]);
+        EmployeeShiftAssignment::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $employee->id,
+            'employee_shift_id' => $shift->id,
+            'effective_date' => '2026-12-20',
+            'end_date' => null,
+        ]);
+
+        $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $employee->employee_attendance_code,
+            'attendance_date' => '2026-12-16',
+            'scanned_at' => '2026-12-16 08:00:00',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['employee_shift_id'])
+            ->assertJsonPath('errors.employee_shift_id.0', 'HRD belum assign shift');
+
+        // 3. Explicit employee_shift_id override succeeds even when no assignment covers the date
+        $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
+            'employee_attendance_code' => $employee->employee_attendance_code,
+            'employee_shift_id' => $shift->id,
+            'attendance_date' => '2026-12-16',
+            'scanned_at' => '2026-12-16 08:05:00',
+        ])->assertCreated()
+            ->assertJsonPath('meta.action', 'clock_in')
+            ->assertJsonPath('data.employee_shift_id', $shift->id);
+    });
+
+    it('closes yesterday open clock-in within MAX_OVERNIGHT_SCAN_HOURS (12h) for overnight shifts, and flags missing clock-out past 12h without altering status', function () {
+        $company = Company::factory()->create(['name' => 'PT. Overnight Scan']);
+        $eveningShift = EmployeeShift::factory()->create([
+            'company_id' => $company->id,
+            'start_time' => '18:00:00',
+            'end_time' => '06:00:00',
+            'grace_period_minutes' => 15,
+            'is_overnight' => true,
+        ]);
+
+        // 1. Assigned overnight shift: clock in Dec 14 22:00, scan out Dec 15 06:00 (8h <= 12h) even with attendance_date=2026-12-15
+        $earlyOvernight = Employee::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Andi Shift Malam',
+            'employee_attendance_code' => 'ANDI-OVN',
+        ]);
+        EmployeeShiftAssignment::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $earlyOvernight->id,
+            'employee_shift_id' => $eveningShift->id,
+            'effective_date' => '2026-12-01',
         ]);
 
         $day1In = $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
-            'employee_attendance_code' => $unassigned->employee_attendance_code,
+            'employee_attendance_code' => $earlyOvernight->employee_attendance_code,
             'attendance_date' => '2026-12-14',
             'scanned_at' => '2026-12-14 22:00:00',
         ])->assertCreated()
             ->assertJsonPath('meta.action', 'clock_in')
-            ->assertJsonPath('data.employee_shift_id', null)
+            ->assertJsonPath('data.employee_shift_id', $eveningShift->id)
             ->assertJsonPath('data.attendance_date', '2026-12-14')
-            ->assertJsonPath('data.status', AttendanceStatusEnum::PRESENT->value);
+            ->assertJsonPath('data.status', AttendanceStatusEnum::LATE->value);
 
         $day1Id = $day1In->json('data.id');
 
         $day2Out = $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
-            'employee_attendance_code' => $unassigned->employee_attendance_code,
+            'employee_attendance_code' => $earlyOvernight->employee_attendance_code,
             'attendance_date' => '2026-12-15',
             'scanned_at' => '2026-12-15 06:00:00',
         ])->assertOk()
             ->assertJsonPath('meta.action', 'clock_out')
             ->assertJsonPath('data.id', $day1Id)
             ->assertJsonPath('data.attendance_date', '2026-12-14')
-            ->assertJsonPath('data.late_minutes', 0)
             ->assertJsonPath('data.overtime_minutes', 0)
             ->assertJsonPath('data.is_missing_clock_out', false)
-            ->assertJsonPath('data.status', AttendanceStatusEnum::PRESENT->value);
+            ->assertJsonPath('data.status', AttendanceStatusEnum::LATE->value);
 
         expect($day2Out->json('data.clock_out_at'))->not->toBeNull();
 
@@ -848,6 +952,12 @@ describe('EmployeeAttendance HR module', function () {
             'company_id' => $company->id,
             'name' => 'Bima Batas 12J',
             'employee_attendance_code' => 'BIMA-12H',
+        ]);
+        EmployeeShiftAssignment::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $boundaryEmp->id,
+            'employee_shift_id' => $eveningShift->id,
+            'effective_date' => '2026-12-01',
         ]);
 
         $boundaryIn = $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
@@ -905,12 +1015,20 @@ describe('EmployeeAttendance HR module', function () {
             'name' => 'Dedi Lupa Pulang',
             'employee_attendance_code' => 'DEDI-FORGOT',
         ]);
+        EmployeeShiftAssignment::factory()->create([
+            'company_id' => $company->id,
+            'employee_id' => $forgotEmp->id,
+            'employee_shift_id' => $eveningShift->id,
+            'effective_date' => '2026-12-01',
+        ]);
 
         $forgotDay1 = $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
             'employee_attendance_code' => $forgotEmp->employee_attendance_code,
             'scanned_at' => '2026-12-14 18:00:00',
         ])->assertCreated();
         $forgotDay1Id = $forgotDay1->json('data.id');
+
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-15 06:05:00', config('app.timezone')));
 
         // 12h 5m later -> > 12h, starts new clock-in on Dec 15
         $forgotDay2 = $this->postJson('/api/v1/modules/hr/employee-attendances/scan', [
@@ -925,8 +1043,6 @@ describe('EmployeeAttendance HR module', function () {
         expect($forgotDay2->json('data.id'))->not->toBe($forgotDay1Id);
 
         // Day 1 remains open (clock_out_at = null), keeps status=present, and reports is_missing_clock_out = true past 12h
-        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-15 06:05:00', config('app.timezone')));
-
         $this->getJson("/api/v1/modules/hr/employee-attendances/{$forgotDay1Id}")
             ->assertOk()
             ->assertJsonPath('data.clock_out_at', null)

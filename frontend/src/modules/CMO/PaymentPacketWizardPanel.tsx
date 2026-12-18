@@ -167,7 +167,6 @@ export const PaymentPacketWizardPanel: React.FC<
   const [confirmExpeditionOpen, setConfirmExpeditionOpen] = useState(false);
 
   // Screen 3 fields
-  const [isReorder, setIsReorder] = useState(false);
   const [defaultItemRows, setDefaultItemRows] = useState<
     WizardPacketItemDraft[]
   >([]);
@@ -293,7 +292,6 @@ export const PaymentPacketWizardPanel: React.FC<
     setMapFocusCenter(null);
     setSelectedExpeditionId(null);
     setConfirmExpeditionOpen(false);
-    setIsReorder(false);
     setDefaultItemRows([]);
     setAdditionalRows([]);
     setItemSearch('');
@@ -356,7 +354,6 @@ export const PaymentPacketWizardPanel: React.FC<
     );
     setLatitudeLongitude(editingPacket.latitude_longitude ?? '');
     setSelectedExpeditionId(editingPacket.expedition_id ?? null);
-    setIsReorder(Boolean(editingPacket.is_reorder));
 
     const existingItems = editingPacket.items ?? [];
     let rowCounter = 1;
@@ -532,7 +529,7 @@ export const PaymentPacketWizardPanel: React.FC<
       default_package_id: pkgId,
       expedition_id: selectedExpeditionId,
       payment_type: paymentType as PaymentType,
-      is_reorder: isReorder,
+      is_reorder: false,
       nik: nik.trim(),
       name: name.trim(),
       jenis_kelamin: jenisKelamin,
@@ -605,12 +602,7 @@ export const PaymentPacketWizardPanel: React.FC<
     );
   }, [activeCompany, items]);
 
-  const addableBaseItems = useMemo(() => {
-    if (!isReorder) {
-      return ownerItems;
-    }
-    return ownerItems.filter((item) => item.type === 'Bahan');
-  }, [isReorder, ownerItems]);
+  const addableBaseItems = ownerItems;
 
   const addedAdditionalItemIds = useMemo(
     () => new Set(additionalRows.map((row) => row.item_id)),
@@ -730,19 +722,7 @@ export const PaymentPacketWizardPanel: React.FC<
       });
     }
 
-    let activePacket = draftPacket;
-    if (Boolean(activePacket.is_reorder ?? false) !== isReorder) {
-      const patchedPacket = await onPatchPacket(activePacket.id, {
-        is_reorder: isReorder,
-      });
-      if (!patchedPacket) {
-        return;
-      }
-      activePacket = patchedPacket;
-      setDraftPacket(patchedPacket);
-    }
-
-    const syncedPacket = await onSyncItems(activePacket.id, payloadItems);
+    const syncedPacket = await onSyncItems(draftPacket.id, payloadItems);
     if (!syncedPacket) {
       return;
     }
@@ -1348,24 +1328,6 @@ export const PaymentPacketWizardPanel: React.FC<
             )}
           </div>
 
-          <label
-            htmlFor="payment-packet-is_reorder-checkbox"
-            className="flex w-fit cursor-pointer items-center gap-2 rounded-md px-0.5 py-0.5 text-xs font-medium text-foreground select-none"
-          >
-            <input
-              id="payment-packet-is_reorder-checkbox"
-              data-testid="payment-packet-is_reorder-checkbox"
-              type="checkbox"
-              checked={isReorder}
-              onChange={(e) => {
-                setLocalError(null);
-                setIsReorder(e.target.checked);
-              }}
-              className="h-3.5 w-3.5 rounded border-input accent-primary"
-            />
-            <span>Pesanan ini adalah reorder</span>
-          </label>
-
           <div ref={searchContainerRef} className="relative">
             <TextInput
               id="payment-packet-additional-item-search"
@@ -1375,9 +1337,7 @@ export const PaymentPacketWizardPanel: React.FC<
               autoComplete="off"
               placeholder={
                 addableBaseItems.length === 0
-                  ? ownerItems.length === 0
-                    ? 'Tidak ada item tersedia'
-                    : 'Tidak ada item tipe Bahan tersedia'
+                  ? 'Tidak ada item tersedia'
                   : 'Cari item bahan baku tambahan...'
               }
               disabled={addableBaseItems.length === 0}

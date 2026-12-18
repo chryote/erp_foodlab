@@ -29,6 +29,7 @@ class PaymentPacket extends Model
         'phone_number',
         'wa_number',
         'send_address',
+        'outlet_address',
         'provinsi_id',
         'kabupaten_kota_id',
         'kecamatan_id',
@@ -108,5 +109,10 @@ class PaymentPacket extends Model
     public function contract(): HasOne
     {
         return $this->hasOne(PaymentPacketContract::class, 'payment_packet_id');
+    }
+
+    public function mitra(): HasOne
+    {
+        return $this->hasOne(Mitra::class, 'payment_packet_id');
     }
 }

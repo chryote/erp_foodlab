@@ -1,11 +1,14 @@
 <?php
 
+use App\Enums\ItemType;
 use App\Enums\PaymentInvoiceStatus;
 use App\Enums\PaymentType;
 use App\Http\Resources\PaymentPacketResource;
 use App\Models\Company;
 use App\Models\DefaultPackage;
 use App\Models\Expedition;
+use App\Models\ExpeditionDeliveryFee;
+use App\Models\Item;
 use App\Models\KabupatenKota;
 use App\Models\Kecamatan;
 use App\Models\Kelurahan;
@@ -60,6 +63,7 @@ describe('PaymentPacket CMO module', function () {
             'phone_number' => ' 081234567890 ',
             'wa_number' => '   ',
             'send_address' => "  Jl. Merdeka   No. 10  \n Bandung  ",
+            'outlet_address' => "  Jl. Gerai   Utama No. 5  \n Bandung  ",
             'provinsi_id' => $provinsi1->id,
             'kabupaten_kota_id' => $kabupaten1->id,
             'kecamatan_id' => $kecamatan1->id,
@@ -84,6 +88,7 @@ describe('PaymentPacket CMO module', function () {
                     'phone_number',
                     'wa_number',
                     'send_address',
+                    'outlet_address',
                     'provinsi_id',
                     'kabupaten_kota_id',
                     'kecamatan_id',
@@ -109,6 +114,7 @@ describe('PaymentPacket CMO module', function () {
             ->assertJsonPath('data.name', 'Budi 100% Santoso')
             ->assertJsonPath('data.wa_number', null)
             ->assertJsonPath('data.send_address', 'Jl. Merdeka No. 10 Bandung')
+            ->assertJsonPath('data.outlet_address', 'Jl. Gerai Utama No. 5 Bandung')
             ->assertJsonPath('data.latitude_longitude', '-6.917464, 107.619123')
             ->assertJsonPath('data.payment_type', 'DP')
             ->assertJsonPath('data.is_reorder', false);
@@ -261,6 +267,7 @@ describe('PaymentPacket CMO module', function () {
             'phone_number' => '081234567899',
             'wa_number' => '081234567899',
             'send_address' => 'Jl. Sudirman No. 1',
+            'outlet_address' => 'Jl. Sudirman Gerai No. 2',
             'provinsi_id' => $provinsi2->id,
             'kabupaten_kota_id' => $kabupaten2->id,
             'kecamatan_id' => $kecamatan2->id,
@@ -270,6 +277,7 @@ describe('PaymentPacket CMO module', function () {
             ->assertJsonPath('data.name', 'Budi Santoso Updated')
             ->assertJsonPath('data.expedition_id', null)
             ->assertJsonPath('data.payment_type', 'Pelunasan')
+            ->assertJsonPath('data.outlet_address', 'Jl. Sudirman Gerai No. 2')
             ->assertJsonPath('data.provinsi_id', $provinsi2->id)
             ->assertJsonPath('data.kelurahan_id', $kelurahan2->id);
 
@@ -289,6 +297,7 @@ describe('PaymentPacket CMO module', function () {
         ])->assertOk()
             ->assertJsonPath('data.name', 'Budi Revisi')
             ->assertJsonPath('data.wa_number', null)
+            ->assertJsonPath('data.outlet_address', 'Jl. Sudirman Gerai No. 2')
             ->assertJsonPath('data.payment_type', 'Pelunasan')
             ->assertJsonPath('data.is_reorder', false)
             ->assertJsonPath('data.default_package_id', $packageA->id)
@@ -754,5 +763,126 @@ describe('PaymentPacket CMO module', function () {
             ->assertJsonPath('data.bank', 'mandiri');
 
         expect($newRes->json('data.id'))->not->toBe($paidInvoice->id);
+    });
+
+    it('bills reorder invoices with zero package price, item-weight-based expedition fee, and skips contract creation when paid', function () {
+        $company = Company::factory()->create();
+        $prov = Provinsi::factory()->create(['code' => '32', 'name' => 'Jawa Barat']);
+        $kab = KabupatenKota::factory()->create(['provinsi_id' => $prov->id, 'code' => '32.73', 'name' => 'Kota Bandung']);
+        $kec = Kecamatan::factory()->create(['kabupaten_kota_id' => $kab->id]);
+        $kel = Kelurahan::factory()->create(['kecamatan_id' => $kec->id]);
+
+        // DefaultPackage has high price (5,000,000) and light weight (1 kg) to prove reorder ignores both
+        $package = DefaultPackage::factory()->create([
+            'company_owner_id' => $company->id,
+            'price' => 5000000.00,
+            'weight' => 1.00,
+        ]);
+
+        $expedition = Expedition::factory()->create([
+            'company_owner_id' => $company->id,
+            'delivery_fee' => 10000.00,
+        ]);
+
+        ExpeditionDeliveryFee::factory()->create([
+            'expedition_id' => $expedition->id,
+            'provinsi_id' => $prov->id,
+            'kabupaten_kota_id' => $kab->id,
+            'min_weight' => 0,
+            'max_weight' => 5,
+            'delivery_fee' => 20000.00,
+        ]);
+        ExpeditionDeliveryFee::factory()->create([
+            'expedition_id' => $expedition->id,
+            'provinsi_id' => $prov->id,
+            'kabupaten_kota_id' => $kab->id,
+            'min_weight' => 5,
+            'max_weight' => 20,
+            'delivery_fee' => 45000.00,
+        ]);
+
+        $itemA = Item::factory()->create([
+            'company_owner_id' => $company->id,
+            'company_id' => $company->id,
+            'weight' => 2.50,
+        ]);
+        $itemB = Item::factory()->create([
+            'company_owner_id' => $company->id,
+            'company_id' => $company->id,
+            'weight' => 3.00,
+        ]);
+
+        $nonBahanItem = Item::factory()->create([
+            'company_owner_id' => $company->id,
+            'company_id' => $company->id,
+            'type' => ItemType::Sarpras,
+        ]);
+
+        // Reorder packet: 2 * 2.5 + 2 * 3.0 = 11.0 kg -> matches 5-20 kg bracket (45,000)
+        $reorderPacket = PaymentPacket::factory()->create([
+            'company_owner_id' => $company->id,
+            'default_package_id' => $package->id,
+            'expedition_id' => $expedition->id,
+            'payment_type' => PaymentType::LangsungLunas->value,
+            'is_reorder' => true,
+            'provinsi_id' => $prov->id,
+            'kabupaten_kota_id' => $kab->id,
+            'kecamatan_id' => $kec->id,
+            'kelurahan_id' => $kel->id,
+        ]);
+
+        // Non-Bahan items must be rejected on reorder sync-items
+        $this->postJson("/api/v1/modules/cmo/payment-packets/{$reorderPacket->id}/sync-items", [
+            'items' => [
+                [
+                    'item_id' => $nonBahanItem->id,
+                    'is_addition' => true,
+                    'quantity' => 1,
+                    'price' => 100000.00,
+                ],
+            ],
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['items.0.item_id']);
+
+        $this->postJson("/api/v1/modules/cmo/payment-packets/{$reorderPacket->id}/sync-items", [
+            'items' => [
+                [
+                    'item_id' => $itemA->id,
+                    'is_addition' => true,
+                    'quantity' => 2,
+                    'price' => 50000.00,
+                ],
+                [
+                    'item_id' => $itemB->id,
+                    'is_addition' => true,
+                    'quantity' => 2,
+                    'price' => 75000.00,
+                ],
+            ],
+        ])->assertOk();
+
+        // show() resolves delivery fee from total items weight (11 kg -> 45,000)
+        $showRes = $this->getJson("/api/v1/modules/cmo/payment-packets/{$reorderPacket->id}")
+            ->assertOk();
+        expect((float) $showRes->json('data.resolved_delivery_fee'))->toBe(45000.0);
+
+        // generate-invoice bills default_package_price = 0, items = 250,000, delivery = 45,000 -> gross = 295,000
+        $invoiceRes = $this->postJson("/api/v1/modules/cmo/payment-packets/{$reorderPacket->id}/generate-invoice", [
+            'use_midtrans' => false,
+        ])->assertCreated();
+
+        expect((float) $invoiceRes->json('data.default_package_price'))->toBe(0.0);
+        expect((float) $invoiceRes->json('data.additional_items_total'))->toBe(250000.0);
+        expect((float) $invoiceRes->json('data.expedition_delivery_fee'))->toBe(45000.0);
+        expect((float) $invoiceRes->json('data.gross_amount'))->toBe(295000.0);
+
+        // Marking reorder invoice paid skips contract creation
+        $invoiceId = (int) $invoiceRes->json('data.id');
+        $paidRes = $this->patchJson("/api/v1/modules/cmo/payment-packet-invoices/{$invoiceId}", [
+            'payment_status' => PaymentInvoiceStatus::Paid->value,
+        ])->assertOk();
+
+        expect($paidRes->json('data.contract'))->toBeNull();
+        expect(PaymentPacketContract::query()->where('payment_packet_id', $reorderPacket->id)->exists())->toBeFalse();
     });
 });

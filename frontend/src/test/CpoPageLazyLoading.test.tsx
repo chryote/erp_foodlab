@@ -277,6 +277,9 @@ describe('CPO page lazy loading', () => {
     fireEvent.change(screen.getByLabelText('Nama Item'), {
       target: { value: 'Item vendor terpilih' },
     });
+    fireEvent.change(screen.getByLabelText('Berat (kg)'), {
+      target: { value: '0,75' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Tambah' }));
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
     await waitFor(() => {
@@ -285,6 +288,7 @@ describe('CPO page lazy loading', () => {
         code: null,
         name: 'Item vendor terpilih',
         type: 'Bahan',
+        weight: 0.75,
       });
     });
   });

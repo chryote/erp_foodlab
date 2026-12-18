@@ -91,7 +91,8 @@ describe('Spatie Permission & CHO Manajemen User RBAC', function () {
         ])->assertOk()
             ->assertJsonPath('data.user.id', $userId)
             ->assertJsonPath('data.user.is_superadmin', false)
-            ->assertJsonPath('data.user.employee.id', $employeeId);
+            ->assertJsonPath('data.user.employee.id', $employeeId)
+            ->assertJsonPath('data.user.allowed_company_ids', [$company->id]);
 
         expect($loginRes->json('data.user.roles'))->toContain('staff')
             ->and($loginRes->json('data.user.permissions'))->toContain(MenuPermission::CHO_VIEW_KARYAWAN->value);
@@ -506,5 +507,107 @@ describe('Spatie Permission & CHO Manajemen User RBAC', function () {
             ->assertOk()
             ->assertJsonPath('data.allowed_company_ids', [$companyB->id, $companyC->id]);
         $this->getJson('/api/v1/modules/cfo/companies')->assertOk()->assertJsonCount(2, 'data');
+    });
+
+    it('automatically grants a newly created employee default RBAC access to their employee company_id, unions with role companies, and isolates other companies', function () {
+        actingAsErpUser();
+
+        $companyA = Company::factory()->create(['name' => 'PT. FoodLab Cabang A', 'series' => 1]);
+        $companyB = Company::factory()->create(['name' => 'PT. FoodLab Cabang B', 'series' => 1]);
+        $position = EmployeePosition::factory()->create(['name' => 'Analis Cabang']);
+        $status = EmploymentStatus::factory()->create(['name' => 'PKWTT']);
+        $grade = PayrollGrade::factory()->create(['grade' => 1, 'sub_grade' => 'B']);
+        $taxStatus = TaxStatus::factory()->create(['code' => 'TK/1', 'name' => 'TK/1']);
+
+        $createRes = $this->postJson('/api/v1/modules/cho/employees', [
+            'company_id' => $companyA->id,
+            'employee_position_id' => $position->id,
+            'employment_status_id' => $status->id,
+            'payroll_grade_id' => $grade->id,
+            'tax_status_id' => $taxStatus->id,
+            'name' => 'Siti Cabang A',
+            'email' => 'siti.a@foodlab.test',
+            'phone' => '081234567899',
+            'photo_url' => 'https://cdn.foodlab.test/photos/siti.jpg',
+            'nik_ktp' => '3273011504960088',
+            'nickname' => 'Siti',
+            'birth_place' => 'Bandung',
+            'birth_date' => '1996-04-15',
+            'gender' => JenisKelamin::PEREMPUAN->value,
+            'religion' => Agama::ISLAM->value,
+            'blood_type' => GolonganDarah::A->value,
+            'mother_name' => 'Aminah',
+            'ktp_address' => 'Jl. Merdeka No. 1',
+            'domicile_address' => 'Jl. Merdeka No. 1',
+            'whatsapp_number' => '081234567899',
+            'emergency_phone_number' => '081299998877',
+            'instagram' => '@siti',
+            'tiktok' => '@sititt',
+            'bpjs_ketenagakerjaan' => '19001234588',
+            'bpjs_kesehatan' => '0001234567888',
+            'npwp_number' => '9123456789012888',
+            'documents' => [
+                [
+                    'document_type' => JenisDokumen::KTP->value,
+                    'file_url' => 'https://cdn.foodlab.test/docs/siti-ktp.pdf',
+                ],
+            ],
+        ])->assertCreated();
+
+        $employeeId = (int) $createRes->json('data.id');
+        $linkedUser = User::query()->findOrFail((int) $createRes->json('data.user_id'));
+
+        // Even though 'staff' has no role_has_companies entries, the employee sees only companyA
+        Sanctum::actingAs($linkedUser);
+        $this->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.allowed_company_ids', [$companyA->id]);
+        $this->getJson('/api/v1/modules/cfo/companies')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $companyA->id);
+        $this->postJson('/api/v1/active-company', ['company_id' => $companyA->id])->assertOk();
+        $this->postJson('/api/v1/active-company', ['company_id' => $companyB->id])->assertForbidden();
+
+        // Adding a role with companyB grants the union [companyA, companyB]
+        actingAsErpUser();
+        $this->postJson('/api/v1/modules/cho/roles', [
+            'name' => 'cabang_b_viewer',
+            'permissions' => [MenuPermission::CFO_VIEW_OPERASIONAL->value],
+            'company_ids' => [$companyB->id],
+        ])->assertCreated();
+
+        $this->putJson("/api/v1/modules/cho/users/{$linkedUser->id}", [
+            'name' => 'Siti Cabang A',
+            'username' => $linkedUser->username,
+            'email' => 'siti.a@foodlab.test',
+            'roles' => ['staff', 'cabang_b_viewer'],
+        ])->assertOk();
+
+        Sanctum::actingAs($linkedUser->fresh());
+        $this->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.allowed_company_ids', [$companyA->id, $companyB->id]);
+        $this->postJson('/api/v1/active-company', ['company_id' => $companyB->id])->assertOk();
+
+        // Transferring the employee's company_id to companyB updates UserAuthzCache immediately
+        actingAsErpUser();
+        $this->putJson("/api/v1/modules/cho/users/{$linkedUser->id}", [
+            'name' => 'Siti Cabang A',
+            'username' => $linkedUser->username,
+            'email' => 'siti.a@foodlab.test',
+            'roles' => ['staff'],
+        ])->assertOk();
+
+        $this->patchJson("/api/v1/modules/cho/employees/{$employeeId}", [
+            'company_id' => $companyB->id,
+        ])->assertOk();
+
+        Sanctum::actingAs($linkedUser->fresh());
+        $this->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.allowed_company_ids', [$companyB->id]);
+        $this->postJson('/api/v1/active-company', ['company_id' => $companyA->id])->assertForbidden();
+        $this->postJson('/api/v1/active-company', ['company_id' => $companyB->id])->assertOk();
     });
 });

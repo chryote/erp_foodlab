@@ -43,6 +43,7 @@ class PaymentPacketFactory extends Factory
             'phone_number' => $this->faker->numerify('08##########'),
             'wa_number' => $this->faker->numerify('08##########'),
             'send_address' => $this->faker->address(),
+            'outlet_address' => $this->faker->address(),
             'provinsi_id' => null,
             'kabupaten_kota_id' => null,
             'kecamatan_id' => null,

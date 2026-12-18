@@ -5,6 +5,7 @@ use App\Modules\CMO\Controllers\CompetitorController;
 use App\Modules\CMO\Controllers\CompetitorPlaceController;
 use App\Modules\CMO\Controllers\ExpeditionController;
 use App\Modules\CMO\Controllers\ExpeditionDeliveryFeeController;
+use App\Modules\CMO\Controllers\MitraController;
 use App\Modules\CMO\Controllers\PaymentPacketContractController;
 use App\Modules\CMO\Controllers\PaymentPacketContractDocumentController;
 use App\Modules\CMO\Controllers\PaymentPacketController;
@@ -68,6 +69,13 @@ Route::prefix('cmo')->group(function () {
     Route::put('/payment-packet-contract-documents/{paymentPacketContractDocument}', [PaymentPacketContractDocumentController::class, 'update'])->name('api.modules.cmo.payment-packet-contract-documents.update');
     Route::patch('/payment-packet-contract-documents/{paymentPacketContractDocument}', [PaymentPacketContractDocumentController::class, 'update'])->name('api.modules.cmo.payment-packet-contract-documents.patch');
     Route::delete('/payment-packet-contract-documents/{paymentPacketContractDocument}', [PaymentPacketContractDocumentController::class, 'destroy'])->name('api.modules.cmo.payment-packet-contract-documents.destroy');
+
+    Route::get('/mitras', [MitraController::class, 'index'])->name('api.modules.cmo.mitras.index');
+    Route::post('/mitras', [MitraController::class, 'store'])->name('api.modules.cmo.mitras.store');
+    Route::get('/mitras/{mitra}', [MitraController::class, 'show'])->name('api.modules.cmo.mitras.show');
+    Route::put('/mitras/{mitra}', [MitraController::class, 'update'])->name('api.modules.cmo.mitras.update');
+    Route::patch('/mitras/{mitra}', [MitraController::class, 'update'])->name('api.modules.cmo.mitras.patch');
+    Route::delete('/mitras/{mitra}', [MitraController::class, 'destroy'])->name('api.modules.cmo.mitras.destroy');
 
     Route::get('/competitors', [CompetitorController::class, 'index'])->name('api.modules.cmo.competitors.index');
     Route::post('/competitors', [CompetitorController::class, 'store'])->name('api.modules.cmo.competitors.store');

@@ -2,15 +2,18 @@
 
 namespace App\Modules\CMO\Services;
 
+use App\Enums\PaymentType;
 use App\Models\DefaultPackage;
 use App\Models\Expedition;
 use App\Models\KabupatenKota;
 use App\Models\Kecamatan;
 use App\Models\Kelurahan;
+use App\Models\Mitra;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketInvoice;
 use App\Models\Provinsi;
 use App\Modules\CMO\Actions\GeneratePaymentPacketInvoiceAction;
+use App\Modules\CMO\Actions\SyncMitraFromPaymentPacketAction;
 use App\Modules\CMO\Actions\SyncPaymentPacketItemsAction;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
@@ -168,7 +171,22 @@ class PaymentPacketService
                 $targetKelurahanId,
             );
 
+            $oldPaymentType = $locked->payment_type instanceof PaymentType
+                ? $locked->payment_type->value
+                : (string) $locked->payment_type;
+            $oldIsReorder = (bool) $locked->is_reorder;
+
             $locked->update($attributes);
+
+            $newPaymentType = $locked->payment_type instanceof PaymentType
+                ? $locked->payment_type->value
+                : (string) $locked->payment_type;
+            $newIsReorder = (bool) $locked->is_reorder;
+
+            app(SyncMitraFromPaymentPacketAction::class)->syncInsideTransaction(
+                $locked,
+                createIfMissing: ($newPaymentType !== $oldPaymentType) || ($oldIsReorder && ! $newIsReorder)
+            );
 
             return $locked;
         });
@@ -279,6 +297,7 @@ class PaymentPacketService
             class_exists('App\\Models\\PaymentPacketContract') ? 'contract' : null,
             class_exists('App\\Models\\PaymentPacketContract') ? 'contract.primaryDocument' : null,
             class_exists('App\\Models\\PaymentPacketContract') ? 'contract.documents' : null,
+            class_exists('App\\Models\\Mitra') ? 'mitra' : null,
         ]));
 
         $query->allowedIncludes($availableIncludes);
@@ -321,7 +340,7 @@ class PaymentPacketService
             }
         }
 
-        foreach (['email', 'wa_number', 'latitude_longitude'] as $nullableField) {
+        foreach (['email', 'wa_number', 'outlet_address', 'latitude_longitude'] as $nullableField) {
             if (array_key_exists($nullableField, $attributes)) {
                 $normalizedValue = $attributes[$nullableField] !== null
                     ? InputNormalizer::nullableText((string) $attributes[$nullableField])
@@ -492,11 +511,29 @@ class PaymentPacketService
             return true;
         }
 
+        if (
+            class_exists('App\\Models\\Mitra')
+            && Schema::hasTable('mitras')
+            && method_exists($locked, 'mitra')
+            && $locked->mitra()->whereNull('deleted_at')->sharedLock()->exists()
+        ) {
+            return true;
+        }
+
         return false;
     }
 
     private function softDeleteDependentChildren(PaymentPacket $locked): void
     {
+        if (
+            class_exists('App\\Models\\Mitra')
+            && Schema::hasTable('mitras')
+        ) {
+            Mitra::query()
+                ->where('payment_packet_id', $locked->getKey())
+                ->lockForUpdate()
+                ->delete();
+        }
         if (
             class_exists('App\\Models\\PaymentPacketItem')
             && Schema::hasTable('payment_packet_items')
@@ -558,5 +595,6 @@ class PaymentPacketService
         CompanyOwnerScope::forgetListCache(self::CACHE_KEY_PAYMENT_PACKET_INVOICES_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(self::CACHE_KEY_PAYMENT_PACKET_CONTRACTS_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(self::CACHE_KEY_PAYMENT_PACKET_CONTRACT_DOCS_LIST, $ownerId);
+        CompanyOwnerScope::forgetListCache(MitraService::CACHE_KEY_LIST, $ownerId);
     }
 }

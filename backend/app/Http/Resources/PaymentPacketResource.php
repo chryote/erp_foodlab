@@ -30,6 +30,7 @@ class PaymentPacketResource extends JsonResource
             'phone_number' => $this->phone_number,
             'wa_number' => $this->wa_number,
             'send_address' => $this->send_address,
+            'outlet_address' => $this->outlet_address,
             'provinsi_id' => (int) $this->provinsi_id,
             'kabupaten_kota_id' => (int) $this->kabupaten_kota_id,
             'kecamatan_id' => (int) $this->kecamatan_id,
@@ -76,6 +77,17 @@ class PaymentPacketResource extends JsonResource
                 return class_exists($resourceClass)
                     ? new $resourceClass($this->contract)
                     : $this->contract;
+            }),
+            'mitra' => $this->whenLoaded('mitra', function () {
+                if ($this->mitra === null) {
+                    return null;
+                }
+
+                $resourceClass = 'App\\Http\\Resources\\MitraResource';
+
+                return class_exists($resourceClass)
+                    ? new $resourceClass($this->mitra)
+                    : $this->mitra;
             }),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),

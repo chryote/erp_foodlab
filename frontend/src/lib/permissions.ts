@@ -175,6 +175,7 @@ const ROUTE_TO_PERMISSION: Record<string, string> = {
   'cpo/master_ekspedisi': 'menu.cmo.input_ekspedisi',
   'cmo/overview': 'menu.cmo.overview',
   'cmo/paket_usaha': 'menu.cmo.paket_usaha',
+  'cmo/daftar_mitra': 'menu.cmo.paket_usaha',
   'cmo/lihat_peta_persebaran': 'menu.cmo.paket_usaha',
   'cmo/analisis_potensi': 'menu.cmo.paket_usaha',
   'cmo/batas_wilayah': 'menu.cmo.paket_usaha',

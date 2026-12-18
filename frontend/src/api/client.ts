@@ -966,6 +966,7 @@ export interface Item {
   code?: string | null;
   name: string;
   type: ItemType;
+  weight?: number;
   company_owner?: Company | null;
   company?: Company | null;
   packet_vendor?: PacketVendor | null;
@@ -981,6 +982,7 @@ export interface ItemPayload {
   code?: string | null;
   name: string;
   type: ItemType;
+  weight?: number;
 }
 
 export interface ItemsListResponse {
@@ -1678,6 +1680,7 @@ export interface PaymentPacket {
   phone_number: string;
   wa_number?: string | null;
   send_address: string;
+  outlet_address?: string | null;
   provinsi_id: number;
   kabupaten_kota_id: number;
   kecamatan_id: number;
@@ -1695,6 +1698,7 @@ export interface PaymentPacket {
   items?: PaymentPacketItem[];
   invoices?: PaymentPacketInvoice[];
   contract?: PaymentPacketContract | null;
+  mitra?: Mitra | null;
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;
@@ -1713,6 +1717,7 @@ export interface PaymentPacketPayload {
   phone_number: string;
   wa_number?: string | null;
   send_address: string;
+  outlet_address?: string | null;
   provinsi_id: number;
   kabupaten_kota_id: number;
   kecamatan_id: number;
@@ -1723,11 +1728,93 @@ export interface PaymentPacketPayload {
 export interface PaymentPacketListParams extends ListRequestParams {
   brand_name?: string;
   payment_type?: string;
+  is_reorder?: boolean;
   include?: string;
 }
 
 export interface PaymentPacketsListResponse {
   data: PaymentPacket[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
+export interface Mitra {
+  id: number;
+  company_owner_id: number;
+  payment_packet_id: number;
+  default_package_id: number;
+  payment_packet_invoice_id?: number | null;
+  payment_packet_contract_id?: number | null;
+  mitra_code: string;
+  payment_type: PaymentType;
+  is_reorder?: boolean;
+  nik: string;
+  name: string;
+  jenis_kelamin: 'Laki-laki' | 'Perempuan' | (string & {});
+  email?: string | null;
+  phone_number: string;
+  wa_number?: string | null;
+  send_address: string;
+  outlet_address?: string | null;
+  provinsi_id: number;
+  kabupaten_kota_id: number;
+  kecamatan_id: number;
+  kelurahan_id: number;
+  latitude_longitude?: string | null;
+  paid_at?: string | null;
+  contract_signed_at?: string | null;
+  company_owner?: Company | null;
+  payment_packet?: PaymentPacket | null;
+  default_package?: DefaultPackage | null;
+  payment_packet_invoice?: PaymentPacketInvoice | null;
+  payment_packet_contract?: PaymentPacketContract | null;
+  provinsi?: Provinsi | null;
+  kabupaten_kota?: KabupatenKota | null;
+  kecamatan?: Kecamatan | null;
+  kelurahan?: Kelurahan | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface MitraPayload {
+  company_owner_id?: number | null;
+  payment_packet_id: number;
+  default_package_id?: number;
+  payment_packet_invoice_id?: number | null;
+  payment_packet_contract_id?: number | null;
+  mitra_code?: string | null;
+  payment_type?: PaymentType;
+  is_reorder?: boolean;
+  nik?: string;
+  name?: string;
+  jenis_kelamin?: string;
+  email?: string | null;
+  phone_number?: string;
+  wa_number?: string | null;
+  send_address?: string;
+  provinsi_id?: number;
+  kabupaten_kota_id?: number;
+  kecamatan_id?: number;
+  kelurahan_id?: number;
+  latitude_longitude?: string | null;
+}
+
+export interface MitraListParams extends ListRequestParams {
+  brand_name?: string;
+  payment_type?: string;
+  payment_packet_id?: number;
+  include?: string;
+}
+
+export interface MitrasListResponse {
+  data: Mitra[];
   meta: {
     count: number;
     total?: number;
@@ -3826,6 +3913,9 @@ export async function fetchPaymentPackets(
   if (params?.payment_type?.trim()) {
     query.set('filter[payment_type]', params.payment_type.trim());
   }
+  if (params?.is_reorder !== undefined) {
+    query.set('filter[is_reorder]', params.is_reorder ? '1' : '0');
+  }
   if (params?.include?.trim()) {
     query.set('include', params.include.trim());
   }
@@ -3901,6 +3991,110 @@ export async function deletePaymentPacket(
     `/v1/modules/cmo/payment-packets/${id}`,
     { method: 'DELETE' },
     'Failed to delete payment packet'
+  );
+}
+
+export async function fetchMitras(
+  params?: MitraListParams
+): Promise<MitrasListResponse> {
+  const query = new URLSearchParams();
+  if (params?.page !== undefined) {
+    query.set('page', String(params.page));
+  }
+  if (params?.per_page !== undefined) {
+    query.set('per_page', String(params.per_page));
+  }
+  if (params?.search?.trim()) {
+    query.set('filter[search]', params.search.trim());
+  }
+  if (params?.sort) {
+    query.set('sort', params.sort);
+  }
+  if (params?.company_owner_id !== undefined) {
+    query.set('filter[company_owner_id]', String(params.company_owner_id));
+  }
+  if (params?.payment_packet_id !== undefined) {
+    query.set('filter[payment_packet_id]', String(params.payment_packet_id));
+  }
+  if (params?.brand_name?.trim()) {
+    query.set('filter[brand_name]', params.brand_name.trim());
+  }
+  if (params?.payment_type?.trim()) {
+    query.set('filter[payment_type]', params.payment_type.trim());
+  }
+  if (params?.include?.trim()) {
+    query.set('include', params.include.trim());
+  }
+  const qs = query.toString();
+
+  return requestJson<MitrasListResponse>(
+    `/v1/modules/cmo/mitras${qs ? `?${qs}` : ''}`,
+    params?.company_owner_id !== undefined
+      ? { headers: { 'X-Active-Company-Id': String(params.company_owner_id) } }
+      : {},
+    'Failed to fetch mitras'
+  );
+}
+
+export async function fetchMitra(id: number): Promise<{ data: Mitra }> {
+  return requestJson<{ data: Mitra }>(
+    `/v1/modules/cmo/mitras/${id}`,
+    {},
+    'Failed to fetch mitra detail'
+  );
+}
+
+export async function createMitra(
+  payload: MitraPayload
+): Promise<{ data: Mitra }> {
+  return requestJson<{ data: Mitra }>(
+    '/v1/modules/cmo/mitras',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create mitra'
+  );
+}
+
+export async function updateMitra(
+  id: number,
+  payload: MitraPayload
+): Promise<{ data: Mitra }> {
+  return requestJson<{ data: Mitra }>(
+    `/v1/modules/cmo/mitras/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update mitra'
+  );
+}
+
+export async function patchMitra(
+  id: number,
+  payload: Partial<MitraPayload>
+): Promise<{ data: Mitra }> {
+  return requestJson<{ data: Mitra }>(
+    `/v1/modules/cmo/mitras/${id}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update mitra'
+  );
+}
+
+export async function deleteMitra(
+  id: number
+): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cmo/mitras/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete mitra'
   );
 }
 

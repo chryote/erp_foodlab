@@ -70,13 +70,7 @@ class PaymentPacketController extends Controller implements HasMiddleware
         ]);
 
         if ($loaded->expedition_id !== null) {
-            $resolved = $this->deliveryFeeService->resolveDeliveryFee(
-                (int) $loaded->expedition_id,
-                (int) $loaded->provinsi_id,
-                $loaded->kabupaten_kota_id !== null ? (int) $loaded->kabupaten_kota_id : null,
-                (float) ($loaded->defaultPackage?->weight ?? 0),
-                $loaded->expedition
-            );
+            $resolved = $this->deliveryFeeService->resolveDeliveryFeeForPacket($loaded);
             $loaded->setAttribute('resolved_delivery_fee', $resolved['delivery_fee']);
             $loaded->setAttribute('resolved_delivery_estimasi', $resolved['estimasi']);
         } else {

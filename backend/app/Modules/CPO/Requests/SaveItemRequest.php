@@ -27,6 +27,10 @@ class SaveItemRequest extends FormRequest
             $normalized['code'] = InputNormalizer::nullableText($this->input('code'));
         }
 
+        if ($this->has('weight') && is_string($this->input('weight'))) {
+            $normalized['weight'] = InputNormalizer::nullableText($this->input('weight'));
+        }
+
         foreach (['company_id', 'packet_vendor_id', 'name', 'type'] as $field) {
             if ($this->has($field) && is_string($this->input($field))) {
                 $normalized[$field] = InputNormalizer::text($this->input($field));
@@ -68,6 +72,7 @@ class SaveItemRequest extends FormRequest
             'code' => [...$codePresence, 'nullable', 'string', 'max:50'],
             'name' => [...$presence, 'string', 'max:150'],
             'type' => ['sometimes', 'required', 'string', Rule::enum(ItemType::class)],
+            'weight' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
         ];
     }
 
@@ -198,6 +203,14 @@ class SaveItemRequest extends FormRequest
 
         if (! array_key_exists('type', $validated) && ! $isPatch && ! ($routeItem instanceof Item)) {
             $validated['type'] = ItemType::Bahan->value;
+        }
+
+        if (array_key_exists('weight', $validated)) {
+            $validated['weight'] = $validated['weight'] !== null
+                ? round((float) $validated['weight'], 2)
+                : 0.0;
+        } elseif (! $isPatch && ! ($routeItem instanceof Item)) {
+            $validated['weight'] = 0.0;
         }
 
         return $validated;

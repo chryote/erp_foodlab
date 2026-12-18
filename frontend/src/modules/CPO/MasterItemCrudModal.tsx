@@ -7,7 +7,12 @@ import type {
   PacketVendor,
 } from '@/api/client';
 import { type CrudFieldConfig, CrudModal } from '@/components/ui';
-import { DEFAULT_CPO_ENUMS, useItemCrudResource } from '@/lib/cpoResources';
+import {
+  DEFAULT_CPO_ENUMS,
+  formatWeightKg,
+  parseWeightKgInput,
+  useItemCrudResource,
+} from '@/lib/cpoResources';
 import { cn } from '@/lib/utils';
 
 export interface MasterItemCrudModalProps {
@@ -120,6 +125,15 @@ export const MasterItemCrudModal: React.FC<MasterItemCrudModalProps> = ({
         label: 'Nama Item',
         placeholder: 'Contoh: Kardus Kemasan 30x20',
       },
+      {
+        key: 'weight',
+        label: 'Berat (kg)',
+        type: 'decimal',
+        optional: true,
+        defaultValue: '0',
+        placeholder: 'Contoh: 0,5',
+        renderValue: (row) => formatWeightKg(row.weight),
+      },
     ],
     []
   );
@@ -160,11 +174,17 @@ export const MasterItemCrudModal: React.FC<MasterItemCrudModalProps> = ({
       return null;
     }
 
+    const weight = parseWeightKgInput(values.weight);
+    if (weight === null) {
+      return null;
+    }
+
     return {
       packet_vendor_id: packetVendorId,
       code: code || null,
       name,
       type,
+      weight,
     };
   };
 

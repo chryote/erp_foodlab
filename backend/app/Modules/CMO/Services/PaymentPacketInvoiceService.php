@@ -8,6 +8,7 @@ use App\Models\PaymentPacket;
 use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketInvoice;
 use App\Models\PaymentPacketItem;
+use App\Modules\CMO\Actions\SyncMitraFromPaymentPacketAction;
 use App\Modules\CMO\Support\PacketDocumentCodeGenerator;
 use App\Modules\CMO\Support\PaymentPacketEmailNotifier;
 use App\Support\CompanyOwnerScope;
@@ -100,27 +101,22 @@ class PaymentPacketInvoiceService
             }
 
             if (! array_key_exists('default_package_price', $attributes)) {
-                $attributes['default_package_price'] = round((float) ($defaultPackage->price ?? 0), 2);
+                $attributes['default_package_price'] = (bool) $paymentPacket->is_reorder
+                    ? 0.0
+                    : round((float) ($defaultPackage->price ?? 0), 2);
             }
 
             if (! array_key_exists('additional_items_total', $attributes)) {
                 $attributes['additional_items_total'] = round((float) PaymentPacketItem::query()
                     ->where('payment_packet_id', $paymentPacketId)
-                    ->where('is_addition', true)
+                    ->when(! (bool) $paymentPacket->is_reorder, static fn (Builder $q) => $q->where('is_addition', true))
                     ->whereNull('deleted_at')
                     ->sum('total'), 2);
             }
 
             if (! array_key_exists('expedition_delivery_fee', $attributes)) {
-                $attributes['expedition_delivery_fee'] = $paymentPacket->expedition_id !== null
-                    ? app(ExpeditionDeliveryFeeService::class)->resolveDeliveryFee(
-                        (int) $paymentPacket->expedition_id,
-                        (int) $paymentPacket->provinsi_id,
-                        $paymentPacket->kabupaten_kota_id !== null ? (int) $paymentPacket->kabupaten_kota_id : null,
-                        (float) ($defaultPackage->weight ?? 0),
-                        $paymentPacket->expedition
-                    )['delivery_fee']
-                    : 0.0;
+                $attributes['expedition_delivery_fee'] = app(ExpeditionDeliveryFeeService::class)
+                    ->resolveDeliveryFeeForPacket($paymentPacket)['delivery_fee'];
             }
 
             if (! array_key_exists('payment_status', $attributes)) {
@@ -132,6 +128,10 @@ class PaymentPacketInvoiceService
 
             $created = PaymentPacketInvoice::query()->create($attributes);
             $this->ensureContractForPaidInvoiceIfPaid($created);
+            app(SyncMitraFromPaymentPacketAction::class)->syncInsideTransaction(
+                (int) $created->payment_packet_id,
+                createIfMissing: $this->isPaidInvoice($created)
+            );
 
             return $created;
         });
@@ -209,6 +209,10 @@ class PaymentPacketInvoiceService
             $locked->update($attributes);
             $this->ensureContractForPaidInvoiceIfPaid($locked);
             $becamePaid = ! $wasPaidBefore && $this->isPaidInvoice($locked);
+            app(SyncMitraFromPaymentPacketAction::class)->syncInsideTransaction(
+                (int) $locked->payment_packet_id,
+                createIfMissing: $becamePaid
+            );
 
             return [
                 'invoice' => $locked,
@@ -236,7 +240,13 @@ class PaymentPacketInvoiceService
             $locked = PaymentPacketInvoice::query()->lockForUpdate()->findOrFail($invoice->getKey());
 
             $ownerId = (int) $locked->company_owner_id;
+            $packetId = (int) $locked->payment_packet_id;
             $locked->delete();
+
+            app(SyncMitraFromPaymentPacketAction::class)->syncInsideTransaction(
+                $packetId,
+                createIfMissing: false
+            );
 
             return $ownerId;
         });
@@ -299,6 +309,10 @@ class PaymentPacketInvoiceService
             $locked->update($updateData);
             $this->ensureContractForPaidInvoiceIfPaid($locked);
             $becamePaid = ! $wasPaidBefore && $this->isPaidInvoice($locked);
+            app(SyncMitraFromPaymentPacketAction::class)->syncInsideTransaction(
+                (int) $locked->payment_packet_id,
+                createIfMissing: $becamePaid
+            );
 
             return [
                 'invoice' => $locked,
@@ -596,6 +610,16 @@ class PaymentPacketInvoiceService
             return;
         }
 
+        $packet = $invoice->relationLoaded('paymentPacket') && $invoice->paymentPacket !== null
+            ? $invoice->paymentPacket
+            : PaymentPacket::query()
+                ->with(['provinsi', 'kabupatenKota'])
+                ->find($invoice->payment_packet_id);
+
+        if ($packet === null || (bool) $packet->is_reorder) {
+            return;
+        }
+
         $existing = PaymentPacketContract::query()
             ->where('payment_packet_id', $invoice->payment_packet_id)
             ->whereNull('deleted_at')
@@ -603,16 +627,8 @@ class PaymentPacketInvoiceService
             ->first();
 
         if ($existing === null) {
-            $packet = $invoice->relationLoaded('paymentPacket') && $invoice->paymentPacket !== null
-                ? $invoice->paymentPacket
-                : PaymentPacket::query()
-                    ->with(['provinsi', 'kabupatenKota'])
-                    ->find($invoice->payment_packet_id);
-
             $generator = app(PacketDocumentCodeGenerator::class);
-            $contractCode = $packet !== null
-                ? $generator->generateContractCode($packet)
-                : $generator->formatCode(PacketDocumentCodeGenerator::PREFIX_CONTRACT, null, null);
+            $contractCode = $generator->generateContractCode($packet);
 
             PaymentPacketContract::query()->create([
                 'payment_packet_id' => (int) $invoice->payment_packet_id,
@@ -630,6 +646,7 @@ class PaymentPacketInvoiceService
         CompanyOwnerScope::forgetListCache(PaymentPacketService::CACHE_KEY_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(PaymentPacketContractService::CACHE_KEY_LIST, $ownerId);
         CompanyOwnerScope::forgetListCache(PaymentPacketContractDocumentService::CACHE_KEY_LIST, $ownerId);
+        CompanyOwnerScope::forgetListCache(MitraService::CACHE_KEY_LIST, $ownerId);
         Cache::forget(CmoService::CACHE_KEY);
     }
 }

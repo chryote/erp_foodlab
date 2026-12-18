@@ -61,6 +61,14 @@ export const PaymentPacketDetailModal: React.FC<
   const additionalItems = (packet.items ?? []).filter(
     (line) => line.is_addition
   );
+  const reorderItems = packet.is_reorder ? (packet.items ?? []) : [];
+  const reorderTotalWeight = Math.round(
+    reorderItems.reduce(
+      (sum, line) =>
+        sum + Number(line.quantity ?? 0) * Number(line.item?.weight ?? 0),
+      0
+    ) * 100
+  ) / 100;
   const latestInvoice = resolveLatestPacketInvoice(packet);
 
   return (
@@ -145,16 +153,20 @@ export const PaymentPacketDetailModal: React.FC<
           <div>
             <span className="text-muted-foreground">Harga Paket:</span>{' '}
             <strong>
-              {formatCapitalIdr(Number(packet.default_package?.price ?? 0))}
+              {packet.is_reorder
+                ? `${formatCapitalIdr(0)} (Reorder)`
+                : formatCapitalIdr(Number(packet.default_package?.price ?? 0))}
             </strong>
           </div>
           <div>
-            <span className="text-muted-foreground">Berat Paket:</span>{' '}
+            <span className="text-muted-foreground">
+              {packet.is_reorder ? 'Berat Item Reorder:' : 'Berat Paket:'}
+            </span>{' '}
             <span>
-              {Number(packet.default_package?.weight ?? 0).toLocaleString(
-                'id-ID',
-                { maximumFractionDigits: 2 }
-              )}{' '}
+              {(packet.is_reorder
+                ? reorderTotalWeight
+                : Number(packet.default_package?.weight ?? 0)
+              ).toLocaleString('id-ID', { maximumFractionDigits: 2 })}{' '}
               kg
             </span>
           </div>
@@ -185,6 +197,10 @@ export const PaymentPacketDetailModal: React.FC<
           Alamat Pengiriman &amp; Lokasi Gerai
         </div>
         <div>
+          <span className="text-muted-foreground">Alamat Gerai:</span>{' '}
+          <span>{packet.outlet_address || '-'}</span>
+        </div>
+        <div>
           <span className="text-muted-foreground">Alamat Kirim:</span>{' '}
           <span>{packet.send_address}</span>
         </div>
@@ -212,83 +228,125 @@ export const PaymentPacketDetailModal: React.FC<
         </div>
       </div>
 
-      <div className="space-y-2 rounded-xl border border-border p-3 text-xs">
-        <div className="font-semibold text-foreground">
-          Bahan Baku Paket Default ({defaultItems.length})
-        </div>
-        {defaultItems.length === 0 ? (
-          <p className="text-muted-foreground">Belum ada item paket default.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead className="border-b border-border text-muted-foreground">
-                <tr>
-                  <th className="py-1.5 pr-3">Item</th>
-                  <th className="py-1.5 pr-3">Qty</th>
-                  <th className="py-1.5 pr-3">Harga</th>
-                  <th className="py-1.5">Total</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/50">
-                {defaultItems.map((line) => (
-                  <tr key={line.id}>
-                    <td className="py-1.5 pr-3 font-medium">
-                      {line.item?.name ?? `Item #${line.item_id}`}
-                    </td>
-                    <td className="py-1.5 pr-3">{line.quantity}</td>
-                    <td className="py-1.5 pr-3">
-                      {formatCapitalIdr(Number(line.price))}
-                    </td>
-                    <td className="py-1.5 font-medium">
-                      {formatCapitalIdr(Number(line.total))}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {packet.is_reorder ? (
+        <div className="space-y-2 rounded-xl border border-border p-3 text-xs">
+          <div className="font-semibold text-foreground">
+            Item Reorder ({reorderItems.length})
           </div>
-        )}
-      </div>
+          {reorderItems.length === 0 ? (
+            <p className="text-muted-foreground">Belum ada item reorder.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead className="border-b border-border text-muted-foreground">
+                  <tr>
+                    <th className="py-1.5 pr-3">Item</th>
+                    <th className="py-1.5 pr-3">Qty</th>
+                    <th className="py-1.5 pr-3">Harga</th>
+                    <th className="py-1.5">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/50">
+                  {reorderItems.map((line) => (
+                    <tr key={line.id}>
+                      <td className="py-1.5 pr-3 font-medium">
+                        {line.item?.name ?? `Item #${line.item_id}`}
+                      </td>
+                      <td className="py-1.5 pr-3">{line.quantity}</td>
+                      <td className="py-1.5 pr-3">
+                        {formatCapitalIdr(Number(line.price))}
+                      </td>
+                      <td className="py-1.5 font-medium">
+                        {formatCapitalIdr(Number(line.total))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="space-y-2 rounded-xl border border-border p-3 text-xs">
+            <div className="font-semibold text-foreground">
+              Bahan Baku Paket Default ({defaultItems.length})
+            </div>
+            {defaultItems.length === 0 ? (
+              <p className="text-muted-foreground">Belum ada item paket default.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead className="border-b border-border text-muted-foreground">
+                    <tr>
+                      <th className="py-1.5 pr-3">Item</th>
+                      <th className="py-1.5 pr-3">Qty</th>
+                      <th className="py-1.5 pr-3">Harga</th>
+                      <th className="py-1.5">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/50">
+                    {defaultItems.map((line) => (
+                      <tr key={line.id}>
+                        <td className="py-1.5 pr-3 font-medium">
+                          {line.item?.name ?? `Item #${line.item_id}`}
+                        </td>
+                        <td className="py-1.5 pr-3">{line.quantity}</td>
+                        <td className="py-1.5 pr-3">
+                          {formatCapitalIdr(Number(line.price))}
+                        </td>
+                        <td className="py-1.5 font-medium">
+                          {formatCapitalIdr(Number(line.total))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
 
-      <div className="space-y-2 rounded-xl border border-border p-3 text-xs">
-        <div className="font-semibold text-foreground">
-          Bahan Baku Tambahan ({additionalItems.length})
-        </div>
-        {additionalItems.length === 0 ? (
-          <p className="text-muted-foreground">
-            Tidak ada bahan baku tambahan.
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead className="border-b border-border text-muted-foreground">
-                <tr>
-                  <th className="py-1.5 pr-3">Item</th>
-                  <th className="py-1.5 pr-3">Qty</th>
-                  <th className="py-1.5 pr-3">Harga</th>
-                  <th className="py-1.5">Total</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/50">
-                {additionalItems.map((line) => (
-                  <tr key={line.id}>
-                    <td className="py-1.5 pr-3 font-medium">
-                      {line.item?.name ?? `Item #${line.item_id}`}
-                    </td>
-                    <td className="py-1.5 pr-3">{line.quantity}</td>
-                    <td className="py-1.5 pr-3">
-                      {formatCapitalIdr(Number(line.price))}
-                    </td>
-                    <td className="py-1.5 font-medium">
-                      {formatCapitalIdr(Number(line.total))}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="space-y-2 rounded-xl border border-border p-3 text-xs">
+            <div className="font-semibold text-foreground">
+              Bahan Baku Tambahan ({additionalItems.length})
+            </div>
+            {additionalItems.length === 0 ? (
+              <p className="text-muted-foreground">
+                Tidak ada bahan baku tambahan.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead className="border-b border-border text-muted-foreground">
+                    <tr>
+                      <th className="py-1.5 pr-3">Item</th>
+                      <th className="py-1.5 pr-3">Qty</th>
+                      <th className="py-1.5 pr-3">Harga</th>
+                      <th className="py-1.5">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/50">
+                    {additionalItems.map((line) => (
+                      <tr key={line.id}>
+                        <td className="py-1.5 pr-3 font-medium">
+                          {line.item?.name ?? `Item #${line.item_id}`}
+                        </td>
+                        <td className="py-1.5 pr-3">{line.quantity}</td>
+                        <td className="py-1.5 pr-3">
+                          {formatCapitalIdr(Number(line.price))}
+                        </td>
+                        <td className="py-1.5 font-medium">
+                          {formatCapitalIdr(Number(line.total))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </>
+      )}
 
       {latestInvoice && (
         <div className="flex items-center justify-between rounded-xl border border-primary/30 bg-primary/5 px-3.5 py-2.5 text-xs">
@@ -319,6 +377,7 @@ export const PaymentPacketDetailModal: React.FC<
           />
         </div>
       ) : (
+        !packet.is_reorder &&
         latestInvoice?.payment_status === 'paid' &&
         onRequestCreateContract && (
           <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3.5 py-2.5 text-xs">

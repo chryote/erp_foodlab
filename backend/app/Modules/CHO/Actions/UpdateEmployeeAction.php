@@ -3,6 +3,7 @@
 namespace App\Modules\CHO\Actions;
 
 use App\Models\Employee;
+use App\Support\UserAuthzCache;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
@@ -27,6 +28,8 @@ class UpdateEmployeeAction
 
         return DB::transaction(function () use ($employee, $attributes, $hasDocuments, $documents): Employee {
             $locked = Employee::query()->lockForUpdate()->findOrFail($employee->getKey());
+            $previousUserId = $locked->user_id !== null ? (int) $locked->user_id : null;
+            $previousCompanyId = (int) $locked->company_id;
 
             $this->assertEmployeeContext->execute($attributes, $locked);
 
@@ -40,6 +43,14 @@ class UpdateEmployeeAction
 
             if ($hasDocuments && is_array($documents)) {
                 $this->syncEmployeeDocuments->execute($locked, $documents);
+            }
+
+            $currentUserId = $locked->user_id !== null ? (int) $locked->user_id : null;
+            if ($previousUserId !== null && $previousUserId !== $currentUserId) {
+                UserAuthzCache::forgetForUser($previousUserId);
+            }
+            if ($currentUserId !== null && ($previousCompanyId !== (int) $locked->company_id || $previousUserId !== $currentUserId)) {
+                UserAuthzCache::forgetForUser($currentUserId);
             }
 
             return $locked;

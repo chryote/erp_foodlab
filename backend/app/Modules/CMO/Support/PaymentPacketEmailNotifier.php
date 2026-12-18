@@ -59,18 +59,25 @@ class PaymentPacketEmailNotifier
             $details['Batas Waktu Pembayaran'] = $this->formatWibTimestamp($invoice->expires_at);
         }
 
+        $isReorder = (bool) ($packet?->is_reorder ?? false);
         $customerName = $packet?->name ?: 'Mitra';
         $mailable = new TransactionalNotificationMail(
-            emailSubject: "Tagihan Pembayaran Paket Usaha ({$invoice->order_id})",
-            heading: 'Rincian Tagihan Paket Usaha',
+            emailSubject: $isReorder
+                ? "Tagihan Pembayaran Reorder ({$invoice->order_id})"
+                : "Tagihan Pembayaran Paket Usaha ({$invoice->order_id})",
+            heading: $isReorder ? 'Rincian Tagihan Reorder' : 'Rincian Tagihan Paket Usaha',
             introLines: [
                 "Halo {$customerName},",
-                "Tagihan pembayaran Paket Usaha Anda telah dibuat dengan Order ID {$invoice->order_id}. Silakan selesaikan pembayaran melalui Virtual Account berikut sebelum batas waktu berakhir.",
+                $isReorder
+                    ? "Tagihan pembayaran Reorder Anda telah dibuat dengan Order ID {$invoice->order_id}. Silakan selesaikan pembayaran melalui Virtual Account berikut sebelum batas waktu berakhir."
+                    : "Tagihan pembayaran Paket Usaha Anda telah dibuat dengan Order ID {$invoice->order_id}. Silakan selesaikan pembayaran melalui Virtual Account berikut sebelum batas waktu berakhir.",
             ],
             details: $details,
-            outroLines: [
-                'Setelah pembayaran berhasil diverifikasi, tautan Surat Kontrak Kemitraan akan dikirimkan ke email ini secara otomatis.',
-            ],
+            outroLines: $isReorder
+                ? ['Terima kasih telah melakukan pemesanan ulang bersama kami.']
+                : [
+                    'Setelah pembayaran berhasil diverifikasi, tautan Surat Kontrak Kemitraan akan dikirimkan ke email ini secara otomatis.',
+                ],
         );
 
         return $this->dispatchSafely($recipient, $mailable);

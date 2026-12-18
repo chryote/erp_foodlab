@@ -1,7 +1,12 @@
 import { useMemo } from 'react';
 import type { Item, ItemPayload, ItemType } from '@/api/client';
 import { CrudModal, type CrudFieldConfig } from '@/components/ui';
-import { DEFAULT_CPO_ENUMS, useItemCrudResource } from '@/lib/cpoResources';
+import {
+  DEFAULT_CPO_ENUMS,
+  formatWeightKg,
+  parseWeightKgInput,
+  useItemCrudResource,
+} from '@/lib/cpoResources';
 import { useMenuCompany } from '@/lib/useMenuCompany';
 import { PacketVendorCombobox } from '@/modules/CPO/PacketVendorCombobox';
 import '../../cpoPage.css';
@@ -84,6 +89,15 @@ export default function CpoMasterItemPage() {
         label: 'Nama Item',
         placeholder: 'Contoh: Kardus Kemasan 30x20',
       },
+      {
+        key: 'weight',
+        label: 'Berat (kg)',
+        type: 'decimal',
+        optional: true,
+        defaultValue: '0',
+        placeholder: 'Contoh: 0,5',
+        renderValue: (row) => formatWeightKg(row.weight),
+      },
     ],
     [defaultItemType, itemTypeOptions, typeNames]
   );
@@ -97,6 +111,8 @@ export default function CpoMasterItemPage() {
     if (!name) return null;
     const vendorId = Number(values.packet_vendor_id);
     if (!Number.isSafeInteger(vendorId)) return null;
+    const weight = parseWeightKgInput(values.weight);
+    if (weight === null) return null;
     const payload: ItemPayload = {
       packet_vendor_id: vendorId,
       code: values.code?.trim() || null,
@@ -104,6 +120,7 @@ export default function CpoMasterItemPage() {
       type:
         itemTypes.find((option) => option.value === values.type)?.value ??
         defaultItemType,
+      weight,
     };
     return payload;
   };
