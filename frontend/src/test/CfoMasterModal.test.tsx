@@ -171,6 +171,8 @@ describe('CFO master modal', () => {
 
     await user.click(await screen.findByTestId('stakeholder-row-21'));
     await user.type(await screen.findByLabelText('Nama Pemegang Saham'), 'Owner');
+    await user.type(screen.getByLabelText('Nama Bank'), 'BCA');
+    await user.type(screen.getByLabelText('Nomor Rekening'), '1380017389045');
     const capitalInput = screen.getByLabelText('Kapital (Rp)');
     await user.type(capitalInput, '300000');
     expect(capitalInput).toHaveValue('300.000');
@@ -184,6 +186,8 @@ describe('CFO master modal', () => {
     expect(apiClient.createCapitalCompany).toHaveBeenCalledWith({
       company_id: 21,
       stakeholder_name: 'Owner',
+      bank_name: 'BCA',
+      bank_account_number: '1380017389045',
       capital: 300000,
     });
     finishStakeholderCreate?.({
@@ -191,6 +195,8 @@ describe('CFO master modal', () => {
         id: 32,
         company_id: 21,
         stakeholder_name: 'Owner',
+        bank_name: 'BCA',
+        bank_account_number: '1380017389045',
         capital: 300000,
       },
     });

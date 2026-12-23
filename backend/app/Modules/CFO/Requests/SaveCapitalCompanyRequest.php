@@ -18,10 +18,20 @@ class SaveCapitalCompanyRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $normalized = [];
+
         if ($this->has('stakeholder_name') && is_string($this->input('stakeholder_name'))) {
-            $this->merge([
-                'stakeholder_name' => InputNormalizer::text($this->input('stakeholder_name')),
-            ]);
+            $normalized['stakeholder_name'] = InputNormalizer::text($this->input('stakeholder_name'));
+        }
+
+        foreach (['bank_name', 'bank_account_number'] as $nullableField) {
+            if ($this->has($nullableField) && is_string($this->input($nullableField))) {
+                $normalized[$nullableField] = InputNormalizer::nullableText($this->input($nullableField));
+            }
+        }
+
+        if ($normalized !== []) {
+            $this->merge($normalized);
         }
     }
 
@@ -39,6 +49,8 @@ class SaveCapitalCompanyRequest extends FormRequest
                 Rule::exists('companies', 'id')->whereNull('deleted_at'),
             ],
             'stakeholder_name' => [...$requiredRule, 'string', 'max:150'],
+            'bank_name' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'bank_account_number' => ['sometimes', 'nullable', 'string', 'max:50'],
             'capital' => [
                 ...$requiredRule,
                 'numeric',
@@ -102,6 +114,14 @@ class SaveCapitalCompanyRequest extends FormRequest
 
         if (array_key_exists('stakeholder_name', $validated)) {
             $validated['stakeholder_name'] = InputNormalizer::text((string) $validated['stakeholder_name']);
+        }
+
+        foreach (['bank_name', 'bank_account_number'] as $nullableField) {
+            if (array_key_exists($nullableField, $validated)) {
+                $validated[$nullableField] = $validated[$nullableField] !== null
+                    ? InputNormalizer::nullableText((string) $validated[$nullableField])
+                    : null;
+            }
         }
 
         if (array_key_exists('capital', $validated)) {
