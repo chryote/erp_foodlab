@@ -198,6 +198,8 @@ export interface CapitalCompany {
   id: number;
   company_id: number;
   stakeholder_name: string;
+  bank_name?: string | null;
+  bank_account_number?: string | null;
   capital: number;
   company?: Company | null;
   created_at?: string;
@@ -2174,6 +2176,8 @@ export async function fetchCapitalCompanies(
 export async function createCapitalCompany(payload: {
   company_id: number;
   stakeholder_name: string;
+  bank_name?: string | null;
+  bank_account_number?: string | null;
   capital: number;
 }): Promise<{ data: CapitalCompany }> {
   return requestJson<{ data: CapitalCompany }>(
@@ -2189,7 +2193,13 @@ export async function createCapitalCompany(payload: {
 
 export async function updateCapitalCompany(
   id: number,
-  payload: { company_id: number; stakeholder_name: string; capital: number }
+  payload: {
+    company_id: number;
+    stakeholder_name: string;
+    bank_name?: string | null;
+    bank_account_number?: string | null;
+    capital: number;
+  }
 ): Promise<{ data: CapitalCompany }> {
   return requestJson<{ data: CapitalCompany }>(
     `/v1/modules/cfo/capital-companies/${id}`,

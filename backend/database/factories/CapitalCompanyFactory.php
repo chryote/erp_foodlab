@@ -20,6 +20,8 @@ class CapitalCompanyFactory extends Factory
         return [
             'company_id' => Company::factory(),
             'stakeholder_name' => $this->faker->name().' #'.self::$sequence++,
+            'bank_name' => $this->faker->randomElement(['BCA', 'Mandiri', 'BNI', 'BRI']),
+            'bank_account_number' => $this->faker->numerify('##########'),
             'capital' => $this->faker->randomFloat(2, 1000000, 1000000000),
         ];
     }

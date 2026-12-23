@@ -58,6 +58,22 @@ export const STAKEHOLDER_CRUD_FIELDS: CrudFieldConfig<CapitalCompany>[] = [
     placeholder: 'Contoh: Budi Santoso',
   },
   {
+    key: 'bank_name',
+    label: 'Nama Bank',
+    optional: true,
+    placeholder: 'Contoh: BCA',
+    renderValue: (row) => row.bank_name || '-',
+    filterText: (row) => row.bank_name ?? '',
+  },
+  {
+    key: 'bank_account_number',
+    label: 'Nomor Rekening',
+    optional: true,
+    placeholder: 'Contoh: 1234567890',
+    renderValue: (row) => row.bank_account_number || '-',
+    filterText: (row) => row.bank_account_number ?? '',
+  },
+  {
     key: 'capital',
     label: 'Kapital (Rp)',
     type: 'decimal',
@@ -142,16 +158,22 @@ export const CompanyStakeholderModal: React.FC<
       onClose={onClose}
       onCreate={async (values) => {
         const name = (values.stakeholder_name ?? '').trim();
+        const bankName = (values.bank_name ?? '').trim() || null;
+        const bankAccountNumber =
+          (values.bank_account_number ?? '').trim() || null;
         const capital = parseFloat(values.capital ?? '');
         if (name && Number.isFinite(capital)) {
-          await create(name, capital);
+          await create(name, capital, bankAccountNumber, bankName);
         }
       }}
       onUpdate={async (id, values) => {
         const name = (values.stakeholder_name ?? '').trim();
+        const bankName = (values.bank_name ?? '').trim() || null;
+        const bankAccountNumber =
+          (values.bank_account_number ?? '').trim() || null;
         const capital = parseFloat(values.capital ?? '');
         if (name && Number.isFinite(capital)) {
-          await update(id, name, capital);
+          await update(id, name, capital, bankAccountNumber, bankName);
         }
       }}
       onDelete={async (id) => {

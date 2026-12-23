@@ -611,6 +611,8 @@ export function useStakeholderCrudResource(
     mutationFn: async (input: {
       company_id: number;
       stakeholder_name: string;
+      bank_name?: string | null;
+      bank_account_number?: string | null;
       capital: number;
     }) => {
       const res = await createCapitalCompany(input);
@@ -635,11 +637,19 @@ export function useStakeholderCrudResource(
       id: number;
       company_id: number;
       stakeholder_name: string;
+      bank_name?: string | null;
+      bank_account_number?: string | null;
       capital: number;
     }) => {
       const res = await updateCapitalCompany(input.id, {
         company_id: input.company_id,
         stakeholder_name: input.stakeholder_name,
+        ...(input.bank_name !== undefined
+          ? { bank_name: input.bank_name }
+          : {}),
+        ...(input.bank_account_number !== undefined
+          ? { bank_account_number: input.bank_account_number }
+          : {}),
         capital: input.capital,
       });
       return res.data;
@@ -681,16 +691,30 @@ export function useStakeholderCrudResource(
   const create = useCallback(
     async (
       stakeholderName: string,
-      capital: number
+      capital: number,
+      bankAccountNumber?: string | null,
+      bankName?: string | null
     ): Promise<CapitalCompany | null> => {
       if (!company) {
         return null;
       }
       setMutationError(null);
       try {
+        const normalizedBankName =
+          bankName === undefined ? undefined : bankName?.trim() || null;
+        const normalizedBankAccountNumber =
+          bankAccountNumber === undefined
+            ? undefined
+            : bankAccountNumber?.trim() || null;
         return await createMutation.mutateAsync({
           company_id: company.id,
           stakeholder_name: stakeholderName,
+          ...(normalizedBankName !== undefined
+            ? { bank_name: normalizedBankName }
+            : {}),
+          ...(normalizedBankAccountNumber !== undefined
+            ? { bank_account_number: normalizedBankAccountNumber }
+            : {}),
           capital,
         });
       } catch (err) {
@@ -707,17 +731,31 @@ export function useStakeholderCrudResource(
     async (
       id: number,
       stakeholderName: string,
-      capital: number
+      capital: number,
+      bankAccountNumber?: string | null,
+      bankName?: string | null
     ): Promise<CapitalCompany | null> => {
       if (!company) {
         return null;
       }
       setMutationError(null);
       try {
+        const normalizedBankName =
+          bankName === undefined ? undefined : bankName?.trim() || null;
+        const normalizedBankAccountNumber =
+          bankAccountNumber === undefined
+            ? undefined
+            : bankAccountNumber?.trim() || null;
         return await updateMutation.mutateAsync({
           id,
           company_id: company.id,
           stakeholder_name: stakeholderName,
+          ...(normalizedBankName !== undefined
+            ? { bank_name: normalizedBankName }
+            : {}),
+          ...(normalizedBankAccountNumber !== undefined
+            ? { bank_account_number: normalizedBankAccountNumber }
+            : {}),
           capital,
         });
       } catch (err) {

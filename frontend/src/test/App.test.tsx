@@ -651,9 +651,24 @@ describe('App ERP Main Menu integration', () => {
     });
 
     const stakeholderNameInput = screen.getByLabelText('Nama Pemegang Saham');
+    const stakeholderBankNameInput = screen.getByLabelText('Nama Bank');
+    const stakeholderBankAccountInput =
+      screen.getByLabelText('Nomor Rekening');
     const stakeholderCapitalInput = screen.getByLabelText('Kapital (Rp)');
+    expect(
+      screen.getByRole('columnheader', { name: 'Nama Bank' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('columnheader', { name: 'Nomor Rekening' })
+    ).toBeInTheDocument();
     fireEvent.change(stakeholderNameInput, {
       target: { value: 'Budi Santoso' },
+    });
+    fireEvent.change(stakeholderBankNameInput, {
+      target: { value: 'BCA' },
+    });
+    fireEvent.change(stakeholderBankAccountInput, {
+      target: { value: '1380017389045' },
     });
     fireEvent.change(stakeholderCapitalInput, {
       target: { value: '300000000.5' },
@@ -667,6 +682,8 @@ describe('App ERP Main Menu integration', () => {
       expect(apiClient.createCapitalCompany).toHaveBeenCalledWith({
         company_id: 1,
         stakeholder_name: 'Budi Santoso',
+        bank_name: 'BCA',
+        bank_account_number: '1380017389045',
         capital: 300000000.5,
       });
       expect(screen.getByText('Budi Santoso')).toBeInTheDocument();
@@ -722,6 +739,8 @@ describe('App ERP Main Menu integration', () => {
           id: 10,
           company_id: 1,
           stakeholder_name: 'Rian',
+          bank_name: 'Mandiri',
+          bank_account_number: '1122334455',
           capital: 100000000,
           company: {
             id: 1,
@@ -732,6 +751,7 @@ describe('App ERP Main Menu integration', () => {
           id: 11,
           company_id: 1,
           stakeholder_name: 'Budi Santoso',
+          bank_account_number: null,
           capital: 300000000.5,
           company: {
             id: 1,
@@ -823,6 +843,8 @@ describe('App ERP Main Menu integration', () => {
         screen.getByTestId('total-kapital-detail-pemegang-saham-banner-value')
       ).toHaveTextContent('Rp 400.000.000,50');
       expect(screen.getByText('Rian')).toBeInTheDocument();
+      expect(screen.getByText('Mandiri')).toBeInTheDocument();
+      expect(screen.getByText('1122334455')).toBeInTheDocument();
       expect(screen.getByText('Budi Santoso')).toBeInTheDocument();
       expect(screen.getByText('25,00%')).toBeInTheDocument();
       expect(screen.getByText('75,00%')).toBeInTheDocument();

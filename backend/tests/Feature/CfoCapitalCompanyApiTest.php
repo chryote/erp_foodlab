@@ -43,16 +43,22 @@ describe('CFO CapitalCompany CRUD API (/api/v1/modules/cfo/capital-companies)', 
         CapitalCompany::factory()->create([
             'company_id' => $c1->id,
             'stakeholder_name' => 'Rian',
+            'bank_name' => 'BCA',
+            'bank_account_number' => '1380017389045',
             'capital' => 150000000.5,
         ]);
         CapitalCompany::factory()->create([
             'company_id' => $c1->id,
             'stakeholder_name' => 'Siti Aminah',
+            'bank_name' => 'Mandiri',
+            'bank_account_number' => '9988776655',
             'capital' => 275000000.75,
         ]);
         CapitalCompany::factory()->create([
             'company_id' => $c2->id,
             'stakeholder_name' => 'Andi Wijaya',
+            'bank_name' => null,
+            'bank_account_number' => null,
             'capital' => 500000000.0,
         ]);
 
@@ -61,7 +67,19 @@ describe('CFO CapitalCompany CRUD API (/api/v1/modules/cfo/capital-companies)', 
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.company_id', $c1->id)
             ->assertJsonPath('data.0.stakeholder_name', 'Siti Aminah')
+            ->assertJsonPath('data.0.bank_name', 'Mandiri')
+            ->assertJsonPath('data.0.bank_account_number', '9988776655')
             ->assertJsonPath('data.0.company.name', 'PT. Slaras Nusa Foodlab');
+
+        $filteredByBankName = $this->getJson('/api/v1/modules/cfo/capital-companies?search=Mandiri');
+        $filteredByBankName->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.stakeholder_name', 'Siti Aminah');
+
+        $filteredByBankAccount = $this->getJson('/api/v1/modules/cfo/capital-companies?search=1380017');
+        $filteredByBankAccount->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.stakeholder_name', 'Rian');
 
         $filteredByCompany = $this->getJson("/api/v1/modules/cfo/capital-companies?company_id={$c1->id}");
         $filteredByCompany->assertOk()
@@ -92,12 +110,16 @@ describe('CFO CapitalCompany CRUD API (/api/v1/modules/cfo/capital-companies)', 
         $createRes = $this->postJson('/api/v1/modules/cfo/capital-companies', [
             'company_id' => $companyA->id,
             'stakeholder_name' => 'Rian',
+            'bank_name' => '  Bank   BCA  ',
+            'bank_account_number' => '  1380017389045  ',
             'capital' => 250000000.75,
         ]);
 
         $createRes->assertCreated()
             ->assertJsonPath('data.company_id', $companyA->id)
             ->assertJsonPath('data.stakeholder_name', 'Rian')
+            ->assertJsonPath('data.bank_name', 'Bank BCA')
+            ->assertJsonPath('data.bank_account_number', '1380017389045')
             ->assertJsonPath('data.company.name', 'PT. Slaras Nusa Foodlab');
 
         expect((float) $createRes->json('data.capital'))->toBe(250000000.75);
@@ -107,26 +129,42 @@ describe('CFO CapitalCompany CRUD API (/api/v1/modules/cfo/capital-companies)', 
             'id' => $capitalCompanyId,
             'company_id' => $companyA->id,
             'stakeholder_name' => 'Rian',
+            'bank_name' => 'Bank BCA',
+            'bank_account_number' => '1380017389045',
         ]);
 
         $showRes = $this->getJson("/api/v1/modules/cfo/capital-companies/{$capitalCompanyId}");
         $showRes->assertOk()
             ->assertJsonPath('data.id', $capitalCompanyId)
             ->assertJsonPath('data.stakeholder_name', 'Rian')
+            ->assertJsonPath('data.bank_name', 'Bank BCA')
+            ->assertJsonPath('data.bank_account_number', '1380017389045')
             ->assertJsonPath('data.company.name', 'PT. Slaras Nusa Foodlab');
 
         $updateRes = $this->putJson("/api/v1/modules/cfo/capital-companies/{$capitalCompanyId}", [
             'company_id' => $companyB->id,
             'stakeholder_name' => 'Siti Aminah',
+            'bank_name' => 'Mandiri',
+            'bank_account_number' => '9988776655',
             'capital' => 425500000.25,
         ]);
 
         $updateRes->assertOk()
             ->assertJsonPath('data.company_id', $companyB->id)
             ->assertJsonPath('data.stakeholder_name', 'Siti Aminah')
+            ->assertJsonPath('data.bank_name', 'Mandiri')
+            ->assertJsonPath('data.bank_account_number', '9988776655')
             ->assertJsonPath('data.company.name', 'PT. Pangan Nusantara');
 
         expect((float) $updateRes->json('data.capital'))->toBe(425500000.25);
+
+        $patchClearBankRes = $this->patchJson("/api/v1/modules/cfo/capital-companies/{$capitalCompanyId}", [
+            'bank_name' => '   ',
+            'bank_account_number' => '   ',
+        ]);
+        $patchClearBankRes->assertOk()
+            ->assertJsonPath('data.bank_name', null)
+            ->assertJsonPath('data.bank_account_number', null);
 
         $deleteRes = $this->deleteJson("/api/v1/modules/cfo/capital-companies/{$capitalCompanyId}");
         $deleteRes->assertOk();
@@ -141,10 +179,12 @@ describe('CFO CapitalCompany CRUD API (/api/v1/modules/cfo/capital-companies)', 
         $this->postJson('/api/v1/modules/cfo/capital-companies', [
             'company_id' => 999999,
             'stakeholder_name' => '',
+            'bank_name' => str_repeat('B', 101),
+            'bank_account_number' => str_repeat('1', 51),
             'capital' => 'invalid-number',
         ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['company_id', 'stakeholder_name', 'capital']);
+            ->assertJsonValidationErrors(['company_id', 'stakeholder_name', 'bank_name', 'bank_account_number', 'capital']);
     });
 
     it('rejects duplicate active stakeholder_name per company and allows reuse across companies or after soft-delete', function () {

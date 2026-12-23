@@ -56,6 +56,8 @@ describe('Model JsonResources', function () {
         $capital = CapitalCompany::factory()->create([
             'company_id' => $company->id,
             'stakeholder_name' => 'Rian',
+            'bank_name' => 'BCA',
+            'bank_account_number' => '1380017389045',
             'capital' => 150000000.5,
         ]);
 
@@ -113,6 +115,8 @@ describe('Model JsonResources', function () {
         $capital->load('company');
         $loadedCapital = (new CapitalCompanyResource($capital))->resolve($request);
         expect($loadedCapital['company']['name'])->toBe('PT. Slaras Nusa Foodlab');
+        expect($loadedCapital['bank_name'])->toBe('BCA');
+        expect($loadedCapital['bank_account_number'])->toBe('1380017389045');
         expect($loadedCapital['capital'])->toBe(150000000.5);
 
         $category->load('company');
