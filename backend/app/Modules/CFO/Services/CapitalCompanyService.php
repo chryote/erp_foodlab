@@ -83,6 +83,13 @@ class CapitalCompanyService
     public function createCapitalCompany(array $attributes): CapitalCompany
     {
         $attributes['stakeholder_name'] = InputNormalizer::text((string) $attributes['stakeholder_name']) ?? '';
+        foreach (['bank_name', 'bank_account_number'] as $nullableField) {
+            if (array_key_exists($nullableField, $attributes)) {
+                $attributes[$nullableField] = $attributes[$nullableField] !== null
+                    ? InputNormalizer::nullableText((string) $attributes[$nullableField])
+                    : null;
+            }
+        }
 
         $capitalCompany = DB::transaction(function () use ($attributes): CapitalCompany {
             $companyId = (int) $attributes['company_id'];
@@ -114,6 +121,13 @@ class CapitalCompanyService
     {
         if (array_key_exists('stakeholder_name', $attributes)) {
             $attributes['stakeholder_name'] = InputNormalizer::text((string) $attributes['stakeholder_name']) ?? '';
+        }
+        foreach (['bank_name', 'bank_account_number'] as $nullableField) {
+            if (array_key_exists($nullableField, $attributes)) {
+                $attributes[$nullableField] = $attributes[$nullableField] !== null
+                    ? InputNormalizer::nullableText((string) $attributes[$nullableField])
+                    : null;
+            }
         }
 
         $updated = DB::transaction(function () use ($capitalCompany, $attributes): CapitalCompany {
@@ -177,6 +191,8 @@ class CapitalCompanyService
 
                     $query->where(function (Builder $searchQuery) use ($escaped, $raw): void {
                         IndexQuery::whereLike($searchQuery, 'stakeholder_name', $escaped);
+                        IndexQuery::orWhereLike($searchQuery, 'bank_name', $escaped);
+                        IndexQuery::orWhereLike($searchQuery, 'bank_account_number', $escaped);
 
                         if (is_numeric($raw)) {
                             $searchQuery->orWhere('capital', '=', round((float) $raw, 2));
@@ -189,7 +205,7 @@ class CapitalCompanyService
                     });
                 }),
             ])
-            ->allowedSorts(['id', 'stakeholder_name', 'capital', 'created_at', 'updated_at'])
+            ->allowedSorts(['id', 'stakeholder_name', 'bank_name', 'bank_account_number', 'capital', 'created_at', 'updated_at'])
             ->allowedIncludes([...self::RELATIONS, 'user'])
             ->defaultSort('-id');
     }

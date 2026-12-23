@@ -17,6 +17,8 @@ class CapitalCompany extends Model
         'company_id',
         'user_id',
         'stakeholder_name',
+        'bank_name',
+        'bank_account_number',
         'capital',
     ];
 

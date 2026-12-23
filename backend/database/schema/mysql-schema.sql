@@ -33,6 +33,8 @@ CREATE TABLE `capital_companies` (
   `company_id` bigint unsigned NOT NULL,
   `user_id` bigint unsigned DEFAULT NULL,
   `stakeholder_name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `bank_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `bank_account_number` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `capital` decimal(18,2) NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -1429,5 +1431,7 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (98,'2026_12_12_110
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (99,'2026_12_15_100000_add_weight_to_items_table',73);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (100,'2026_12_15_120000_create_mitras_table',74);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (101,'2026_12_15_140000_add_outlet_address_to_payment_packets_table',75);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (102,'2026_12_23_131500_add_bank_account_number_to_capital_companies_table',76);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (103,'2026_12_23_132000_add_bank_name_to_capital_companies_table',77);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

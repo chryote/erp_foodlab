@@ -20,6 +20,8 @@ class CapitalCompanyResource extends JsonResource
             'company_id' => (int) $this->company_id,
             'user_id' => $this->user_id !== null ? (int) $this->user_id : null,
             'stakeholder_name' => $this->stakeholder_name,
+            'bank_name' => $this->bank_name,
+            'bank_account_number' => $this->bank_account_number,
             'capital' => (float) $this->capital,
             'company' => $this->whenLoaded('company', fn ($company) => new CompanyResource($company)),
             'user' => $this->whenLoaded('user', fn ($user) => $user !== null ? new UserResource($user) : null),
