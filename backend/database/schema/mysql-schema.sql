@@ -50,6 +50,26 @@ CREATE TABLE `capital_companies` (
   CONSTRAINT `capital_companies_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `capital_company_transfers`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `capital_company_transfers` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `capital_company_id` bigint unsigned NOT NULL,
+  `company_bank_account_id` bigint unsigned DEFAULT NULL,
+  `payment_method` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `amount` decimal(18,2) NOT NULL,
+  `notes` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `cct_capital_del_id_idx` (`capital_company_id`,`deleted_at`,`id`),
+  KEY `cct_bank_del_id_idx` (`company_bank_account_id`,`deleted_at`,`id`),
+  CONSTRAINT `capital_company_transfers_capital_company_id_foreign` FOREIGN KEY (`capital_company_id`) REFERENCES `capital_companies` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `capital_company_transfers_company_bank_account_id_foreign` FOREIGN KEY (`company_bank_account_id`) REFERENCES `company_bank_accounts` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `companies`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -90,6 +110,25 @@ CREATE TABLE `company_assets` (
   KEY `company_assets_comp_del_date_id_idx` (`company_id`,`deleted_at`,`asset_date`,`id`),
   KEY `company_assets_del_date_id_idx` (`deleted_at`,`asset_date`,`id`),
   CONSTRAINT `company_assets_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `company_bank_accounts`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `company_bank_accounts` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `company_id` bigint unsigned NOT NULL,
+  `bank_provider` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `account_number` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `company_bank_accounts_company_provider_num_active_unique` (`company_id`,`bank_provider`,`account_number`,`active_flag`),
+  KEY `cba_comp_del_id_idx` (`company_id`,`deleted_at`,`id`),
+  KEY `cba_del_provider_id_idx` (`deleted_at`,`bank_provider`,`id`),
+  CONSTRAINT `company_bank_accounts_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `competitor_places`;
@@ -1433,5 +1472,8 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (100,'2026_12_15_12
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (101,'2026_12_15_140000_add_outlet_address_to_payment_packets_table',75);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (102,'2026_12_23_131500_add_bank_account_number_to_capital_companies_table',76);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (103,'2026_12_23_132000_add_bank_name_to_capital_companies_table',77);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (104,'2026_12_23_180000_create_company_bank_accounts_table',78);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (105,'2026_12_23_180100_create_capital_company_transfers_table',78);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (106,'2026_12_23_180200_ensure_cfo_master_rekening_perusahaan_permission',78);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

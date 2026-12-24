@@ -40,9 +40,11 @@ import {
   CfoModuleCard,
 } from '@/modules/CFO/CfoModuleCard';
 import { CompanyAssetCrudModal } from '@/modules/CFO/CompanyAssetCrudModal';
+import { CompanyBankAccountCrudModal } from '@/modules/CFO/CompanyBankAccountCrudModal';
 import { CompanyCrudModal } from '@/modules/CFO/CompanyCrudModal';
 import { ExpenseItemCrudModal } from '@/modules/CFO/ExpenseItemCrudModal';
 import { MasterOperasionalCrudModal } from '@/modules/CFO/MasterOperasionalCrudModal';
+import { ModalPerusahaanModal } from '@/modules/CFO/ModalPerusahaanModal';
 import { ViewCompanyAssetModal } from '@/modules/CFO/ViewCompanyAssetModal';
 import { ViewOperasionalModal } from '@/modules/CFO/ViewOperasionalModal';
 import { ChoHorizontalMenu, ChoModuleCard, CHO_MENU_ITEMS } from '@/modules/CHO/ChoModuleCard';
@@ -534,6 +536,35 @@ export const DashboardFlowSimulator: React.FC<DashboardProps> = ({
                   )
                 }
                 onClose={() => setSelectedChildSubMenu(null)}
+              />
+
+              <CompanyBankAccountCrudModal
+                isOpen={
+                  selectedModule?.code === 'CFO' &&
+                  selectedSubMenu?.code === 'MASTER_REKENING_PERUSAHAAN' &&
+                  canAccessMenuItem(
+                    CFO_MENU_ITEMS,
+                    'MASTER_REKENING_PERUSAHAAN',
+                    currentUser
+                  )
+                }
+                company={selectedCompany}
+                companies={allowedCompanies}
+                onClose={() => setSelectedSubMenu(null)}
+              />
+
+              <ModalPerusahaanModal
+                isOpen={
+                  selectedModule?.code === 'CFO' &&
+                  selectedSubMenu?.code === 'MODAL_PERUSAHAAN' &&
+                  canAccessMenuItem(
+                    CFO_MENU_ITEMS,
+                    'MODAL_PERUSAHAAN',
+                    currentUser
+                  )
+                }
+                company={selectedCompany}
+                onClose={() => setSelectedSubMenu(null)}
               />
 
               <MasterOperasionalCrudModal

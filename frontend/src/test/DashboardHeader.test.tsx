@@ -374,7 +374,7 @@ describe('DashboardHeader', () => {
 
     await user.click(screen.getByTestId('dashboard-company-tab-1'));
     await user.keyboard(
-      '{ArrowDown}{ArrowRight}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}'
+      '{ArrowDown}{ArrowRight}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}'
     );
 
     expect(onSelectCompany).toHaveBeenCalledWith(

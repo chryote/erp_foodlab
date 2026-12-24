@@ -1,8 +1,10 @@
 <?php
 
 use App\Modules\CFO\Controllers\CapitalCompanyController;
+use App\Modules\CFO\Controllers\CapitalCompanyTransferController;
 use App\Modules\CFO\Controllers\CfoController;
 use App\Modules\CFO\Controllers\CompanyAssetController;
+use App\Modules\CFO\Controllers\CompanyBankAccountController;
 use App\Modules\CFO\Controllers\CompanyController;
 use App\Modules\CFO\Controllers\ExpenseCategoryController;
 use App\Modules\CFO\Controllers\ExpenseItemController;
@@ -26,6 +28,20 @@ Route::prefix('cfo')->group(function () {
     Route::put('/capital-companies/{capitalCompany}', [CapitalCompanyController::class, 'update'])->name('api.modules.cfo.capital-companies.update');
     Route::patch('/capital-companies/{capitalCompany}', [CapitalCompanyController::class, 'update'])->name('api.modules.cfo.capital-companies.patch');
     Route::delete('/capital-companies/{capitalCompany}', [CapitalCompanyController::class, 'destroy'])->name('api.modules.cfo.capital-companies.destroy');
+
+    Route::get('/company-bank-accounts', [CompanyBankAccountController::class, 'index'])->name('api.modules.cfo.company-bank-accounts.index');
+    Route::post('/company-bank-accounts', [CompanyBankAccountController::class, 'store'])->name('api.modules.cfo.company-bank-accounts.store');
+    Route::get('/company-bank-accounts/{companyBankAccount}', [CompanyBankAccountController::class, 'show'])->name('api.modules.cfo.company-bank-accounts.show');
+    Route::put('/company-bank-accounts/{companyBankAccount}', [CompanyBankAccountController::class, 'update'])->name('api.modules.cfo.company-bank-accounts.update');
+    Route::patch('/company-bank-accounts/{companyBankAccount}', [CompanyBankAccountController::class, 'update'])->name('api.modules.cfo.company-bank-accounts.patch');
+    Route::delete('/company-bank-accounts/{companyBankAccount}', [CompanyBankAccountController::class, 'destroy'])->name('api.modules.cfo.company-bank-accounts.destroy');
+
+    Route::get('/capital-company-transfers', [CapitalCompanyTransferController::class, 'index'])->name('api.modules.cfo.capital-company-transfers.index');
+    Route::post('/capital-company-transfers', [CapitalCompanyTransferController::class, 'store'])->name('api.modules.cfo.capital-company-transfers.store');
+    Route::get('/capital-company-transfers/{capitalCompanyTransfer}', [CapitalCompanyTransferController::class, 'show'])->name('api.modules.cfo.capital-company-transfers.show');
+    Route::put('/capital-company-transfers/{capitalCompanyTransfer}', [CapitalCompanyTransferController::class, 'update'])->name('api.modules.cfo.capital-company-transfers.update');
+    Route::patch('/capital-company-transfers/{capitalCompanyTransfer}', [CapitalCompanyTransferController::class, 'update'])->name('api.modules.cfo.capital-company-transfers.patch');
+    Route::delete('/capital-company-transfers/{capitalCompanyTransfer}', [CapitalCompanyTransferController::class, 'destroy'])->name('api.modules.cfo.capital-company-transfers.destroy');
 
     Route::get('/company-assets', [CompanyAssetController::class, 'index'])->name('api.modules.cfo.company-assets.index');
     Route::post('/company-assets', [CompanyAssetController::class, 'store'])->name('api.modules.cfo.company-assets.store');

@@ -99,6 +99,10 @@ final class IndexQuery
         'island_group',
         'competitor_id',
         'google_place_id',
+        'capital_company_id',
+        'company_bank_account_id',
+        'payment_method',
+        'bank_provider',
     ];
 
     /**
@@ -279,11 +283,20 @@ final class IndexQuery
 
         $activeCompanyId = active_company_id();
 
-        if ($activeCompanyId !== null) {
-            return $query->where($column, $activeCompanyId);
+        if ($activeCompanyId === null) {
+            return $query->whereRaw('1 = 0');
         }
 
-        return $query->whereRaw('1 = 0');
+        if (str_contains($column, '.')) {
+            [$relation, $relationColumn] = explode('.', $column, 2);
+
+            return $query->whereHas(
+                $relation,
+                static fn (Builder $relationQuery): Builder => $relationQuery->where($relationColumn, $activeCompanyId)
+            );
+        }
+
+        return $query->where($column, $activeCompanyId);
     }
 
     /**

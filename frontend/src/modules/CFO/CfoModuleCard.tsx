@@ -45,6 +45,16 @@ export const CFO_MENU_ITEMS: HorizontalMenuItem[] = [
     children: CFO_INPUT_MODAL_ITEMS,
   },
   {
+    code: 'MASTER_REKENING_PERUSAHAAN',
+    title: 'Master Rekening Perusahaan',
+    permission: 'menu.cfo.master_rekening_perusahaan',
+  },
+  {
+    code: 'MODAL_PERUSAHAAN',
+    title: 'Modal Perusahaan',
+    permission: 'menu.cfo.daftar_kapital_perusahaan',
+  },
+  {
     code: 'INPUT_OPERASIONAL',
     title: 'Input Operasional',
     children: CFO_INPUT_OPERASIONAL_ITEMS,

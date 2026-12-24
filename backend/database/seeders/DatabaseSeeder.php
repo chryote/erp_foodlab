@@ -4,6 +4,8 @@ namespace Database\Seeders;
 
 use App\Enums\Agama;
 use App\Enums\AttendanceStatusEnum;
+use App\Enums\BankProvider;
+use App\Enums\CapitalTransferMethod;
 use App\Enums\CompanyType;
 use App\Enums\ContractDocumentType;
 use App\Enums\GolonganDarah;
@@ -13,18 +15,20 @@ use App\Enums\JenisDokumen;
 use App\Enums\JenisKelamin;
 use App\Enums\LabSampleStatus;
 use App\Enums\PacketVendorType;
+use App\Enums\PaymentInvoiceStatus;
+use App\Enums\PaymentType;
 use App\Enums\PayrollGroup;
 use App\Enums\PayrollItemStatus;
 use App\Enums\PayrollRunStatus;
-use App\Enums\PaymentInvoiceStatus;
-use App\Enums\PaymentType;
 use App\Enums\ShiftStatusEnum;
 use App\Enums\WhatsAppMessageDirection;
 use App\Enums\WhatsAppMessageStatus;
 use App\Enums\WhatsAppMessageType;
 use App\Models\CapitalCompany;
+use App\Models\CapitalCompanyTransfer;
 use App\Models\Company;
 use App\Models\CompanyAsset;
+use App\Models\CompanyBankAccount;
 use App\Models\DefaultPackage;
 use App\Models\Employee;
 use App\Models\EmployeeAttendance;
@@ -45,6 +49,7 @@ use App\Models\Ingredient;
 use App\Models\Item;
 use App\Models\ItemPacket;
 use App\Models\KabupatenKota;
+use App\Models\Kelurahan;
 use App\Models\LabSample;
 use App\Models\Packet;
 use App\Models\PacketCategory;
@@ -57,7 +62,6 @@ use App\Models\PaymentPacketItem;
 use App\Models\PayrollGrade;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
-use App\Models\Kelurahan;
 use App\Models\Provinsi;
 use App\Models\TaxStatus;
 use App\Models\User;
@@ -296,6 +300,36 @@ class DatabaseSeeder extends Seeder
                         'capital' => $capital,
                     ]);
                 }
+            }
+
+            $bankAccount = CompanyBankAccount::query()->withTrashed()->firstOrNew([
+                'company_id' => $company->id,
+                'bank_provider' => BankProvider::BCA->value,
+                'account_number' => sprintf('138001738%04d', $company->id),
+            ]);
+            $bankAccount->deleted_at = null;
+            $bankAccount->save();
+
+            $firstStakeholder = CapitalCompany::query()
+                ->where('company_id', $company->id)
+                ->orderBy('id')
+                ->first();
+
+            if ($firstStakeholder !== null && ! $firstStakeholder->transfers()->exists()) {
+                CapitalCompanyTransfer::query()->create([
+                    'capital_company_id' => $firstStakeholder->id,
+                    'company_bank_account_id' => $bankAccount->id,
+                    'payment_method' => CapitalTransferMethod::Transfer->value,
+                    'amount' => 10000000.0,
+                    'notes' => 'Transfer setoran awal modal',
+                ]);
+                CapitalCompanyTransfer::query()->create([
+                    'capital_company_id' => $firstStakeholder->id,
+                    'company_bank_account_id' => null,
+                    'payment_method' => CapitalTransferMethod::Tunai->value,
+                    'amount' => 5000000.0,
+                    'notes' => 'Tunai kas perusahaan',
+                ]);
             }
         }
     }
@@ -2194,6 +2228,7 @@ class DatabaseSeeder extends Seeder
                         $existing->deleted_at = null;
                         $existing->save();
                     }
+
                     continue;
                 }
 

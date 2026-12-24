@@ -37,6 +37,11 @@ class Company extends Model
         return $this->hasMany(CapitalCompany::class);
     }
 
+    public function companyBankAccounts(): HasMany
+    {
+        return $this->hasMany(CompanyBankAccount::class);
+    }
+
     public function expenseCategories(): HasMany
     {
         return $this->hasMany(ExpenseCategory::class);

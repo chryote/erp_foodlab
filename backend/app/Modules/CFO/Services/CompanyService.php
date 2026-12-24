@@ -3,6 +3,7 @@
 namespace App\Modules\CFO\Services;
 
 use App\Enums\CompanyType;
+use App\Models\CapitalCompanyTransfer;
 use App\Models\Company;
 use App\Models\DefaultPackage;
 use App\Models\Employee;
@@ -200,10 +201,21 @@ class CompanyService
                 ->map(static fn ($id): int => (int) $id)
                 ->unique()
                 ->all();
+            $capitalCompanyIds = $locked->capitalCompanies()
+                ->lockForUpdate()
+                ->pluck('id')
+                ->all();
+            if ($capitalCompanyIds !== [] && class_exists(CapitalCompanyTransfer::class) && Schema::hasTable('capital_company_transfers')) {
+                CapitalCompanyTransfer::query()
+                    ->whereIn('capital_company_id', $capitalCompanyIds)
+                    ->lockForUpdate()
+                    ->delete();
+            }
             $locked->capitalCompanies()->delete();
             foreach ($stakeholderUserIds as $stakeholderUserId) {
                 $this->syncStakeholderUser->revokeIfOrphaned($stakeholderUserId);
             }
+            $locked->companyBankAccounts()->delete();
             $locked->companyAssets()->delete();
 
             // Soft-delete CHO/HR dependent records so none remain orphaned.
@@ -380,6 +392,8 @@ class CompanyService
         $keys = [
             self::CACHE_KEY_LIST,
             CapitalCompanyService::CACHE_KEY_LIST,
+            CapitalCompanyTransferService::CACHE_KEY_LIST,
+            CompanyBankAccountService::CACHE_KEY_LIST,
             CompanyAssetService::CACHE_KEY_LIST,
             ExpenseCategoryService::CACHE_KEY_LIST,
             ExpenseTypeService::CACHE_KEY_LIST,
