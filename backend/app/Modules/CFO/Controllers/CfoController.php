@@ -2,6 +2,8 @@
 
 namespace App\Modules\CFO\Controllers;
 
+use App\Enums\BankProvider;
+use App\Enums\CapitalTransferMethod;
 use App\Enums\CompanyType;
 use App\Http\Controllers\Controller;
 use App\Modules\CFO\Services\CfoService;
@@ -25,6 +27,8 @@ class CfoController extends Controller
         return response()->json([
             'data' => [
                 'company_type' => CompanyType::options(),
+                'bank_provider' => BankProvider::options(),
+                'capital_transfer_method' => CapitalTransferMethod::options(),
             ],
         ]);
     }

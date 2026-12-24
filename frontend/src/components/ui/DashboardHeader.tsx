@@ -72,6 +72,11 @@ const CFO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
     ],
   },
   {
+    code: 'MASTER_REKENING_PERUSAHAAN',
+    title: 'Master Rekening Perusahaan',
+    permission: 'menu.cfo.master_rekening_perusahaan',
+  },
+  {
     code: 'INPUT_OPERASIONAL',
     title: 'Kelola data operasional',
     children: [

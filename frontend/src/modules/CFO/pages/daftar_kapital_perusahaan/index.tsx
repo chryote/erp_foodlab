@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, Pencil, Trash2 } from 'lucide-react';
 import type { CapitalCompany } from '@/api/client';
 import {
   Badge,
@@ -14,6 +14,7 @@ import {
   type DataTableColumn,
 } from '@/components/ui';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
+import { CapitalCompanyTransferModal } from '@/modules/CFO/CapitalCompanyTransferModal';
 import {
   useCompanyCrudResource,
   useInfiniteStakeholdersQuery,
@@ -25,26 +26,18 @@ import { useDebouncedSearch } from '@/lib/useDebouncedValue';
 import { formatCapitalInput } from '@/lib/utils';
 
 type SortDirection = 'asc' | 'desc';
-type StakeholderSortKey =
-  | 'stakeholder_name'
-  | 'bank_name'
-  | 'bank_account_number'
-  | 'capital';
+type StakeholderSortKey = 'stakeholder_name' | 'capital';
 
 type StakeholderPendingAction =
   | {
       type: 'create';
       name: string;
-      bankName: string | null;
-      bankAccountNumber: string | null;
       capital: number;
     }
   | {
       type: 'update';
       id: number;
       name: string;
-      bankName: string | null;
-      bankAccountNumber: string | null;
       capital: number;
     }
   | { type: 'delete'; id: number; name: string };
@@ -70,11 +63,10 @@ export default function CfoViewModalPage() {
   } = useStakeholderCrudResource(false, selectedCompany);
 
   const [stakeholderName, setStakeholderName] = useState('');
-  const [stakeholderBankName, setStakeholderBankName] = useState('');
-  const [stakeholderBankAccountNumber, setStakeholderBankAccountNumber] =
-    useState('');
   const [stakeholderCapital, setStakeholderCapital] = useState('');
   const [editingStakeholder, setEditingStakeholder] =
+    useState<CapitalCompany | null>(null);
+  const [transferStakeholder, setTransferStakeholder] =
     useState<CapitalCompany | null>(null);
   const [stakeholderPendingAction, setStakeholderPendingAction] =
     useState<StakeholderPendingAction | null>(null);
@@ -150,8 +142,6 @@ export default function CfoViewModalPage() {
   const resetStakeholderForm = () => {
     setEditingStakeholder(null);
     setStakeholderName('');
-    setStakeholderBankName('');
-    setStakeholderBankAccountNumber('');
     setStakeholderCapital('');
     setIsFormModalOpen(false);
   };
@@ -163,8 +153,6 @@ export default function CfoViewModalPage() {
 
   const submitStakeholder = () => {
     const name = stakeholderName.trim();
-    const bankName = stakeholderBankName.trim() || null;
-    const bankAccountNumber = stakeholderBankAccountNumber.trim() || null;
     const normalizedCapital = stakeholderCapital
       .replace(/\./g, '')
       .replace(',', '.');
@@ -176,16 +164,12 @@ export default function CfoViewModalPage() {
         type: 'update',
         id: editingStakeholder.id,
         name,
-        bankName,
-        bankAccountNumber,
         capital,
       });
     } else {
       setStakeholderPendingAction({
         type: 'create',
         name,
-        bankName,
-        bankAccountNumber,
         capital,
       });
     }
@@ -203,18 +187,14 @@ export default function CfoViewModalPage() {
           await updateStakeholder(
             stakeholderPendingAction.id,
             stakeholderPendingAction.name,
-            stakeholderPendingAction.capital,
-            stakeholderPendingAction.bankAccountNumber,
-            stakeholderPendingAction.bankName
+            stakeholderPendingAction.capital
           )
         );
       } else {
         succeeded = Boolean(
           await createStakeholder(
             stakeholderPendingAction.name,
-            stakeholderPendingAction.capital,
-            stakeholderPendingAction.bankAccountNumber,
-            stakeholderPendingAction.bankName
+            stakeholderPendingAction.capital
           )
         );
       }
@@ -235,18 +215,6 @@ export default function CfoViewModalPage() {
         header: 'Nama Pemegang Saham',
         sortable: true,
         render: (row) => row.stakeholder_name,
-      },
-      {
-        key: 'bank_name',
-        header: 'Nama Bank',
-        sortable: true,
-        render: (row) => row.bank_name || '-',
-      },
-      {
-        key: 'bank_account_number',
-        header: 'Nomor Rekening',
-        sortable: true,
-        render: (row) => row.bank_account_number || '-',
       },
       {
         key: 'capital',
@@ -282,13 +250,21 @@ export default function CfoViewModalPage() {
             <Button
               variant="secondary"
               className="h-9 w-9 p-0"
+              aria-label={`Pembagian kapital ${row.stakeholder_name}`}
+              title={`Pembagian kapital ${row.stakeholder_name}`}
+              data-testid={`transfer-notes-row-${row.id}`}
+              onClick={() => setTransferStakeholder(row)}
+            >
+              <ArrowLeftRight className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="secondary"
+              className="h-9 w-9 p-0"
               aria-label={`Perbarui ${row.stakeholder_name}`}
               title={`Perbarui ${row.stakeholder_name}`}
               onClick={() => {
                 setEditingStakeholder(row);
                 setStakeholderName(row.stakeholder_name);
-                setStakeholderBankName(row.bank_name ?? '');
-                setStakeholderBankAccountNumber(row.bank_account_number ?? '');
                 setStakeholderCapital(
                   Number(row.capital).toLocaleString('id-ID', {
                     maximumFractionDigits: 2,
@@ -363,24 +339,6 @@ export default function CfoViewModalPage() {
           value={stakeholderName}
           placeholder="Contoh: Budi Santoso"
           onChange={(event) => setStakeholderName(event.target.value)}
-        />
-        <TextInput
-          id="stakeholder-bank-name"
-          label="Nama Bank"
-          value={stakeholderBankName}
-          maxLength={100}
-          placeholder="Contoh: BCA"
-          onChange={(event) => setStakeholderBankName(event.target.value)}
-        />
-        <TextInput
-          id="stakeholder-bank-account-number"
-          label="Nomor Rekening"
-          value={stakeholderBankAccountNumber}
-          maxLength={50}
-          placeholder="Contoh: 1234567890"
-          onChange={(event) =>
-            setStakeholderBankAccountNumber(event.target.value)
-          }
         />
         <TextInput
           id="stakeholder-capital"
@@ -492,7 +450,7 @@ export default function CfoViewModalPage() {
                     searchValue={stakeholderSearch}
                     onSearchChange={setStakeholderSearch}
                     searchLabel="Cari pemegang saham"
-                    searchPlaceholder="Cari nama, bank, nomor rekening, atau kapital..."
+                    searchPlaceholder="Cari nama atau kapital..."
                     searchTestId="pemegang-saham-table-search"
                     onSearchSubmit={submitStakeholderSearch}
                   />
@@ -538,12 +496,7 @@ export default function CfoViewModalPage() {
                     sortKey={stakeholderSort?.key ?? null}
                     sortDirection={stakeholderSort?.direction}
                     onSort={(key) => {
-                      if (
-                        key !== 'stakeholder_name' &&
-                        key !== 'bank_name' &&
-                        key !== 'bank_account_number' &&
-                        key !== 'capital'
-                      ) {
+                      if (key !== 'stakeholder_name' && key !== 'capital') {
                         return;
                       }
                       setStakeholderSort((current) =>
@@ -600,6 +553,12 @@ export default function CfoViewModalPage() {
           }
         }}
         onConfirm={confirmStakeholderAction}
+      />
+      <CapitalCompanyTransferModal
+        isOpen={transferStakeholder !== null}
+        stakeholder={transferStakeholder}
+        company={selectedCompany}
+        onClose={() => setTransferStakeholder(null)}
       />
     </div>
   );

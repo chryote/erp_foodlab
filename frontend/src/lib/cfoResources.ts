@@ -9,10 +9,15 @@ import {
 } from '@tanstack/react-query';
 import {
   type CapitalCompany,
+  type CapitalCompanyTransfer,
+  type CapitalCompanyTransferPayload,
+  type CapitalTransferMethod,
   type CfoEnums,
   type Company,
   type CompanyAsset,
   type CompanyAssetPayload,
+  type CompanyBankAccount,
+  type CompanyBankAccountPayload,
   type CompanyType,
   type ErpModuleCode,
   type ErpModuleOverview,
@@ -20,28 +25,36 @@ import {
   type ExpenseItem,
   type ExpenseType,
   createCapitalCompany,
+  createCapitalCompanyTransfer,
   createCompany,
   createCompanyAsset,
+  createCompanyBankAccount,
   createExpenseCategory,
   createExpenseItem,
   createExpenseType,
   deleteCapitalCompany,
+  deleteCapitalCompanyTransfer,
   deleteCompany,
   deleteCompanyAsset,
+  deleteCompanyBankAccount,
   deleteExpenseCategory,
   deleteExpenseItem,
   deleteExpenseType,
   fetchCapitalCompanies,
+  fetchCapitalCompanyTransfers,
   fetchCfoEnums,
   fetchCompanies,
   fetchCompanyAssets,
+  fetchCompanyBankAccounts,
   fetchErpModules,
   fetchExpenseCategories,
   fetchExpenseItems,
   fetchExpenseTypes,
   updateCapitalCompany,
+  updateCapitalCompanyTransfer,
   updateCompany,
   updateCompanyAsset,
+  updateCompanyBankAccount,
   updateExpenseCategory,
   updateExpenseItem,
   updateExpenseType,
@@ -55,6 +68,28 @@ export const DEFAULT_CFO_ENUMS: CfoEnums = {
     { value: 'Sarpras', nama: 'Sarpras' },
     { value: 'Bahan', nama: 'Bahan' },
   ],
+  bank_provider: [
+    { value: 'BCA', nama: 'BCA' },
+    { value: 'Mandiri', nama: 'Mandiri' },
+    { value: 'BNI', nama: 'BNI' },
+    { value: 'BRI', nama: 'BRI' },
+    { value: 'BSI', nama: 'BSI' },
+    { value: 'CIMB Niaga', nama: 'CIMB Niaga' },
+    { value: 'Permata', nama: 'Permata' },
+    { value: 'Danamon', nama: 'Danamon' },
+    { value: 'BTN', nama: 'BTN' },
+    { value: 'OCBC NISP', nama: 'OCBC NISP' },
+    { value: 'Bank Jago', nama: 'Bank Jago' },
+    { value: 'SeaBank', nama: 'SeaBank' },
+    { value: 'BJB', nama: 'BJB' },
+    { value: 'Bank Mega', nama: 'Bank Mega' },
+    { value: 'Panin', nama: 'Panin' },
+    { value: 'Lainnya', nama: 'Lainnya' },
+  ],
+  capital_transfer_method: [
+    { value: 'Transfer', nama: 'Transfer Bank' },
+    { value: 'Tunai', nama: 'Tunai' },
+  ],
 };
 
 export const cfoQueryKeys = {
@@ -62,6 +97,8 @@ export const cfoQueryKeys = {
   enums: ['cfo', 'enums'] as const,
   companies: ['cfo', 'companies'] as const,
   capitalCompanies: ['cfo', 'capital-companies'] as const,
+  companyBankAccounts: ['cfo', 'company-bank-accounts'] as const,
+  capitalCompanyTransfers: ['cfo', 'capital-company-transfers'] as const,
   expenseCategories: ['cfo', 'expense-categories'] as const,
   expenseTypes: ['cfo', 'expense-types'] as const,
   expenseItems: ['cfo', 'expense-items'] as const,
@@ -289,6 +326,35 @@ export function useInfiniteCompanyAssetsQuery(
     ],
     queryFn: ({ pageParam }) =>
       fetchCompanyAssets({
+        page: pageParam,
+        per_page: CFO_LIST_PAGE_SIZE,
+        company_id: companyId ?? undefined,
+        search: search.trim() || undefined,
+        sort,
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextListPage(lastPage, lastPageParam),
+    enabled,
+  });
+}
+
+export function useInfiniteCompanyBankAccountsQuery(
+  companyId: number | null,
+  search: string,
+  sort: string,
+  enabled = true
+) {
+  return useInfiniteQuery({
+    queryKey: [
+      ...cfoQueryKeys.companyBankAccounts,
+      'infinite',
+      companyId,
+      search,
+      sort,
+    ],
+    queryFn: ({ pageParam }) =>
+      fetchCompanyBankAccounts({
         page: pageParam,
         per_page: CFO_LIST_PAGE_SIZE,
         company_id: companyId ?? undefined,
@@ -1496,5 +1562,367 @@ export function useCompanyAssetCrudResource(
     createAsset: mutations.createAsset,
     updateAsset: mutations.updateAsset,
     removeAsset: mutations.removeAsset,
+  };
+}
+
+export interface CompanyBankAccountMutationInput {
+  companyId?: number;
+  bankProvider: string;
+  accountNumber: string;
+}
+
+export function useCompanyBankAccountMutationResource(company: Company | null) {
+  const queryClient = useQueryClient();
+  const [mutationError, setMutationError] = useState<string | null>(null);
+
+  const createMutation = useMutation({
+    mutationFn: async (payload: CompanyBankAccountPayload) => {
+      const res = await createCompanyBankAccount(payload);
+      return res.data;
+    },
+    onSuccess: (created) => {
+      queryClient.setQueryData<CompanyBankAccount[]>(
+        cfoQueryKeys.companyBankAccounts,
+        (prev = []) => [created, ...prev]
+      );
+      void queryClient.invalidateQueries({
+        queryKey: cfoQueryKeys.companyBankAccounts,
+      });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async (input: {
+      id: number;
+      payload: CompanyBankAccountPayload;
+    }) => {
+      const res = await updateCompanyBankAccount(input.id, input.payload);
+      return res.data;
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData<CompanyBankAccount[]>(
+        cfoQueryKeys.companyBankAccounts,
+        (prev = []) =>
+          prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+      void queryClient.invalidateQueries({
+        queryKey: cfoQueryKeys.companyBankAccounts,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: cfoQueryKeys.capitalCompanyTransfers,
+      });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await deleteCompanyBankAccount(id);
+      return id;
+    },
+    onSuccess: (deletedId) => {
+      queryClient.setQueryData<CompanyBankAccount[]>(
+        cfoQueryKeys.companyBankAccounts,
+        (prev = []) => prev.filter((item) => item.id !== deletedId)
+      );
+      void queryClient.invalidateQueries({
+        queryKey: cfoQueryKeys.companyBankAccounts,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: cfoQueryKeys.capitalCompanyTransfers,
+      });
+    },
+  });
+
+  const buildPayload = useCallback(
+    (input: CompanyBankAccountMutationInput): CompanyBankAccountPayload | null => {
+      const resolvedCompanyId = input.companyId ?? company?.id;
+      if (!resolvedCompanyId) {
+        return null;
+      }
+      return {
+        company_id: resolvedCompanyId,
+        bank_provider: input.bankProvider,
+        account_number: input.accountNumber,
+      };
+    },
+    [company]
+  );
+
+  const createBankAccount = useCallback(
+    async (input: CompanyBankAccountMutationInput) => {
+      const payload = buildPayload(input);
+      if (!payload) return null;
+      setMutationError(null);
+      try {
+        return await createMutation.mutateAsync(payload);
+      } catch (err) {
+        setMutationError(
+          getErrorMessage(err, 'Gagal menambahkan rekening perusahaan.')
+        );
+        return null;
+      }
+    },
+    [buildPayload, createMutation]
+  );
+
+  const updateBankAccount = useCallback(
+    async (id: number, input: CompanyBankAccountMutationInput) => {
+      const payload = buildPayload(input);
+      if (!payload) return null;
+      setMutationError(null);
+      try {
+        return await updateMutation.mutateAsync({ id, payload });
+      } catch (err) {
+        setMutationError(
+          getErrorMessage(err, 'Gagal memperbarui rekening perusahaan.')
+        );
+        return null;
+      }
+    },
+    [buildPayload, updateMutation]
+  );
+
+  const removeBankAccount = useCallback(
+    async (id: number) => {
+      setMutationError(null);
+      try {
+        await deleteMutation.mutateAsync(id);
+        return true;
+      } catch (err) {
+        setMutationError(
+          getErrorMessage(err, 'Gagal menghapus rekening perusahaan.')
+        );
+        return false;
+      }
+    },
+    [deleteMutation]
+  );
+
+  return {
+    mutationLoading:
+      createMutation.isPending ||
+      updateMutation.isPending ||
+      deleteMutation.isPending,
+    error: mutationError,
+    clearError: () => setMutationError(null),
+    createBankAccount,
+    updateBankAccount,
+    removeBankAccount,
+  };
+}
+
+export function useCompanyBankAccountCrudResource(
+  enabled: boolean,
+  company: Company | null
+) {
+  const enumsResource = useCfoEnumsResource(enabled);
+  const accountsQuery = useQuery<CompanyBankAccount[]>({
+    queryKey: cfoQueryKeys.companyBankAccounts,
+    queryFn: async () => {
+      const res = await fetchCompanyBankAccounts();
+      return res?.data ?? [];
+    },
+    enabled,
+  });
+  const mutations = useCompanyBankAccountMutationResource(company);
+  const allBankAccounts = accountsQuery.data ?? [];
+
+  const bankAccounts = useMemo<CompanyBankAccount[]>(() => {
+    if (!company) {
+      return allBankAccounts;
+    }
+    return allBankAccounts.filter(
+      (account) => Number(account.company_id) === company.id
+    );
+  }, [allBankAccounts, company]);
+
+  return {
+    enums: enumsResource.enums,
+    refetchEnums: enumsResource.refetch,
+    allBankAccounts,
+    bankAccounts,
+    loading: accountsQuery.isLoading || mutations.mutationLoading,
+    error:
+      mutations.error ??
+      getErrorMessage(
+        accountsQuery.error,
+        'Gagal memuat data rekening perusahaan.'
+      ),
+    clearError: mutations.clearError,
+    createBankAccount: mutations.createBankAccount,
+    updateBankAccount: mutations.updateBankAccount,
+    removeBankAccount: mutations.removeBankAccount,
+  };
+}
+
+export interface CapitalCompanyTransferMutationInput {
+  paymentMethod: CapitalTransferMethod;
+  companyBankAccountId?: number | null;
+  amount: number;
+  notes?: string | null;
+}
+
+export function useCapitalCompanyTransferCrudResource(
+  enabled: boolean,
+  stakeholder: CapitalCompany | null
+) {
+  const queryClient = useQueryClient();
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const stakeholderId = stakeholder?.id ?? null;
+
+  const transfersQuery = useQuery<CapitalCompanyTransfer[]>({
+    queryKey: [...cfoQueryKeys.capitalCompanyTransfers, stakeholderId],
+    queryFn: async () => {
+      if (!stakeholderId) {
+        return [];
+      }
+      const res = await fetchCapitalCompanyTransfers({
+        capital_company_id: stakeholderId,
+      });
+      return res?.data ?? [];
+    },
+    enabled: enabled && stakeholderId !== null,
+  });
+
+  const createMutation = useMutation({
+    mutationFn: async (payload: CapitalCompanyTransferPayload) => {
+      const res = await createCapitalCompanyTransfer(payload);
+      return res.data;
+    },
+    onSuccess: (created) => {
+      queryClient.setQueryData<CapitalCompanyTransfer[]>(
+        [...cfoQueryKeys.capitalCompanyTransfers, created.capital_company_id],
+        (prev = []) => [created, ...prev]
+      );
+      void queryClient.invalidateQueries({
+        queryKey: cfoQueryKeys.capitalCompanyTransfers,
+      });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async (input: {
+      id: number;
+      payload: CapitalCompanyTransferPayload;
+    }) => {
+      const res = await updateCapitalCompanyTransfer(input.id, input.payload);
+      return res.data;
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData<CapitalCompanyTransfer[]>(
+        [...cfoQueryKeys.capitalCompanyTransfers, updated.capital_company_id],
+        (prev = []) =>
+          prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+      void queryClient.invalidateQueries({
+        queryKey: cfoQueryKeys.capitalCompanyTransfers,
+      });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await deleteCapitalCompanyTransfer(id);
+      return id;
+    },
+    onSuccess: (deletedId) => {
+      if (stakeholderId !== null) {
+        queryClient.setQueryData<CapitalCompanyTransfer[]>(
+          [...cfoQueryKeys.capitalCompanyTransfers, stakeholderId],
+          (prev = []) => prev.filter((item) => item.id !== deletedId)
+        );
+      }
+      void queryClient.invalidateQueries({
+        queryKey: cfoQueryKeys.capitalCompanyTransfers,
+      });
+    },
+  });
+
+  const createTransfer = useCallback(
+    async (input: CapitalCompanyTransferMutationInput) => {
+      if (!stakeholderId) return null;
+      setMutationError(null);
+      try {
+        return await createMutation.mutateAsync({
+          capital_company_id: stakeholderId,
+          payment_method: input.paymentMethod,
+          company_bank_account_id:
+            input.paymentMethod === 'Transfer'
+              ? (input.companyBankAccountId ?? null)
+              : null,
+          amount: input.amount,
+          notes: input.notes?.trim() || null,
+        });
+      } catch (err) {
+        setMutationError(
+          getErrorMessage(err, 'Gagal menambahkan catatan pembagian kapital.')
+        );
+        return null;
+      }
+    },
+    [createMutation, stakeholderId]
+  );
+
+  const updateTransfer = useCallback(
+    async (id: number, input: CapitalCompanyTransferMutationInput) => {
+      if (!stakeholderId) return null;
+      setMutationError(null);
+      try {
+        return await updateMutation.mutateAsync({
+          id,
+          payload: {
+            capital_company_id: stakeholderId,
+            payment_method: input.paymentMethod,
+            company_bank_account_id:
+              input.paymentMethod === 'Transfer'
+                ? (input.companyBankAccountId ?? null)
+                : null,
+            amount: input.amount,
+            notes: input.notes?.trim() || null,
+          },
+        });
+      } catch (err) {
+        setMutationError(
+          getErrorMessage(err, 'Gagal memperbarui catatan pembagian kapital.')
+        );
+        return null;
+      }
+    },
+    [stakeholderId, updateMutation]
+  );
+
+  const removeTransfer = useCallback(
+    async (id: number) => {
+      setMutationError(null);
+      try {
+        await deleteMutation.mutateAsync(id);
+        return true;
+      } catch (err) {
+        setMutationError(
+          getErrorMessage(err, 'Gagal menghapus catatan pembagian kapital.')
+        );
+        return false;
+      }
+    },
+    [deleteMutation]
+  );
+
+  return {
+    transfers: transfersQuery.data ?? [],
+    loading:
+      transfersQuery.isLoading ||
+      createMutation.isPending ||
+      updateMutation.isPending ||
+      deleteMutation.isPending,
+    error:
+      mutationError ??
+      getErrorMessage(
+        transfersQuery.error,
+        'Gagal memuat catatan pembagian kapital.'
+      ),
+    clearError: () => setMutationError(null),
+    createTransfer,
+    updateTransfer,
+    removeTransfer,
   };
 }
