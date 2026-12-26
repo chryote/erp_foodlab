@@ -22,6 +22,7 @@ return [
         'Accept',
         'Authorization',
         'Content-Type',
+        'Idempotency-Key',
         'Origin',
         'X-Active-Company-Id',
         'X-Requested-With',

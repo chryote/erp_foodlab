@@ -9,6 +9,7 @@ use App\Models\PaymentPacketItem;
 use App\Modules\CMO\Services\CmoService;
 use App\Modules\CMO\Services\PaymentPacketItemService;
 use App\Modules\CMO\Services\PaymentPacketService;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +29,7 @@ class SyncPaymentPacketItemsAction
                 ->findOrFail($paymentPacket->getKey());
 
             $packetOwnerId = (int) $lockedPacket->company_owner_id;
+            CompanyAccessGuard::assertCanAccess($packetOwnerId);
 
             $itemIds = array_values(array_unique(array_column($rows, 'item_id')));
             if ($itemIds !== []) {

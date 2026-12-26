@@ -3,6 +3,7 @@
 namespace App\Modules\CPO\Services;
 
 use App\Models\Packet;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
@@ -35,17 +36,24 @@ class PacketService
     {
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
-        $ownerId = CompanyOwnerScope::applyListFilter($query->getEloquentBuilder(), $request);
+        $ownerId = CompanyOwnerScope::applyListFilter($query->getEloquentBuilder(), $request, allowNull: true);
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(
+            /** @var Collection<int, Packet> $cached */
+            $cached = Cache::remember(
                 CompanyOwnerScope::listCacheKey(self::CACHE_KEY_LIST, $ownerId),
                 60,
                 fn () => $query->get()
+            );
+
+            return CompanyAccessGuard::filterCollection(
+                $cached,
+                static fn (Packet $packet): ?int => $packet->company_owner_id !== null ? (int) $packet->company_owner_id : null,
+                allowNull: true
             );
         }
 
@@ -85,6 +93,7 @@ class PacketService
         }
 
         $oldOwnerId = $packet->company_owner_id !== null ? (int) $packet->company_owner_id : null;
+        CompanyAccessGuard::assertCanAccess($oldOwnerId, allowNull: true);
 
         $updated = DB::transaction(function () use ($packet, $attributes): Packet {
             $locked = Packet::query()->lockForUpdate()->findOrFail($packet->getKey());
@@ -114,6 +123,11 @@ class PacketService
 
     public function deletePacket(Packet $packet): void
     {
+        CompanyAccessGuard::assertCanAccess(
+            $packet->company_owner_id !== null ? (int) $packet->company_owner_id : null,
+            allowNull: true
+        );
+
         $ownerId = DB::transaction(function () use ($packet): ?int {
             $locked = Packet::query()->lockForUpdate()->findOrFail($packet->getKey());
 

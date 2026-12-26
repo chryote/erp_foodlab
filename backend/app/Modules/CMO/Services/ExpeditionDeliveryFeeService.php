@@ -8,6 +8,7 @@ use App\Models\KabupatenKota;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketItem;
 use App\Models\Provinsi;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
@@ -49,6 +50,8 @@ class ExpeditionDeliveryFeeService
             });
         } elseif ($request->boolean('active_company')) {
             $query->getEloquentBuilder()->whereRaw('1 = 0');
+        } else {
+            CompanyAccessGuard::scopeQuery($query->getEloquentBuilder(), 'expedition.company_owner_id', allowNull: true);
         }
 
         if (IndexQuery::isPaginated($request)) {
@@ -56,10 +59,19 @@ class ExpeditionDeliveryFeeService
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(
+            /** @var Collection<int, ExpeditionDeliveryFee> $cached */
+            $cached = Cache::remember(
                 CompanyOwnerScope::listCacheKey(self::CACHE_KEY_LIST, $activeCompanyId),
                 60,
                 fn () => $query->get()
+            );
+
+            return CompanyAccessGuard::filterCollection(
+                $cached,
+                static fn (ExpeditionDeliveryFee $fee): ?int => $fee->expedition?->company_owner_id !== null
+                    ? (int) $fee->expedition->company_owner_id
+                    : null,
+                allowNull: true
             );
         }
 
@@ -113,6 +125,7 @@ class ExpeditionDeliveryFeeService
                 $locked = ExpeditionDeliveryFee::query()->lockForUpdate()->findOrFail($deliveryFee->getKey());
                 $oldExpedition = Expedition::query()->withTrashed()->find($locked->expedition_id);
                 $oldOwnerId = $oldExpedition?->company_owner_id !== null ? (int) $oldExpedition->company_owner_id : null;
+                CompanyAccessGuard::assertCanAccess($oldOwnerId, allowNull: true);
 
                 $targetExpeditionId = (int) ($attributes['expedition_id'] ?? $locked->expedition_id);
                 $targetProvinsiId = (int) ($attributes['provinsi_id'] ?? $locked->provinsi_id);
@@ -163,6 +176,7 @@ class ExpeditionDeliveryFeeService
             $locked = ExpeditionDeliveryFee::query()->lockForUpdate()->findOrFail($deliveryFee->getKey());
             $expedition = Expedition::query()->withTrashed()->find($locked->expedition_id);
             $ownerId = $expedition?->company_owner_id !== null ? (int) $expedition->company_owner_id : null;
+            CompanyAccessGuard::assertCanAccess($ownerId, allowNull: true);
 
             $locked->delete();
 
@@ -310,10 +324,18 @@ class ExpeditionDeliveryFeeService
     ): array {
         $normalizedWeight = max(0.0, round($weight, 2));
         $effectiveOwnerId = $companyOwnerId ?? active_company_id();
+        if ($effectiveOwnerId !== null) {
+            CompanyAccessGuard::assertCanAccess($effectiveOwnerId, allowNull: true);
+        }
 
-        $expeditions = Expedition::query()
+        $expeditionsQuery = Expedition::query()
             ->whereNull('deleted_at')
-            ->when($effectiveOwnerId !== null, fn (Builder $q) => $q->where('company_owner_id', $effectiveOwnerId))
+            ->when($effectiveOwnerId !== null, fn (Builder $q) => $q->where('company_owner_id', $effectiveOwnerId));
+        if ($effectiveOwnerId === null) {
+            CompanyAccessGuard::scopeQuery($expeditionsQuery, 'company_owner_id', allowNull: true);
+        }
+
+        $expeditions = $expeditionsQuery
             ->orderBy('name')
             ->orderBy('id')
             ->get(['id', 'company_owner_id', 'name', 'delivery_fee']);
@@ -565,6 +587,11 @@ class ExpeditionDeliveryFeeService
                 'expedition_id' => ['The selected expedition is invalid or has been deleted.'],
             ]);
         }
+
+        CompanyAccessGuard::assertCanAccess(
+            $expedition->company_owner_id !== null ? (int) $expedition->company_owner_id : null,
+            allowNull: true
+        );
 
         $provinsiExists = Provinsi::query()
             ->whereNull('deleted_at')

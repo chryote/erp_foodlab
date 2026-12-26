@@ -12,6 +12,7 @@ use App\Modules\CMO\Requests\SavePaymentPacketRequest;
 use App\Modules\CMO\Requests\SyncPaymentPacketItemsRequest;
 use App\Modules\CMO\Services\ExpeditionDeliveryFeeService;
 use App\Modules\CMO\Services\PaymentPacketService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -53,6 +54,8 @@ class PaymentPacketController extends Controller implements HasMiddleware
 
     public function show(PaymentPacket $paymentPacket): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess((int) $paymentPacket->company_owner_id);
+
         $loaded = $paymentPacket->load([
             'companyOwner',
             'defaultPackage.company',
@@ -83,6 +86,8 @@ class PaymentPacketController extends Controller implements HasMiddleware
 
     public function syncItems(SyncPaymentPacketItemsRequest $request, PaymentPacket $paymentPacket): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess((int) $paymentPacket->company_owner_id);
+
         $updated = $this->paymentPacketService->syncItems($paymentPacket, $request->payload());
 
         return (new PaymentPacketResource($updated))->response();
@@ -90,6 +95,8 @@ class PaymentPacketController extends Controller implements HasMiddleware
 
     public function generateInvoice(Request $request, PaymentPacket $paymentPacket): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess((int) $paymentPacket->company_owner_id);
+
         $validated = $request->validate([
             'bank' => ['sometimes', 'nullable', 'string', 'max:50'],
             'va_number' => ['sometimes', 'nullable', 'string', 'max:100'],

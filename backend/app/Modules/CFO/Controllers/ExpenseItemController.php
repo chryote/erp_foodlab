@@ -9,6 +9,7 @@ use App\Http\Resources\ExpenseItemResource;
 use App\Models\ExpenseItem;
 use App\Modules\CFO\Requests\SaveExpenseItemRequest;
 use App\Modules\CFO\Services\ExpenseItemService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -56,6 +57,8 @@ class ExpenseItemController extends Controller implements HasMiddleware
 
     public function show(ExpenseItem $expenseItem): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess((int) $expenseItem->company_id);
+
         return (new ExpenseItemResource(
             $expenseItem->load(['expenseCategory', 'expenseType', 'company'])
         ))->response();

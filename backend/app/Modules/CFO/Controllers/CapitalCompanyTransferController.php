@@ -9,6 +9,7 @@ use App\Http\Resources\CapitalCompanyTransferResource;
 use App\Models\CapitalCompanyTransfer;
 use App\Modules\CFO\Requests\SaveCapitalCompanyTransferRequest;
 use App\Modules\CFO\Services\CapitalCompanyTransferService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -56,6 +57,13 @@ class CapitalCompanyTransferController extends Controller implements HasMiddlewa
 
     public function show(CapitalCompanyTransfer $capitalCompanyTransfer): JsonResponse
     {
+        $capitalCompanyTransfer->loadMissing('capitalCompany');
+        CompanyAccessGuard::assertCanAccess(
+            $capitalCompanyTransfer->capitalCompany?->company_id !== null
+                ? (int) $capitalCompanyTransfer->capitalCompany->company_id
+                : null
+        );
+
         return (new CapitalCompanyTransferResource(
             $capitalCompanyTransfer->load(['capitalCompany', 'companyBankAccount'])
         ))->response();

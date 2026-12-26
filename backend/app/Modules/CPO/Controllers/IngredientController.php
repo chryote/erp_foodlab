@@ -9,6 +9,7 @@ use App\Http\Resources\IngredientResource;
 use App\Models\Ingredient;
 use App\Modules\CPO\Requests\SaveIngredientRequest;
 use App\Modules\CPO\Services\IngredientService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -60,6 +61,11 @@ class IngredientController extends Controller implements HasMiddleware
 
     public function show(Ingredient $ingredient): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess(
+            $ingredient->company_owner_id !== null ? (int) $ingredient->company_owner_id : null,
+            allowNull: true
+        );
+
         return (new IngredientResource(
             $ingredient->load(['defaultPackage', 'item'])
         ))->response();

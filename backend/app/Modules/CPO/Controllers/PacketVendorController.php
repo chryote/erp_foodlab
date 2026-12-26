@@ -9,6 +9,7 @@ use App\Http\Resources\PacketVendorResource;
 use App\Models\PacketVendor;
 use App\Modules\CPO\Requests\SavePacketVendorRequest;
 use App\Modules\CPO\Services\PacketVendorService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -66,6 +67,11 @@ class PacketVendorController extends Controller implements HasMiddleware
 
     public function show(PacketVendor $packetVendor): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess(
+            $packetVendor->company_owner_id !== null ? (int) $packetVendor->company_owner_id : null,
+            allowNull: true
+        );
+
         return (new PacketVendorResource($packetVendor))->response();
     }
 

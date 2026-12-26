@@ -5,6 +5,7 @@ namespace App\Modules\CFO\Services;
 use App\Enums\BankProvider;
 use App\Models\Company;
 use App\Models\CompanyBankAccount;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
 use App\Support\WriteGuard;
@@ -35,13 +36,17 @@ class CompanyBankAccountService
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
         IndexQuery::applyActiveCompanyFilter($query->getEloquentBuilder(), $request);
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder());
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, CompanyBankAccount> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (CompanyBankAccount $acc): int => (int) $acc->company_id);
         }
 
         return $query->get();
@@ -49,6 +54,8 @@ class CompanyBankAccountService
 
     public function createCompanyBankAccount(array $attributes): CompanyBankAccount
     {
+        CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+
         $attributes['bank_provider'] = InputNormalizer::text((string) $attributes['bank_provider']) ?? '';
         $attributes['account_number'] = InputNormalizer::text((string) $attributes['account_number']) ?? '';
 
@@ -78,6 +85,11 @@ class CompanyBankAccountService
 
     public function updateCompanyBankAccount(CompanyBankAccount $companyBankAccount, array $attributes): CompanyBankAccount
     {
+        CompanyAccessGuard::assertCanAccess((int) $companyBankAccount->company_id);
+        if (array_key_exists('company_id', $attributes) && $attributes['company_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+        }
+
         if (array_key_exists('bank_provider', $attributes)) {
             $attributes['bank_provider'] = InputNormalizer::text((string) $attributes['bank_provider']) ?? '';
         }
@@ -131,6 +143,8 @@ class CompanyBankAccountService
 
     public function deleteCompanyBankAccount(CompanyBankAccount $companyBankAccount): void
     {
+        CompanyAccessGuard::assertCanAccess((int) $companyBankAccount->company_id);
+
         DB::transaction(function () use ($companyBankAccount): void {
             $locked = CompanyBankAccount::query()->lockForUpdate()->findOrFail($companyBankAccount->getKey());
 

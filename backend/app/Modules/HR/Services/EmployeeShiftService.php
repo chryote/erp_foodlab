@@ -4,6 +4,7 @@ namespace App\Modules\HR\Services;
 
 use App\Models\Company;
 use App\Models\EmployeeShift;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use App\Support\WriteGuard;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -31,13 +32,17 @@ class EmployeeShiftService
     public function list(Request $request): LengthAwarePaginator|Collection
     {
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder());
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, EmployeeShift> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (EmployeeShift $shift): int => (int) $shift->company_id);
         }
 
         return $query->get();
@@ -48,6 +53,8 @@ class EmployeeShiftService
      */
     public function createEmployeeShift(array $attributes): EmployeeShift
     {
+        CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+
         $employeeShift = DB::transaction(function () use ($attributes): EmployeeShift {
             $this->assertWriteConstraints(
                 (int) $attributes['company_id'],
@@ -67,6 +74,11 @@ class EmployeeShiftService
      */
     public function updateEmployeeShift(EmployeeShift $employeeShift, array $attributes): EmployeeShift
     {
+        CompanyAccessGuard::assertCanAccess((int) $employeeShift->company_id);
+        if (array_key_exists('company_id', $attributes) && $attributes['company_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+        }
+
         $updated = DB::transaction(function () use ($employeeShift, $attributes): EmployeeShift {
             $locked = EmployeeShift::query()->lockForUpdate()->findOrFail($employeeShift->getKey());
             $targetCompanyId = (int) ($attributes['company_id'] ?? $locked->company_id);
@@ -112,6 +124,8 @@ class EmployeeShiftService
 
     public function deleteEmployeeShift(EmployeeShift $employeeShift): void
     {
+        CompanyAccessGuard::assertCanAccess((int) $employeeShift->company_id);
+
         DB::transaction(function () use ($employeeShift): void {
             $locked = EmployeeShift::query()->lockForUpdate()->findOrFail($employeeShift->getKey());
 

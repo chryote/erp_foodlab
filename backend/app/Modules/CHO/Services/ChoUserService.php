@@ -140,6 +140,10 @@ class ChoUserService
             throw new AuthorizationException('Hanya role superadmin yang dapat mengubah kata sandi pengguna.');
         }
 
+        if (! $actorIsSuperAdmin && array_key_exists('roles', $attributes) && (int) $user->getKey() === (int) $actor->getKey()) {
+            throw new AuthorizationException('Anda tidak dapat mengubah role akun Anda sendiri.');
+        }
+
         $syncedCapitalCompanies = false;
 
         $updated = DB::transaction(function () use ($user, $attributes, $hasPassword, $actorIsSuperAdmin, &$syncedCapitalCompanies): User {

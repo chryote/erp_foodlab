@@ -10,6 +10,7 @@ use App\Models\DefaultPackage;
 use App\Models\ExpeditionDeliveryFee;
 use App\Modules\CMO\Requests\SaveExpeditionDeliveryFeeRequest;
 use App\Modules\CMO\Services\ExpeditionDeliveryFeeService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -100,6 +101,14 @@ class ExpeditionDeliveryFeeController extends Controller implements HasMiddlewar
 
     public function show(ExpeditionDeliveryFee $expeditionDeliveryFee): JsonResponse
     {
+        $expeditionDeliveryFee->loadMissing('expedition');
+        CompanyAccessGuard::assertCanAccess(
+            $expeditionDeliveryFee->expedition?->company_owner_id !== null
+                ? (int) $expeditionDeliveryFee->expedition->company_owner_id
+                : null,
+            allowNull: true
+        );
+
         return (new ExpeditionDeliveryFeeResource(
             $expeditionDeliveryFee->load(['expedition', 'provinsi', 'kabupatenKota'])
         ))->response();

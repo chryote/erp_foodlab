@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\PayrollRun;
 use App\Modules\CHO\Requests\SavePayrollRunRequest;
 use App\Support\ActiveCompany;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
 use App\Support\WriteGuard;
@@ -54,13 +55,17 @@ class PayrollRunService
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
         IndexQuery::applyActiveCompanyFilter($query->getEloquentBuilder(), $request);
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder());
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, PayrollRun> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (PayrollRun $run): int => (int) $run->company_id);
         }
 
         return $query->get();
@@ -71,6 +76,7 @@ class PayrollRunService
      */
     public function createPayrollRun(array $attributes): PayrollRun
     {
+        CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
         $attributes = $this->sanitizeAttributes($attributes);
 
         $payrollRun = DB::transaction(function () use ($attributes): PayrollRun {
@@ -111,6 +117,10 @@ class PayrollRunService
      */
     public function updatePayrollRun(PayrollRun $payrollRun, array $attributes): PayrollRun
     {
+        CompanyAccessGuard::assertCanAccess((int) $payrollRun->company_id);
+        if (array_key_exists('company_id', $attributes) && $attributes['company_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+        }
         $attributes = $this->sanitizeAttributes($attributes);
 
         $updated = DB::transaction(function () use ($payrollRun, $attributes): PayrollRun {
@@ -171,6 +181,7 @@ class PayrollRunService
     public function deletePayrollRun(PayrollRun $payrollRun): void
     {
         $companyId = (int) $payrollRun->company_id;
+        CompanyAccessGuard::assertCanAccess($companyId);
 
         DB::transaction(function () use ($payrollRun): void {
             $locked = PayrollRun::query()->lockForUpdate()->findOrFail($payrollRun->getKey());

@@ -32,7 +32,7 @@ function actingAsErpUser(): User
 /**
  * @param  list<string>  $permissions
  */
-function actingAsErpUserWithRole(string $roleName, array $permissions = []): User
+function actingAsErpUserWithRole(string $roleName, array $permissions = [], array $companyIds = []): User
 {
     $user = User::factory()->create();
     $role = Role::findOrCreate($roleName, 'web');
@@ -42,6 +42,20 @@ function actingAsErpUserWithRole(string $roleName, array $permissions = []): Use
         $permissionModels[] = Permission::findOrCreate($permissionName, 'web');
     }
     $role->syncPermissions($permissionModels);
+
+    if ($companyIds !== [] && Schema::hasTable('role_has_companies')) {
+        \Illuminate\Support\Facades\DB::table('role_has_companies')->where('role_id', $role->getKey())->delete();
+        \Illuminate\Support\Facades\DB::table('role_has_companies')->insert(
+            array_map(
+                static fn (int $companyId): array => [
+                    'role_id' => (int) $role->getKey(),
+                    'company_id' => $companyId,
+                ],
+                array_values(array_unique(array_map('intval', $companyIds)))
+            )
+        );
+        \App\Support\UserAuthzCache::bumpVersion();
+    }
 
     $user->assignRole($role);
     Sanctum::actingAs($user);

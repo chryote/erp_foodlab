@@ -81,6 +81,7 @@ export const PayrollDetailModal: React.FC<PayrollDetailModalProps> = ({
       window.print();
       return;
     }
+    printWindow.opener = null;
 
     const titleText = `Slip Gaji - ${employee.name} (${periodLabel})`;
     printWindow.document.open();
@@ -115,11 +116,11 @@ export const PayrollDetailModal: React.FC<PayrollDetailModalProps> = ({
     }
   </style>
 </head>
-<body>
-  ${contentEl.innerHTML}
-</body>
+<body></body>
 </html>`);
     printWindow.document.close();
+    const importedContent = printWindow.document.importNode(contentEl, true);
+    printWindow.document.body.appendChild(importedContent);
     printWindow.document.title = titleText;
     printWindow.focus();
     printWindow.print();

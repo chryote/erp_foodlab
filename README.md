@@ -276,6 +276,38 @@ docker compose --profile benchmark run --rm k6 run /scripts/stress.test.js
 2. Navigate to **Dashboards -> ERP FoodLab -> ERP FoodLab - API & Redis Overview**.
 3. Run a k6 load test (`npm run k6:load`) to observe live request rates (`erp_foodlab_http_requests_total`), route latency, Redis memory usage (`redis_memory_used_bytes`), and sample status breakdown (`erp_foodlab_samples_total`).
 
+### Production Database Snapshot & Local Import
+
+Use `db:snapshot-prod` to dump the deployed Coolify production MySQL database over SSH into `backend/storage/app/snapshots/` (`.sql.gz` by default) and `db:snapshot-import` to load it into your local Docker MySQL database:
+
+1. **Capture on your Windows host** *(where your SSH key is configured)*:
+
+```powershell
+cd backend
+php artisan db:snapshot-prod --ssh-host=root@<IP_ADDRESS> --compose-project=xwizeyhsbjlivtfrmnvrkt2j
+```
+
+2. **Import into your local Docker MySQL container** *(from the repo root)*:
+
+```powershell
+docker compose exec app php artisan db:snapshot-import
+```
+
+3. *(Optional)* Refresh Laravel caches and Meilisearch indexes after importing:
+
+```powershell
+docker compose exec app php artisan optimize:clear
+docker compose exec app php artisan scout:bootstrap --force-import
+```
+
+**Notes & useful flags:**
+- Set `PROD_SSH_HOST` and `PROD_DOCKER_COMPOSE_PROJECT` in `backend/.env` (see [backend/.env.example](backend/.env.example)) to omit those flags on future runs.
+- Use `--keep=5` to prune older snapshots, `--exclude-table=sessions --exclude-table=jobs` to skip ephemeral tables, or `--no-gzip` for plain `.sql`.
+- To check the Coolify container name / `--compose-project` label on the VPS from PowerShell:
+  ```powershell
+  'docker ps --format ''table {{.Names}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.service"}}\t{{.Status}}''' | ssh root@<IP_ADDRESS> sh
+  ```
+
 ## REST API Routes
 
 ### REST API Endpoints (`backend/routes/api.php`)

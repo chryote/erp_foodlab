@@ -9,6 +9,7 @@ use App\Http\Resources\CompanyBankAccountResource;
 use App\Models\CompanyBankAccount;
 use App\Modules\CFO\Requests\SaveCompanyBankAccountRequest;
 use App\Modules\CFO\Services\CompanyBankAccountService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -60,6 +61,8 @@ class CompanyBankAccountController extends Controller implements HasMiddleware
 
     public function show(CompanyBankAccount $companyBankAccount): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess((int) $companyBankAccount->company_id);
+
         return (new CompanyBankAccountResource($companyBankAccount->load('company')))->response();
     }
 

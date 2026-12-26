@@ -3,6 +3,7 @@
 namespace App\Modules\CPO\Services;
 
 use App\Models\PacketCategory;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
@@ -37,17 +38,24 @@ class PacketCategoryService
     {
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
-        $ownerId = CompanyOwnerScope::applyListFilter($query->getEloquentBuilder(), $request);
+        $ownerId = CompanyOwnerScope::applyListFilter($query->getEloquentBuilder(), $request, allowNull: true);
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(
+            /** @var Collection<int, PacketCategory> $cached */
+            $cached = Cache::remember(
                 CompanyOwnerScope::listCacheKey(self::CACHE_KEY_LIST, $ownerId),
                 60,
                 fn () => $query->get()
+            );
+
+            return CompanyAccessGuard::filterCollection(
+                $cached,
+                static fn (PacketCategory $cat): ?int => $cat->company_owner_id !== null ? (int) $cat->company_owner_id : null,
+                allowNull: true
             );
         }
 
@@ -87,6 +95,7 @@ class PacketCategoryService
         }
 
         $oldOwnerId = $packetCategory->company_owner_id !== null ? (int) $packetCategory->company_owner_id : null;
+        CompanyAccessGuard::assertCanAccess($oldOwnerId, allowNull: true);
 
         $updated = DB::transaction(function () use ($packetCategory, $attributes): PacketCategory {
             $locked = PacketCategory::query()->lockForUpdate()->findOrFail($packetCategory->getKey());
@@ -116,6 +125,11 @@ class PacketCategoryService
 
     public function deletePacketCategory(PacketCategory $packetCategory): void
     {
+        CompanyAccessGuard::assertCanAccess(
+            $packetCategory->company_owner_id !== null ? (int) $packetCategory->company_owner_id : null,
+            allowNull: true
+        );
+
         $ownerId = DB::transaction(function () use ($packetCategory): ?int {
             $locked = PacketCategory::query()->lockForUpdate()->findOrFail($packetCategory->getKey());
 

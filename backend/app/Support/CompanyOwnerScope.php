@@ -61,12 +61,12 @@ final class CompanyOwnerScope
         return null;
     }
 
-    public static function applyListFilter(Builder $query, Request $request): ?int
+    public static function applyListFilter(Builder $query, Request $request, bool $allowNull = false): ?int
     {
         $activeCompanyId = active_company_id();
+        $column = $query->getModel()->getTable().'.company_owner_id';
 
         if ($activeCompanyId !== null) {
-            $column = $query->getModel()->getTable().'.company_owner_id';
             $query->where($column, $activeCompanyId);
 
             return $activeCompanyId;
@@ -74,7 +74,11 @@ final class CompanyOwnerScope
 
         if ($request->boolean('active_company')) {
             $query->whereRaw('1 = 0');
+
+            return null;
         }
+
+        CompanyAccessGuard::scopeQuery($query, $column, allowNull: $allowNull);
 
         return null;
     }
@@ -98,8 +102,10 @@ final class CompanyOwnerScope
         }
     }
 
-    public static function assertActiveOwner(?int $companyOwnerId, bool $sharedLock = true): void
+    public static function assertActiveOwner(?int $companyOwnerId, bool $sharedLock = true, bool $allowNull = true): void
     {
+        CompanyAccessGuard::assertCanAccess($companyOwnerId, allowNull: $allowNull);
+
         if ($companyOwnerId === null) {
             return;
         }

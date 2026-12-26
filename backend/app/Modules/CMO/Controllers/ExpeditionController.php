@@ -9,6 +9,7 @@ use App\Http\Resources\ExpeditionResource;
 use App\Models\Expedition;
 use App\Modules\CMO\Requests\SaveExpeditionRequest;
 use App\Modules\CMO\Services\ExpeditionService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -56,6 +57,11 @@ class ExpeditionController extends Controller implements HasMiddleware
 
     public function show(Expedition $expedition): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess(
+            $expedition->company_owner_id !== null ? (int) $expedition->company_owner_id : null,
+            allowNull: true
+        );
+
         return (new ExpeditionResource(
             $expedition->load(['companyOwner'])
         ))->response();

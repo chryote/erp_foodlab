@@ -9,6 +9,7 @@ use App\Http\Resources\ItemResource;
 use App\Models\Item;
 use App\Modules\CPO\Requests\SaveItemRequest;
 use App\Modules\CPO\Services\ItemService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -61,6 +62,13 @@ class ItemController extends Controller implements HasMiddleware
 
     public function show(Item $item): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess(
+            $item->company_owner_id !== null
+                ? (int) $item->company_owner_id
+                : ($item->company_id !== null ? (int) $item->company_id : null),
+            allowNull: true
+        );
+
         return (new ItemResource($item->load(['company', 'packetVendor'])))->response();
     }
 

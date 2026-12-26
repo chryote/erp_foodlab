@@ -7,9 +7,11 @@ use App\Enums\GolonganDarah;
 use App\Enums\JenisDokumen;
 use App\Enums\JenisKelamin;
 use App\Models\Employee;
+use App\Modules\CMO\Requests\SavePaymentPacketContractDocumentRequest;
 use App\Support\InputNormalizer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class SaveEmployeeRequest extends FormRequest
 {
@@ -219,6 +221,43 @@ class SaveEmployeeRequest extends FormRequest
             'birth_date.date_format' => 'Tanggal Lahir harus berformat YYYY-MM-DD.',
             'birth_date.before' => 'Tanggal Lahir harus sebelum hari ini.',
             'documents.*.document_type.distinct' => 'Jenis Dokumen tidak boleh duplikat.',
+        ];
+    }
+
+    /**
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if (
+                    $this->filled('photo_url')
+                    && ! $validator->errors()->has('photo_url')
+                    && ! SavePaymentPacketContractDocumentRequest::isValidFileUrlOrPath((string) $this->input('photo_url'))
+                ) {
+                    $validator->errors()->add('photo_url', 'URL atau path foto karyawan tidak valid.');
+                }
+
+                $documents = $this->input('documents');
+                if (is_array($documents)) {
+                    foreach ($documents as $index => $document) {
+                        if (! is_array($document) || ! isset($document['file_url']) || ! is_string($document['file_url'])) {
+                            continue;
+                        }
+                        if (
+                            $document['file_url'] !== ''
+                            && ! $validator->errors()->has("documents.{$index}.file_url")
+                            && ! SavePaymentPacketContractDocumentRequest::isValidFileUrlOrPath($document['file_url'])
+                        ) {
+                            $validator->errors()->add(
+                                "documents.{$index}.file_url",
+                                'URL atau path file dokumen tidak valid.'
+                            );
+                        }
+                    }
+                }
+            },
         ];
     }
 

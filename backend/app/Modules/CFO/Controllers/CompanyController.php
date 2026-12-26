@@ -59,13 +59,15 @@ class CompanyController extends Controller implements HasMiddleware
 
     public function update(SaveCompanyRequest $request, Company $company): JsonResponse
     {
+        $this->companyService->assertCompanyAccessible($request->user(), $company);
         $updated = $this->companyService->updateCompany($company, $request->payload());
 
         return (new CompanyResource($updated))->response();
     }
 
-    public function destroy(Company $company): JsonResponse
+    public function destroy(Request $request, Company $company): JsonResponse
     {
+        $this->companyService->assertCompanyAccessible($request->user(), $company);
         $this->companyService->deleteCompany($company);
 
         return response()->json([

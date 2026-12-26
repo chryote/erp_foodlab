@@ -8,6 +8,7 @@ use App\Models\PaymentPacketContractDocument;
 use App\Modules\CMO\Actions\SignPaymentPacketContractAction;
 use App\Modules\CMO\Actions\SyncMitraFromPaymentPacketAction;
 use App\Modules\CMO\Support\PacketDocumentCodeGenerator;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
@@ -51,6 +52,8 @@ class PaymentPacketContractService
             });
         } elseif ($request->boolean('active_company')) {
             $query->getEloquentBuilder()->whereRaw('1 = 0');
+        } else {
+            CompanyAccessGuard::scopeQuery($query->getEloquentBuilder(), 'paymentPacket.company_owner_id');
         }
 
         if (IndexQuery::isPaginated($request)) {
@@ -58,10 +61,18 @@ class PaymentPacketContractService
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(
+            /** @var Collection<int, PaymentPacketContract> $cached */
+            $cached = Cache::remember(
                 CompanyOwnerScope::listCacheKey(self::CACHE_KEY_LIST, $activeCompanyId),
                 60,
                 fn () => $query->get()
+            );
+
+            return CompanyAccessGuard::filterCollection(
+                $cached,
+                static fn (PaymentPacketContract $contract): ?int => $contract->paymentPacket?->company_owner_id !== null
+                    ? (int) $contract->paymentPacket->company_owner_id
+                    : null
             );
         }
 
@@ -77,6 +88,7 @@ class PaymentPacketContractService
 
         ['contract' => $created, 'owner_id' => $ownerId] = DB::transaction(function () use ($attributes, $paymentPacketId): array {
             $paymentPacket = $this->assertActivePaymentPacket($paymentPacketId);
+            CompanyAccessGuard::assertCanAccess((int) $paymentPacket->company_owner_id);
             $this->assertPaymentPacketUnique($paymentPacketId);
 
             if (array_key_exists('payment_packet_contract_document_id', $attributes) && $attributes['payment_packet_contract_document_id'] !== null) {
@@ -131,6 +143,7 @@ class PaymentPacketContractService
             $oldPacketId = (int) $locked->payment_packet_id;
             $oldPacket = PaymentPacket::withTrashed()->find($oldPacketId);
             $oldOwnerId = $oldPacket !== null ? (int) $oldPacket->company_owner_id : null;
+            CompanyAccessGuard::assertCanAccess($oldOwnerId);
 
             $targetPacketId = (int) ($attributes['payment_packet_id'] ?? $locked->payment_packet_id);
             if ($targetPacketId !== (int) $locked->payment_packet_id) {
@@ -145,6 +158,7 @@ class PaymentPacketContractService
             } else {
                 $targetPacket = $this->assertActivePaymentPacket($targetPacketId);
             }
+            CompanyAccessGuard::assertCanAccess((int) $targetPacket->company_owner_id);
 
             if (array_key_exists('payment_packet_contract_document_id', $attributes) && $attributes['payment_packet_contract_document_id'] !== null) {
                 $docId = (int) $attributes['payment_packet_contract_document_id'];
@@ -232,6 +246,7 @@ class PaymentPacketContractService
             $ownerId = PaymentPacket::withTrashed()
                 ->whereKey($packetId)
                 ->value('company_owner_id');
+            CompanyAccessGuard::assertCanAccess($ownerId !== null ? (int) $ownerId : null);
 
             PaymentPacketContractDocument::query()
                 ->where('payment_packet_contract_id', $locked->getKey())

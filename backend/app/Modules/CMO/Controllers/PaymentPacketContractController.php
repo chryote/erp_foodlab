@@ -9,6 +9,7 @@ use App\Http\Resources\PaymentPacketContractResource;
 use App\Models\PaymentPacketContract;
 use App\Modules\CMO\Requests\SavePaymentPacketContractRequest;
 use App\Modules\CMO\Services\PaymentPacketContractService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -49,6 +50,13 @@ class PaymentPacketContractController extends Controller implements HasMiddlewar
 
     public function show(PaymentPacketContract $paymentPacketContract): JsonResponse
     {
+        $paymentPacketContract->loadMissing('paymentPacket');
+        CompanyAccessGuard::assertCanAccess(
+            $paymentPacketContract->paymentPacket?->company_owner_id !== null
+                ? (int) $paymentPacketContract->paymentPacket->company_owner_id
+                : null
+        );
+
         return (new PaymentPacketContractResource(
             $paymentPacketContract->load(['paymentPacket', 'primaryDocument', 'documents'])
         ))->response();

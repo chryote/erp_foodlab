@@ -10,6 +10,7 @@ use App\Models\PaymentPacketInvoice;
 use App\Modules\CMO\Requests\SavePaymentPacketInvoiceRequest;
 use App\Modules\CMO\Services\MidtransService;
 use App\Modules\CMO\Services\PaymentPacketInvoiceService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -51,6 +52,8 @@ class PaymentPacketInvoiceController extends Controller implements HasMiddleware
 
     public function show(PaymentPacketInvoice $paymentPacketInvoice): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess((int) $paymentPacketInvoice->company_owner_id);
+
         return (new PaymentPacketInvoiceResource(
             $paymentPacketInvoice->load([
                 'companyOwner',
@@ -78,6 +81,8 @@ class PaymentPacketInvoiceController extends Controller implements HasMiddleware
 
     public function syncMidtrans(PaymentPacketInvoice $paymentPacketInvoice): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess((int) $paymentPacketInvoice->company_owner_id);
+
         $statusResult = $this->midtransClient->getTransactionStatus($paymentPacketInvoice->order_id);
         $updated = $this->paymentPacketInvoiceService->applyMidtransPayload(
             $paymentPacketInvoice,

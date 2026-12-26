@@ -15,6 +15,7 @@ use App\Models\PaymentPacketInvoice;
 use App\Models\Provinsi;
 use App\Modules\CMO\Actions\SyncMitraFromPaymentPacketAction;
 use App\Modules\CMO\Support\PacketDocumentCodeGenerator;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
@@ -62,11 +63,14 @@ class MitraService
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(
+            /** @var Collection<int, Mitra> $cached */
+            $cached = Cache::remember(
                 CompanyOwnerScope::listCacheKey(self::CACHE_KEY_LIST, $ownerId),
                 60,
                 fn () => $query->get()
             );
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (Mitra $mitra): int => (int) $mitra->company_owner_id);
         }
 
         return $query->get();
@@ -90,6 +94,7 @@ class MitraService
             $this->assertPaymentPacketUnique($paymentPacketId);
 
             $companyOwnerId = CompanyOwnerScope::resolveId($attributes) ?? (int) $packet->company_owner_id;
+            CompanyAccessGuard::assertCanAccess($companyOwnerId);
             if ($companyOwnerId !== (int) $packet->company_owner_id) {
                 throw ValidationException::withMessages([
                     'company_owner_id' => ['Perusahaan pemilik harus sesuai dengan paket pembayaran yang dipilih.'],
@@ -129,6 +134,10 @@ class MitraService
     {
         $attributes = $this->normalizeAttributes($attributes);
         $oldOwnerId = (int) $mitra->company_owner_id;
+        CompanyAccessGuard::assertCanAccess($oldOwnerId);
+        if (array_key_exists('company_owner_id', $attributes) && $attributes['company_owner_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_owner_id']);
+        }
 
         $updated = DB::transaction(function () use ($mitra, $attributes): Mitra {
             $locked = Mitra::query()->lockForUpdate()->findOrFail($mitra->getKey());
@@ -198,6 +207,8 @@ class MitraService
 
     public function deleteMitra(Mitra $mitra): void
     {
+        CompanyAccessGuard::assertCanAccess((int) $mitra->company_owner_id);
+
         $ownerId = DB::transaction(function () use ($mitra): int {
             $locked = Mitra::query()->lockForUpdate()->findOrFail($mitra->getKey());
             $ownerId = (int) $locked->company_owner_id;

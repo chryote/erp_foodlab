@@ -3,6 +3,7 @@
 namespace App\Modules\CMO\Services;
 
 use App\Models\Expedition;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
@@ -36,17 +37,24 @@ class ExpeditionService
     {
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
-        $ownerId = CompanyOwnerScope::applyListFilter($query->getEloquentBuilder(), $request);
+        $ownerId = CompanyOwnerScope::applyListFilter($query->getEloquentBuilder(), $request, allowNull: true);
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(
+            /** @var Collection<int, Expedition> $cached */
+            $cached = Cache::remember(
                 CompanyOwnerScope::listCacheKey(self::CACHE_KEY_LIST, $ownerId),
                 60,
                 fn () => $query->get()
+            );
+
+            return CompanyAccessGuard::filterCollection(
+                $cached,
+                static fn (Expedition $exp): ?int => $exp->company_owner_id !== null ? (int) $exp->company_owner_id : null,
+                allowNull: true
             );
         }
 
@@ -92,6 +100,7 @@ class ExpeditionService
         }
 
         $oldOwnerId = $expedition->company_owner_id !== null ? (int) $expedition->company_owner_id : null;
+        CompanyAccessGuard::assertCanAccess($oldOwnerId, allowNull: true);
 
         $updated = DB::transaction(function () use ($expedition, $attributes): Expedition {
             $locked = Expedition::query()->lockForUpdate()->findOrFail($expedition->getKey());
@@ -134,6 +143,11 @@ class ExpeditionService
 
     public function deleteExpedition(Expedition $expedition): void
     {
+        CompanyAccessGuard::assertCanAccess(
+            $expedition->company_owner_id !== null ? (int) $expedition->company_owner_id : null,
+            allowNull: true
+        );
+
         $ownerId = DB::transaction(function () use ($expedition): ?int {
             $locked = Expedition::query()->lockForUpdate()->findOrFail($expedition->getKey());
 

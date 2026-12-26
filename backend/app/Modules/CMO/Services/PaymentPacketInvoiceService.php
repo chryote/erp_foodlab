@@ -11,6 +11,7 @@ use App\Models\PaymentPacketItem;
 use App\Modules\CMO\Actions\SyncMitraFromPaymentPacketAction;
 use App\Modules\CMO\Support\PacketDocumentCodeGenerator;
 use App\Modules\CMO\Support\PaymentPacketEmailNotifier;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
@@ -55,11 +56,14 @@ class PaymentPacketInvoiceService
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(
+            /** @var Collection<int, PaymentPacketInvoice> $cached */
+            $cached = Cache::remember(
                 CompanyOwnerScope::listCacheKey(self::CACHE_KEY_LIST, $ownerId),
                 60,
                 fn () => $query->get()
             );
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (PaymentPacketInvoice $inv): int => (int) $inv->company_owner_id);
         }
 
         return $query->get();
@@ -78,6 +82,7 @@ class PaymentPacketInvoiceService
                 'company_owner_id' => ['Perusahaan pemilik wajib dipilih.'],
             ]);
         }
+        CompanyAccessGuard::assertCanAccess($companyOwnerId);
         $attributes['company_owner_id'] = $companyOwnerId;
 
         $paymentPacketId = (int) ($attributes['payment_packet_id'] ?? 0);
@@ -159,6 +164,10 @@ class PaymentPacketInvoiceService
      */
     public function updatePaymentPacketInvoice(PaymentPacketInvoice $invoice, array $attributes): PaymentPacketInvoice
     {
+        CompanyAccessGuard::assertCanAccess((int) $invoice->company_owner_id);
+        if (array_key_exists('company_owner_id', $attributes) && $attributes['company_owner_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_owner_id']);
+        }
         $attributes = $this->normalizeAttributes($attributes);
 
         [
@@ -236,6 +245,8 @@ class PaymentPacketInvoiceService
 
     public function deletePaymentPacketInvoice(PaymentPacketInvoice $invoice): void
     {
+        CompanyAccessGuard::assertCanAccess((int) $invoice->company_owner_id);
+
         $ownerId = DB::transaction(function () use ($invoice): int {
             $locked = PaymentPacketInvoice::query()->lockForUpdate()->findOrFail($invoice->getKey());
 
@@ -288,6 +299,28 @@ class PaymentPacketInvoiceService
                 ->findOrFail($invoice->getKey());
 
             $wasPaidBefore = $this->isPaidInvoice($locked);
+            $currentStatus = $locked->payment_status instanceof PaymentInvoiceStatus
+                ? $locked->payment_status
+                : PaymentInvoiceStatus::tryFrom((string) $locked->payment_status);
+
+            // Prevent webhook replay or out-of-order callbacks from downgrading a paid invoice
+            // or reverting terminal states back to pending.
+            if ($wasPaidBefore && $mappedStatus !== PaymentInvoiceStatus::Paid) {
+                return [
+                    'invoice' => $locked,
+                    'became_paid' => false,
+                ];
+            }
+
+            if (
+                in_array($currentStatus, [PaymentInvoiceStatus::Expired, PaymentInvoiceStatus::Void, PaymentInvoiceStatus::Failed], true)
+                && $mappedStatus === PaymentInvoiceStatus::Pending
+            ) {
+                return [
+                    'invoice' => $locked,
+                    'became_paid' => false,
+                ];
+            }
 
             $updateData = [
                 'payment_status' => $mappedStatus->value,

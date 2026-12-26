@@ -768,7 +768,7 @@ describe('EmployeeAttendance HR module', function () {
 
         actingAsErpUserWithRole('attendance_scanner_only', [
             \App\Enums\MenuPermission::CHO_SCANNER_ABSENSI->value,
-        ]);
+        ], [$company->id]);
 
         // Can list attendances and scan QR
         $this->getJson('/api/v1/modules/hr/employee-attendances')->assertOk();

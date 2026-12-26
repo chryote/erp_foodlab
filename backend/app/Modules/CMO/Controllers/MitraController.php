@@ -9,6 +9,7 @@ use App\Http\Resources\MitraResource;
 use App\Models\Mitra;
 use App\Modules\CMO\Requests\SaveMitraRequest;
 use App\Modules\CMO\Services\MitraService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -49,6 +50,8 @@ class MitraController extends Controller implements HasMiddleware
 
     public function show(Mitra $mitra): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess((int) $mitra->company_owner_id);
+
         $loaded = $mitra->load([
             'companyOwner',
             'paymentPacket',

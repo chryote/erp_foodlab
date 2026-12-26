@@ -15,6 +15,7 @@ use App\Models\Provinsi;
 use App\Modules\CMO\Actions\GeneratePaymentPacketInvoiceAction;
 use App\Modules\CMO\Actions\SyncMitraFromPaymentPacketAction;
 use App\Modules\CMO\Actions\SyncPaymentPacketItemsAction;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
@@ -73,11 +74,14 @@ class PaymentPacketService
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(
+            /** @var Collection<int, PaymentPacket> $cached */
+            $cached = Cache::remember(
                 CompanyOwnerScope::listCacheKey(self::CACHE_KEY_LIST, $ownerId),
                 60,
                 fn () => $query->get()
             );
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (PaymentPacket $p): int => (int) $p->company_owner_id);
         }
 
         return $query->get();
@@ -96,6 +100,7 @@ class PaymentPacketService
                 'company_owner_id' => ['Perusahaan pemilik wajib dipilih.'],
             ]);
         }
+        CompanyAccessGuard::assertCanAccess($companyOwnerId);
         $attributes['company_owner_id'] = $companyOwnerId;
 
         $paymentPacket = DB::transaction(function () use ($attributes, $companyOwnerId): PaymentPacket {
@@ -124,6 +129,10 @@ class PaymentPacketService
     {
         $attributes = $this->normalizeAttributes($attributes);
         $oldOwnerId = (int) $paymentPacket->company_owner_id;
+        CompanyAccessGuard::assertCanAccess($oldOwnerId);
+        if (array_key_exists('company_owner_id', $attributes) && $attributes['company_owner_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_owner_id']);
+        }
 
         $updated = DB::transaction(function () use ($paymentPacket, $attributes): PaymentPacket {
             $locked = PaymentPacket::query()->lockForUpdate()->findOrFail($paymentPacket->getKey());
@@ -202,6 +211,8 @@ class PaymentPacketService
 
     public function deletePaymentPacket(PaymentPacket $paymentPacket): void
     {
+        CompanyAccessGuard::assertCanAccess((int) $paymentPacket->company_owner_id);
+
         $ownerId = DB::transaction(function () use ($paymentPacket): int {
             $locked = PaymentPacket::query()->lockForUpdate()->findOrFail($paymentPacket->getKey());
 

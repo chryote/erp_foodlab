@@ -9,6 +9,7 @@ use App\Http\Resources\CompanyAssetResource;
 use App\Models\CompanyAsset;
 use App\Modules\CFO\Requests\SaveCompanyAssetRequest;
 use App\Modules\CFO\Services\CompanyAssetService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -56,6 +57,8 @@ class CompanyAssetController extends Controller implements HasMiddleware
 
     public function show(CompanyAsset $companyAsset): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess((int) $companyAsset->company_id);
+
         return (new CompanyAssetResource($companyAsset->load('company')))->response();
     }
 

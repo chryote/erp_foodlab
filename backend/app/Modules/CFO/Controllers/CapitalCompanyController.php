@@ -9,6 +9,7 @@ use App\Http\Resources\CapitalCompanyResource;
 use App\Models\CapitalCompany;
 use App\Modules\CFO\Requests\SaveCapitalCompanyRequest;
 use App\Modules\CFO\Services\CapitalCompanyService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -56,6 +57,8 @@ class CapitalCompanyController extends Controller implements HasMiddleware
 
     public function show(CapitalCompany $capitalCompany): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess((int) $capitalCompany->company_id);
+
         return (new CapitalCompanyResource($capitalCompany->load('company')))->response();
     }
 

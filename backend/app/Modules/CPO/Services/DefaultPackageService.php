@@ -9,6 +9,7 @@ use App\Models\PacketCategory;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketInvoice;
 use App\Modules\CPO\Actions\SaveDefaultPackageWizardAction;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use App\Support\ExclusiveOwner;
 use App\Support\IndexQuery;
@@ -53,17 +54,26 @@ class DefaultPackageService
     {
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
-        $ownerId = CompanyOwnerScope::applyListFilter($query->getEloquentBuilder(), $request);
+        $ownerId = CompanyOwnerScope::applyListFilter($query->getEloquentBuilder(), $request, allowNull: true);
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(
+            /** @var Collection<int, DefaultPackage> $cached */
+            $cached = Cache::remember(
                 CompanyOwnerScope::listCacheKey(self::CACHE_KEY_LIST, $ownerId),
                 60,
                 fn () => $query->get()
+            );
+
+            return CompanyAccessGuard::filterCollection(
+                $cached,
+                static fn (DefaultPackage $dp): ?int => $dp->company_owner_id !== null
+                    ? (int) $dp->company_owner_id
+                    : ($dp->company_id !== null ? (int) $dp->company_id : null),
+                allowNull: true
             );
         }
 
@@ -153,6 +163,10 @@ class DefaultPackageService
         }
 
         $oldOwnerId = $defaultPackage->company_owner_id !== null ? (int) $defaultPackage->company_owner_id : null;
+        CompanyAccessGuard::assertCanAccess(
+            $oldOwnerId ?? ($defaultPackage->company_id !== null ? (int) $defaultPackage->company_id : null),
+            allowNull: true
+        );
 
         $updated = DB::transaction(function () use ($defaultPackage, $attributes): DefaultPackage {
             $locked = DefaultPackage::query()->lockForUpdate()->findOrFail($defaultPackage->getKey());
@@ -217,6 +231,13 @@ class DefaultPackageService
 
     public function deleteDefaultPackage(DefaultPackage $defaultPackage): void
     {
+        CompanyAccessGuard::assertCanAccess(
+            $defaultPackage->company_owner_id !== null
+                ? (int) $defaultPackage->company_owner_id
+                : ($defaultPackage->company_id !== null ? (int) $defaultPackage->company_id : null),
+            allowNull: true
+        );
+
         $ownerId = DB::transaction(function () use ($defaultPackage): ?int {
             $locked = DefaultPackage::query()->lockForUpdate()->findOrFail($defaultPackage->getKey());
 

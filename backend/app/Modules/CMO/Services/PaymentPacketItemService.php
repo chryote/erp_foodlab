@@ -5,6 +5,7 @@ namespace App\Modules\CMO\Services;
 use App\Models\Item;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketItem;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\WriteGuard;
@@ -43,6 +44,8 @@ class PaymentPacketItemService
             });
         } elseif ($request->boolean('active_company')) {
             $query->getEloquentBuilder()->whereRaw('1 = 0');
+        } else {
+            CompanyAccessGuard::scopeQuery($query->getEloquentBuilder(), 'paymentPacket.company_owner_id');
         }
 
         if (IndexQuery::isPaginated($request)) {
@@ -50,10 +53,18 @@ class PaymentPacketItemService
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(
+            /** @var Collection<int, PaymentPacketItem> $cached */
+            $cached = Cache::remember(
                 CompanyOwnerScope::listCacheKey(self::CACHE_KEY_LIST, $activeCompanyId),
                 60,
                 fn () => $query->get()
+            );
+
+            return CompanyAccessGuard::filterCollection(
+                $cached,
+                static fn (PaymentPacketItem $pi): ?int => $pi->paymentPacket?->company_owner_id !== null
+                    ? (int) $pi->paymentPacket->company_owner_id
+                    : null
             );
         }
 
@@ -72,6 +83,7 @@ class PaymentPacketItemService
 
         ['item' => $created, 'owner_id' => $ownerId] = DB::transaction(function () use ($attributes, $paymentPacketId, $itemId, $isAddition): array {
             $paymentPacket = $this->assertActiveParentsAndTenant($paymentPacketId, $itemId);
+            CompanyAccessGuard::assertCanAccess((int) $paymentPacket->company_owner_id);
             $this->assertPairUnique($paymentPacketId, $itemId, $isAddition);
 
             $payload = $this->withComputedTotal($attributes);
@@ -114,6 +126,7 @@ class PaymentPacketItemService
                 : (bool) $locked->is_addition;
 
             $paymentPacket = $this->assertActiveParentsAndTenant($targetPacketId, $targetItemId);
+            CompanyAccessGuard::assertCanAccess((int) $paymentPacket->company_owner_id);
             $this->assertPairUnique($targetPacketId, $targetItemId, $targetIsAddition, $locked->getKey());
 
             $locked->update($this->withComputedTotal($attributes, $locked));
@@ -137,6 +150,7 @@ class PaymentPacketItemService
             $ownerId = PaymentPacket::withTrashed()
                 ->whereKey($locked->payment_packet_id)
                 ->value('company_owner_id');
+            CompanyAccessGuard::assertCanAccess($ownerId !== null ? (int) $ownerId : null);
 
             $locked->delete();
 

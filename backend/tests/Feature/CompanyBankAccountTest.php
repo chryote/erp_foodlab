@@ -171,7 +171,7 @@ describe('CFO CompanyBankAccount CRUD API (/api/v1/modules/cfo/company-bank-acco
 
         actingAsErpUserWithRole('stakeholder_editor', [
             MenuPermission::CFO_DAFTAR_KAPITAL_PERUSAHAAN->value,
-        ]);
+        ], [$company->id]);
 
         $this->getJson('/api/v1/modules/cfo/company-bank-accounts')->assertOk();
         $this->getJson("/api/v1/modules/cfo/company-bank-accounts/{$account->id}")->assertOk();

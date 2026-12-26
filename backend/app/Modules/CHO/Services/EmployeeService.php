@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\User;
 use App\Modules\CHO\Actions\CreateEmployeeAction;
 use App\Modules\CHO\Actions\UpdateEmployeeAction;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use App\Support\UserAuthzCache;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -47,13 +48,17 @@ class EmployeeService
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
         IndexQuery::applyActiveCompanyFilter($query->getEloquentBuilder(), $request);
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder());
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, Employee> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (Employee $emp): int => (int) $emp->company_id);
         }
 
         return $query->get();
@@ -64,6 +69,8 @@ class EmployeeService
      */
     public function createEmployee(array $attributes): Employee
     {
+        CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+
         $employee = $this->createEmployeeAction->execute($attributes);
 
         $this->forgetCaches();
@@ -76,6 +83,11 @@ class EmployeeService
      */
     public function updateEmployee(Employee $employee, array $attributes): Employee
     {
+        CompanyAccessGuard::assertCanAccess((int) $employee->company_id);
+        if (array_key_exists('company_id', $attributes) && $attributes['company_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+        }
+
         $updated = $this->updateEmployeeAction->execute($employee, $attributes);
 
         $this->forgetCaches();
@@ -85,6 +97,8 @@ class EmployeeService
 
     public function deleteEmployee(Employee $employee): void
     {
+        CompanyAccessGuard::assertCanAccess((int) $employee->company_id);
+
         DB::transaction(function () use ($employee): void {
             $locked = Employee::query()->lockForUpdate()->findOrFail($employee->getKey());
 

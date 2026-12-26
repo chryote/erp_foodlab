@@ -4,6 +4,7 @@ namespace App\Modules\CFO\Services;
 
 use App\Models\Company;
 use App\Models\ExpenseCategory;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
 use App\Support\WriteGuard;
@@ -34,13 +35,17 @@ class ExpenseCategoryService
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
         IndexQuery::applyActiveCompanyFilter($query->getEloquentBuilder(), $request);
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder());
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, ExpenseCategory> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (ExpenseCategory $cat): int => (int) $cat->company_id);
         }
 
         return $query->get();
@@ -48,6 +53,8 @@ class ExpenseCategoryService
 
     public function createExpenseCategory(array $attributes): ExpenseCategory
     {
+        CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+
         $attributes['name'] = InputNormalizer::text((string) $attributes['name']) ?? '';
 
         $expenseCategory = DB::transaction(function () use ($attributes): ExpenseCategory {
@@ -73,6 +80,11 @@ class ExpenseCategoryService
 
     public function updateExpenseCategory(ExpenseCategory $expenseCategory, array $attributes): ExpenseCategory
     {
+        CompanyAccessGuard::assertCanAccess((int) $expenseCategory->company_id);
+        if (array_key_exists('company_id', $attributes) && $attributes['company_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+        }
+
         if (array_key_exists('name', $attributes)) {
             $attributes['name'] = InputNormalizer::text((string) $attributes['name']) ?? '';
         }
@@ -120,6 +132,8 @@ class ExpenseCategoryService
 
     public function deleteExpenseCategory(ExpenseCategory $expenseCategory): void
     {
+        CompanyAccessGuard::assertCanAccess((int) $expenseCategory->company_id);
+
         DB::transaction(function () use ($expenseCategory): void {
             $locked = ExpenseCategory::query()->lockForUpdate()->findOrFail($expenseCategory->getKey());
 
