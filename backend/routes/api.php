@@ -4,6 +4,7 @@ use App\Http\Controllers\ActiveCompanyController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\ErpMenuController;
+use App\Http\Controllers\ErrorReportController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LabSampleController;
 use App\Http\Controllers\MetricsController;
@@ -22,6 +23,11 @@ Route::prefix('v1')->group(function () {
     Route::post('/auth/login', [AuthController::class, 'login'])
         ->middleware('throttle:5,1')
         ->name('api.auth.login');
+
+    // Frontend runtime error reporting (optional auth, throttled)
+    Route::post('/error-reports', [ErrorReportController::class, 'store'])
+        ->middleware('throttle:20,1')
+        ->name('api.error-reports.store');
 
     // Public payment gateway webhook (verified via Midtrans SHA-512 signature)
     Route::post('/webhooks/midtrans', [MidtransWebhookController::class, 'handle'])

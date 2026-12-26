@@ -4,9 +4,12 @@ namespace App\Providers;
 
 use App\Enums\MenuPermission;
 use App\Models\User;
+use App\Services\DiscordErrorReporterService;
 use App\Support\ActiveCompany;
 use App\Support\UserAuthzCache;
+use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -44,6 +47,20 @@ class AppServiceProvider extends ServiceProvider
             }
 
             return null;
+        });
+
+        Queue::failing(static function (JobFailed $event): void {
+            app(DiscordErrorReporterService::class)->reportThrowable(
+                $event->exception,
+                null,
+                [
+                    'kind' => 'queue_job_failed',
+                    'queue' => $event->job->getQueue(),
+                    'connection' => $event->connectionName,
+                    'job_name' => $event->job->resolveName(),
+                    'job_id' => $event->job->getJobId(),
+                ]
+            );
         });
     }
 }
