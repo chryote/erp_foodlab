@@ -3,8 +3,10 @@
 use App\Enums\ContractDocumentType;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
 use App\Models\CapitalCompany;
+use App\Models\CapitalCompanyTransfer;
 use App\Models\Company;
 use App\Models\CompanyAsset;
+use App\Models\CompanyBankAccount;
 use App\Models\DefaultPackage;
 use App\Models\Employee;
 use App\Models\EmployeeAttendance;
@@ -628,6 +630,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
         $uniqueEntityMap = [
             'companies' => Company::class,
             'capital_companies' => CapitalCompany::class,
+            'company_bank_accounts' => CompanyBankAccount::class,
             'expense_categories' => ExpenseCategory::class,
             'expense_types' => ExpenseType::class,
             'lab_samples' => LabSample::class,
@@ -674,6 +677,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
         $uniqueRequests = [
             'Modules/CFO/Requests/SaveCompanyRequest.php',
             'Modules/CFO/Requests/SaveCapitalCompanyRequest.php',
+            'Modules/CFO/Requests/SaveCompanyBankAccountRequest.php',
             'Modules/CFO/Requests/SaveExpenseCategoryRequest.php',
             'Modules/CFO/Requests/SaveExpenseTypeRequest.php',
             'Http/Requests/StoreLabSampleRequest.php',

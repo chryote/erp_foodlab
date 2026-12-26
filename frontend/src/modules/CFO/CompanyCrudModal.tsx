@@ -17,6 +17,7 @@ import {
   formatCapitalIdr,
   formatCapitalSharePercent,
 } from './CapitalCompanyCrudModal';
+import { CapitalCompanyTransferModal } from './CapitalCompanyTransferModal';
 
 export const COMPANY_CRUD_FIELDS: CrudFieldConfig<Company>[] = [
   {
@@ -58,22 +59,6 @@ export const STAKEHOLDER_CRUD_FIELDS: CrudFieldConfig<CapitalCompany>[] = [
     placeholder: 'Contoh: Budi Santoso',
   },
   {
-    key: 'bank_name',
-    label: 'Nama Bank',
-    optional: true,
-    placeholder: 'Contoh: BCA',
-    renderValue: (row) => row.bank_name || '-',
-    filterText: (row) => row.bank_name ?? '',
-  },
-  {
-    key: 'bank_account_number',
-    label: 'Nomor Rekening',
-    optional: true,
-    placeholder: 'Contoh: 1234567890',
-    renderValue: (row) => row.bank_account_number || '-',
-    filterText: (row) => row.bank_account_number ?? '',
-  },
-  {
     key: 'capital',
     label: 'Kapital (Rp)',
     type: 'decimal',
@@ -96,6 +81,14 @@ export const CompanyStakeholderModal: React.FC<
 > = ({ isOpen, company, readOnly = false, onClose }) => {
   const { stakeholders, loading, error, create, update, remove } =
     useStakeholderCrudResource(isOpen, company);
+  const [selectedTransferStakeholder, setSelectedTransferStakeholder] =
+    useState<CapitalCompany | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setSelectedTransferStakeholder(null);
+    }
+  }, [isOpen]);
 
   const totalCompanyCapital = useMemo(
     () =>
@@ -120,66 +113,79 @@ export const CompanyStakeholderModal: React.FC<
   ], [totalCompanyCapital]);
 
   return (
-    <CrudModal
-      isOpen={isOpen && company !== null}
-      title={readOnly ? 'Detail Pemegang Saham' : 'Input Pemegang Saham'}
-      subtitle={
-        company
-          ? readOnly
-            ? `Daftar pemegang saham & modal untuk ${company.name}`
-            : `Kelola pemegang saham & modal untuk ${company.name}`
-          : undefined
-      }
-      testId={
-        readOnly ? 'detail-pemegang-saham-modal' : 'pemegang-saham-crud-modal'
-      }
-      layout="split"
-      labelPlacement="left"
-      modalSize="expanded"
-      fields={STAKEHOLDER_CRUD_FIELDS}
-      computedColumns={computedColumns}
-      summary={
-        <SummaryBanner
-          label={`Total Kapital ${company?.name ?? 'Perusahaan'}`}
-          value={formatCapitalIdr(totalCompanyCapital)}
-          testId={
-            readOnly
-              ? 'total-kapital-detail-pemegang-saham-banner'
-              : 'total-kapital-pemegang-saham-banner'
+    <>
+      <CrudModal
+        isOpen={isOpen && company !== null}
+        title={readOnly ? 'Detail Pemegang Saham' : 'Input Pemegang Saham'}
+        subtitle={
+          company
+            ? readOnly
+              ? `Daftar pemegang saham & modal untuk ${company.name}`
+              : `Kelola pemegang saham & modal untuk ${company.name}`
+            : undefined
+        }
+        testId={
+          readOnly ? 'detail-pemegang-saham-modal' : 'pemegang-saham-crud-modal'
+        }
+        layout="split"
+        labelPlacement="left"
+        modalSize="expanded"
+        fields={STAKEHOLDER_CRUD_FIELDS}
+        computedColumns={computedColumns}
+        rowActions={[
+          {
+            key: 'transfer_notes',
+            label: 'Pembagian Kapital',
+            variant: 'secondary',
+            testId: (row) => `transfer-notes-row-${row.id}`,
+            onClick: (row) => setSelectedTransferStakeholder(row),
+          },
+        ]}
+        summary={
+          <SummaryBanner
+            label={`Total Kapital ${company?.name ?? 'Perusahaan'}`}
+            value={formatCapitalIdr(totalCompanyCapital)}
+            testId={
+              readOnly
+                ? 'total-kapital-detail-pemegang-saham-banner'
+                : 'total-kapital-pemegang-saham-banner'
+            }
+          />
+        }
+        emptyMessage="Belum ada data pemegang saham untuk perusahaan ini."
+        pageSize={10}
+        items={stakeholders}
+        loading={loading}
+        error={error}
+        readOnly={readOnly}
+        onClose={onClose}
+        onCreate={async (values) => {
+          const name = (values.stakeholder_name ?? '').trim();
+          const capital = parseFloat(values.capital ?? '');
+          if (name && Number.isFinite(capital)) {
+            await create(name, capital);
           }
-        />
-      }
-      emptyMessage="Belum ada data pemegang saham untuk perusahaan ini."
-      pageSize={10}
-      items={stakeholders}
-      loading={loading}
-      error={error}
-      readOnly={readOnly}
-      onClose={onClose}
-      onCreate={async (values) => {
-        const name = (values.stakeholder_name ?? '').trim();
-        const bankName = (values.bank_name ?? '').trim() || null;
-        const bankAccountNumber =
-          (values.bank_account_number ?? '').trim() || null;
-        const capital = parseFloat(values.capital ?? '');
-        if (name && Number.isFinite(capital)) {
-          await create(name, capital, bankAccountNumber, bankName);
-        }
-      }}
-      onUpdate={async (id, values) => {
-        const name = (values.stakeholder_name ?? '').trim();
-        const bankName = (values.bank_name ?? '').trim() || null;
-        const bankAccountNumber =
-          (values.bank_account_number ?? '').trim() || null;
-        const capital = parseFloat(values.capital ?? '');
-        if (name && Number.isFinite(capital)) {
-          await update(id, name, capital, bankAccountNumber, bankName);
-        }
-      }}
-      onDelete={async (id) => {
-        await remove(id);
-      }}
-    />
+        }}
+        onUpdate={async (id, values) => {
+          const name = (values.stakeholder_name ?? '').trim();
+          const capital = parseFloat(values.capital ?? '');
+          if (name && Number.isFinite(capital)) {
+            await update(id, name, capital);
+          }
+        }}
+        onDelete={async (id) => {
+          await remove(id);
+        }}
+      />
+
+      <CapitalCompanyTransferModal
+        isOpen={isOpen && selectedTransferStakeholder !== null}
+        stakeholder={selectedTransferStakeholder}
+        company={company}
+        readOnly={readOnly}
+        onClose={() => setSelectedTransferStakeholder(null)}
+      />
+    </>
   );
 };
 

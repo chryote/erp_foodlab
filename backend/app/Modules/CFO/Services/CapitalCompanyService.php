@@ -166,6 +166,7 @@ class CapitalCompanyService
         DB::transaction(function () use ($capitalCompany): void {
             $locked = CapitalCompany::query()->lockForUpdate()->findOrFail($capitalCompany->getKey());
             $userId = $locked->user_id;
+            $locked->transfers()->delete();
             $locked->delete();
 
             if ($userId !== null) {
@@ -174,6 +175,7 @@ class CapitalCompanyService
         });
 
         Cache::forget(self::CACHE_KEY_LIST);
+        Cache::forget(CapitalCompanyTransferService::CACHE_KEY_LIST);
     }
 
     private function query(Request $request): QueryBuilder

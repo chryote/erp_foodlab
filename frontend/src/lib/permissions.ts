@@ -151,6 +151,7 @@ const ROUTE_TO_PERMISSION: Record<string, string> = {
   'cdo/overview': 'menu.cdo.overview',
   'cfo/perusahaan': 'menu.cfo.perusahaan',
   'cfo/daftar_kapital_perusahaan': 'menu.cfo.daftar_kapital_perusahaan',
+  'cfo/master_rekening_perusahaan': 'menu.cfo.master_rekening_perusahaan',
   'cfo/master_operasional': 'menu.cfo.master_operasional',
   'cfo/item_operasional': 'menu.cfo.item_operasional',
   'cfo/view_operasional': 'menu.cfo.view_operasional',

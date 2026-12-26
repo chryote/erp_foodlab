@@ -214,25 +214,21 @@ describe('CFO view modal', () => {
     );
 
     await screen.findByText('Existing Owner');
-    expect(screen.getByText('BCA')).toBeInTheDocument();
-    expect(screen.getByText('111222333')).toBeInTheDocument();
+    expect(screen.queryByText('BCA')).not.toBeInTheDocument();
+    expect(screen.queryByText('111222333')).not.toBeInTheDocument();
     expect(
-      screen.getByRole('columnheader', { name: /Nama Bank/i })
-    ).toBeInTheDocument();
+      screen.queryByRole('columnheader', { name: /Nama Bank/i })
+    ).not.toBeInTheDocument();
     expect(
-      screen.getByRole('columnheader', { name: /Nomor Rekening/i })
-    ).toBeInTheDocument();
+      screen.queryByRole('columnheader', { name: /Nomor Rekening/i })
+    ).not.toBeInTheDocument();
     const formSection = screen.getByTestId('pemegang-saham-form-section');
     const tableSection = screen.getByTestId('pemegang-saham-table-section');
     expect(formSection).toContainElement(
       screen.getByLabelText('Nama Pemegang Saham')
     );
-    expect(formSection).toContainElement(
-      screen.getByLabelText('Nama Bank')
-    );
-    expect(formSection).toContainElement(
-      screen.getByLabelText('Nomor Rekening')
-    );
+    expect(screen.queryByLabelText('Nama Bank')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Nomor Rekening')).not.toBeInTheDocument();
     expect(tableSection).toContainElement(
       screen.getByText('Total Kapital FoodLab')
     );
@@ -241,8 +237,6 @@ describe('CFO view modal', () => {
     );
 
     await user.type(screen.getByLabelText('Nama Pemegang Saham'), 'New Owner');
-    await user.type(screen.getByLabelText('Nama Bank'), 'Mandiri');
-    await user.type(screen.getByLabelText('Nomor Rekening'), '444555666');
     await user.type(screen.getByLabelText('Kapital (Rp)'), '300000');
     await user.keyboard('{Enter}');
     expect(
@@ -253,8 +247,6 @@ describe('CFO view modal', () => {
       expect(apiClient.createCapitalCompany).toHaveBeenCalledWith({
         company_id: 21,
         stakeholder_name: 'New Owner',
-        bank_name: 'Mandiri',
-        bank_account_number: '444555666',
         capital: 300000,
       })
     );
@@ -263,16 +255,8 @@ describe('CFO view modal', () => {
       screen.getByRole('button', { name: 'Perbarui Existing Owner' })
     );
     const nameInput = screen.getByLabelText('Nama Pemegang Saham');
-    const bankNameInput = screen.getByLabelText('Nama Bank');
-    const bankAccountInput = screen.getByLabelText('Nomor Rekening');
-    expect(bankNameInput).toHaveValue('BCA');
-    expect(bankAccountInput).toHaveValue('111222333');
     await user.clear(nameInput);
-    await user.type(nameInput, 'Updated Owner');
-    await user.clear(bankNameInput);
-    await user.type(bankNameInput, 'BNI');
-    await user.clear(bankAccountInput);
-    await user.type(bankAccountInput, '777888999{Enter}');
+    await user.type(nameInput, 'Updated Owner{Enter}');
     expect(
       await screen.findByText('Perbarui data pemegang saham Updated Owner?')
     ).toBeInTheDocument();
@@ -281,8 +265,6 @@ describe('CFO view modal', () => {
       expect(apiClient.updateCapitalCompany).toHaveBeenCalledWith(31, {
         company_id: 21,
         stakeholder_name: 'Updated Owner',
-        bank_name: 'BNI',
-        bank_account_number: '777888999',
         capital: 250000,
       })
     );

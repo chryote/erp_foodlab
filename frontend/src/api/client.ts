@@ -168,8 +168,31 @@ export type CompanyType =
   | 'Bahan'
   | (string & {});
 
+export type BankProvider =
+  | 'BCA'
+  | 'Mandiri'
+  | 'BNI'
+  | 'BRI'
+  | 'BSI'
+  | 'CIMB Niaga'
+  | 'Permata'
+  | 'Danamon'
+  | 'BTN'
+  | 'OCBC NISP'
+  | 'Bank Jago'
+  | 'SeaBank'
+  | 'BJB'
+  | 'Bank Mega'
+  | 'Panin'
+  | 'Lainnya'
+  | (string & {});
+
+export type CapitalTransferMethod = 'Transfer' | 'Tunai';
+
 export interface CfoEnums {
   company_type: EnumOption[];
+  bank_provider?: EnumOption[];
+  capital_transfer_method?: EnumOption[];
 }
 
 export interface Company {
@@ -218,6 +241,70 @@ export interface CapitalCompaniesListResponse {
     last_page?: number;
     cache_key?: string;
   };
+}
+
+export interface CompanyBankAccount {
+  id: number;
+  company_id: number;
+  bank_provider: BankProvider;
+  account_number: string;
+  company?: Company | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface CompanyBankAccountsListResponse {
+  data: CompanyBankAccount[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
+export interface CompanyBankAccountPayload {
+  company_id: number;
+  bank_provider: string;
+  account_number: string;
+}
+
+export interface CapitalCompanyTransfer {
+  id: number;
+  capital_company_id: number;
+  company_bank_account_id?: number | null;
+  payment_method: CapitalTransferMethod;
+  amount: number;
+  notes?: string | null;
+  capital_company?: CapitalCompany | null;
+  company_bank_account?: CompanyBankAccount | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface CapitalCompanyTransfersListResponse {
+  data: CapitalCompanyTransfer[];
+  meta: {
+    count: number;
+    total?: number;
+    total_transferred?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
+export interface CapitalCompanyTransferPayload {
+  capital_company_id: number;
+  payment_method: CapitalTransferMethod;
+  company_bank_account_id?: number | null;
+  amount: number;
+  notes?: string | null;
 }
 
 export interface ExpenseCategory {
@@ -2219,6 +2306,108 @@ export async function deleteCapitalCompany(
     `/v1/modules/cfo/capital-companies/${id}`,
     { method: 'DELETE' },
     'Failed to delete capital company'
+  );
+}
+
+export async function fetchCompanyBankAccounts(
+  params?: ListRequestParams & { bank_provider?: string }
+): Promise<CompanyBankAccountsListResponse> {
+  return requestJson<CompanyBankAccountsListResponse>(
+    `/v1/modules/cfo/company-bank-accounts${buildListQuery(params)}`,
+    {},
+    'Failed to fetch company bank accounts'
+  );
+}
+
+export async function createCompanyBankAccount(
+  payload: CompanyBankAccountPayload
+): Promise<{ data: CompanyBankAccount }> {
+  return requestJson<{ data: CompanyBankAccount }>(
+    '/v1/modules/cfo/company-bank-accounts',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create company bank account'
+  );
+}
+
+export async function updateCompanyBankAccount(
+  id: number,
+  payload: CompanyBankAccountPayload
+): Promise<{ data: CompanyBankAccount }> {
+  return requestJson<{ data: CompanyBankAccount }>(
+    `/v1/modules/cfo/company-bank-accounts/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update company bank account'
+  );
+}
+
+export async function deleteCompanyBankAccount(
+  id: number
+): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cfo/company-bank-accounts/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete company bank account'
+  );
+}
+
+export async function fetchCapitalCompanyTransfers(
+  params?: ListRequestParams & {
+    capital_company_id?: number;
+    company_bank_account_id?: number;
+    payment_method?: string;
+  }
+): Promise<CapitalCompanyTransfersListResponse> {
+  return requestJson<CapitalCompanyTransfersListResponse>(
+    `/v1/modules/cfo/capital-company-transfers${buildListQuery(params)}`,
+    {},
+    'Failed to fetch capital company transfers'
+  );
+}
+
+export async function createCapitalCompanyTransfer(
+  payload: CapitalCompanyTransferPayload
+): Promise<{ data: CapitalCompanyTransfer }> {
+  return requestJson<{ data: CapitalCompanyTransfer }>(
+    '/v1/modules/cfo/capital-company-transfers',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create capital company transfer'
+  );
+}
+
+export async function updateCapitalCompanyTransfer(
+  id: number,
+  payload: CapitalCompanyTransferPayload
+): Promise<{ data: CapitalCompanyTransfer }> {
+  return requestJson<{ data: CapitalCompanyTransfer }>(
+    `/v1/modules/cfo/capital-company-transfers/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update capital company transfer'
+  );
+}
+
+export async function deleteCapitalCompanyTransfer(
+  id: number
+): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cfo/capital-company-transfers/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete capital company transfer'
   );
 }
 

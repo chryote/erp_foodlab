@@ -14,6 +14,7 @@ enum MenuPermission: string
     // CFO
     case CFO_PERUSAHAAN = 'menu.cfo.perusahaan';
     case CFO_DAFTAR_KAPITAL_PERUSAHAAN = 'menu.cfo.daftar_kapital_perusahaan';
+    case CFO_MASTER_REKENING_PERUSAHAAN = 'menu.cfo.master_rekening_perusahaan';
     case CFO_MASTER_OPERASIONAL = 'menu.cfo.master_operasional';
     case CFO_ITEM_OPERASIONAL = 'menu.cfo.item_operasional';
     case CFO_VIEW_OPERASIONAL = 'menu.cfo.view_operasional';
@@ -56,6 +57,7 @@ enum MenuPermission: string
         return match ($this) {
             self::CFO_PERUSAHAAN => 'Master Modal',
             self::CFO_DAFTAR_KAPITAL_PERUSAHAAN => 'View Modal',
+            self::CFO_MASTER_REKENING_PERUSAHAAN => 'Master Rekening Perusahaan',
             self::CFO_MASTER_OPERASIONAL => 'Master Operasional',
             self::CFO_ITEM_OPERASIONAL => 'Item Operasional',
             self::CFO_VIEW_OPERASIONAL => 'View Operasional',
@@ -92,6 +94,7 @@ enum MenuPermission: string
         return match ($this) {
             self::CFO_PERUSAHAAN,
             self::CFO_DAFTAR_KAPITAL_PERUSAHAAN,
+            self::CFO_MASTER_REKENING_PERUSAHAAN,
             self::CFO_MASTER_OPERASIONAL,
             self::CFO_ITEM_OPERASIONAL,
             self::CFO_VIEW_OPERASIONAL,
@@ -128,6 +131,7 @@ enum MenuPermission: string
         return match ($this) {
             self::CFO_PERUSAHAAN => 'PERUSAHAAN',
             self::CFO_DAFTAR_KAPITAL_PERUSAHAAN => 'DAFTAR_KAPITAL_PERUSAHAAN',
+            self::CFO_MASTER_REKENING_PERUSAHAAN => 'MASTER_REKENING_PERUSAHAAN',
             self::CFO_MASTER_OPERASIONAL => 'MASTER_OPERASIONAL',
             self::CFO_ITEM_OPERASIONAL => 'ITEM_OPERASIONAL',
             self::CFO_VIEW_OPERASIONAL => 'VIEW_OPERASIONAL',
@@ -164,6 +168,7 @@ enum MenuPermission: string
         return match ($this) {
             self::CFO_PERUSAHAAN => '/api/v1/modules/cfo/companies',
             self::CFO_DAFTAR_KAPITAL_PERUSAHAAN => '/api/v1/modules/cfo/capital-companies',
+            self::CFO_MASTER_REKENING_PERUSAHAAN => '/api/v1/modules/cfo/company-bank-accounts',
             self::CFO_MASTER_OPERASIONAL => '/api/v1/modules/cfo/expense-categories, /expense-types',
             self::CFO_ITEM_OPERASIONAL => '/api/v1/modules/cfo/expense-items',
             self::CFO_VIEW_OPERASIONAL => '/api/v1/modules/cfo/expense-items (view)',
