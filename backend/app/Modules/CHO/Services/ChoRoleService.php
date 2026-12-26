@@ -5,9 +5,11 @@ namespace App\Modules\CHO\Services;
 use App\Enums\MenuPermission;
 use App\Models\Company;
 use App\Models\User;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
 use App\Support\UserAuthzCache;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -63,13 +65,16 @@ class ChoRoleService
     /**
      * @return Collection<int, Company>
      */
-    public function listAssignableCompanies(): Collection
+    public function listAssignableCompanies(?User $actor = null): Collection
     {
-        return Company::query()
+        $query = Company::query()
             ->orderBy('series')
             ->orderBy('name')
-            ->orderBy('id')
-            ->get();
+            ->orderBy('id');
+
+        CompanyAccessGuard::scopeQuery($query, 'id', $actor);
+
+        return $query->get();
     }
 
     /**
@@ -83,11 +88,15 @@ class ChoRoleService
     /**
      * @param  array<string, mixed>  $attributes
      */
-    public function createRole(array $attributes): Role
+    public function createRole(array $attributes, ?User $actor = null): Role
     {
         $name = strtolower(InputNormalizer::text((string) $attributes['name']) ?? '');
         $permissionNames = array_values(array_unique(array_map('strval', $attributes['permissions'] ?? [])));
         $companyIds = array_values(array_unique(array_map('intval', $attributes['company_ids'] ?? [])));
+
+        if ($actor !== null) {
+            $this->assertActorCanManageRoleSpec($actor, $name, $permissionNames, $companyIds);
+        }
 
         $role = DB::transaction(function () use ($name, $permissionNames, $companyIds): Role {
             $duplicate = Role::query()
@@ -125,8 +134,29 @@ class ChoRoleService
     /**
      * @param  array<string, mixed>  $attributes
      */
-    public function updateRole(Role $role, array $attributes): Role
+    public function updateRole(Role $role, array $attributes, ?User $actor = null): Role
     {
+        if ($actor !== null) {
+            $authz = UserAuthzCache::resolve($actor);
+            if (! $authz['is_superadmin']) {
+                if ($role->name === User::SUPERADMIN_ROLE) {
+                    throw new AuthorizationException('Hanya role superadmin yang dapat mengubah role superadmin.');
+                }
+
+                $targetName = array_key_exists('name', $attributes)
+                    ? (strtolower(InputNormalizer::text((string) $attributes['name']) ?? ''))
+                    : $role->name;
+                $requestedPermissions = array_key_exists('permissions', $attributes)
+                    ? array_values(array_unique(array_map('strval', $attributes['permissions'] ?? [])))
+                    : [];
+                $requestedCompanyIds = array_key_exists('company_ids', $attributes)
+                    ? array_values(array_unique(array_map('intval', $attributes['company_ids'] ?? [])))
+                    : [];
+
+                $this->assertActorCanManageRoleSpec($actor, $targetName, $requestedPermissions, $requestedCompanyIds);
+            }
+        }
+
         $updated = DB::transaction(function () use ($role, $attributes): Role {
             $locked = Role::query()->lockForUpdate()->findOrFail($role->getKey());
 
@@ -182,8 +212,12 @@ class ChoRoleService
         return $loaded;
     }
 
-    public function deleteRole(Role $role): void
+    public function deleteRole(Role $role, ?User $actor = null): void
     {
+        if ($actor !== null && ! UserAuthzCache::resolve($actor)['is_superadmin'] && $role->name === User::SUPERADMIN_ROLE) {
+            throw new AuthorizationException('Hanya role superadmin yang dapat menghapus role superadmin.');
+        }
+
         DB::transaction(function () use ($role): void {
             $locked = Role::query()->lockForUpdate()->findOrFail($role->getKey());
 
@@ -348,6 +382,38 @@ class ChoRoleService
             ->allowedSorts(['id', 'name', 'created_at'])
             ->allowedIncludes(self::RELATIONS)
             ->defaultSort('name', 'id');
+    }
+
+    /**
+     * @param  list<string>  $permissionNames
+     * @param  list<int>  $companyIds
+     */
+    private function assertActorCanManageRoleSpec(
+        User $actor,
+        string $roleName,
+        array $permissionNames,
+        array $companyIds
+    ): void {
+        $authz = UserAuthzCache::resolve($actor);
+        if ($authz['is_superadmin']) {
+            return;
+        }
+
+        if ($roleName === User::SUPERADMIN_ROLE) {
+            throw new AuthorizationException('Hanya role superadmin yang dapat mengelola role superadmin.');
+        }
+
+        $disallowedPerms = array_diff($permissionNames, $authz['permissions']);
+        if ($disallowedPerms !== []) {
+            throw new AuthorizationException('Anda tidak dapat memberikan permission yang tidak Anda miliki.');
+        }
+
+        if ($companyIds !== [] && $authz['allowed_company_ids'] !== null) {
+            $disallowedCompanies = array_diff($companyIds, $authz['allowed_company_ids']);
+            if ($disallowedCompanies !== []) {
+                throw new AuthorizationException('Anda tidak dapat memberikan akses ke perusahaan yang tidak Anda miliki.');
+            }
+        }
     }
 
     private function forgetCaches(): void

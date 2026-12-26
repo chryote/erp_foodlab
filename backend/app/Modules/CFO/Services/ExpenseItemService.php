@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\ExpenseCategory;
 use App\Models\ExpenseItem;
 use App\Models\ExpenseType;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -35,13 +36,17 @@ class ExpenseItemService
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
         IndexQuery::applyActiveCompanyFilter($query->getEloquentBuilder(), $request);
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder());
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, ExpenseItem> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (ExpenseItem $item): int => (int) $item->company_id);
         }
 
         return $query->get();
@@ -49,6 +54,8 @@ class ExpenseItemService
 
     public function createExpenseItem(array $attributes): ExpenseItem
     {
+        CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+
         $expenseItem = DB::transaction(function () use ($attributes): ExpenseItem {
             return ExpenseItem::query()->create($this->resolveAndLockParents($attributes));
         });
@@ -60,6 +67,11 @@ class ExpenseItemService
 
     public function updateExpenseItem(ExpenseItem $expenseItem, array $attributes): ExpenseItem
     {
+        CompanyAccessGuard::assertCanAccess((int) $expenseItem->company_id);
+        if (array_key_exists('company_id', $attributes) && $attributes['company_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+        }
+
         $updated = DB::transaction(function () use ($expenseItem, $attributes): ExpenseItem {
             $locked = ExpenseItem::query()->lockForUpdate()->findOrFail($expenseItem->getKey());
             $locked->update($this->resolveAndLockParents($attributes, $locked));
@@ -74,6 +86,8 @@ class ExpenseItemService
 
     public function deleteExpenseItem(ExpenseItem $expenseItem): void
     {
+        CompanyAccessGuard::assertCanAccess((int) $expenseItem->company_id);
+
         DB::transaction(function () use ($expenseItem): void {
             $locked = ExpenseItem::query()->lockForUpdate()->findOrFail($expenseItem->getKey());
             $locked->delete();

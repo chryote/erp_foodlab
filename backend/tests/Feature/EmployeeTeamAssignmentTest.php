@@ -301,7 +301,7 @@ describe('EmployeeTeam & EmployeeTeamAssignment CHO module', function () {
         $employee = Employee::factory()->create(['company_id' => $company->id]);
 
         // Viewer with only VIEW_KARYAWAN can read, cannot write
-        actingAsErpUserWithRole('cho_viewer', [MenuPermission::CHO_VIEW_KARYAWAN->value]);
+        actingAsErpUserWithRole('cho_viewer', [MenuPermission::CHO_VIEW_KARYAWAN->value], [$company->id]);
         $this->getJson('/api/v1/modules/cho/employee-teams')->assertOk();
         $this->getJson('/api/v1/modules/cho/employee-team-assignments')->assertOk();
         $this->postJson('/api/v1/modules/cho/employee-teams', [
@@ -310,7 +310,7 @@ describe('EmployeeTeam & EmployeeTeamAssignment CHO module', function () {
         ])->assertForbidden();
 
         // User with CHO_TIM_KARYAWAN can read employees, teams, and mutate teams/assignments
-        actingAsErpUserWithRole('team_manager', [MenuPermission::CHO_TIM_KARYAWAN->value]);
+        actingAsErpUserWithRole('team_manager', [MenuPermission::CHO_TIM_KARYAWAN->value], [$company->id]);
         $this->getJson('/api/v1/modules/cho/employees?active_company=1')->assertOk();
 
         $teamRes = $this->postJson('/api/v1/modules/cho/employee-teams', [

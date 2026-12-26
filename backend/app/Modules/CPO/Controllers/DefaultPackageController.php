@@ -10,6 +10,7 @@ use App\Models\DefaultPackage;
 use App\Modules\CPO\Requests\SaveDefaultPackageRequest;
 use App\Modules\CPO\Requests\SaveDefaultPackageWizardRequest;
 use App\Modules\CPO\Services\DefaultPackageService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -77,6 +78,13 @@ class DefaultPackageController extends Controller implements HasMiddleware
 
     public function show(DefaultPackage $defaultPackage): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess(
+            $defaultPackage->company_owner_id !== null
+                ? (int) $defaultPackage->company_owner_id
+                : ($defaultPackage->company_id !== null ? (int) $defaultPackage->company_id : null),
+            allowNull: true
+        );
+
         return (new DefaultPackageResource(
             $defaultPackage->load(['company', 'packetVendor', 'packetCategory', 'packet', 'itemPacket'])
         ))->response();

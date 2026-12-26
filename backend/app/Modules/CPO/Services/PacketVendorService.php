@@ -8,6 +8,7 @@ use App\Models\Ingredient;
 use App\Models\Item;
 use App\Models\ItemPacket;
 use App\Models\PacketVendor;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
@@ -43,17 +44,24 @@ class PacketVendorService
     {
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
-        $ownerId = CompanyOwnerScope::applyListFilter($query->getEloquentBuilder(), $request);
+        $ownerId = CompanyOwnerScope::applyListFilter($query->getEloquentBuilder(), $request, allowNull: true);
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(
+            /** @var Collection<int, PacketVendor> $cached */
+            $cached = Cache::remember(
                 CompanyOwnerScope::listCacheKey(self::CACHE_KEY_LIST, $ownerId),
                 60,
                 fn () => $query->get()
+            );
+
+            return CompanyAccessGuard::filterCollection(
+                $cached,
+                static fn (PacketVendor $vendor): ?int => $vendor->company_owner_id !== null ? (int) $vendor->company_owner_id : null,
+                allowNull: true
             );
         }
 
@@ -98,6 +106,7 @@ class PacketVendorService
         }
 
         $oldOwnerId = $packetVendor->company_owner_id !== null ? (int) $packetVendor->company_owner_id : null;
+        CompanyAccessGuard::assertCanAccess($oldOwnerId, allowNull: true);
 
         $updated = DB::transaction(function () use ($packetVendor, $attributes): PacketVendor {
             $locked = PacketVendor::query()->lockForUpdate()->findOrFail($packetVendor->getKey());
@@ -127,6 +136,11 @@ class PacketVendorService
 
     public function deletePacketVendor(PacketVendor $packetVendor): void
     {
+        CompanyAccessGuard::assertCanAccess(
+            $packetVendor->company_owner_id !== null ? (int) $packetVendor->company_owner_id : null,
+            allowNull: true
+        );
+
         $ownerId = DB::transaction(function () use ($packetVendor): ?int {
             $locked = PacketVendor::query()->lockForUpdate()->findOrFail($packetVendor->getKey());
 

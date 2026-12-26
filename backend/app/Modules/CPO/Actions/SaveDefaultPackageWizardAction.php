@@ -8,6 +8,7 @@ use App\Models\Item;
 use App\Models\ItemPacket;
 use App\Models\Packet;
 use App\Models\PacketCategory;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use App\Support\ExclusiveOwner;
 use App\Support\InputNormalizer;
@@ -74,6 +75,14 @@ class SaveDefaultPackageWizardAction
         $companyId = $resolvedOwner['company_id'];
         $packetVendorId = $resolvedOwner['packet_vendor_id'];
         $companyOwnerId = CompanyOwnerScope::resolveId($attributes, $existing) ?? $companyId;
+        if ($existing !== null) {
+            CompanyAccessGuard::assertCanAccess(
+                $existing->company_owner_id !== null
+                    ? (int) $existing->company_owner_id
+                    : ($existing->company_id !== null ? (int) $existing->company_id : null),
+                allowNull: true
+            );
+        }
 
         $defaultPackage = DB::transaction(function () use (
             $existing,

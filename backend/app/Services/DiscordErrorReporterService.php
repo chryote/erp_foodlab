@@ -188,12 +188,9 @@ class DiscordErrorReporterService
                 return true;
             }
 
-            $userId = $request?->user('sanctum')?->getAuthIdentifier() ?? $request?->user()?->getAuthIdentifier();
-            if ($userId === null && isset($report['user_id']) && is_numeric($report['user_id'])) {
-                $userId = (int) $report['user_id'];
-            }
-
-            $companyId = $this->resolveCompanyId($request, $report['company_id'] ?? null);
+            $authUser = $request?->user('sanctum') ?? $request?->user();
+            $userId = $authUser?->getAuthIdentifier();
+            $companyId = $authUser !== null ? $this->resolveCompanyId($request, $report['company_id'] ?? null) : null;
             $env = (string) config('app.env', 'unknown');
             $release = $this->resolveRelease();
             $timestamp = now('UTC')->toIso8601String();
@@ -615,6 +612,8 @@ class DiscordErrorReporterService
     private function redactString(string $value): string
     {
         $redacted = preg_replace('/Bearer\s+[A-Za-z0-9\-._~+\/]+=*/i', 'Bearer [REDACTED]', $value) ?? $value;
+        $redacted = preg_replace('/\b(?:SB-)?Mid-server-[A-Za-z0-9_-]+/i', '[REDACTED_MIDTRANS_KEY]', $redacted) ?? $redacted;
+        $redacted = preg_replace('/\bEAAG[A-Za-z0-9_-]+/', '[REDACTED_META_TOKEN]', $redacted) ?? $redacted;
         $redacted = preg_replace('#https://discord(?:app)?\.com/api/webhooks/\d+/[^\s]+#i', 'https://discord.com/api/webhooks/[REDACTED]', $redacted) ?? $redacted;
         $redacted = preg_replace('#([a-z][a-z0-9+.-]*://)([^:@/\s]+):([^@/\s]+)@#i', '$1[REDACTED]@', $redacted) ?? $redacted;
 

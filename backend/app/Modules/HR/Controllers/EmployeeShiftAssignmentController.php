@@ -9,6 +9,7 @@ use App\Http\Resources\EmployeeShiftAssignmentResource;
 use App\Models\EmployeeShiftAssignment;
 use App\Modules\HR\Requests\SaveEmployeeShiftAssignmentRequest;
 use App\Modules\HR\Services\EmployeeShiftAssignmentService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -60,6 +61,8 @@ class EmployeeShiftAssignmentController extends Controller implements HasMiddlew
 
     public function show(EmployeeShiftAssignment $employeeShiftAssignment): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess((int) $employeeShiftAssignment->company_id);
+
         return (new EmployeeShiftAssignmentResource(
             $employeeShiftAssignment->load(['company', 'employee', 'employeeShift'])
         ))->response();

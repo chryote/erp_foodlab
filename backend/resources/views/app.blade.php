@@ -7,6 +7,8 @@
 </head>
 <body class="min-h-screen bg-background text-foreground antialiased">
     <div id="root"></div>
-    <script type="module" src="{{ env('FRONTEND_DEV_URL', 'http://localhost:5173') }}/src/main.tsx"></script>
+    @if (app()->environment('local'))
+        <script type="module" src="{{ env('FRONTEND_DEV_URL', 'http://localhost:5173') }}/src/main.tsx"></script>
+    @endif
 </body>
 </html>

@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\EmployeeAttendance;
 use App\Models\EmployeeShift;
 use App\Modules\HR\Actions\RecordAttendanceAction;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -43,13 +44,17 @@ class EmployeeAttendanceService
     public function list(Request $request): LengthAwarePaginator|Collection
     {
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder());
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, EmployeeAttendance> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (EmployeeAttendance $att): int => (int) $att->company_id);
         }
 
         return $query->get();
@@ -84,6 +89,11 @@ class EmployeeAttendanceService
      */
     public function updateEmployeeAttendance(EmployeeAttendance $employeeAttendance, array $attributes): EmployeeAttendance
     {
+        CompanyAccessGuard::assertCanAccess((int) $employeeAttendance->company_id);
+        if (array_key_exists('company_id', $attributes) && $attributes['company_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+        }
+
         $updated = $this->recordAttendanceAction->execute($attributes, $employeeAttendance);
 
         Cache::forget(self::CACHE_KEY_LIST);
@@ -93,6 +103,8 @@ class EmployeeAttendanceService
 
     public function deleteEmployeeAttendance(EmployeeAttendance $employeeAttendance): void
     {
+        CompanyAccessGuard::assertCanAccess((int) $employeeAttendance->company_id);
+
         DB::transaction(function () use ($employeeAttendance): void {
             $locked = EmployeeAttendance::query()->lockForUpdate()->findOrFail($employeeAttendance->getKey());
             $locked->delete();

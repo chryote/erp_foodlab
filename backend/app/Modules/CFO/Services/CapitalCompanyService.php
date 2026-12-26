@@ -5,6 +5,7 @@ namespace App\Modules\CFO\Services;
 use App\Models\CapitalCompany;
 use App\Models\Company;
 use App\Modules\CFO\Actions\SyncStakeholderUserAction;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
 use App\Support\WriteGuard;
@@ -39,13 +40,17 @@ class CapitalCompanyService
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
         IndexQuery::applyActiveCompanyFilter($query->getEloquentBuilder(), $request);
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder());
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, CapitalCompany> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (CapitalCompany $row): int => (int) $row->company_id);
         }
 
         return $query->get();
@@ -76,12 +81,15 @@ class CapitalCompanyService
         $query = $this->query($request);
 
         IndexQuery::applyActiveCompanyFilter($query->getEloquentBuilder(), $request);
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder());
 
         return round((float) $query->sum('capital'), 2);
     }
 
     public function createCapitalCompany(array $attributes): CapitalCompany
     {
+        CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+
         $attributes['stakeholder_name'] = InputNormalizer::text((string) $attributes['stakeholder_name']) ?? '';
         foreach (['bank_name', 'bank_account_number'] as $nullableField) {
             if (array_key_exists($nullableField, $attributes)) {
@@ -119,6 +127,11 @@ class CapitalCompanyService
 
     public function updateCapitalCompany(CapitalCompany $capitalCompany, array $attributes): CapitalCompany
     {
+        CompanyAccessGuard::assertCanAccess((int) $capitalCompany->company_id);
+        if (array_key_exists('company_id', $attributes) && $attributes['company_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+        }
+
         if (array_key_exists('stakeholder_name', $attributes)) {
             $attributes['stakeholder_name'] = InputNormalizer::text((string) $attributes['stakeholder_name']) ?? '';
         }
@@ -163,6 +176,8 @@ class CapitalCompanyService
 
     public function deleteCapitalCompany(CapitalCompany $capitalCompany): void
     {
+        CompanyAccessGuard::assertCanAccess((int) $capitalCompany->company_id);
+
         DB::transaction(function () use ($capitalCompany): void {
             $locked = CapitalCompany::query()->lockForUpdate()->findOrFail($capitalCompany->getKey());
             $userId = $locked->user_id;

@@ -4,6 +4,7 @@ namespace App\Modules\CFO\Services;
 
 use App\Models\Company;
 use App\Models\CompanyAsset;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -34,13 +35,17 @@ class CompanyAssetService
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
         IndexQuery::applyActiveCompanyFilter($query->getEloquentBuilder(), $request);
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder());
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, CompanyAsset> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (CompanyAsset $asset): int => (int) $asset->company_id);
         }
 
         return $query->get();
@@ -48,6 +53,8 @@ class CompanyAssetService
 
     public function createCompanyAsset(array $attributes): CompanyAsset
     {
+        CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+
         $companyAsset = DB::transaction(function () use ($attributes): CompanyAsset {
             $this->assertActiveCompany((int) $attributes['company_id']);
 
@@ -61,6 +68,11 @@ class CompanyAssetService
 
     public function updateCompanyAsset(CompanyAsset $companyAsset, array $attributes): CompanyAsset
     {
+        CompanyAccessGuard::assertCanAccess((int) $companyAsset->company_id);
+        if (array_key_exists('company_id', $attributes) && $attributes['company_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+        }
+
         $updated = DB::transaction(function () use ($companyAsset, $attributes): CompanyAsset {
             $locked = CompanyAsset::query()->lockForUpdate()->findOrFail($companyAsset->getKey());
             $companyId = (int) ($attributes['company_id'] ?? $locked->company_id);
@@ -78,6 +90,8 @@ class CompanyAssetService
 
     public function deleteCompanyAsset(CompanyAsset $companyAsset): void
     {
+        CompanyAccessGuard::assertCanAccess((int) $companyAsset->company_id);
+
         DB::transaction(function () use ($companyAsset): void {
             $locked = CompanyAsset::query()->lockForUpdate()->findOrFail($companyAsset->getKey());
             $locked->delete();

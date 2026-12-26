@@ -53,7 +53,7 @@ class SendWhatsAppMediaRequest extends FormRequest
                     WhatsAppMessageType::Image->value,
                 ]),
             ],
-            'media_url' => ['required', 'url', 'max:2048'],
+            'media_url' => ['required', 'url:http,https', 'max:2048'],
             'filename' => ['sometimes', 'nullable', 'string', 'max:255'],
             'caption' => ['sometimes', 'nullable', 'string', 'max:1024'],
             'contact_name' => ['sometimes', 'nullable', 'string', 'max:150'],

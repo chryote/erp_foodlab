@@ -10,6 +10,7 @@ use App\Models\Employee;
 use App\Models\EmployeePosition;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
 use App\Support\WriteGuard;
@@ -56,13 +57,17 @@ class PayrollItemService
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
         IndexQuery::applyActiveCompanyFilter($query->getEloquentBuilder(), $request);
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder());
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, PayrollItem> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (PayrollItem $item): int => (int) $item->company_id);
         }
 
         return $query->get();
@@ -73,6 +78,7 @@ class PayrollItemService
      */
     public function createPayrollItem(array $attributes): PayrollItem
     {
+        CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
         $attributes = $this->sanitizeAttributes($attributes);
 
         $payrollItem = DB::transaction(function () use ($attributes): PayrollItem {
@@ -118,6 +124,10 @@ class PayrollItemService
      */
     public function updatePayrollItem(PayrollItem $payrollItem, array $attributes): PayrollItem
     {
+        CompanyAccessGuard::assertCanAccess((int) $payrollItem->company_id);
+        if (array_key_exists('company_id', $attributes) && $attributes['company_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+        }
         $attributes = $this->sanitizeAttributes($attributes, forUpdate: true);
 
         $updated = DB::transaction(function () use ($payrollItem, $attributes): PayrollItem {
@@ -204,6 +214,8 @@ class PayrollItemService
 
     public function deletePayrollItem(PayrollItem $payrollItem): void
     {
+        CompanyAccessGuard::assertCanAccess((int) $payrollItem->company_id);
+
         DB::transaction(function () use ($payrollItem): void {
             $locked = PayrollItem::query()->lockForUpdate()->findOrFail($payrollItem->getKey());
 

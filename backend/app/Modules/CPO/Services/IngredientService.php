@@ -5,6 +5,7 @@ namespace App\Modules\CPO\Services;
 use App\Models\DefaultPackage;
 use App\Models\Ingredient;
 use App\Models\Item;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\WriteGuard;
@@ -34,17 +35,24 @@ class IngredientService
     {
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
-        $ownerId = CompanyOwnerScope::applyListFilter($query->getEloquentBuilder(), $request);
+        $ownerId = CompanyOwnerScope::applyListFilter($query->getEloquentBuilder(), $request, allowNull: true);
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(
+            /** @var Collection<int, Ingredient> $cached */
+            $cached = Cache::remember(
                 CompanyOwnerScope::listCacheKey(self::CACHE_KEY_LIST, $ownerId),
                 60,
                 fn () => $query->get()
+            );
+
+            return CompanyAccessGuard::filterCollection(
+                $cached,
+                static fn (Ingredient $ing): ?int => $ing->company_owner_id !== null ? (int) $ing->company_owner_id : null,
+                allowNull: true
             );
         }
 
@@ -101,6 +109,7 @@ class IngredientService
         }
 
         $oldOwnerId = $ingredient->company_owner_id !== null ? (int) $ingredient->company_owner_id : null;
+        CompanyAccessGuard::assertCanAccess($oldOwnerId, allowNull: true);
 
         $updated = DB::transaction(function () use ($ingredient, $attributes): Ingredient {
             $locked = Ingredient::query()->lockForUpdate()->findOrFail($ingredient->getKey());
@@ -134,6 +143,11 @@ class IngredientService
 
     public function deleteIngredient(Ingredient $ingredient): void
     {
+        CompanyAccessGuard::assertCanAccess(
+            $ingredient->company_owner_id !== null ? (int) $ingredient->company_owner_id : null,
+            allowNull: true
+        );
+
         $ownerId = DB::transaction(function () use ($ingredient): ?int {
             $locked = Ingredient::query()->lockForUpdate()->findOrFail($ingredient->getKey());
             $ownerId = $locked->company_owner_id !== null ? (int) $locked->company_owner_id : null;

@@ -9,6 +9,7 @@ use App\Http\Resources\PaymentPacketItemResource;
 use App\Models\PaymentPacketItem;
 use App\Modules\CMO\Requests\SavePaymentPacketItemRequest;
 use App\Modules\CMO\Services\PaymentPacketItemService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -49,6 +50,13 @@ class PaymentPacketItemController extends Controller implements HasMiddleware
 
     public function show(PaymentPacketItem $paymentPacketItem): JsonResponse
     {
+        $paymentPacketItem->loadMissing('paymentPacket');
+        CompanyAccessGuard::assertCanAccess(
+            $paymentPacketItem->paymentPacket?->company_owner_id !== null
+                ? (int) $paymentPacketItem->paymentPacket->company_owner_id
+                : null
+        );
+
         return (new PaymentPacketItemResource(
             $paymentPacketItem->load(['paymentPacket', 'item'])
         ))->response();

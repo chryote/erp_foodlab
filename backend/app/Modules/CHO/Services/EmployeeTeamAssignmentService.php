@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\Employee;
 use App\Models\EmployeeTeam;
 use App\Models\EmployeeTeamAssignment;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -34,13 +35,17 @@ class EmployeeTeamAssignmentService
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
         IndexQuery::applyActiveCompanyFilter($query->getEloquentBuilder(), $request);
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder());
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, EmployeeTeamAssignment> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (EmployeeTeamAssignment $a): int => (int) $a->company_id);
         }
 
         return $query->get();
@@ -51,6 +56,8 @@ class EmployeeTeamAssignmentService
      */
     public function createEmployeeTeamAssignment(array $attributes): EmployeeTeamAssignment
     {
+        CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+
         $assignment = DB::transaction(function () use ($attributes): EmployeeTeamAssignment {
             $resolved = $this->resolveAndLockContext($attributes);
 
@@ -69,6 +76,11 @@ class EmployeeTeamAssignmentService
         EmployeeTeamAssignment $employeeTeamAssignment,
         array $attributes
     ): EmployeeTeamAssignment {
+        CompanyAccessGuard::assertCanAccess((int) $employeeTeamAssignment->company_id);
+        if (array_key_exists('company_id', $attributes) && $attributes['company_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+        }
+
         $updated = DB::transaction(function () use ($employeeTeamAssignment, $attributes): EmployeeTeamAssignment {
             $locked = EmployeeTeamAssignment::query()
                 ->lockForUpdate()
@@ -87,6 +99,8 @@ class EmployeeTeamAssignmentService
 
     public function deleteEmployeeTeamAssignment(EmployeeTeamAssignment $employeeTeamAssignment): void
     {
+        CompanyAccessGuard::assertCanAccess((int) $employeeTeamAssignment->company_id);
+
         DB::transaction(function () use ($employeeTeamAssignment): void {
             $locked = EmployeeTeamAssignment::query()
                 ->lockForUpdate()

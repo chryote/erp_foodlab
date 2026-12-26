@@ -10,6 +10,7 @@ use App\Models\EmployeeAttendance;
 use App\Modules\HR\Requests\SaveEmployeeAttendanceRequest;
 use App\Modules\HR\Requests\ScanEmployeeAttendanceRequest;
 use App\Modules\HR\Services\EmployeeAttendanceService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -82,6 +83,8 @@ class EmployeeAttendanceController extends Controller implements HasMiddleware
 
     public function show(EmployeeAttendance $employeeAttendance): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess((int) $employeeAttendance->company_id);
+
         return (new EmployeeAttendanceResource(
             $employeeAttendance->load([
                 'company',

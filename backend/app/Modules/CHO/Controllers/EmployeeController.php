@@ -11,6 +11,7 @@ use App\Models\Employee;
 use App\Modules\CHO\Requests\SaveEmployeeRequest;
 use App\Modules\CHO\Services\EmployeeService;
 use App\Services\DocumentService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -68,6 +69,8 @@ class EmployeeController extends Controller implements HasMiddleware
 
     public function show(Employee $employee): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess((int) $employee->company_id);
+
         return (new EmployeeResource(
             $employee->load([
                 'company',

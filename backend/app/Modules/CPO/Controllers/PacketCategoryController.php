@@ -9,6 +9,7 @@ use App\Http\Resources\PacketCategoryResource;
 use App\Models\PacketCategory;
 use App\Modules\CPO\Requests\SavePacketCategoryRequest;
 use App\Modules\CPO\Services\PacketCategoryService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -60,6 +61,11 @@ class PacketCategoryController extends Controller implements HasMiddleware
 
     public function show(PacketCategory $packetCategory): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess(
+            $packetCategory->company_owner_id !== null ? (int) $packetCategory->company_owner_id : null,
+            allowNull: true
+        );
+
         return (new PacketCategoryResource($packetCategory))->response();
     }
 

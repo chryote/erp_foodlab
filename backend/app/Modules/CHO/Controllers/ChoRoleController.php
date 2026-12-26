@@ -44,10 +44,10 @@ class ChoRoleController extends Controller implements HasMiddleware
         ]);
     }
 
-    public function companies(): JsonResponse
+    public function companies(Request $request): JsonResponse
     {
         return response()->json([
-            'data' => CompanyResource::collection($this->choRoleService->listAssignableCompanies()),
+            'data' => CompanyResource::collection($this->choRoleService->listAssignableCompanies($request->user())),
         ]);
     }
 
@@ -62,7 +62,7 @@ class ChoRoleController extends Controller implements HasMiddleware
 
     public function store(SaveChoRoleRequest $request): JsonResponse
     {
-        $role = $this->choRoleService->createRole($request->payload());
+        $role = $this->choRoleService->createRole($request->payload(), $request->user());
 
         return (new RoleResource($role))
             ->response()
@@ -78,14 +78,14 @@ class ChoRoleController extends Controller implements HasMiddleware
 
     public function update(SaveChoRoleRequest $request, Role $role): JsonResponse
     {
-        $updated = $this->choRoleService->updateRole($role, $request->payload());
+        $updated = $this->choRoleService->updateRole($role, $request->payload(), $request->user());
 
         return (new RoleResource($updated))->response();
     }
 
-    public function destroy(Role $role): JsonResponse
+    public function destroy(Request $request, Role $role): JsonResponse
     {
-        $this->choRoleService->deleteRole($role);
+        $this->choRoleService->deleteRole($role, $request->user());
 
         return response()->json([
             'message' => 'Role deleted successfully.',

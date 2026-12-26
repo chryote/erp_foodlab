@@ -21,7 +21,9 @@ x-backend-env: &backend-env
   REDIS_CLIENT: predis
   REDIS_HOST: redis
   REDIS_PORT: 6379
-  REDIS_PASSWORD: ${REDIS_PASSWORD:-null}
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+  SANCTUM_EXPIRATION: ${SANCTUM_EXPIRATION:-1440}
+  PROMETHEUS_METRICS_TOKEN: ${PROMETHEUS_METRICS_TOKEN:-}
   SCOUT_DRIVER: ${SCOUT_DRIVER:-meilisearch}
   SCOUT_QUEUE: ${SCOUT_QUEUE:-true}
   MEILISEARCH_HOST: http://meilisearch:7700
@@ -30,7 +32,7 @@ x-backend-env: &backend-env
   DOCUMENTS_VISIBILITY: ${DOCUMENTS_VISIBILITY:-public}
   DOCUMENTS_MAX_SIZE_KB: ${DOCUMENTS_MAX_SIZE_KB:-10240}
   DOCUMENTS_TEMPORARY_URL_TTL: ${DOCUMENTS_TEMPORARY_URL_TTL:-15}
-  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-*}
+  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost}
   MIDTRANS_IS_PRODUCTION: ${MIDTRANS_IS_PRODUCTION:-false}
   MIDTRANS_SERVER_KEY: ${MIDTRANS_SERVER_KEY:-}
   MIDTRANS_CLIENT_KEY: ${MIDTRANS_CLIENT_KEY:-}
@@ -169,12 +171,14 @@ services:
   redis:
     image: redis:7.4-alpine
     restart: unless-stopped
-    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    command: ["sh", "-c", "exec redis-server /usr/local/etc/redis/redis.conf --requirepass \"$${REDIS_PASSWORD}\""]
     volumes:
       - redis_data:/data
       - ./docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5

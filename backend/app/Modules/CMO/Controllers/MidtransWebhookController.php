@@ -58,6 +58,12 @@ class MidtransWebhookController extends Controller
             ], 404);
         }
 
+        if (! is_numeric($validated['gross_amount']) || (int) round((float) $validated['gross_amount']) !== (int) round((float) $invoice->gross_amount)) {
+            return response()->json([
+                'message' => 'Midtrans gross_amount mismatch.',
+            ], 422);
+        }
+
         $updated = $this->paymentPacketInvoiceService->applyMidtransPayload($invoice, $request->all());
 
         return (new PaymentPacketInvoiceResource($updated))->response();

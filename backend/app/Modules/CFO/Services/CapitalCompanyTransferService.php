@@ -6,6 +6,7 @@ use App\Enums\CapitalTransferMethod;
 use App\Models\CapitalCompany;
 use App\Models\CapitalCompanyTransfer;
 use App\Models\CompanyBankAccount;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -35,13 +36,22 @@ class CapitalCompanyTransferService
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
         IndexQuery::applyActiveCompanyFilter($query->getEloquentBuilder(), $request, 'capitalCompany.company_id');
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder(), 'capitalCompany.company_id');
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, CapitalCompanyTransfer> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            return CompanyAccessGuard::filterCollection(
+                $cached,
+                static fn (CapitalCompanyTransfer $transfer): ?int => $transfer->capitalCompany?->company_id !== null
+                    ? (int) $transfer->capitalCompany->company_id
+                    : null
+            );
         }
 
         return $query->get();
@@ -69,6 +79,7 @@ class CapitalCompanyTransferService
         $query = $this->query($request);
 
         IndexQuery::applyActiveCompanyFilter($query->getEloquentBuilder(), $request, 'capitalCompany.company_id');
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder(), 'capitalCompany.company_id');
 
         return round((float) $query->sum('amount'), 2);
     }
@@ -112,6 +123,11 @@ class CapitalCompanyTransferService
 
     public function deleteTransfer(CapitalCompanyTransfer $transfer): void
     {
+        $transfer->loadMissing('capitalCompany');
+        CompanyAccessGuard::assertCanAccess(
+            $transfer->capitalCompany?->company_id !== null ? (int) $transfer->capitalCompany->company_id : null
+        );
+
         DB::transaction(function () use ($transfer): void {
             $locked = CapitalCompanyTransfer::query()->lockForUpdate()->findOrFail($transfer->getKey());
             $locked->delete();
@@ -188,6 +204,14 @@ class CapitalCompanyTransferService
                 'capital_company_id' => ['The selected stakeholder record is invalid or has been deleted.'],
             ]);
         }
+
+        if ($existing !== null) {
+            $existing->loadMissing('capitalCompany');
+            CompanyAccessGuard::assertCanAccess(
+                $existing->capitalCompany?->company_id !== null ? (int) $existing->capitalCompany->company_id : null
+            );
+        }
+        CompanyAccessGuard::assertCanAccess((int) $capitalCompany->company_id);
 
         $existingMethod = $existing?->payment_method instanceof CapitalTransferMethod
             ? $existing->payment_method->value

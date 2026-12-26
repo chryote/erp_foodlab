@@ -9,6 +9,7 @@ use App\Http\Resources\EmployeeTeamResource;
 use App\Models\EmployeeTeam;
 use App\Modules\CHO\Requests\SaveEmployeeTeamRequest;
 use App\Modules\CHO\Services\EmployeeTeamService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -60,6 +61,8 @@ class EmployeeTeamController extends Controller implements HasMiddleware
 
     public function show(EmployeeTeam $employeeTeam): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess((int) $employeeTeam->company_id);
+
         return (new EmployeeTeamResource(
             $employeeTeam->load(['company', 'assignments.employee.employeePosition'])->loadCount('assignments')
         ))->response();

@@ -9,6 +9,7 @@ use App\Http\Resources\PaymentPacketContractDocumentResource;
 use App\Models\PaymentPacketContractDocument;
 use App\Modules\CMO\Requests\SavePaymentPacketContractDocumentRequest;
 use App\Modules\CMO\Services\PaymentPacketContractDocumentService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -51,6 +52,13 @@ class PaymentPacketContractDocumentController extends Controller implements HasM
 
     public function show(PaymentPacketContractDocument $paymentPacketContractDocument): JsonResponse
     {
+        $paymentPacketContractDocument->loadMissing('contract.paymentPacket');
+        CompanyAccessGuard::assertCanAccess(
+            $paymentPacketContractDocument->contract?->paymentPacket?->company_owner_id !== null
+                ? (int) $paymentPacketContractDocument->contract->paymentPacket->company_owner_id
+                : null
+        );
+
         return (new PaymentPacketContractDocumentResource(
             $paymentPacketContractDocument->load(['contract'])
         ))->response();

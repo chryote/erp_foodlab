@@ -5,6 +5,7 @@ namespace App\Modules\CPO\Services;
 use App\Models\Item;
 use App\Models\ItemPacket;
 use App\Models\Packet;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use App\Support\ExclusiveOwner;
 use App\Support\IndexQuery;
@@ -35,17 +36,26 @@ class ItemPacketService
     {
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
-        $ownerId = CompanyOwnerScope::applyListFilter($query->getEloquentBuilder(), $request);
+        $ownerId = CompanyOwnerScope::applyListFilter($query->getEloquentBuilder(), $request, allowNull: true);
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(
+            /** @var Collection<int, ItemPacket> $cached */
+            $cached = Cache::remember(
                 CompanyOwnerScope::listCacheKey(self::CACHE_KEY_LIST, $ownerId),
                 60,
                 fn () => $query->get()
+            );
+
+            return CompanyAccessGuard::filterCollection(
+                $cached,
+                static fn (ItemPacket $ip): ?int => $ip->company_owner_id !== null
+                    ? (int) $ip->company_owner_id
+                    : ($ip->company_id !== null ? (int) $ip->company_id : null),
+                allowNull: true
             );
         }
 
@@ -90,6 +100,10 @@ class ItemPacketService
     public function updateItemPacket(ItemPacket $itemPacket, array $attributes): ItemPacket
     {
         $oldOwnerId = $itemPacket->company_owner_id !== null ? (int) $itemPacket->company_owner_id : null;
+        CompanyAccessGuard::assertCanAccess(
+            $oldOwnerId ?? ($itemPacket->company_id !== null ? (int) $itemPacket->company_id : null),
+            allowNull: true
+        );
 
         $updated = DB::transaction(function () use ($itemPacket, $attributes): ItemPacket {
             $locked = ItemPacket::query()->lockForUpdate()->findOrFail($itemPacket->getKey());
@@ -127,6 +141,13 @@ class ItemPacketService
 
     public function deleteItemPacket(ItemPacket $itemPacket): void
     {
+        CompanyAccessGuard::assertCanAccess(
+            $itemPacket->company_owner_id !== null
+                ? (int) $itemPacket->company_owner_id
+                : ($itemPacket->company_id !== null ? (int) $itemPacket->company_id : null),
+            allowNull: true
+        );
+
         $ownerId = DB::transaction(function () use ($itemPacket): ?int {
             $locked = ItemPacket::query()->lockForUpdate()->findOrFail($itemPacket->getKey());
             DefaultPackageService::softDeleteForItemPacketIds([(int) $locked->getKey()]);

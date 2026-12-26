@@ -4,6 +4,7 @@ namespace App\Modules\CHO\Services;
 
 use App\Models\Company;
 use App\Models\EmployeeTeam;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
 use App\Support\WriteGuard;
@@ -35,13 +36,17 @@ class EmployeeTeamService
         $query->getEloquentBuilder()->withCount('assignments');
 
         IndexQuery::applyActiveCompanyFilter($query->getEloquentBuilder(), $request);
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder());
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, EmployeeTeam> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (EmployeeTeam $team): int => (int) $team->company_id);
         }
 
         return $query->get();
@@ -52,6 +57,8 @@ class EmployeeTeamService
      */
     public function createEmployeeTeam(array $attributes): EmployeeTeam
     {
+        CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+
         $attributes['name'] = InputNormalizer::text((string) $attributes['name']) ?? '';
 
         $team = DB::transaction(function () use ($attributes): EmployeeTeam {
@@ -80,6 +87,11 @@ class EmployeeTeamService
      */
     public function updateEmployeeTeam(EmployeeTeam $employeeTeam, array $attributes): EmployeeTeam
     {
+        CompanyAccessGuard::assertCanAccess((int) $employeeTeam->company_id);
+        if (array_key_exists('company_id', $attributes) && $attributes['company_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+        }
+
         if (array_key_exists('name', $attributes)) {
             $attributes['name'] = InputNormalizer::text((string) $attributes['name']) ?? '';
         }
@@ -120,6 +132,8 @@ class EmployeeTeamService
 
     public function deleteEmployeeTeam(EmployeeTeam $employeeTeam): void
     {
+        CompanyAccessGuard::assertCanAccess((int) $employeeTeam->company_id);
+
         DB::transaction(function () use ($employeeTeam): void {
             $locked = EmployeeTeam::query()->lockForUpdate()->findOrFail($employeeTeam->getKey());
             $locked->assignments()->delete();

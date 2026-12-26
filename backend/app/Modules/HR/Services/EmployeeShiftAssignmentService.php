@@ -3,6 +3,7 @@
 namespace App\Modules\HR\Services;
 
 use App\Models\EmployeeShiftAssignment;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -30,13 +31,17 @@ class EmployeeShiftAssignmentService
     public function list(Request $request): LengthAwarePaginator|Collection
     {
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder());
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, EmployeeShiftAssignment> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (EmployeeShiftAssignment $a): int => (int) $a->company_id);
         }
 
         return $query->get();
@@ -47,6 +52,8 @@ class EmployeeShiftAssignmentService
      */
     public function createEmployeeShiftAssignment(array $attributes): EmployeeShiftAssignment
     {
+        CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+
         $assignment = DB::transaction(function () use ($attributes): EmployeeShiftAssignment {
             $this->assertNoActiveOverlapOrDuplicate(
                 (int) $attributes['company_id'],
@@ -70,6 +77,11 @@ class EmployeeShiftAssignmentService
         EmployeeShiftAssignment $employeeShiftAssignment,
         array $attributes
     ): EmployeeShiftAssignment {
+        CompanyAccessGuard::assertCanAccess((int) $employeeShiftAssignment->company_id);
+        if (array_key_exists('company_id', $attributes) && $attributes['company_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+        }
+
         $updated = DB::transaction(function () use ($employeeShiftAssignment, $attributes): EmployeeShiftAssignment {
             $locked = EmployeeShiftAssignment::query()
                 ->lockForUpdate()
@@ -102,6 +114,8 @@ class EmployeeShiftAssignmentService
 
     public function deleteEmployeeShiftAssignment(EmployeeShiftAssignment $employeeShiftAssignment): void
     {
+        CompanyAccessGuard::assertCanAccess((int) $employeeShiftAssignment->company_id);
+
         DB::transaction(function () use ($employeeShiftAssignment): void {
             $locked = EmployeeShiftAssignment::query()
                 ->lockForUpdate()

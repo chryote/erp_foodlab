@@ -9,6 +9,7 @@ use App\Http\Resources\ExpenseCategoryResource;
 use App\Models\ExpenseCategory;
 use App\Modules\CFO\Requests\SaveExpenseCategoryRequest;
 use App\Modules\CFO\Services\ExpenseCategoryService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -60,6 +61,8 @@ class ExpenseCategoryController extends Controller implements HasMiddleware
 
     public function show(ExpenseCategory $expenseCategory): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess((int) $expenseCategory->company_id);
+
         return (new ExpenseCategoryResource($expenseCategory->load('company')))->response();
     }
 

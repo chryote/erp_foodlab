@@ -5,6 +5,7 @@ namespace App\Modules\CPO\Services;
 use App\Enums\ItemType;
 use App\Models\Item;
 use App\Support\ActiveCompany;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use App\Support\ExclusiveOwner;
 use App\Support\IndexQuery;
@@ -41,17 +42,26 @@ class ItemService
     {
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
-        $ownerId = CompanyOwnerScope::applyListFilter($query->getEloquentBuilder(), $request);
+        $ownerId = CompanyOwnerScope::applyListFilter($query->getEloquentBuilder(), $request, allowNull: true);
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(
+            /** @var Collection<int, Item> $cached */
+            $cached = Cache::remember(
                 CompanyOwnerScope::listCacheKey(self::CACHE_KEY_LIST, $ownerId),
                 60,
                 fn () => $query->get()
+            );
+
+            return CompanyAccessGuard::filterCollection(
+                $cached,
+                static fn (Item $item): ?int => $item->company_owner_id !== null
+                    ? (int) $item->company_owner_id
+                    : ($item->company_id !== null ? (int) $item->company_id : null),
+                allowNull: true
             );
         }
 
@@ -144,6 +154,7 @@ class ItemService
 
         $oldCompanyId = $item->company_id !== null ? (int) $item->company_id : null;
         $oldOwnerId = $item->company_owner_id !== null ? (int) $item->company_owner_id : null;
+        CompanyAccessGuard::assertCanAccess($oldOwnerId ?? $oldCompanyId, allowNull: true);
 
         $updated = DB::transaction(function () use ($item, $attributes): Item {
             $locked = Item::query()->lockForUpdate()->findOrFail($item->getKey());
@@ -202,6 +213,13 @@ class ItemService
 
     public function deleteItem(Item $item): void
     {
+        CompanyAccessGuard::assertCanAccess(
+            $item->company_owner_id !== null
+                ? (int) $item->company_owner_id
+                : ($item->company_id !== null ? (int) $item->company_id : null),
+            allowNull: true
+        );
+
         $companyId = DB::transaction(function () use ($item): ?int {
             $locked = Item::query()->lockForUpdate()->findOrFail($item->getKey());
 

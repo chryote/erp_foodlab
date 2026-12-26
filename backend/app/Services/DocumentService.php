@@ -91,7 +91,12 @@ class DocumentService
             $this->validate($file, $documentType);
         }
 
-        $extension = $file->getClientOriginalExtension();
+        $allowed = JenisDokumen::allAllowedExtensions();
+        $guessedExtension = strtolower(trim((string) $file->extension()));
+        $clientExtension = strtolower(trim($file->getClientOriginalExtension()));
+        $extension = in_array($guessedExtension, $allowed, true)
+            ? $guessedExtension
+            : (in_array($clientExtension, $allowed, true) ? $clientExtension : '');
         $filename = Str::uuid()->toString().($extension !== '' ? ".{$extension}" : '');
 
         $path = Storage::disk($this->disk)->putFileAs(

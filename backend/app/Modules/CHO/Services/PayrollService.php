@@ -16,6 +16,7 @@ use App\Models\PayrollItem;
 use App\Models\PayrollRun;
 use App\Models\TaxStatus;
 use App\Support\ActiveCompany;
+use App\Support\CompanyAccessGuard;
 use App\Support\InputNormalizer;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
@@ -414,6 +415,8 @@ class PayrollService
         $publicHolidayDays = count($nonSundayHolidayDates);
 
         if ($companyId !== null) {
+            CompanyAccessGuard::assertCanAccess($companyId);
+
             $company = Company::query()
                 ->whereNull('deleted_at')
                 ->find($companyId);
@@ -428,7 +431,11 @@ class PayrollService
             $company = $activeCompanyId !== null
                 ? Company::query()->whereNull('deleted_at')->find($activeCompanyId)
                 : null;
-            $company ??= Company::query()->whereNull('deleted_at')->orderBy('id')->first();
+            if ($company === null) {
+                $companyQuery = Company::query()->whereNull('deleted_at')->orderBy('id');
+                CompanyAccessGuard::scopeQuery($companyQuery, 'id');
+                $company = $companyQuery->first();
+            }
 
             if ($company === null) {
                 return [
@@ -621,6 +628,7 @@ class PayrollService
     public function saveEmployeePayroll(array $attributes, bool $finalize = false): PayrollItem
     {
         $companyId = (int) $attributes['company_id'];
+        CompanyAccessGuard::assertCanAccess($companyId);
         $employeeId = (int) $attributes['employee_id'];
         $window = $this->resolvePeriodWindow((string) $attributes['period']);
 

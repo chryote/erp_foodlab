@@ -9,6 +9,7 @@ use App\Exceptions\WhatsAppApiException;
 use App\Jobs\SendWhatsAppMessageJob;
 use App\Models\Company;
 use App\Models\WhatsAppMessage;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
 use Carbon\Carbon;
@@ -75,13 +76,21 @@ class WhatsAppService
         $query = IndexQuery::withDefaultRelations($this->query($request), $request, self::RELATIONS);
 
         IndexQuery::applyActiveCompanyFilter($query->getEloquentBuilder(), $request);
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder(), allowNull: true);
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, WhatsAppMessage> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            return CompanyAccessGuard::filterCollection(
+                $cached,
+                static fn (WhatsAppMessage $msg): ?int => $msg->company_id !== null ? (int) $msg->company_id : null,
+                allowNull: true
+            );
         }
 
         return $query->get();
@@ -280,6 +289,11 @@ class WhatsAppService
 
     public function markRead(WhatsAppMessage $message): WhatsAppMessage
     {
+        CompanyAccessGuard::assertCanAccess(
+            $message->company_id !== null ? (int) $message->company_id : null,
+            allowNull: true
+        );
+
         if ($message->direction !== WhatsAppMessageDirection::Inbound) {
             throw ValidationException::withMessages([
                 'whatsapp_message' => ['Hanya pesan masuk (inbound) yang dapat ditandai sudah dibaca.'],
@@ -318,6 +332,11 @@ class WhatsAppService
 
     public function deleteMessage(WhatsAppMessage $message): void
     {
+        CompanyAccessGuard::assertCanAccess(
+            $message->company_id !== null ? (int) $message->company_id : null,
+            allowNull: true
+        );
+
         DB::transaction(function () use ($message): void {
             $locked = WhatsAppMessage::query()->lockForUpdate()->findOrFail($message->getKey());
             $locked->delete();
@@ -455,6 +474,7 @@ class WhatsAppService
     {
         $resolvedCompanyId = $attributes['company_id'] ?? active_company_id();
         $companyId = $resolvedCompanyId !== null && $resolvedCompanyId !== '' ? (int) $resolvedCompanyId : null;
+        CompanyAccessGuard::assertCanAccess($companyId, allowNull: true);
 
         $message = DB::transaction(function () use ($attributes, $companyId): WhatsAppMessage {
             if ($companyId !== null) {

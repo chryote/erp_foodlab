@@ -31,18 +31,23 @@ Route::prefix('v1')->group(function () {
 
     // Public payment gateway webhook (verified via Midtrans SHA-512 signature)
     Route::post('/webhooks/midtrans', [MidtransWebhookController::class, 'handle'])
+        ->middleware('throttle:60,1')
         ->name('api.webhooks.midtrans');
 
     // Public Meta WhatsApp Cloud API webhook (verified via verify token & X-Hub-Signature-256)
     Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])
+        ->middleware('throttle:60,1')
         ->name('api.webhooks.whatsapp.verify');
     Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'handle'])
+        ->middleware('throttle:60,1')
         ->name('api.webhooks.whatsapp.handle');
 
     // Public payment packet contract viewing and e-signature (verified via HMAC token)
     Route::get('/public/contracts/{paymentPacketContract}', [PublicContractController::class, 'show'])
+        ->middleware('throttle:30,1')
         ->name('api.public.contracts.show');
     Route::post('/public/contracts/{paymentPacketContract}/sign', [PublicContractController::class, 'sign'])
+        ->middleware('throttle:15,1')
         ->name('api.public.contracts.sign');
 
     Route::middleware(['auth:sanctum', ResolveActiveCompany::class])->group(function () {

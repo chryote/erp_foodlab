@@ -156,7 +156,7 @@ class SavePaymentPacketContractDocumentRequest extends FormRequest
             return in_array($scheme, ['http', 'https'], true);
         }
 
-        if (str_contains($value, ':')) {
+        if (str_contains($value, ':') || str_contains($value, '..')) {
             return false;
         }
 

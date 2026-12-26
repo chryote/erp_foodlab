@@ -8,6 +8,7 @@ use App\Models\EmployeeAttendance;
 use App\Models\EmployeeShift;
 use App\Models\EmployeeShiftAssignment;
 use App\Models\Holiday;
+use App\Support\CompanyAccessGuard;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -42,6 +43,12 @@ class RecordAttendanceAction
             unset($attributes['employee_attendance_code']);
 
             $effectiveCompanyId = (int) ($attributes['company_id'] ?? $locked?->company_id ?? 0);
+            if ($locked !== null) {
+                CompanyAccessGuard::assertCanAccess((int) $locked->company_id);
+            }
+            if ($effectiveCompanyId > 0) {
+                CompanyAccessGuard::assertCanAccess($effectiveCompanyId);
+            }
             $effectiveEmployeeId = (int) ($attributes['employee_id'] ?? $locked?->employee_id ?? 0);
             $effectiveDateRaw = $attributes['attendance_date'] ?? $locked?->attendance_date;
             $effectiveDate = $effectiveDateRaw !== null
@@ -113,6 +120,7 @@ class RecordAttendanceAction
                 isset($attributes['employee_attendance_code']) ? (string) $attributes['employee_attendance_code'] : null,
                 isset($attributes['company_id']) ? (int) $attributes['company_id'] : null,
             );
+            CompanyAccessGuard::assertCanAccess((int) $employee->company_id);
 
             $timezone = config('app.timezone', 'UTC');
             $scannedAt = isset($attributes['scanned_at'])

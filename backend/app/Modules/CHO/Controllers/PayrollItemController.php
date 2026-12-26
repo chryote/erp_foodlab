@@ -9,6 +9,7 @@ use App\Http\Resources\PayrollItemResource;
 use App\Models\PayrollItem;
 use App\Modules\CHO\Requests\SavePayrollItemRequest;
 use App\Modules\CHO\Services\PayrollItemService;
+use App\Support\CompanyAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -49,6 +50,8 @@ class PayrollItemController extends Controller implements HasMiddleware
 
     public function show(PayrollItem $payrollItem): JsonResponse
     {
+        CompanyAccessGuard::assertCanAccess((int) $payrollItem->company_id);
+
         return (new PayrollItemResource(
             $payrollItem->load(['company', 'payrollRun', 'employee', 'employeePosition'])
         ))->response();

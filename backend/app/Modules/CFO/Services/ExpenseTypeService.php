@@ -5,6 +5,7 @@ namespace App\Modules\CFO\Services;
 use App\Models\Company;
 use App\Models\ExpenseCategory;
 use App\Models\ExpenseType;
+use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
 use App\Support\WriteGuard;
@@ -39,13 +40,17 @@ class ExpenseTypeService
         );
 
         IndexQuery::applyActiveCompanyFilter($query->getEloquentBuilder(), $request);
+        CompanyAccessGuard::scopeQuery($query->getEloquentBuilder());
 
         if (IndexQuery::isPaginated($request)) {
             return IndexQuery::paginate($query, $request);
         }
 
         if (IndexQuery::isCacheable($request)) {
-            return Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+            /** @var Collection<int, ExpenseType> $cached */
+            $cached = Cache::remember(self::CACHE_KEY_LIST, 60, fn () => $query->get());
+
+            return CompanyAccessGuard::filterCollection($cached, static fn (ExpenseType $type): int => (int) $type->company_id);
         }
 
         return $query->get();
@@ -53,6 +58,8 @@ class ExpenseTypeService
 
     public function createExpenseType(array $attributes): ExpenseType
     {
+        CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+
         $attributes['name'] = InputNormalizer::text((string) $attributes['name']) ?? '';
 
         $expenseType = DB::transaction(function () use ($attributes): ExpenseType {
@@ -83,6 +90,11 @@ class ExpenseTypeService
 
     public function updateExpenseType(ExpenseType $expenseType, array $attributes): ExpenseType
     {
+        CompanyAccessGuard::assertCanAccess((int) $expenseType->company_id);
+        if (array_key_exists('company_id', $attributes) && $attributes['company_id'] !== null) {
+            CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
+        }
+
         if (array_key_exists('name', $attributes)) {
             $attributes['name'] = InputNormalizer::text((string) $attributes['name']) ?? '';
         }
@@ -140,6 +152,8 @@ class ExpenseTypeService
 
     public function deleteExpenseType(ExpenseType $expenseType): void
     {
+        CompanyAccessGuard::assertCanAccess((int) $expenseType->company_id);
+
         DB::transaction(function () use ($expenseType): void {
             $locked = ExpenseType::query()->lockForUpdate()->findOrFail($expenseType->getKey());
 

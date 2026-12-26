@@ -5,6 +5,7 @@ namespace App\Modules\CMO\Services;
 use App\Models\PaymentPacket;
 use App\Models\PaymentPacketContract;
 use App\Models\PaymentPacketContractDocument;
+use App\Support\CompanyAccessGuard;
 use App\Support\CompanyOwnerScope;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
@@ -42,6 +43,8 @@ class PaymentPacketContractDocumentService
             });
         } elseif ($request->boolean('active_company')) {
             $query->getEloquentBuilder()->whereRaw('1 = 0');
+        } else {
+            CompanyAccessGuard::scopeQuery($query->getEloquentBuilder(), 'contract.paymentPacket.company_owner_id');
         }
 
         if (IndexQuery::isPaginated($request)) {
@@ -49,6 +52,10 @@ class PaymentPacketContractDocumentService
         }
 
         if (IndexQuery::isCacheable($request)) {
+            if ($activeCompanyId === null && CompanyAccessGuard::allowedCompanyIds() !== null) {
+                return $query->get();
+            }
+
             return Cache::remember(
                 CompanyOwnerScope::listCacheKey(self::CACHE_KEY_LIST, $activeCompanyId),
                 60,
@@ -149,6 +156,7 @@ class PaymentPacketContractDocumentService
                 $ownerId = PaymentPacket::withTrashed()
                     ->whereKey($contract->payment_packet_id)
                     ->value('company_owner_id');
+                CompanyAccessGuard::assertCanAccess($ownerId !== null ? (int) $ownerId : null);
 
                 $isPrimaryDocument = (int) $contract->payment_packet_contract_document_id === (int) $locked->getKey();
 
@@ -265,6 +273,8 @@ class PaymentPacketContractDocumentService
                 'payment_packet_contract_id' => ['Paket pembayaran untuk kontrak ini tidak valid atau telah dihapus.'],
             ]);
         }
+
+        CompanyAccessGuard::assertCanAccess((int) $paymentPacket->company_owner_id);
 
         return [
             'contract' => $contract,
