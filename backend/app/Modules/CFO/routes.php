@@ -9,6 +9,7 @@ use App\Modules\CFO\Controllers\CompanyController;
 use App\Modules\CFO\Controllers\ExpenseCategoryController;
 use App\Modules\CFO\Controllers\ExpenseItemController;
 use App\Modules\CFO\Controllers\ExpenseTypeController;
+use App\Modules\CFO\Controllers\OutletController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('cfo')->group(function () {
@@ -21,6 +22,13 @@ Route::prefix('cfo')->group(function () {
     Route::put('/companies/{company}', [CompanyController::class, 'update'])->name('api.modules.cfo.companies.update');
     Route::patch('/companies/{company}', [CompanyController::class, 'update'])->name('api.modules.cfo.companies.patch');
     Route::delete('/companies/{company}', [CompanyController::class, 'destroy'])->name('api.modules.cfo.companies.destroy');
+
+    Route::get('/outlets', [OutletController::class, 'index'])->name('api.modules.cfo.outlets.index');
+    Route::post('/outlets', [OutletController::class, 'store'])->name('api.modules.cfo.outlets.store');
+    Route::get('/outlets/{outlet}', [OutletController::class, 'show'])->name('api.modules.cfo.outlets.show');
+    Route::put('/outlets/{outlet}', [OutletController::class, 'update'])->name('api.modules.cfo.outlets.update');
+    Route::patch('/outlets/{outlet}', [OutletController::class, 'update'])->name('api.modules.cfo.outlets.patch');
+    Route::delete('/outlets/{outlet}', [OutletController::class, 'destroy'])->name('api.modules.cfo.outlets.destroy');
 
     Route::get('/capital-companies', [CapitalCompanyController::class, 'index'])->name('api.modules.cfo.capital-companies.index');
     Route::post('/capital-companies', [CapitalCompanyController::class, 'store'])->name('api.modules.cfo.capital-companies.store');

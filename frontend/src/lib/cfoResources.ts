@@ -24,6 +24,8 @@ import {
   type ExpenseCategory,
   type ExpenseItem,
   type ExpenseType,
+  type Outlet,
+  type OutletPayload,
   createCapitalCompany,
   createCapitalCompanyTransfer,
   createCompany,
@@ -32,6 +34,7 @@ import {
   createExpenseCategory,
   createExpenseItem,
   createExpenseType,
+  createOutlet,
   deleteCapitalCompany,
   deleteCapitalCompanyTransfer,
   deleteCompany,
@@ -40,6 +43,7 @@ import {
   deleteExpenseCategory,
   deleteExpenseItem,
   deleteExpenseType,
+  deleteOutlet,
   fetchCapitalCompanies,
   fetchCapitalCompanyTransfers,
   fetchCfoEnums,
@@ -50,6 +54,7 @@ import {
   fetchExpenseCategories,
   fetchExpenseItems,
   fetchExpenseTypes,
+  fetchOutlets,
   updateCapitalCompany,
   updateCapitalCompanyTransfer,
   updateCompany,
@@ -58,6 +63,7 @@ import {
   updateExpenseCategory,
   updateExpenseItem,
   updateExpenseType,
+  updateOutlet,
 } from '@/api/client';
 
 export const DEFAULT_CFO_ENUMS: CfoEnums = {
@@ -96,6 +102,7 @@ export const cfoQueryKeys = {
   modules: ['erp', 'modules'] as const,
   enums: ['cfo', 'enums'] as const,
   companies: ['cfo', 'companies'] as const,
+  outlets: ['cfo', 'outlets'] as const,
   capitalCompanies: ['cfo', 'capital-companies'] as const,
   companyBankAccounts: ['cfo', 'company-bank-accounts'] as const,
   capitalCompanyTransfers: ['cfo', 'capital-company-transfers'] as const,
@@ -355,6 +362,29 @@ export function useInfiniteCompanyBankAccountsQuery(
     ],
     queryFn: ({ pageParam }) =>
       fetchCompanyBankAccounts({
+        page: pageParam,
+        per_page: CFO_LIST_PAGE_SIZE,
+        company_id: companyId ?? undefined,
+        search: search.trim() || undefined,
+        sort,
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextListPage(lastPage, lastPageParam),
+    enabled,
+  });
+}
+
+export function useInfiniteOutletsQuery(
+  companyId: number | null,
+  search: string,
+  sort: string,
+  enabled = true
+) {
+  return useInfiniteQuery({
+    queryKey: [...cfoQueryKeys.outlets, 'infinite', companyId, search, sort],
+    queryFn: ({ pageParam }) =>
+      fetchOutlets({
         page: pageParam,
         per_page: CFO_LIST_PAGE_SIZE,
         company_id: companyId ?? undefined,
@@ -1752,6 +1782,127 @@ export function useCompanyBankAccountCrudResource(
     createBankAccount: mutations.createBankAccount,
     updateBankAccount: mutations.updateBankAccount,
     removeBankAccount: mutations.removeBankAccount,
+  };
+}
+
+export interface OutletMutationInput {
+  companyId?: number;
+  code?: string | null;
+  name: string;
+  address?: string | null;
+  isActive?: boolean;
+}
+
+export function useOutletMutationResource(company: Company | null) {
+  const queryClient = useQueryClient();
+  const [mutationError, setMutationError] = useState<string | null>(null);
+
+  const createMutation = useMutation({
+    mutationFn: (payload: OutletPayload) => createOutlet(payload),
+    onSuccess: (created) => {
+      queryClient.setQueryData<Outlet[]>(
+        cfoQueryKeys.outlets,
+        (prev = []) => [created.data, ...prev]
+      );
+      void queryClient.invalidateQueries({ queryKey: cfoQueryKeys.outlets });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: OutletPayload }) =>
+      updateOutlet(id, payload),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<Outlet[]>(cfoQueryKeys.outlets, (prev = []) =>
+        prev.map((item) => (item.id === updated.data.id ? updated.data : item))
+      );
+      void queryClient.invalidateQueries({ queryKey: cfoQueryKeys.outlets });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await deleteOutlet(id);
+      return id;
+    },
+    onSuccess: (deletedId) => {
+      queryClient.setQueryData<Outlet[]>(cfoQueryKeys.outlets, (prev = []) =>
+        prev.filter((item) => item.id !== deletedId)
+      );
+      void queryClient.invalidateQueries({ queryKey: cfoQueryKeys.outlets });
+    },
+  });
+
+  const buildPayload = useCallback(
+    (input: OutletMutationInput): OutletPayload | null => {
+      const resolvedCompanyId = input.companyId ?? company?.id;
+      if (!resolvedCompanyId) {
+        return null;
+      }
+
+      return {
+        company_id: resolvedCompanyId,
+        code: input.code?.trim() ? input.code.trim().toUpperCase() : null,
+        name: input.name.trim(),
+        address: input.address?.trim() ? input.address.trim() : null,
+        is_active: input.isActive ?? true,
+      };
+    },
+    [company]
+  );
+
+  const createOutletRecord = useCallback(
+    async (input: OutletMutationInput) => {
+      const payload = buildPayload(input);
+      if (!payload) return null;
+      setMutationError(null);
+      try {
+        return await createMutation.mutateAsync(payload);
+      } catch (err) {
+        setMutationError(getErrorMessage(err, 'Gagal menambah outlet.'));
+        throw err;
+      }
+    },
+    [buildPayload, createMutation]
+  );
+
+  const updateOutletRecord = useCallback(
+    async (id: number, input: OutletMutationInput) => {
+      const payload = buildPayload(input);
+      if (!payload) return null;
+      setMutationError(null);
+      try {
+        return await updateMutation.mutateAsync({ id, payload });
+      } catch (err) {
+        setMutationError(getErrorMessage(err, 'Gagal memperbarui outlet.'));
+        throw err;
+      }
+    },
+    [buildPayload, updateMutation]
+  );
+
+  const removeOutletRecord = useCallback(
+    async (id: number) => {
+      setMutationError(null);
+      try {
+        await deleteMutation.mutateAsync(id);
+      } catch (err) {
+        setMutationError(getErrorMessage(err, 'Gagal menghapus outlet.'));
+        throw err;
+      }
+    },
+    [deleteMutation]
+  );
+
+  return {
+    mutationLoading:
+      createMutation.isPending ||
+      updateMutation.isPending ||
+      deleteMutation.isPending,
+    error: mutationError,
+    clearError: () => setMutationError(null),
+    createOutlet: createOutletRecord,
+    updateOutlet: updateOutletRecord,
+    removeOutlet: removeOutletRecord,
   };
 }
 

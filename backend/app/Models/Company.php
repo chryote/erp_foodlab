@@ -32,6 +32,11 @@ class Company extends Model
         ];
     }
 
+    public function outlets(): HasMany
+    {
+        return $this->hasMany(Outlet::class);
+    }
+
     public function capitalCompanies(): HasMany
     {
         return $this->hasMany(CapitalCompany::class);

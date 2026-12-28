@@ -8,10 +8,12 @@ use App\Http\Controllers\ErrorReportController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LabSampleController;
 use App\Http\Controllers\MetricsController;
+use App\Http\Controllers\PosSyncController;
 use App\Http\Controllers\WhatsAppController;
 use App\Http\Controllers\WhatsAppWebhookController;
 use App\Http\Controllers\WilayahController;
 use App\Http\Middleware\ResolveActiveCompany;
+use App\Http\Middleware\VerifyPosSyncSignature;
 use App\Modules\CMO\Controllers\MidtransWebhookController;
 use App\Modules\CMO\Controllers\PublicContractController;
 use Illuminate\Support\Facades\Route;
@@ -49,6 +51,11 @@ Route::prefix('v1')->group(function () {
     Route::post('/public/contracts/{paymentPacketContract}/sign', [PublicContractController::class, 'sign'])
         ->middleware('throttle:15,1')
         ->name('api.public.contracts.sign');
+
+    // Internal master-data snapshot endpoint for POS pull sync (verified via HMAC signature)
+    Route::post('/pos-sync/master-data', [PosSyncController::class, 'snapshot'])
+        ->middleware([VerifyPosSyncSignature::class, 'throttle:60,1'])
+        ->name('api.pos-sync.master-data');
 
     Route::middleware(['auth:sanctum', ResolveActiveCompany::class])->group(function () {
         Route::get('/auth/me', [AuthController::class, 'me'])->name('api.auth.me');

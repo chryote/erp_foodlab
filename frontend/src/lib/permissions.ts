@@ -150,6 +150,7 @@ export function canAccessModule(
 const ROUTE_TO_PERMISSION: Record<string, string> = {
   'cdo/overview': 'menu.cdo.overview',
   'cfo/perusahaan': 'menu.cfo.perusahaan',
+  'cfo/outlet': 'menu.cfo.outlet',
   'cfo/daftar_kapital_perusahaan': 'menu.cfo.daftar_kapital_perusahaan',
   'cfo/master_rekening_perusahaan': 'menu.cfo.master_rekening_perusahaan',
   'cfo/master_operasional': 'menu.cfo.master_operasional',

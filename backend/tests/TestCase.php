@@ -59,6 +59,7 @@ abstract class TestCase extends BaseTestCase
             'QUEUE_CONNECTION' => 'sync',
             'SCOUT_DRIVER' => 'null',
             'SCOUT_QUEUE' => 'false',
+            'POS_SYNC_ENABLED' => 'false',
         ];
 
         foreach ($overrides as $key => $value) {

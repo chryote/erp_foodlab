@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Modules\CFO\Actions\SyncStakeholderUserAction;
 use App\Modules\CHO\Services\PayrollItemService;
 use App\Modules\CHO\Services\PayrollRunService;
+use App\Services\PosSyncService;
 use App\Support\ActiveCompany;
 use App\Support\IndexQuery;
 use App\Support\InputNormalizer;
@@ -42,6 +43,7 @@ class CompanyService
 
     public function __construct(
         protected SyncStakeholderUserAction $syncStakeholderUser,
+        protected PosSyncService $posSyncService,
     ) {}
 
     /**
@@ -121,11 +123,15 @@ class CompanyService
                 'Perusahaan dengan nama dan seri yang sama sudah terdaftar.'
             );
 
-            return Company::query()->create([
+            $created = Company::query()->create([
                 'name' => $name,
                 'series' => $series,
                 'type' => $typeValue,
             ]);
+
+            $this->posSyncService->queueCompany($created);
+
+            return $created;
         });
 
         $this->forgetCaches((int) $company->getKey());
@@ -169,6 +175,7 @@ class CompanyService
             );
 
             $locked->update($attributes);
+            $this->posSyncService->queueCompany($locked);
 
             return $locked;
         });
@@ -192,6 +199,8 @@ class CompanyService
             $locked = Company::query()->lockForUpdate()->findOrFail($companyId);
 
             // Soft-delete every financial/operational child before the parent.
+            $outletIdsToSync = $locked->outlets()->pluck('id')->all();
+            $locked->outlets()->delete();
             $locked->expenseItems()->delete();
             $locked->expenseTypes()->delete();
             $locked->expenseCategories()->delete();
@@ -226,6 +235,7 @@ class CompanyService
             $locked->employeeShifts()->delete();
             $locked->employeeTeamAssignments()->delete();
             $locked->employeeTeams()->delete();
+            $employeeIdsToSync = $locked->employees()->pluck('id')->all();
             $locked->employees()->delete();
 
             // Soft-delete CPO dependent records so none remain orphaned.
@@ -342,6 +352,13 @@ class CompanyService
             }
 
             $locked->delete();
+            $deletedOutlets = $outletIdsToSync !== []
+                ? $locked->outlets()->withTrashed()->whereIn('id', $outletIdsToSync)->get()
+                : [];
+            $deletedEmployees = $employeeIdsToSync !== []
+                ? $locked->employees()->withTrashed()->whereIn('id', $employeeIdsToSync)->get()
+                : [];
+            $this->posSyncService->queueCompany($locked, $deletedOutlets, $deletedEmployees);
         });
 
         UserAuthzCache::bumpVersion();
@@ -391,6 +408,7 @@ class CompanyService
     {
         $keys = [
             self::CACHE_KEY_LIST,
+            OutletService::CACHE_KEY_LIST,
             CapitalCompanyService::CACHE_KEY_LIST,
             CapitalCompanyTransferService::CACHE_KEY_LIST,
             CompanyBankAccountService::CACHE_KEY_LIST,
