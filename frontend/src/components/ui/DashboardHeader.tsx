@@ -77,6 +77,11 @@ const CFO_DASHBOARD_MENU_ITEMS: HorizontalMenuItem[] = [
     permission: 'menu.cfo.master_rekening_perusahaan',
   },
   {
+    code: 'OUTLET',
+    title: 'Master Outlet',
+    permission: 'menu.cfo.outlet',
+  },
+  {
     code: 'INPUT_OPERASIONAL',
     title: 'Kelola data operasional',
     children: [

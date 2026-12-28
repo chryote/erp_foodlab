@@ -51,6 +51,7 @@ use App\Models\ItemPacket;
 use App\Models\KabupatenKota;
 use App\Models\Kelurahan;
 use App\Models\LabSample;
+use App\Models\Outlet;
 use App\Models\Packet;
 use App\Models\PacketCategory;
 use App\Models\PacketVendor;
@@ -101,6 +102,7 @@ class DatabaseSeeder extends Seeder
             $primaryCompany = $companies->firstOrFail();
 
             $this->seedCapital($companies);
+            $this->seedOutlets($companies);
             $this->seedCfoAssets($companies);
 
             $employees = $this->seedChoModule($companies);
@@ -260,6 +262,29 @@ class DatabaseSeeder extends Seeder
         }
 
         return $companies;
+    }
+
+    /**
+     * @param  EloquentCollection<int, Company>  $companies
+     */
+    private function seedOutlets(EloquentCollection $companies): void
+    {
+        $existingByName = Outlet::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy('name');
+
+        foreach ($companies as $index => $company) {
+            $name = $index === 0 ? 'Outlet Utama' : sprintf('Outlet %03d', $index + 1);
+            /** @var Outlet $outlet */
+            $outlet = $existingByName->get($name) ?? new Outlet(['name' => $name]);
+            $outlet->company_id = $company->id;
+            $outlet->code = sprintf('OUT-%03d', $index + 1);
+            $outlet->address = 'Jl. FoodLab Utama No. '.($index + 1);
+            $outlet->is_active = true;
+            $outlet->deleted_at = null;
+            $outlet->save();
+        }
     }
 
     /**

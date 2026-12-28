@@ -853,6 +853,28 @@ CREATE TABLE `mitras` (
   CONSTRAINT `mitras_provinsi_id_foreign` FOREIGN KEY (`provinsi_id`) REFERENCES `provinsi` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `outlets`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `outlets` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `company_id` bigint unsigned NOT NULL,
+  `code` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `address` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `outlets_name_active_unique` (`name`,`active_flag`),
+  UNIQUE KEY `outlets_code_active_unique` (`code`,`active_flag`),
+  KEY `outlets_comp_del_name_id_idx` (`company_id`,`deleted_at`,`name`,`id`),
+  KEY `outlets_del_name_id_idx` (`deleted_at`,`name`,`id`),
+  CONSTRAINT `outlets_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `model_has_permissions`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -1475,5 +1497,7 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (103,'2026_12_23_13
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (104,'2026_12_23_180000_create_company_bank_accounts_table',78);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (105,'2026_12_23_180100_create_capital_company_transfers_table',78);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (106,'2026_12_23_180200_ensure_cfo_master_rekening_perusahaan_permission',78);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (107,'2026_12_28_090000_create_outlets_table',79);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (108,'2026_12_28_090100_ensure_cfo_outlet_permission',79);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

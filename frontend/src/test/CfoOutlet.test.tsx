@@ -1,0 +1,94 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as apiClient from '@/api/client';
+import { createAppQueryClient } from '@/lib/cfoResources';
+import CfoOutletPage from '@/modules/CFO/pages/outlet';
+
+vi.mock('../api/client');
+
+describe('CFO Master Outlet page', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('lists, creates, and deletes outlets via the ERP API', async () => {
+    const companies: apiClient.Company[] = [
+      { id: 1, name: 'PT. Slaras Nusa Foodlab', series: 1, type: 'Utama' },
+    ];
+    let outlets: apiClient.Outlet[] = [
+      {
+        id: 10,
+        company_id: 1,
+        code: 'OUT-001',
+        name: 'Outlet Kotabaru',
+        address: 'Jl. Suroto',
+        is_active: true,
+      },
+    ];
+
+    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
+      data: companies,
+      meta: { count: 1 },
+    });
+    vi.mocked(apiClient.fetchOutlets).mockImplementation(async () => ({
+      data: [...outlets],
+      meta: { count: outlets.length, total: outlets.length, page: 1, per_page: 10, last_page: 1 },
+    }));
+    vi.mocked(apiClient.createOutlet).mockImplementation(async (payload) => {
+      const created: apiClient.Outlet = {
+        id: 11,
+        company_id: payload.company_id,
+        code: payload.code ?? null,
+        name: payload.name,
+        address: payload.address ?? null,
+        is_active: payload.is_active ?? true,
+      };
+      outlets = [...outlets, created];
+      return { data: created };
+    });
+
+    const queryClient = createAppQueryClient();
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/cfo/1/outlet']}>
+          <Routes>
+            <Route path="/cfo/:companyId/outlet" element={<CfoOutletPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByText('Outlet Kotabaru')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Kode Outlet (Opsional)'), {
+      target: { value: 'out-002' },
+    });
+    fireEvent.change(screen.getByLabelText('Nama Outlet'), {
+      target: { value: 'Outlet Gejayan' },
+    });
+    fireEvent.change(screen.getByLabelText('Alamat (Opsional)'), {
+      target: { value: 'Jl. Affandi' },
+    });
+
+    const submitButtons = screen.getAllByRole('button', { name: 'Tambah Outlet' });
+    fireEvent.click(submitButtons[submitButtons.length - 1]);
+
+    expect(await screen.findByText('Tambah Outlet?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan' }));
+
+    await waitFor(() => {
+      expect(apiClient.createOutlet).toHaveBeenCalledWith({
+        company_id: 1,
+        code: 'OUT-002',
+        name: 'Outlet Gejayan',
+        address: 'Jl. Affandi',
+        is_active: true,
+      });
+    });
+
+    expect(await screen.findByText('Outlet Gejayan')).toBeInTheDocument();
+  });
+});

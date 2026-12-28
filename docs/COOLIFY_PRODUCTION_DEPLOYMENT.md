@@ -177,7 +177,7 @@ php artisan queue:restart
 If you deploy another app, API, staging environment, or microservice using the **same Coolify instance and VPS**, follow these rules strictly to prevent outages, cross-app traffic hijacking, or data loss.
 
 ### 1. Never Deploy `docker-compose.yml` (Dev) on the Server
-- `docker-compose.yml` hardcodes global `container_name: erp_foodlab_*` and binds host ports `5173`, `8000`, `3306`, `6379`, `7700`, `9090`, and `3000`.
+- `docker-compose.yml` hardcodes global `container_name: erp_foodlab_*` and binds host ports `5173`, `8000`, `3307`, `6379`, `7700`, `9090`, and `3000`.
 - `docker-compose.prod.yml` intentionally omits `container_name` and binds **zero** host ports. Keep it that way for both ERP FoodLab and any new service.
 
 ### 2. Avoid Generic Service Name Collisions on Coolify's Shared `coolify` Network (CRITICAL)

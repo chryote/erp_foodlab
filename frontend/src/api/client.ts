@@ -272,6 +272,39 @@ export interface CompanyBankAccountPayload {
   account_number: string;
 }
 
+export interface Outlet {
+  id: number;
+  company_id: number;
+  code?: string | null;
+  name: string;
+  address?: string | null;
+  is_active: boolean;
+  company?: Company | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface OutletsListResponse {
+  data: Outlet[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
+export interface OutletPayload {
+  company_id: number;
+  code?: string | null;
+  name: string;
+  address?: string | null;
+  is_active?: boolean;
+}
+
 export interface CapitalCompanyTransfer {
   id: number;
   capital_company_id: number;
@@ -2355,6 +2388,55 @@ export async function deleteCompanyBankAccount(
     `/v1/modules/cfo/company-bank-accounts/${id}`,
     { method: 'DELETE' },
     'Failed to delete company bank account'
+  );
+}
+
+export async function fetchOutlets(
+  params?: ListRequestParams & { is_active?: boolean }
+): Promise<OutletsListResponse> {
+  return requestJson<OutletsListResponse>(
+    `/v1/modules/cfo/outlets${buildListQuery(params)}`,
+    {},
+    'Failed to fetch outlets'
+  );
+}
+
+export async function createOutlet(
+  payload: OutletPayload
+): Promise<{ data: Outlet }> {
+  return requestJson<{ data: Outlet }>(
+    '/v1/modules/cfo/outlets',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create outlet'
+  );
+}
+
+export async function updateOutlet(
+  id: number,
+  payload: OutletPayload
+): Promise<{ data: Outlet }> {
+  return requestJson<{ data: Outlet }>(
+    `/v1/modules/cfo/outlets/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update outlet'
+  );
+}
+
+export async function deleteOutlet(
+  id: number
+): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cfo/outlets/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete outlet'
   );
 }
 
