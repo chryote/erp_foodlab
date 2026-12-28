@@ -223,4 +223,39 @@ describe('CFO Outlet CRUD API & POS Sync (/api/v1/modules/cfo/outlets)', functio
                 && ($job->payload['employees'][0]['status'] ?? null) === 'nonaktif';
         });
     });
+
+    it('runs pos:sync-master-data command in queued and immediate modes', function () {
+        $this->artisan('pos:sync-master-data')
+            ->expectsOutputToContain('POS sync is disabled')
+            ->assertSuccessful();
+
+        $company = Company::factory()->create();
+        Outlet::factory()->create(['company_id' => $company->id, 'name' => 'Outlet Auto']);
+        Employee::factory()->create(['company_id' => $company->id, 'name' => 'Pegawai Auto']);
+
+        config()->set('pos_sync.enabled', true);
+        config()->set('pos_sync.url', 'https://kasir.foodlab-snf.com');
+        config()->set('pos_sync.secret', 'shared-test-secret');
+
+        Queue::fake();
+        $this->artisan('pos:sync-master-data')
+            ->expectsOutputToContain('queued')
+            ->assertSuccessful();
+
+        Queue::assertPushed(PushMasterDataToPosJob::class, function (PushMasterDataToPosJob $job) use ($company): bool {
+            return collect($job->payload['companies'] ?? [])->contains('erp_id', $company->id)
+                && collect($job->payload['outlets'] ?? [])->contains('name', 'Outlet Auto')
+                && collect($job->payload['employees'] ?? [])->contains('name', 'Pegawai Auto');
+        });
+
+        Http::fake([
+            'https://kasir.foodlab-snf.com/api/erp-sync/master-data' => Http::response(['status' => 'ok'], 200),
+        ]);
+
+        $this->artisan('pos:sync-master-data', ['--sync' => true])
+            ->expectsOutputToContain('pushed')
+            ->assertSuccessful();
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://kasir.foodlab-snf.com/api/erp-sync/master-data');
+    });
 });

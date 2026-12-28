@@ -134,6 +134,39 @@ class PosSyncService
     }
 
     /**
+     * @return array{companies: int, outlets: int, employees: int}
+     */
+    public function pushSnapshot(): array
+    {
+        $snapshot = $this->exportSnapshot();
+        $this->pushBatch($snapshot);
+
+        return [
+            'companies' => count($snapshot['companies']),
+            'outlets' => count($snapshot['outlets']),
+            'employees' => count($snapshot['employees']),
+        ];
+    }
+
+    /**
+     * @return array{companies: int, outlets: int, employees: int}
+     */
+    public function queueSnapshot(): array
+    {
+        $snapshot = $this->exportSnapshot();
+
+        if ($this->isEnabled()) {
+            PushMasterDataToPosJob::dispatch($snapshot);
+        }
+
+        return [
+            'companies' => count($snapshot['companies']),
+            'outlets' => count($snapshot['outlets']),
+            'employees' => count($snapshot['employees']),
+        ];
+    }
+
+    /**
      * @param  array<string, mixed>  $payload
      */
     public function pushBatch(array $payload): void
