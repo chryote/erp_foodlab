@@ -18,6 +18,8 @@ class Outlet extends Model
         'code',
         'name',
         'address',
+        'area',
+        'city_id',
         'is_active',
     ];
 
@@ -29,6 +31,7 @@ class Outlet extends Model
     {
         return [
             'company_id' => 'integer',
+            'city_id' => 'integer',
             'is_active' => 'boolean',
         ];
     }
@@ -36,5 +39,10 @@ class Outlet extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    public function city(): BelongsTo
+    {
+        return $this->belongsTo(KabupatenKota::class, 'city_id');
     }
 }

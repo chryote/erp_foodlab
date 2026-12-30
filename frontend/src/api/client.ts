@@ -278,8 +278,11 @@ export interface Outlet {
   code?: string | null;
   name: string;
   address?: string | null;
+  area?: string | null;
+  city_id?: number | null;
   is_active: boolean;
   company?: Company | null;
+  city?: KabupatenKota | null;
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;
@@ -302,6 +305,8 @@ export interface OutletPayload {
   code?: string | null;
   name: string;
   address?: string | null;
+  area?: string | null;
+  city_id?: number | null;
   is_active?: boolean;
 }
 
@@ -452,11 +457,14 @@ export interface DocumentTypeOption extends EnumOption {
   allowed_formats: string[];
 }
 
+export type EmployeeType = 'outlet' | 'office';
+
 export interface ChoEnums {
   agama: EnumOption[];
   golongan_darah: EnumOption[];
   jenis_kelamin: EnumOption[];
   jenis_dokumen: DocumentTypeOption[];
+  employee_type?: EnumOption[];
   island_group?: EnumOption[];
 }
 
@@ -601,6 +609,7 @@ export interface EmployeeDocumentInput {
 export interface Employee {
   id: number;
   company_id: number;
+  employee_type?: EmployeeType;
   user_id?: number | null;
   employee_position_id?: number | null;
   employment_status_id?: number | null;
@@ -629,6 +638,7 @@ export interface Employee {
   bpjs_kesehatan?: string | null;
   npwp_number?: string | null;
   is_full_attendance?: boolean;
+  daily_payroll_amount?: number | null;
   company?: Company | null;
   employee_position?: EmployeePosition | null;
   employment_status?: EmploymentStatus | null;
@@ -645,6 +655,7 @@ export interface Employee {
 
 export interface EmployeePayload {
   company_id: number;
+  employee_type?: EmployeeType;
   employee_position_id?: number | null;
   employment_status_id?: number | null;
   payroll_grade_id?: number | null;
@@ -672,6 +683,7 @@ export interface EmployeePayload {
   bpjs_kesehatan?: string | null;
   npwp_number?: string | null;
   is_full_attendance?: boolean;
+  daily_payroll_amount?: number | null;
   documents?: EmployeeDocumentInput[];
 }
 
@@ -754,6 +766,8 @@ export interface PayrollItem {
 
 export interface PayrollWorkspaceRow {
   employee_id: number;
+  employee_type?: EmployeeType;
+  daily_payroll_amount?: number | null;
   employee: Employee;
   payroll_item_id: number | null;
   payroll_run_id: number | null;
@@ -2110,6 +2124,7 @@ interface ListRequestParams {
   sort?: string;
   include?: string;
   company_id?: number;
+  employee_type?: EmployeeType | string;
   employee_id?: number;
   employee_name?: string;
   employee_team_id?: number;
@@ -2160,6 +2175,9 @@ function buildListQuery(params?: ListRequestParams): string {
   }
   if (params.company_id !== undefined) {
     query.set('filter[company_id]', String(params.company_id));
+  }
+  if (params.employee_type) {
+    query.set('filter[employee_type]', params.employee_type);
   }
   if (params.employee_id !== undefined) {
     query.set('filter[employee_id]', String(params.employee_id));

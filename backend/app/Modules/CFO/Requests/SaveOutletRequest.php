@@ -33,6 +33,10 @@ class SaveOutletRequest extends FormRequest
             $normalized['address'] = InputNormalizer::nullableText($this->input('address'));
         }
 
+        if ($this->has('area') && is_string($this->input('area'))) {
+            $normalized['area'] = InputNormalizer::nullableText($this->input('area'));
+        }
+
         if ($normalized !== []) {
             $this->merge($normalized);
         }
@@ -54,6 +58,13 @@ class SaveOutletRequest extends FormRequest
             'code' => ['sometimes', 'nullable', 'string', 'max:50'],
             'name' => [...$requiredRule, 'string', 'max:150'],
             'address' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'area' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'city_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                Rule::exists('kabupaten_kotas', 'id')->whereNull('deleted_at'),
+            ],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }
@@ -140,6 +151,18 @@ class SaveOutletRequest extends FormRequest
         if (array_key_exists('address', $validated)) {
             $validated['address'] = $validated['address'] !== null
                 ? InputNormalizer::nullableText((string) $validated['address'])
+                : null;
+        }
+
+        if (array_key_exists('area', $validated)) {
+            $validated['area'] = $validated['area'] !== null
+                ? InputNormalizer::nullableText((string) $validated['area'])
+                : null;
+        }
+
+        if (array_key_exists('city_id', $validated)) {
+            $validated['city_id'] = $validated['city_id'] !== null
+                ? (int) $validated['city_id']
                 : null;
         }
 

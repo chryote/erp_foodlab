@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Eye, Maximize2, Pencil, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import type { Employee } from '@/api/client';
+import type { Employee, EmployeeType } from '@/api/client';
 import { formatDateValue } from '@/lib/dateFormat';
+import { cn, resolveDocumentUrl } from '@/lib/utils';
+import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import {
   Badge,
   Button,
@@ -22,8 +24,12 @@ import {
   useInfiniteEmployeesQuery,
 } from '@/lib/choResources';
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
-import { resolveDocumentUrl } from '@/lib/utils';
 import { useDebouncedSearch } from '@/lib/useDebouncedValue';
+
+const EMPLOYEE_TYPE_TABS: Array<{ key: EmployeeType; label: string }> = [
+  { key: 'office', label: 'Office' },
+  { key: 'outlet', label: 'Outlet' },
+];
 
 type SortDirection = 'asc' | 'desc';
 type EmployeeSortKey =
@@ -49,6 +55,7 @@ export default function ChoInputKaryawanPage() {
     null;
   const employeeResource = useEmployeeCrudResource(true, company, false);
   const enumsResource = useChoEnumsResource(true);
+  const [activeTab, setActiveTab] = useState<EmployeeType>('office');
   const [search, setSearch] = useState('');
   const [debouncedSearch, submitSearch] = useDebouncedSearch(search);
   const [sort, setSort] = useState<{
@@ -75,7 +82,9 @@ export default function ChoInputKaryawanPage() {
   const employeesQuery = useInfiniteEmployeesQuery(
     selectedCompanyId,
     debouncedSearch,
-    sortParam
+    sortParam,
+    true,
+    activeTab
   );
   const employees = useMemo(
     () => employeesQuery.data?.pages.flatMap((page) => page.data) ?? [],
@@ -114,6 +123,16 @@ export default function ChoInputKaryawanPage() {
         header: 'Status',
         render: (row) => row.employment_status?.name ?? '-',
       },
+      ...(activeTab === 'outlet'
+        ? [
+            {
+              key: 'daily_payroll_amount',
+              header: 'Nominal Payroll Harian',
+              render: (row: Employee) =>
+                formatCapitalIdr(row.daily_payroll_amount ?? 0),
+            },
+          ]
+        : []),
       {
         key: 'documents',
         header: 'Dokumen',
@@ -168,8 +187,18 @@ export default function ChoInputKaryawanPage() {
         ),
       },
     ],
-    []
+    [activeTab]
   );
+
+  const handleTabChange = (nextTab: EmployeeType) => {
+    if (nextTab === activeTab) {
+      return;
+    }
+    setActiveTab(nextTab);
+    setEditingEmployee(null);
+    setSelectedEmployee(null);
+    setFormOpen(false);
+  };
 
   const confirmDelete = async () => {
     if (!pendingDelete || deleteLoading) return;
@@ -193,6 +222,35 @@ export default function ChoInputKaryawanPage() {
         title="Input karyawan"
       />
 
+      <div
+        role="tablist"
+        aria-label="Tipe Karyawan"
+        data-testid="input-karyawan-tabs"
+        className="mb-4 flex flex-wrap items-end gap-1 border-b border-border pl-1"
+      >
+        {EMPLOYEE_TYPE_TABS.map((tab) => {
+          const isSelected = tab.key === activeTab;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              data-testid={`input-karyawan-tab-${tab.key}`}
+              onClick={() => handleTabChange(tab.key)}
+              className={cn(
+                'cursor-pointer rounded-t-lg border px-4 py-1.5 text-xs transition-colors',
+                isSelected
+                  ? 'relative z-10 -mb-px border-border border-b-card bg-card font-bold text-primary shadow-2xs'
+                  : 'border-transparent bg-slate-200/60 font-medium text-muted-foreground hover:bg-slate-200 hover:text-foreground'
+              )}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
       {!companyResource.loading && !selectedCompanyId && (
         <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           Pilih perusahaan aktif untuk mengelola data karyawan.
@@ -207,6 +265,7 @@ export default function ChoInputKaryawanPage() {
             <InputKaryawanCrudModal
               isOpen={true}
               company={company}
+              employeeType={activeTab}
               formOnly
               inlineForm
               initialEmployee={editingEmployee}
@@ -322,6 +381,7 @@ export default function ChoInputKaryawanPage() {
       <InputKaryawanCrudModal
         isOpen={formOpen}
         company={company}
+        employeeType={activeTab}
         formOnly
         initialEmployee={editingEmployee}
         onClose={() => {
@@ -372,12 +432,17 @@ export default function ChoInputKaryawanPage() {
             )}
             <div className="grid gap-3">
               {[
-                [
-                  'Absensi Payroll',
-                  selectedEmployee.is_full_attendance
-                    ? 'Absensi Penuh Otomatis (25 Hari)'
-                    : 'Sesuai Rekap Absensi',
-                ],
+                selectedEmployee.employee_type === 'outlet'
+                  ? [
+                      'Nominal Payroll Harian',
+                      formatCapitalIdr(selectedEmployee.daily_payroll_amount ?? 0),
+                    ]
+                  : [
+                      'Absensi Payroll',
+                      selectedEmployee.is_full_attendance
+                        ? 'Absensi Penuh Otomatis (25 Hari)'
+                        : 'Sesuai Rekap Absensi',
+                    ],
                 ['NIK KTP', selectedEmployee.nik_ktp],
                 ['Nama Panggilan', selectedEmployee.nickname],
                 [

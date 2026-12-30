@@ -790,4 +790,86 @@ describe('Employee CHO module', function () {
         expect($noPositionEmployee->employee_attendance_code)
             ->toBe('An'.str_pad((string) $noPositionEmployee->id, 4, '0', STR_PAD_LEFT));
     });
+
+    it('creates outlet employees with Crew Outlet and Pegawai Harian defaults, omits tax/grade/full-attendance, and requires daily_payroll_amount', function () {
+        $company = Company::factory()->create();
+
+        // Missing daily_payroll_amount fails 422 for outlet employee
+        $this->postJson('/api/v1/modules/cho/employees', [
+            'company_id' => $company->id,
+            'employee_type' => 'outlet',
+            'name' => 'Tari Crew',
+            'email' => 'tari.crew@foodlab.test',
+            'phone' => '081234567890',
+            'photo_url' => '/storage/employees/pas_foto/tari.jpg',
+            'nik_ktp' => '3201010101980001',
+            'nickname' => 'Tari',
+            'birth_place' => 'Sleman',
+            'birth_date' => '1998-04-12',
+            'gender' => JenisKelamin::PEREMPUAN->value,
+            'religion' => Agama::ISLAM->value,
+            'blood_type' => GolonganDarah::O->value,
+            'mother_name' => 'Ibu Tari',
+            'ktp_address' => 'Jl. Kaliurang',
+            'domicile_address' => 'Jl. Kaliurang',
+            'whatsapp_number' => '081234567890',
+            'emergency_phone_number' => '081299998888',
+            'instagram' => '@tari',
+            'tiktok' => '@tari',
+            'bpjs_ketenagakerjaan' => '11223344',
+            'bpjs_kesehatan' => '000112233',
+            'npwp_number' => '123456789012345',
+            'documents' => [
+                ['document_type' => JenisDokumen::KTP->value, 'file_url' => '/storage/employees/ktp/tari.pdf'],
+            ],
+        ])->assertStatus(422)->assertJsonValidationErrors(['daily_payroll_amount']);
+
+        // Valid outlet employee without payroll_grade_id, tax_status_id, employee_position_id, employment_status_id
+        $createRes = $this->postJson('/api/v1/modules/cho/employees', [
+            'company_id' => $company->id,
+            'employee_type' => 'outlet',
+            'daily_payroll_amount' => 115000,
+            'is_full_attendance' => true, // forced false for outlet
+            'name' => 'Tari Crew',
+            'email' => 'tari.crew@foodlab.test',
+            'phone' => '081234567890',
+            'photo_url' => '/storage/employees/pas_foto/tari.jpg',
+            'nik_ktp' => '3201010101980001',
+            'nickname' => 'Tari',
+            'birth_place' => 'Sleman',
+            'birth_date' => '1998-04-12',
+            'gender' => JenisKelamin::PEREMPUAN->value,
+            'religion' => Agama::ISLAM->value,
+            'blood_type' => GolonganDarah::O->value,
+            'mother_name' => 'Ibu Tari',
+            'ktp_address' => 'Jl. Kaliurang',
+            'domicile_address' => 'Jl. Kaliurang',
+            'whatsapp_number' => '081234567890',
+            'emergency_phone_number' => '081299998888',
+            'instagram' => '@tari',
+            'tiktok' => '@tari',
+            'bpjs_ketenagakerjaan' => '11223344',
+            'bpjs_kesehatan' => '000112233',
+            'npwp_number' => '123456789012345',
+            'documents' => [
+                ['document_type' => JenisDokumen::KTP->value, 'file_url' => '/storage/employees/ktp/tari.pdf'],
+            ],
+        ])->assertCreated();
+
+        $createRes->assertJsonPath('data.employee_type', 'outlet')
+            ->assertJsonPath('data.employee_position.name', 'Crew Outlet')
+            ->assertJsonPath('data.employment_status.name', 'Pegawai Harian')
+            ->assertJsonPath('data.payroll_grade_id', null)
+            ->assertJsonPath('data.tax_status_id', null)
+            ->assertJsonPath('data.is_full_attendance', false);
+
+        expect((float) $createRes->json('data.daily_payroll_amount'))->toBe(115000.0);
+
+        // Filtering by employee_type works
+        Employee::factory()->create(['company_id' => $company->id, 'employee_type' => 'office', 'name' => 'Office Staff']);
+        $this->getJson('/api/v1/modules/cho/employees?filter[employee_type]=outlet')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.name', 'Tari Crew');
+    });
 });

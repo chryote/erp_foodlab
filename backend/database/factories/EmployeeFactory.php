@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\Agama;
+use App\Enums\EmployeeType;
 use App\Enums\GolonganDarah;
 use App\Enums\JenisKelamin;
 use App\Models\Company;
@@ -24,6 +25,7 @@ class EmployeeFactory extends Factory
     {
         return [
             'company_id' => Company::factory(),
+            'employee_type' => EmployeeType::OFFICE->value,
             'employee_position_id' => EmployeePosition::factory(),
             'employment_status_id' => EmploymentStatus::factory(),
             'payroll_grade_id' => PayrollGrade::factory(),
@@ -50,6 +52,7 @@ class EmployeeFactory extends Factory
             'bpjs_kesehatan' => $this->faker->numerify('#############'),
             'npwp_number' => $this->faker->numerify('################'),
             'is_full_attendance' => false,
+            'daily_payroll_amount' => null,
         ];
     }
 }

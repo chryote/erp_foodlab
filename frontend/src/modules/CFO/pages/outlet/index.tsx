@@ -14,22 +14,27 @@ import {
   TextInput,
   type DataTableColumn,
 } from '@/components/ui';
+import { useInfiniteKabupatenKotasQuery } from '@/lib/cmoResources';
 import {
   useCompanyCrudResource,
   useInfiniteOutletsQuery,
   useOutletMutationResource,
 } from '@/lib/cfoResources';
 import { getActiveCompanyId } from '@/lib/activeCompanyStorage';
-import { useDebouncedSearch } from '@/lib/useDebouncedValue';
+import { useDebouncedSearch, useDebouncedValue } from '@/lib/useDebouncedValue';
+import { WilayahCombobox } from '@/modules/CPO/WilayahCombobox';
 
 type SortDirection = 'asc' | 'desc';
-type OutletSortKey = 'name' | 'code' | 'is_active';
+type OutletSortKey = 'name' | 'code' | 'area' | 'is_active';
 
 interface OutletFormValues {
   companyId: string;
   code: string;
   name: string;
   address: string;
+  area: string;
+  cityId: string;
+  cityLabel: string;
   isActive: 'true' | 'false';
 }
 
@@ -38,6 +43,8 @@ interface OutletSubmitInput {
   code: string | null;
   name: string;
   address: string | null;
+  area: string | null;
+  cityId: number | null;
   isActive: boolean;
 }
 
@@ -51,6 +58,9 @@ function getEmptyForm(companyId: number | null): OutletFormValues {
     code: '',
     name: '',
     address: '',
+    area: '',
+    cityId: '',
+    cityLabel: '',
     isActive: 'true',
   };
 }
@@ -83,6 +93,25 @@ export default function CfoOutletPage() {
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(
     null
   );
+  const [cityOpen, setCityOpen] = useState(false);
+  const [citySearch, setCitySearch] = useState('');
+  const debouncedCitySearch = useDebouncedValue(citySearch);
+
+  const citiesQuery = useInfiniteKabupatenKotasQuery(
+    null,
+    debouncedCitySearch,
+    cityOpen
+  );
+  const cityOptions = useMemo(
+    () =>
+      (citiesQuery.data?.pages.flatMap((page) => page.data) ?? []).map(
+        (city) => ({
+          value: String(city.id),
+          label: city.name,
+        })
+      ),
+    [citiesQuery.data]
+  );
 
   useEffect(() => {
     if (!editingOutlet) {
@@ -112,6 +141,8 @@ export default function CfoOutletPage() {
   const resetForm = () => {
     setEditingOutlet(null);
     setFormValues(getEmptyForm(selectedCompanyId));
+    setCityOpen(false);
+    setCitySearch('');
     setMobileFormOpen(false);
   };
 
@@ -122,6 +153,9 @@ export default function CfoOutletPage() {
       code: outlet.code ?? '',
       name: outlet.name,
       address: outlet.address ?? '',
+      area: outlet.area ?? '',
+      cityId: outlet.city_id != null ? String(outlet.city_id) : '',
+      cityLabel: outlet.city?.name ?? '',
       isActive: outlet.is_active ? 'true' : 'false',
     });
     setMobileFormOpen(true);
@@ -134,6 +168,8 @@ export default function CfoOutletPage() {
       return;
     }
 
+    const parsedCityId = Number(formValues.cityId);
+
     setPendingAction({
       kind: 'save',
       id: editingOutlet?.id,
@@ -142,6 +178,11 @@ export default function CfoOutletPage() {
         code: formValues.code.trim() || null,
         name: formValues.name.trim(),
         address: formValues.address.trim() || null,
+        area: formValues.area.trim() || null,
+        cityId:
+          Number.isSafeInteger(parsedCityId) && parsedCityId > 0
+            ? parsedCityId
+            : null,
         isActive: formValues.isActive === 'true',
       },
     });
@@ -189,6 +230,25 @@ export default function CfoOutletPage() {
       header: 'Nama Outlet',
       sortable: true,
       render: (row) => <span className="font-medium">{row.name}</span>,
+    },
+    {
+      key: 'area',
+      header: 'Area',
+      sortable: true,
+      render: (row) => (
+        <span className="text-sm text-muted-foreground">
+          {row.area || '—'}
+        </span>
+      ),
+    },
+    {
+      key: 'city_id',
+      header: 'Kota / Kabupaten',
+      render: (row) => (
+        <span className="text-sm text-muted-foreground">
+          {row.city?.name || '—'}
+        </span>
+      ),
     },
     {
       key: 'address',
@@ -277,6 +337,59 @@ export default function CfoOutletPage() {
         }
         placeholder="Mis. Outlet Kotabaru"
         required
+      />
+      <TextInput
+        id="outlet-area"
+        label="Area (Opsional)"
+        value={formValues.area}
+        onChange={(event) =>
+          setFormValues((prev) => ({ ...prev, area: event.target.value }))
+        }
+        placeholder="Mis. Jabodetabek / DIY"
+      />
+      <WilayahCombobox
+        id="outlet-city"
+        testId="outlet-city-select"
+        label="Kota / Kabupaten (Opsional)"
+        value={formValues.cityId}
+        selectedLabel={formValues.cityLabel}
+        options={cityOptions}
+        placeholder="Pilih kota / kabupaten..."
+        loading={citiesQuery.isLoading}
+        loadingMore={citiesQuery.isFetchingNextPage}
+        hasMore={Boolean(citiesQuery.hasNextPage)}
+        error={
+          citiesQuery.error instanceof Error
+            ? citiesQuery.error.message
+            : citiesQuery.error
+              ? 'Gagal memuat daftar kota.'
+              : null
+        }
+        nextPageError={citiesQuery.isFetchNextPageError}
+        onOpenChange={setCityOpen}
+        onSearchChange={setCitySearch}
+        onLoadMore={() => void citiesQuery.fetchNextPage()}
+        onRetry={() => {
+          if (citiesQuery.isFetchNextPageError) {
+            void citiesQuery.fetchNextPage();
+          } else {
+            void citiesQuery.refetch();
+          }
+        }}
+        onChange={(value, option) =>
+          setFormValues((prev) => ({
+            ...prev,
+            cityId: value,
+            cityLabel: option.label,
+          }))
+        }
+        onClear={() =>
+          setFormValues((prev) => ({
+            ...prev,
+            cityId: '',
+            cityLabel: '',
+          }))
+        }
       />
       <TextInput
         id="outlet-address"
@@ -381,7 +494,12 @@ export default function CfoOutletPage() {
               sortKey={outletSort?.key ?? null}
               sortDirection={outletSort?.direction}
               onSort={(key) => {
-                if (key !== 'name' && key !== 'code' && key !== 'is_active') {
+                if (
+                  key !== 'name' &&
+                  key !== 'code' &&
+                  key !== 'area' &&
+                  key !== 'is_active'
+                ) {
                   return;
                 }
                 setOutletSort((current) =>

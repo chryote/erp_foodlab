@@ -141,6 +141,7 @@ class EmployeeService
         return IndexQuery::make(Employee::class, $request)
             ->allowedFilters([
                 AllowedFilter::exact('company_id'),
+                AllowedFilter::exact('employee_type'),
                 AllowedFilter::exact('employee_position_id'),
                 AllowedFilter::exact('employment_status_id'),
                 AllowedFilter::exact('payroll_grade_id'),

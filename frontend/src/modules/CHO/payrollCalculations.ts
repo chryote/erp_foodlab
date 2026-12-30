@@ -261,7 +261,9 @@ export interface PayrollDetailBreakdown {
 export function computePayrollDetailBreakdown(
   row: PayrollWorkspaceRow
 ): PayrollDetailBreakdown {
-  const grade = row.employee.payroll_grade ?? null;
+  const isOutletEmployee =
+    (row.employee_type ?? row.employee.employee_type ?? 'office') === 'outlet';
+  const grade = isOutletEmployee ? null : (row.employee.payroll_grade ?? null);
   let gajiPokok = round2(row.base_salary);
   let tunjanganJabatan = 0;
 
@@ -282,11 +284,14 @@ export function computePayrollDetailBreakdown(
   const gajiTotal = round2(row.base_salary);
 
   const hasBpjsKs =
-    row.bpjs_kesehatan > 0 ||
-    (row.base_salary > 0 && Boolean(row.employee.bpjs_kesehatan?.trim()));
+    !isOutletEmployee &&
+    (row.bpjs_kesehatan > 0 ||
+      (row.base_salary > 0 && Boolean(row.employee.bpjs_kesehatan?.trim())));
   const hasBpjsKt =
-    row.bpjs_ketenagakerjaan > 0 ||
-    (row.base_salary > 0 && Boolean(row.employee.bpjs_ketenagakerjaan?.trim()));
+    !isOutletEmployee &&
+    (row.bpjs_ketenagakerjaan > 0 ||
+      (row.base_salary > 0 &&
+        Boolean(row.employee.bpjs_ketenagakerjaan?.trim())));
 
   const bpjsKsCompany =
     grade && hasBpjsKs ? round2(grade.bpjs_kesehatan_company) : 0;
@@ -294,22 +299,38 @@ export function computePayrollDetailBreakdown(
     grade && hasBpjsKt ? round2(grade.bpjs_ketenagakerjaan_company) : 0;
   const bpjsCompanyTotal = round2(bpjsKsCompany + bpjsKtCompany);
 
-  const bpjsKsEmployee = round2(row.bpjs_kesehatan);
-  const bpjsKtEmployee = round2(row.bpjs_ketenagakerjaan);
+  const bpjsKsEmployee = isOutletEmployee ? 0 : round2(row.bpjs_kesehatan);
+  const bpjsKtEmployee = isOutletEmployee
+    ? 0
+    : round2(row.bpjs_ketenagakerjaan);
   const bpjsEmployeeTotal = round2(bpjsKsEmployee + bpjsKtEmployee);
 
   const penghasilanSetelahBpjs = round2(gajiTotal - bpjsEmployeeTotal);
 
-  const pph21Breakdown = computePph21Breakdown(
-    row.base_salary,
-    row.bpjs_kesehatan,
-    row.bpjs_ketenagakerjaan,
-    row.bonus,
-    row.overtime,
-    row.deduction,
-    row.thr,
-    row.employee.tax_status
-  );
+  const pph21Breakdown = isOutletEmployee
+    ? {
+        monthlyTaxableIncome: gajiTotal,
+        annualGross: 0,
+        biayaJabatanAnnual: 0,
+        biayaJabatanMonthly: 0,
+        annualNet: 0,
+        monthlyNet: gajiTotal,
+        ptkpCode: '-',
+        ptkpAnnual: 0,
+        pkpAnnual: 0,
+        annualTax: 0,
+        monthlyPph21: 0,
+      }
+    : computePph21Breakdown(
+        row.base_salary,
+        row.bpjs_kesehatan,
+        row.bpjs_ketenagakerjaan,
+        row.bonus,
+        row.overtime,
+        row.deduction,
+        row.thr,
+        row.employee.tax_status
+      );
 
   const pph21 = round2(row.pph21);
 

@@ -3,11 +3,14 @@
 namespace App\Services;
 
 use App\Enums\CompanyType;
+use App\Enums\EmployeeType;
 use App\Enums\JenisKelamin;
 use App\Jobs\PushMasterDataToPosJob;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Outlet;
+use App\Models\PosAttendanceLog;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -34,6 +37,7 @@ class PosSyncService
 
         $serializedOutlets = [];
         foreach ($outlets as $outlet) {
+            $outlet->loadMissing('city');
             $serializedOutlets[] = $this->serializeOutlet($outlet);
         }
 
@@ -66,7 +70,7 @@ class PosSyncService
             return;
         }
 
-        $outlet->loadMissing('company');
+        $outlet->loadMissing(['company', 'city']);
 
         $payload = [
             'companies' => $outlet->company ? [$this->serializeCompany($outlet->company)] : [],
@@ -111,6 +115,7 @@ class PosSyncService
 
         $outlets = Outlet::query()
             ->withTrashed()
+            ->with('city')
             ->orderBy('id')
             ->get()
             ->map(fn (Outlet $outlet): array => $this->serializeOutlet($outlet))
@@ -239,6 +244,9 @@ class PosSyncService
             'code' => $outlet->code,
             'name' => (string) $outlet->name,
             'address' => $outlet->address,
+            'area' => $outlet->area,
+            'city_id' => $outlet->city_id !== null ? (int) $outlet->city_id : null,
+            'city_name' => $outlet->city?->name,
             'is_active' => $outlet->deleted_at === null && (bool) $outlet->is_active,
         ];
     }
@@ -258,23 +266,165 @@ class PosSyncService
             default => null,
         };
 
-        $employmentName = strtolower((string) ($employee->employmentStatus?->name ?? $employee->employmentStatus?->code ?? ''));
-        $employmentType = (str_contains($employmentName, 'paruh') || str_contains($employmentName, 'part'))
+        $employeeType = $employee->employee_type instanceof EmployeeType
+            ? $employee->employee_type->value
+            : (string) ($employee->employee_type ?? EmployeeType::OFFICE->value);
+
+        $employmentStatusName = $employee->employmentStatus?->name;
+        $employmentName = strtolower((string) ($employmentStatusName ?? $employee->employmentStatus?->code ?? ''));
+        $employmentType = (str_contains($employmentName, 'paruh') || str_contains($employmentName, 'part') || str_contains($employmentName, 'harian'))
             ? 'paruh_waktu'
             : 'tetap';
+
+        $dailyPayrollAmount = $employee->daily_payroll_amount !== null
+            ? round((float) $employee->daily_payroll_amount, 2)
+            : null;
+
+        $baseSalary = $employeeType === EmployeeType::OUTLET->value
+            ? (float) ($dailyPayrollAmount ?? 0)
+            : (float) ($employee->payrollGrade?->base_salary ?? 0);
+
+        $photoUrl = $employee->photo_url !== null && trim((string) $employee->photo_url) !== ''
+            ? $this->resolvePublicAssetUrl((string) $employee->photo_url)
+            : null;
 
         return [
             'erp_id' => (int) $employee->id,
             'company_erp_id' => (int) $employee->company_id,
+            'employee_type' => $employeeType,
             'name' => (string) $employee->name,
             'jenis_kelamin' => $jenisKelamin,
             'no_hp' => $employee->phone ?: $employee->whatsapp_number,
             'email' => $employee->email,
+            'photo_url' => $photoUrl,
             'employment_type' => $employmentType,
-            'base_salary' => (float) ($employee->payrollGrade?->base_salary ?? 0),
+            'employment_status_name' => $employmentStatusName,
+            'daily_payroll_amount' => $dailyPayrollAmount,
+            'base_salary' => $baseSalary,
             'joined_at' => ($employee->created_at ?? now())->toDateString(),
             'ended_at' => $employee->deleted_at?->toDateString(),
             'status' => $employee->deleted_at === null ? 'aktif' : 'nonaktif',
         ];
+    }
+
+    /**
+     * Upsert attendance check-in / check-out records synced from POS.
+     *
+     * @param  array<int, array<string, mixed>>  $records
+     */
+    public function syncAttendanceFromPos(array $records): int
+    {
+        if ($records === []) {
+            return 0;
+        }
+
+        $synced = 0;
+
+        DB::transaction(function () use ($records, &$synced): void {
+            foreach ($records as $row) {
+                $posLogId = (int) ($row['pos_attendance_log_id'] ?? 0);
+                $employeeErpId = (int) ($row['employee_erp_id'] ?? 0);
+
+                if ($posLogId <= 0 || $employeeErpId <= 0 || empty($row['checked_in_at'])) {
+                    continue;
+                }
+
+                $employee = Employee::query()
+                    ->withTrashed()
+                    ->find($employeeErpId);
+
+                if ($employee === null) {
+                    continue;
+                }
+
+                $checkedInAt = CarbonImmutable::parse((string) $row['checked_in_at']);
+                $checkedOutAt = ! empty($row['checked_out_at'])
+                    ? CarbonImmutable::parse((string) $row['checked_out_at'])
+                    : null;
+                $attendanceDate = ! empty($row['attendance_date'])
+                    ? (string) $row['attendance_date']
+                    : $checkedInAt->timezone('Asia/Jakarta')->toDateString();
+
+                PosAttendanceLog::query()->updateOrCreate(
+                    ['pos_attendance_log_id' => $posLogId],
+                    [
+                        'company_id' => (int) $employee->company_id,
+                        'employee_id' => (int) $employee->id,
+                        'pos_outlet_erp_id' => isset($row['outlet_erp_id']) ? (int) $row['outlet_erp_id'] : null,
+                        'attendance_date' => $attendanceDate,
+                        'checked_in_at' => $checkedInAt,
+                        'checked_out_at' => $checkedOutAt,
+                        'verification_status' => (string) ($row['verification_status'] ?? 'menunggu'),
+                    ]
+                );
+
+                $synced++;
+            }
+        });
+
+        return $synced;
+    }
+
+    public function pullAttendanceFromPos(string $startDate, string $endDate): int
+    {
+        if (! $this->isEnabled()) {
+            return 0;
+        }
+
+        try {
+            $url = rtrim((string) config('pos_sync.url'), '/').'/api/erp-sync/attendance';
+            $secret = (string) config('pos_sync.secret');
+            $body = json_encode([
+                'start_date' => $startDate,
+                'end_date' => $endDate,
+            ], JSON_THROW_ON_ERROR);
+            $timestamp = (string) now()->timestamp;
+            $signature = $this->sign($timestamp, $body, $secret);
+
+            $response = Http::timeout(min(3, (int) config('pos_sync.timeout', 10)))
+                ->withOptions(['verify' => (bool) config('pos_sync.verify_ssl', true)])
+                ->withHeaders([
+                    'Accept' => 'application/json',
+                    'Content-Type' => 'application/json',
+                    'X-Pos-Sync-Timestamp' => $timestamp,
+                    'X-Pos-Sync-Signature' => $signature,
+                ])
+                ->withBody($body, 'application/json')
+                ->post($url);
+
+            if (! $response->successful()) {
+                return 0;
+            }
+
+            /** @var array<int, array<string, mixed>> $records */
+            $records = (array) ($response->json('data.attendances') ?? []);
+
+            return $this->syncAttendanceFromPos($records);
+        } catch (\Throwable) {
+            return 0;
+        }
+    }
+
+    private function resolvePublicAssetUrl(string $path): string
+    {
+        $trimmed = trim($path);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        if (str_starts_with($trimmed, 'http://') || str_starts_with($trimmed, 'https://')) {
+            return $trimmed;
+        }
+
+        $baseUrl = rtrim((string) config('app.url'), '/');
+        if ($baseUrl === '') {
+            return $trimmed;
+        }
+
+        if (str_starts_with($trimmed, '/')) {
+            return $baseUrl.$trimmed;
+        }
+
+        return $baseUrl.'/'.$trimmed;
     }
 }

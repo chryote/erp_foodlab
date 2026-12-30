@@ -24,6 +24,9 @@ describe('CFO Master Outlet page', () => {
         code: 'OUT-001',
         name: 'Outlet Kotabaru',
         address: 'Jl. Suroto',
+        area: 'DIY',
+        city_id: 3471,
+        city: { id: 3471, provinsi_id: 34, code: '34.71', name: 'KOTA YOGYAKARTA' },
         is_active: true,
       },
     ];
@@ -31,6 +34,10 @@ describe('CFO Master Outlet page', () => {
     vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
       data: companies,
       meta: { count: 1 },
+    });
+    vi.mocked(apiClient.fetchKabupatenKotas).mockResolvedValue({
+      data: [{ id: 3471, provinsi_id: 34, code: '34.71', name: 'KOTA YOGYAKARTA' }],
+      meta: { count: 1, total: 1, page: 1, per_page: 20, last_page: 1 },
     });
     vi.mocked(apiClient.fetchOutlets).mockImplementation(async () => ({
       data: [...outlets],
@@ -43,6 +50,9 @@ describe('CFO Master Outlet page', () => {
         code: payload.code ?? null,
         name: payload.name,
         address: payload.address ?? null,
+        area: payload.area ?? null,
+        city_id: payload.city_id ?? null,
+        city: payload.city_id === 3471 ? { id: 3471, provinsi_id: 34, code: '34.71', name: 'KOTA YOGYAKARTA' } : null,
         is_active: payload.is_active ?? true,
       };
       outlets = [...outlets, created];
@@ -62,6 +72,8 @@ describe('CFO Master Outlet page', () => {
     );
 
     expect(await screen.findByText('Outlet Kotabaru')).toBeInTheDocument();
+    expect(screen.getByText('DIY')).toBeInTheDocument();
+    expect(screen.getByText('KOTA YOGYAKARTA')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Kode Outlet (Opsional)'), {
       target: { value: 'out-002' },
@@ -69,6 +81,11 @@ describe('CFO Master Outlet page', () => {
     fireEvent.change(screen.getByLabelText('Nama Outlet'), {
       target: { value: 'Outlet Gejayan' },
     });
+    fireEvent.change(screen.getByLabelText('Area (Opsional)'), {
+      target: { value: 'Sleman Utara' },
+    });
+    fireEvent.click(screen.getByTestId('outlet-city-select'));
+    fireEvent.click(await screen.findByRole('option', { name: 'KOTA YOGYAKARTA' }));
     fireEvent.change(screen.getByLabelText('Alamat (Opsional)'), {
       target: { value: 'Jl. Affandi' },
     });
@@ -85,10 +102,13 @@ describe('CFO Master Outlet page', () => {
         code: 'OUT-002',
         name: 'Outlet Gejayan',
         address: 'Jl. Affandi',
+        area: 'Sleman Utara',
+        city_id: 3471,
         is_active: true,
       });
     });
 
     expect(await screen.findByText('Outlet Gejayan')).toBeInTheDocument();
+    expect(screen.getByText('Sleman Utara')).toBeInTheDocument();
   });
 });

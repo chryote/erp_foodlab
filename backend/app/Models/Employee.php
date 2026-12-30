@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Agama;
+use App\Enums\EmployeeType;
 use App\Enums\GolonganDarah;
 use App\Enums\JenisKelamin;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -104,6 +105,7 @@ class Employee extends Model
 
     protected $fillable = [
         'company_id',
+        'employee_type',
         'user_id',
         'employee_position_id',
         'employment_status_id',
@@ -131,6 +133,7 @@ class Employee extends Model
         'bpjs_kesehatan',
         'npwp_number',
         'is_full_attendance',
+        'daily_payroll_amount',
     ];
 
     protected $hidden = [
@@ -141,6 +144,7 @@ class Employee extends Model
     {
         return [
             'company_id' => 'integer',
+            'employee_type' => EmployeeType::class,
             'user_id' => 'integer',
             'employee_position_id' => 'integer',
             'employment_status_id' => 'integer',
@@ -151,6 +155,7 @@ class Employee extends Model
             'religion' => Agama::class,
             'blood_type' => GolonganDarah::class,
             'is_full_attendance' => 'boolean',
+            'daily_payroll_amount' => 'float',
         ];
     }
 
@@ -212,6 +217,11 @@ class Employee extends Model
     public function payrollItems(): HasMany
     {
         return $this->hasMany(PayrollItem::class);
+    }
+
+    public function posAttendanceLogs(): HasMany
+    {
+        return $this->hasMany(PosAttendanceLog::class);
     }
 
     /**

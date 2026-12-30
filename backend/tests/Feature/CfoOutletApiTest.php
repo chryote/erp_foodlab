@@ -3,7 +3,9 @@
 use App\Jobs\PushMasterDataToPosJob;
 use App\Models\Company;
 use App\Models\Employee;
+use App\Models\KabupatenKota;
 use App\Models\Outlet;
+use App\Models\Provinsi;
 use App\Modules\CFO\Services\OutletService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -257,5 +259,47 @@ describe('CFO Outlet CRUD API & POS Sync (/api/v1/modules/cfo/outlets)', functio
             ->assertSuccessful();
 
         Http::assertSent(fn ($request): bool => $request->url() === 'https://kasir.foodlab-snf.com/api/erp-sync/master-data');
+    });
+
+    it('supports area and city_id on Outlet CRUD and syncs city_name to POS', function () {
+        $company = Company::factory()->create();
+        $provinsi = Provinsi::factory()->create(['name' => 'DI Yogyakarta']);
+        $city = KabupatenKota::factory()->create([
+            'provinsi_id' => $provinsi->id,
+            'name' => 'Kota Yogyakarta',
+        ]);
+
+        $createRes = $this->postJson('/api/v1/modules/cfo/outlets', [
+            'company_id' => $company->id,
+            'code' => 'YK-10',
+            'name' => 'Outlet Malioboro',
+            'address' => 'Jl. Malioboro No. 1',
+            'area' => 'DIY Tengah',
+            'city_id' => $city->id,
+        ]);
+
+        $createRes->assertCreated()
+            ->assertJsonPath('data.area', 'DIY Tengah')
+            ->assertJsonPath('data.city_id', $city->id)
+            ->assertJsonPath('data.city.name', 'Kota Yogyakarta');
+
+        $outletId = $createRes->json('data.id');
+
+        $this->getJson('/api/v1/modules/cfo/outlets?search=Yogyakarta')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $outletId);
+
+        $this->postJson('/api/v1/modules/cfo/outlets', [
+            'company_id' => $company->id,
+            'name' => 'Outlet Invalid City',
+            'city_id' => 999999,
+        ])->assertStatus(422)->assertJsonValidationErrors(['city_id']);
+
+        $snapshot = app(\App\Services\PosSyncService::class)->exportSnapshot();
+        $syncedOutlet = collect($snapshot['outlets'])->firstWhere('erp_id', $outletId);
+        expect($syncedOutlet['area'])->toBe('DIY Tengah')
+            ->and($syncedOutlet['city_id'])->toBe($city->id)
+            ->and($syncedOutlet['city_name'])->toBe('Kota Yogyakarta');
     });
 });
