@@ -23,12 +23,15 @@ import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import { computePph21Preview } from './payrollCalculations';
 import { PayrollDetailModal } from './PayrollDetailModal';
 
-export type InputPayrollTabKey = 'all' | PayrollGroup;
+export type InputPayrollTabKey = PayrollGroup;
 
 export const INPUT_PAYROLL_TABS: Array<{
   key: InputPayrollTabKey;
   label: string;
-}> = [{ key: 'all', label: 'Semua Karyawan' }];
+}> = [
+  { key: 'office', label: 'Office' },
+  { key: 'outlet', label: 'Outlet' },
+];
 
 interface RowDraftValues {
   bonus: string;
@@ -93,7 +96,7 @@ export const InputPayrollModal: React.FC<InputPayrollModalProps> = ({
     company ? String(company.id) : ''
   );
   const [period, setPeriod] = useState<string>(getCurrentPeriod);
-  const [activeTab, setActiveTab] = useState<InputPayrollTabKey>('all');
+  const [activeTab, setActiveTab] = useState<InputPayrollTabKey>('office');
   const [currentPage, setCurrentPage] = useState(1);
   const [drafts, setDrafts] = useState<Record<number, RowDraftValues>>({});
   const [pendingAction, setPendingAction] = useState<PendingRowAction | null>(
@@ -106,7 +109,7 @@ export const InputPayrollModal: React.FC<InputPayrollModalProps> = ({
       setSelectedCompanyId(
         company ? String(company.id) : availableCompanies[0] ? String(availableCompanies[0].id) : ''
       );
-      setActiveTab('all');
+      setActiveTab('office');
       setCurrentPage(1);
     } else {
       setPendingAction(null);
@@ -159,10 +162,12 @@ export const InputPayrollModal: React.FC<InputPayrollModalProps> = ({
   );
 
   const filteredRows = useMemo(() => {
-    if (activeTab === 'all') {
-      return rows;
-    }
-    return rows.filter((row) => row.payroll_group === activeTab);
+    return rows.filter(
+      (row) =>
+        (row.employee_type ??
+          row.employee.employee_type ??
+          row.payroll_group) === activeTab
+    );
   }, [rows, activeTab]);
 
   const pageSize = 10;
@@ -179,6 +184,21 @@ export const InputPayrollModal: React.FC<InputPayrollModalProps> = ({
 
   const getRowAmounts = (row: PayrollWorkspaceRow) => {
     const isFinalized = row.status === 'finalized';
+    const isOutlet =
+      (row.employee_type ?? row.employee.employee_type ?? 'office') ===
+      'outlet';
+    if (isOutlet) {
+      return {
+        bonus: 0,
+        overtime: 0,
+        deduction: 0,
+        thr: 0,
+        pph21: 0,
+        totalNet: row.total_net,
+        isFinalized,
+      };
+    }
+
     const draft = drafts[row.employee_id];
     const bonus = isFinalized
       ? row.bonus

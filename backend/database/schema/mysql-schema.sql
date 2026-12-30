@@ -33,8 +33,8 @@ CREATE TABLE `capital_companies` (
   `company_id` bigint unsigned NOT NULL,
   `user_id` bigint unsigned DEFAULT NULL,
   `stakeholder_name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
-  `bank_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `bank_account_number` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `bank_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `bank_account_number` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `capital` decimal(18,2) NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -57,9 +57,9 @@ CREATE TABLE `capital_company_transfers` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `capital_company_id` bigint unsigned NOT NULL,
   `company_bank_account_id` bigint unsigned DEFAULT NULL,
-  `payment_method` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `payment_method` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `amount` decimal(18,2) NOT NULL,
-  `notes` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `notes` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -118,8 +118,8 @@ DROP TABLE IF EXISTS `company_bank_accounts`;
 CREATE TABLE `company_bank_accounts` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `company_id` bigint unsigned NOT NULL,
-  `bank_provider` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `account_number` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `bank_provider` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `account_number` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -137,24 +137,24 @@ DROP TABLE IF EXISTS `competitor_places`;
 CREATE TABLE `competitor_places` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `competitor_id` bigint unsigned NOT NULL,
-  `google_place_id` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `address` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `google_place_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `address` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `latitude` decimal(10,7) DEFAULT NULL,
   `longitude` decimal(10,7) DEFAULT NULL,
   `rating` decimal(3,2) DEFAULT NULL,
   `user_ratings_total` int unsigned DEFAULT NULL,
-  `business_status` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `price_level` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `business_status` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `price_level` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `open_now` tinyint(1) DEFAULT NULL,
   `weekday_hours` json DEFAULT NULL,
-  `plus_code` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `plus_code` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `types` json DEFAULT NULL,
-  `maps_url` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `provinsi_name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Belum diketahui',
-  `kabupaten_name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Belum diketahui',
-  `kecamatan_name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Belum diketahui',
-  `kelurahan_name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Belum diketahui',
+  `maps_url` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `provinsi_name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Belum diketahui',
+  `kabupaten_name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Belum diketahui',
+  `kecamatan_name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Belum diketahui',
+  `kelurahan_name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Belum diketahui',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -171,7 +171,7 @@ DROP TABLE IF EXISTS `competitors`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `competitors` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -372,7 +372,7 @@ DROP TABLE IF EXISTS `employee_teams`;
 CREATE TABLE `employee_teams` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `company_id` bigint unsigned NOT NULL,
-  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -390,6 +390,7 @@ DROP TABLE IF EXISTS `employees`;
 CREATE TABLE `employees` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `company_id` bigint unsigned NOT NULL,
+  `employee_type` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'office',
   `user_id` bigint unsigned DEFAULT NULL,
   `employee_position_id` bigint unsigned DEFAULT NULL,
   `employment_status_id` bigint unsigned DEFAULT NULL,
@@ -418,6 +419,7 @@ CREATE TABLE `employees` (
   `npwp_number` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `employee_attendance_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `is_full_attendance` tinyint(1) NOT NULL DEFAULT '0',
+  `daily_payroll_amount` decimal(18,2) DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -433,6 +435,7 @@ CREATE TABLE `employees` (
   KEY `employees_employee_attendance_code_index` (`employee_attendance_code`),
   KEY `employees_comp_del_name_id_idx` (`company_id`,`deleted_at`,`name`,`id`),
   KEY `employees_del_name_id_idx` (`deleted_at`,`name`,`id`),
+  KEY `employees_comp_del_type_name_id_idx` (`company_id`,`deleted_at`,`employee_type`,`name`,`id`),
   CONSTRAINT `employees_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `employees_employee_position_id_foreign` FOREIGN KEY (`employee_position_id`) REFERENCES `employee_positions` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `employees_employment_status_id_foreign` FOREIGN KEY (`employment_status_id`) REFERENCES `employment_statuses` (`id`) ON DELETE RESTRICT,
@@ -471,7 +474,7 @@ CREATE TABLE `expedition_delivery_fees` (
   `min_weight` decimal(10,2) NOT NULL DEFAULT '0.00',
   `max_weight` decimal(10,2) DEFAULT NULL,
   `delivery_fee` decimal(18,2) NOT NULL DEFAULT '0.00',
-  `estimasi` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `estimasi` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -707,10 +710,10 @@ DROP TABLE IF EXISTS `kabupaten_kotas`;
 CREATE TABLE `kabupaten_kotas` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `provinsi_id` bigint unsigned NOT NULL,
-  `code` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `code` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `shorthand` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `type` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `shorthand` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `type` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -729,9 +732,9 @@ DROP TABLE IF EXISTS `kecamatans`;
 CREATE TABLE `kecamatans` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `kabupaten_kota_id` bigint unsigned NOT NULL,
-  `code` varchar(15) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `code` varchar(15) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `shorthand` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `shorthand` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -750,9 +753,9 @@ DROP TABLE IF EXISTS `kelurahans`;
 CREATE TABLE `kelurahans` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `kecamatan_id` bigint unsigned NOT NULL,
-  `code` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `code` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `shorthand` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `shorthand` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -806,21 +809,21 @@ CREATE TABLE `mitras` (
   `default_package_id` bigint unsigned NOT NULL,
   `payment_packet_invoice_id` bigint unsigned DEFAULT NULL,
   `payment_packet_contract_id` bigint unsigned DEFAULT NULL,
-  `mitra_code` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `payment_type` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `mitra_code` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `payment_type` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `is_reorder` tinyint(1) NOT NULL DEFAULT '0',
-  `nik` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `jenis_kelamin` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `email` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `phone_number` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `wa_number` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `send_address` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `nik` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `jenis_kelamin` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `email` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `phone_number` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `wa_number` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `send_address` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `provinsi_id` bigint unsigned NOT NULL,
   `kabupaten_kota_id` bigint unsigned NOT NULL,
   `kecamatan_id` bigint unsigned NOT NULL,
   `kelurahan_id` bigint unsigned NOT NULL,
-  `latitude_longitude` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `latitude_longitude` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `paid_at` timestamp NULL DEFAULT NULL,
   `contract_signed_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
@@ -853,28 +856,6 @@ CREATE TABLE `mitras` (
   CONSTRAINT `mitras_provinsi_id_foreign` FOREIGN KEY (`provinsi_id`) REFERENCES `provinsi` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-DROP TABLE IF EXISTS `outlets`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
-CREATE TABLE `outlets` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `company_id` bigint unsigned NOT NULL,
-  `code` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `address` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `is_active` tinyint(1) NOT NULL DEFAULT '1',
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  `deleted_at` timestamp NULL DEFAULT NULL,
-  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `outlets_name_active_unique` (`name`,`active_flag`),
-  UNIQUE KEY `outlets_code_active_unique` (`code`,`active_flag`),
-  KEY `outlets_comp_del_name_id_idx` (`company_id`,`deleted_at`,`name`,`id`),
-  KEY `outlets_del_name_id_idx` (`deleted_at`,`name`,`id`),
-  CONSTRAINT `outlets_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `model_has_permissions`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -897,6 +878,32 @@ CREATE TABLE `model_has_roles` (
   PRIMARY KEY (`role_id`,`model_id`,`model_type`),
   KEY `model_has_roles_model_id_model_type_index` (`model_id`,`model_type`),
   CONSTRAINT `model_has_roles_role_id_foreign` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `outlets`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `outlets` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `company_id` bigint unsigned NOT NULL,
+  `code` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `address` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `area` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `city_id` bigint unsigned DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `outlets_name_active_unique` (`name`,`active_flag`),
+  UNIQUE KEY `outlets_code_active_unique` (`code`,`active_flag`),
+  KEY `outlets_comp_del_name_id_idx` (`company_id`,`deleted_at`,`name`,`id`),
+  KEY `outlets_del_name_id_idx` (`deleted_at`,`name`,`id`),
+  KEY `outlets_city_id_index` (`city_id`),
+  CONSTRAINT `outlets_city_id_foreign` FOREIGN KEY (`city_id`) REFERENCES `kabupaten_kotas` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `outlets_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `packet_categories`;
@@ -982,7 +989,7 @@ DROP TABLE IF EXISTS `payment_packet_contracts`;
 CREATE TABLE `payment_packet_contracts` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `payment_packet_id` bigint unsigned NOT NULL,
-  `contract_code` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `contract_code` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `payment_packet_contract_document_id` bigint unsigned DEFAULT NULL,
   `is_signed` tinyint(1) NOT NULL DEFAULT '0',
   `signed_at` timestamp NULL DEFAULT NULL,
@@ -1077,7 +1084,7 @@ CREATE TABLE `payment_packets` (
   `phone_number` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `wa_number` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `send_address` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `outlet_address` text COLLATE utf8mb4_unicode_ci,
+  `outlet_address` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `provinsi_id` bigint unsigned NOT NULL,
   `kabupaten_kota_id` bigint unsigned NOT NULL,
   `kecamatan_id` bigint unsigned NOT NULL,
@@ -1251,15 +1258,38 @@ CREATE TABLE `personal_access_tokens` (
   KEY `personal_access_tokens_expires_at_index` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `pos_attendance_logs`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `pos_attendance_logs` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `company_id` bigint unsigned NOT NULL,
+  `employee_id` bigint unsigned NOT NULL,
+  `pos_attendance_log_id` bigint unsigned NOT NULL,
+  `pos_outlet_erp_id` bigint unsigned DEFAULT NULL,
+  `attendance_date` date NOT NULL,
+  `checked_in_at` timestamp NOT NULL,
+  `checked_out_at` timestamp NULL DEFAULT NULL,
+  `verification_status` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'menunggu',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `pos_attendance_logs_pos_id_unique` (`pos_attendance_log_id`),
+  KEY `pos_attendance_logs_employee_id_foreign` (`employee_id`),
+  KEY `pos_attendance_logs_comp_emp_date_idx` (`company_id`,`employee_id`,`attendance_date`),
+  CONSTRAINT `pos_attendance_logs_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `pos_attendance_logs_employee_id_foreign` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `provinsi`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `provinsi` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `code` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `code` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `shorthand` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `island_group` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `shorthand` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `island_group` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `sum_population` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -1334,8 +1364,8 @@ DROP TABLE IF EXISTS `users`;
 CREATE TABLE `users` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `username` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `email` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `username` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `email_verified_at` timestamp NULL DEFAULT NULL,
   `password` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `remember_token` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -1458,46 +1488,49 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (63,'2026_11_30_100
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (64,'2026_11_30_100100_create_kabupaten_kotas_table',47);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (65,'2026_11_30_100200_create_kecamatans_table',47);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (66,'2026_11_30_100300_create_kelurahans_table',47);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (67,'2026_11_30_110000_add_sum_population_to_wilayah_tables',48);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (68,'2026_11_30_120000_create_expeditions_table',49);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (69,'2026_11_30_130000_create_payment_packets_table',50);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (70,'2026_11_30_140000_create_payment_packet_items_table',51);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (71,'2026_11_30_150000_create_payment_packet_invoices_table',52);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (72,'2026_11_30_160000_create_payment_packet_contracts_table',53);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (73,'2026_11_30_170000_create_payment_packet_contract_documents_table',53);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (74,'2026_11_30_170100_add_primary_document_fk_to_payment_packet_contracts_table',53);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (75,'2026_12_01_100000_consolidate_packet_names_into_packets',54);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (76,'2026_12_01_120000_add_wizard_fields_to_cmo_payment_packet_tables',55);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (77,'2026_12_02_100000_create_whatsapp_messages_table',56);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (78,'2026_12_03_100000_add_is_full_attendance_to_employees_table',57);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (79,'2026_12_03_120000_create_holidays_table',58);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (80,'2026_12_03_130000_add_schedule_columns_to_employee_shifts_table',59);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (81,'2026_12_04_023245_create_permission_tables',60);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (83,'2026_12_04_030000_add_user_id_to_employees_table',61);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (84,'2026_12_07_100000_add_weight_to_default_packages_table',62);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (85,'2026_12_07_110000_create_expedition_delivery_fees_table',62);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (86,'2026_12_07_120000_add_contract_code_to_payment_packet_contracts_table',63);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (87,'2026_12_07_210000_ensure_default_rbac_roles_and_superadmin',64);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (88,'2026_12_08_100000_create_employee_teams_and_assignments_tables',64);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (89,'2026_12_08_100500_ensure_cho_tim_karyawan_permission',64);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (90,'2026_12_08_131500_add_is_reorder_to_payment_packets_table',65);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (91,'2026_12_08_100000_make_wilayah_code_and_type_nullable',66);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (92,'2026_12_08_110000_add_shorthand_to_wilayah_tables',67);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (93,'2026_12_09_100000_add_island_group_to_provinsi_table',68);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (94,'2026_12_09_120000_create_competitors_and_competitor_places_tables',69);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (95,'2026_12_12_100000_add_username_and_nullable_email_to_users_table',70);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (96,'2026_12_12_100100_add_user_id_to_capital_companies_table',70);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (97,'2026_12_12_100200_ensure_cho_scanner_absensi_permission',71);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (98,'2026_12_12_110000_create_role_has_companies_table',72);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (99,'2026_12_15_100000_add_weight_to_items_table',73);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (100,'2026_12_15_120000_create_mitras_table',74);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (101,'2026_12_15_140000_add_outlet_address_to_payment_packets_table',75);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (102,'2026_12_23_131500_add_bank_account_number_to_capital_companies_table',76);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (103,'2026_12_23_132000_add_bank_name_to_capital_companies_table',77);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (104,'2026_12_23_180000_create_company_bank_accounts_table',78);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (105,'2026_12_23_180100_create_capital_company_transfers_table',78);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (106,'2026_12_23_180200_ensure_cfo_master_rekening_perusahaan_permission',78);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (107,'2026_12_28_090000_create_outlets_table',79);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (108,'2026_12_28_090100_ensure_cfo_outlet_permission',79);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (67,'2026_11_30_110000_add_sum_population_to_wilayah_tables',47);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (68,'2026_11_30_120000_create_expeditions_table',47);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (69,'2026_11_30_130000_create_payment_packets_table',47);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (70,'2026_11_30_140000_create_payment_packet_items_table',47);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (71,'2026_11_30_150000_create_payment_packet_invoices_table',47);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (72,'2026_11_30_160000_create_payment_packet_contracts_table',47);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (73,'2026_11_30_170000_create_payment_packet_contract_documents_table',47);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (74,'2026_11_30_170100_add_primary_document_fk_to_payment_packet_contracts_table',47);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (75,'2026_12_01_100000_consolidate_packet_names_into_packets',47);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (76,'2026_12_01_120000_add_wizard_fields_to_cmo_payment_packet_tables',48);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (77,'2026_12_02_100000_create_whatsapp_messages_table',49);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (78,'2026_12_03_100000_add_is_full_attendance_to_employees_table',49);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (79,'2026_12_03_120000_create_holidays_table',49);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (80,'2026_12_03_130000_add_schedule_columns_to_employee_shifts_table',49);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (81,'2026_12_04_023245_create_permission_tables',50);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (82,'2026_12_04_030000_add_user_id_to_employees_table',50);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (83,'2026_12_07_100000_add_weight_to_default_packages_table',51);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (84,'2026_12_07_110000_create_expedition_delivery_fees_table',51);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (85,'2026_12_07_120000_add_contract_code_to_payment_packet_contracts_table',51);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (86,'2026_12_07_210000_ensure_default_rbac_roles_and_superadmin',52);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (87,'2026_12_08_100000_create_employee_teams_and_assignments_tables',53);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (88,'2026_12_08_100500_ensure_cho_tim_karyawan_permission',53);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (89,'2026_12_08_100000_make_wilayah_code_and_type_nullable',54);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (90,'2026_12_08_110000_add_shorthand_to_wilayah_tables',54);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (91,'2026_12_09_100000_add_island_group_to_provinsi_table',55);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (92,'2026_12_09_120000_create_competitors_and_competitor_places_tables',55);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (93,'2026_12_08_131500_add_is_reorder_to_payment_packets_table',56);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (94,'2026_12_12_100000_add_username_and_nullable_email_to_users_table',56);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (95,'2026_12_12_100100_add_user_id_to_capital_companies_table',56);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (96,'2026_12_12_100200_ensure_cho_scanner_absensi_permission',56);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (97,'2026_12_12_110000_create_role_has_companies_table',56);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (98,'2026_12_15_100000_add_weight_to_items_table',57);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (99,'2026_12_15_120000_create_mitras_table',57);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (100,'2026_12_15_140000_add_outlet_address_to_payment_packets_table',57);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (101,'2026_12_23_131500_add_bank_account_number_to_capital_companies_table',58);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (102,'2026_12_23_132000_add_bank_name_to_capital_companies_table',58);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (103,'2026_12_23_180000_create_company_bank_accounts_table',59);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (104,'2026_12_23_180100_create_capital_company_transfers_table',59);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (105,'2026_12_23_180200_ensure_cfo_master_rekening_perusahaan_permission',59);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (106,'2026_12_28_090000_create_outlets_table',60);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (107,'2026_12_28_090100_ensure_cfo_outlet_permission',60);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (108,'2026_12_30_100000_add_area_and_city_id_to_outlets_table',61);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (109,'2026_12_30_100100_add_employee_type_and_daily_payroll_to_employees_table',61);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (110,'2026_12_30_100200_create_pos_attendance_logs_table',61);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

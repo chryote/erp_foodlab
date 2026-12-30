@@ -52,10 +52,13 @@ Route::prefix('v1')->group(function () {
         ->middleware('throttle:15,1')
         ->name('api.public.contracts.sign');
 
-    // Internal master-data snapshot endpoint for POS pull sync (verified via HMAC signature)
+    // Internal master-data snapshot & POS attendance sync endpoints (verified via HMAC signature)
     Route::post('/pos-sync/master-data', [PosSyncController::class, 'snapshot'])
         ->middleware([VerifyPosSyncSignature::class, 'throttle:60,1'])
         ->name('api.pos-sync.master-data');
+    Route::post('/pos-sync/attendance', [PosSyncController::class, 'attendance'])
+        ->middleware([VerifyPosSyncSignature::class, 'throttle:120,1'])
+        ->name('api.pos-sync.attendance');
 
     Route::middleware(['auth:sanctum', ResolveActiveCompany::class])->group(function () {
         Route::get('/auth/me', [AuthController::class, 'me'])->name('api.auth.me');

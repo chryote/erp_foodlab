@@ -953,6 +953,7 @@ class DatabaseSeeder extends Seeder
             ['code' => 'SPV', 'name' => 'SPV', 'description' => 'Supervisor Operasional'],
             ['code' => 'LKS', 'name' => 'Lokasi', 'description' => 'Koordinator Lokasi'],
             ['code' => 'OTL', 'name' => 'Outlet', 'description' => 'Staf Outlet'],
+            ['code' => 'CRW-OTL', 'name' => 'Crew Outlet', 'description' => 'Crew operasional outlet'],
         ];
 
         for ($i = 1; $i <= self::MIN_SEED_ROWS; $i++) {
@@ -993,6 +994,11 @@ class DatabaseSeeder extends Seeder
                 'code' => 'PKWT',
                 'name' => 'Karyawan Kontrak',
                 'description' => 'Perjanjian Kerja Waktu Tertentu',
+            ],
+            [
+                'code' => 'PH',
+                'name' => 'Pegawai Harian',
+                'description' => 'Karyawan harian outlet',
             ],
         ];
 

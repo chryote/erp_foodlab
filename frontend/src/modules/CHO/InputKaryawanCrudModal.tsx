@@ -4,14 +4,16 @@ import type {
   Employee,
   EmployeeDocumentInput,
   EmployeePayload,
+  EmployeeType,
 } from '@/api/client';
-import { resolveDocumentUrl } from '@/lib/utils';
+import { cn, resolveDocumentUrl } from '@/lib/utils';
 import {
   Badge,
   Button,
   ConfirmDialog,
   DataTable,
   type DataTableColumn,
+  DecimalInput,
   Modal,
   Pagination,
   SelectInput,
@@ -27,6 +29,7 @@ interface EmployeeFormState {
   employment_status_id: string;
   payroll_grade_id: string;
   tax_status_id: string;
+  daily_payroll_amount: string;
   name: string;
   nickname: string;
   nik_ktp: string;
@@ -61,13 +64,18 @@ type PendingEmployeeAction =
   | { type: 'update'; id: number; payload: EmployeePayload }
   | { type: 'delete'; id: number };
 
-function createEmptyEmployeeForm(defaultCompanyId: string): EmployeeFormState {
+function createEmptyEmployeeForm(
+  defaultCompanyId: string,
+  defaultPositionId = '',
+  defaultStatusId = ''
+): EmployeeFormState {
   return {
     company_id: defaultCompanyId,
-    employee_position_id: '',
-    employment_status_id: '',
+    employee_position_id: defaultPositionId,
+    employment_status_id: defaultStatusId,
     payroll_grade_id: '',
     tax_status_id: '',
+    daily_payroll_amount: '',
     name: '',
     nickname: '',
     nik_ktp: '',
@@ -114,6 +122,11 @@ function employeeToFormState(employee: Employee): EmployeeFormState {
     tax_status_id:
       employee.tax_status_id !== null && employee.tax_status_id !== undefined
         ? String(employee.tax_status_id)
+        : '',
+    daily_payroll_amount:
+      employee.daily_payroll_amount !== null &&
+      employee.daily_payroll_amount !== undefined
+        ? String(employee.daily_payroll_amount)
         : '',
     name: employee.name ?? '',
     nickname: employee.nickname ?? '',
@@ -181,10 +194,12 @@ function isValidPastDate(dateStr: string): boolean {
 
 function validateEmployeeForm(
   form: EmployeeFormState,
-  documentRows: DocumentRow[]
+  documentRows: DocumentRow[],
+  employeeType: EmployeeType
 ): EmployeeFormValidationResult {
   const errors: string[] = [];
   const fieldErrors: Record<string, string> = {};
+  const isOutlet = employeeType === 'outlet';
 
   const recordError = (fieldKey: string, message: string) => {
     if (!fieldErrors[fieldKey]) {
@@ -233,8 +248,19 @@ function validateEmployeeForm(
 
   requirePositiveInt('employee_position_id', 'Jabatan');
   requirePositiveInt('employment_status_id', 'Status Karyawan');
-  requirePositiveInt('payroll_grade_id', 'Payroll Grade');
-  requirePositiveInt('tax_status_id', 'Status Pajak');
+  if (isOutlet) {
+    const rawDaily = form.daily_payroll_amount.trim();
+    const parsedDaily = Number(rawDaily);
+    if (!rawDaily || !Number.isFinite(parsedDaily) || parsedDaily < 0) {
+      recordError(
+        'daily_payroll_amount',
+        'Nominal Payroll Harian wajib diisi dengan angka >= 0.'
+      );
+    }
+  } else {
+    requirePositiveInt('payroll_grade_id', 'Payroll Grade');
+    requirePositiveInt('tax_status_id', 'Status Pajak');
+  }
 
   requireText('gender', 'Jenis Kelamin', 30, 'dipilih');
   requireText('religion', 'Agama', 30, 'dipilih');
@@ -323,6 +349,7 @@ export interface InputKaryawanCrudModalProps {
   isOpen: boolean;
   company: Company | null;
   companies?: Company[];
+  employeeType?: EmployeeType;
   formOnly?: boolean;
   inlineForm?: boolean;
   initialEmployee?: Employee | null;
@@ -333,6 +360,7 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
   isOpen,
   company,
   companies,
+  employeeType,
   formOnly = false,
   inlineForm = false,
   initialEmployee = null,
@@ -364,9 +392,40 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
   }, [companies, company]);
 
   const defaultCompanyId = company ? String(company.id) : '';
+  const [internalEmployeeType, setInternalEmployeeType] =
+    useState<EmployeeType>('office');
+  const activeEmployeeType: EmployeeType =
+    employeeType ?? internalEmployeeType;
+  const isOutletType = activeEmployeeType === 'outlet';
+
+  const defaultOutletPositionId = useMemo(() => {
+    const exact = allPositions.find(
+      (p) => p.name.trim().toLowerCase() === 'crew outlet'
+    );
+    if (exact) return String(exact.id);
+    const partial = allPositions.find((p) =>
+      p.name.trim().toLowerCase().includes('crew outlet')
+    );
+    return partial ? String(partial.id) : '';
+  }, [allPositions]);
+
+  const defaultOutletStatusId = useMemo(() => {
+    const exact = allStatuses.find(
+      (s) => s.name.trim().toLowerCase() === 'pegawai harian'
+    );
+    if (exact) return String(exact.id);
+    const partial = allStatuses.find((s) =>
+      s.name.trim().toLowerCase().includes('pegawai harian')
+    );
+    return partial ? String(partial.id) : '';
+  }, [allStatuses]);
 
   const [form, setForm] = useState<EmployeeFormState>(() =>
-    createEmptyEmployeeForm(defaultCompanyId)
+    createEmptyEmployeeForm(
+      defaultCompanyId,
+      isOutletType ? defaultOutletPositionId : '',
+      isOutletType ? defaultOutletStatusId : ''
+    )
   );
   const [nextDocRowId, setNextDocRowId] = useState<number>(2);
   const [documentRows, setDocumentRows] = useState<DocumentRow[]>(() => [
@@ -396,7 +455,13 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setForm(createEmptyEmployeeForm(defaultCompanyId));
+      setForm(
+        createEmptyEmployeeForm(
+          defaultCompanyId,
+          isOutletType ? defaultOutletPositionId : '',
+          isOutletType ? defaultOutletStatusId : ''
+        )
+      );
       setDocumentRows([
         {
           rowId: 1,
@@ -414,7 +479,34 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
       clearError();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, defaultCompanyId]);
+  }, [isOpen, defaultCompanyId, activeEmployeeType]);
+
+  useEffect(() => {
+    if (!isOpen || !isOutletType || editingEmployee) {
+      return;
+    }
+    setForm((prev) => {
+      const nextPos = prev.employee_position_id || defaultOutletPositionId;
+      const nextSts = prev.employment_status_id || defaultOutletStatusId;
+      if (
+        nextPos === prev.employee_position_id &&
+        nextSts === prev.employment_status_id
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        employee_position_id: nextPos,
+        employment_status_id: nextSts,
+      };
+    });
+  }, [
+    isOpen,
+    isOutletType,
+    editingEmployee,
+    defaultOutletPositionId,
+    defaultOutletStatusId,
+  ]);
 
   useEffect(() => {
     if (!isOpen || !errorInfo) {
@@ -525,12 +617,21 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
     [documentRows]
   );
 
-  const totalPages = Math.max(1, Math.ceil(allEmployees.length / pageSize));
+  const filteredEmployees = useMemo(() => {
+    if (formOnly) {
+      return allEmployees;
+    }
+    return allEmployees.filter(
+      (emp) => (emp.employee_type ?? 'office') === activeEmployeeType
+    );
+  }, [allEmployees, activeEmployeeType, formOnly]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredEmployees.length / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);
   const paginatedEmployees = useMemo(() => {
     const start = (safeCurrentPage - 1) * pageSize;
-    return allEmployees.slice(start, start + pageSize);
-  }, [allEmployees, safeCurrentPage]);
+    return filteredEmployees.slice(start, start + pageSize);
+  }, [filteredEmployees, safeCurrentPage]);
 
   const clearFieldError = (keys: string[]) => {
     setFieldErrors((prev) => {
@@ -616,12 +717,21 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
   };
 
   const buildPayload = (): EmployeePayload => {
+    const parsedDaily = parseFloat(form.daily_payroll_amount);
     return {
       company_id: parseIntStrict(form.company_id),
+      employee_type: activeEmployeeType,
       employee_position_id: parseIntStrict(form.employee_position_id),
       employment_status_id: parseIntStrict(form.employment_status_id),
-      payroll_grade_id: parseIntStrict(form.payroll_grade_id),
-      tax_status_id: parseIntStrict(form.tax_status_id),
+      payroll_grade_id: isOutletType
+        ? null
+        : parseIntStrict(form.payroll_grade_id),
+      tax_status_id: isOutletType ? null : parseIntStrict(form.tax_status_id),
+      daily_payroll_amount: isOutletType
+        ? Number.isFinite(parsedDaily)
+          ? Math.round(parsedDaily * 100) / 100
+          : 0
+        : null,
       name: form.name.trim(),
       nickname: form.nickname.trim(),
       nik_ktp: form.nik_ktp.trim(),
@@ -643,13 +753,19 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
       bpjs_kesehatan: form.bpjs_kesehatan.trim(),
       npwp_number: form.npwp_number.trim(),
       photo_url: form.photo_url.trim(),
-      is_full_attendance: form.is_full_attendance,
+      is_full_attendance: isOutletType ? false : form.is_full_attendance,
       documents: filledDocuments,
     };
   };
 
   const resetFormAndDocuments = () => {
-    setForm(createEmptyEmployeeForm(defaultCompanyId));
+    setForm(
+      createEmptyEmployeeForm(
+        defaultCompanyId,
+        isOutletType ? defaultOutletPositionId : '',
+        isOutletType ? defaultOutletStatusId : ''
+      )
+    );
     setDocumentRows([
       {
         rowId: nextDocRowId,
@@ -663,7 +779,11 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const validation = validateEmployeeForm(form, documentRows);
+    const validation = validateEmployeeForm(
+      form,
+      documentRows,
+      activeEmployeeType
+    );
     if (!validation.valid) {
       setFieldErrors(validation.fieldErrors);
       setValidationPopup({
@@ -1004,59 +1124,95 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
                     handleFieldChange('employment_status_id', e.target.value)
                   }
                 />
-                <SelectInput
-                  id="employee-grade-input"
-                  label="Payroll Grade"
-                  labelPlacement="left"
-                  placeholder="Pilih payroll grade..."
-                  options={gradeOptions}
-                  value={form.payroll_grade_id}
-                  error={fieldErrors.payroll_grade_id}
-                  onChange={(e) =>
-                    handleFieldChange('payroll_grade_id', e.target.value)
-                  }
-                />
-                <SelectInput
-                  id="employee-tax-status-input"
-                  label="Status Pajak"
-                  labelPlacement="left"
-                  placeholder="Pilih status pajak..."
-                  options={taxStatusOptions}
-                  value={form.tax_status_id}
-                  error={fieldErrors.tax_status_id}
-                  onChange={(e) =>
-                    handleFieldChange('tax_status_id', e.target.value)
-                  }
-                />
-                <div
-                  data-testid="employee-full-attendance-input-field"
-                  className="grid grid-cols-1 gap-1.5 sm:grid-cols-[140px_minmax(0,1fr)] sm:items-center sm:gap-3"
-                >
-                  <span className="text-xs font-semibold text-foreground">
-                    Absensi Payroll
-                  </span>
-                  <label
-                    htmlFor="employee-full-attendance-input"
-                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+                {isOutletType ? (
+                  <div
+                    data-testid="employee-daily-payroll-input-field"
+                    className="grid grid-cols-1 gap-1.5 sm:grid-cols-[140px_minmax(0,1fr)] sm:items-center sm:gap-3"
                   >
-                    <input
-                      id="employee-full-attendance-input"
-                      type="checkbox"
-                      data-testid="employee-full-attendance-checkbox"
-                      checked={form.is_full_attendance}
-                      onChange={(e) => {
-                        clearFieldError(['is_full_attendance']);
-                        setForm((prev) => ({
-                          ...prev,
-                          is_full_attendance: e.target.checked,
-                        }));
-                      }}
+                    <label
+                      htmlFor="employee-daily-payroll-input"
+                      className="text-xs font-medium leading-snug text-foreground"
+                    >
+                      Nominal Payroll Harian
+                    </label>
+                    <div className="min-w-0">
+                      <DecimalInput
+                        id="employee-daily-payroll-input"
+                        placeholder="Contoh: 100000"
+                        className={
+                          fieldErrors.daily_payroll_amount
+                            ? 'border-red-500'
+                            : undefined
+                        }
+                        value={form.daily_payroll_amount}
+                        onChange={(value) =>
+                          handleFieldChange('daily_payroll_amount', value)
+                        }
+                      />
+                      {fieldErrors.daily_payroll_amount && (
+                        <p className="mt-1 text-xs font-medium text-red-600" role="alert">
+                          {fieldErrors.daily_payroll_amount}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <SelectInput
+                      id="employee-grade-input"
+                      label="Payroll Grade"
+                      labelPlacement="left"
+                      placeholder="Pilih payroll grade..."
+                      options={gradeOptions}
+                      value={form.payroll_grade_id}
+                      error={fieldErrors.payroll_grade_id}
+                      onChange={(e) =>
+                        handleFieldChange('payroll_grade_id', e.target.value)
+                      }
                     />
-                    <span>
-                      Absensi penuh otomatis (selalu dihitung 25 hari efektif)
-                    </span>
-                  </label>
-                </div>
+                    <SelectInput
+                      id="employee-tax-status-input"
+                      label="Status Pajak"
+                      labelPlacement="left"
+                      placeholder="Pilih status pajak..."
+                      options={taxStatusOptions}
+                      value={form.tax_status_id}
+                      error={fieldErrors.tax_status_id}
+                      onChange={(e) =>
+                        handleFieldChange('tax_status_id', e.target.value)
+                      }
+                    />
+                    <div
+                      data-testid="employee-full-attendance-input-field"
+                      className="grid grid-cols-1 gap-1.5 sm:grid-cols-[140px_minmax(0,1fr)] sm:items-center sm:gap-3"
+                    >
+                      <span className="text-xs font-semibold text-foreground">
+                        Absensi Payroll
+                      </span>
+                      <label
+                        htmlFor="employee-full-attendance-input"
+                        className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+                      >
+                        <input
+                          id="employee-full-attendance-input"
+                          type="checkbox"
+                          data-testid="employee-full-attendance-checkbox"
+                          checked={form.is_full_attendance}
+                          onChange={(e) => {
+                            clearFieldError(['is_full_attendance']);
+                            setForm((prev) => ({
+                              ...prev,
+                              is_full_attendance: e.target.checked,
+                            }));
+                          }}
+                        />
+                        <span>
+                          Absensi penuh otomatis (selalu dihitung 25 hari efektif)
+                        </span>
+                      </label>
+                    </div>
+                  </>
+                )}
 
                 <SelectInput
                   id="employee-gender-input"
@@ -1493,12 +1649,45 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
               className="flex min-h-0 min-w-0 flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4"
             >
               <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto">
+                {employeeType === undefined && (
+                  <div
+                    role="tablist"
+                    aria-label="Tipe Karyawan"
+                    className="flex flex-wrap items-end gap-1 border-b border-border pl-1"
+                  >
+                    {(
+                      [
+                        { key: 'office', label: 'Office' },
+                        { key: 'outlet', label: 'Outlet' },
+                      ] as const
+                    ).map((tab) => {
+                      const isSelected = tab.key === activeEmployeeType;
+                      return (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          role="tab"
+                          aria-selected={isSelected}
+                          onClick={() => setInternalEmployeeType(tab.key)}
+                          className={cn(
+                            'cursor-pointer rounded-t-lg border px-4 py-1.5 text-xs transition-colors',
+                            isSelected
+                              ? 'relative z-10 -mb-px border-border border-b-card bg-card font-bold text-primary shadow-2xs'
+                              : 'border-transparent bg-slate-200/60 font-medium text-muted-foreground hover:bg-slate-200 hover:text-foreground'
+                          )}
+                        >
+                          {tab.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                     Daftar Karyawan
                   </h3>
                   <Badge variant="neutral">
-                    {allEmployees.length} karyawan
+                    {filteredEmployees.length} karyawan
                   </Badge>
                 </div>
                 <DataTable
@@ -1513,7 +1702,7 @@ export const InputKaryawanCrudModal: React.FC<InputKaryawanCrudModalProps> = ({
                 <Pagination
                   currentPage={safeCurrentPage}
                   totalPages={totalPages}
-                  totalItems={allEmployees.length}
+                  totalItems={filteredEmployees.length}
                   testId="input-karyawan-pagination"
                   onPageChange={setCurrentPage}
                 />

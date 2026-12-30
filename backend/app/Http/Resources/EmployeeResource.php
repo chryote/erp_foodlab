@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\EmployeeType;
 use App\Models\Employee;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -19,6 +20,9 @@ class EmployeeResource extends JsonResource
         return [
             'id' => (int) $this->id,
             'company_id' => (int) $this->company_id,
+            'employee_type' => $this->employee_type instanceof \BackedEnum
+                ? $this->employee_type->value
+                : ($this->employee_type ?? EmployeeType::OFFICE->value),
             'user_id' => $this->user_id !== null ? (int) $this->user_id : null,
             'employee_position_id' => $this->employee_position_id !== null ? (int) $this->employee_position_id : null,
             'employment_status_id' => $this->employment_status_id !== null ? (int) $this->employment_status_id : null,
@@ -47,6 +51,7 @@ class EmployeeResource extends JsonResource
             'bpjs_kesehatan' => $this->bpjs_kesehatan,
             'npwp_number' => $this->npwp_number,
             'is_full_attendance' => (bool) $this->is_full_attendance,
+            'daily_payroll_amount' => $this->daily_payroll_amount !== null ? (float) $this->daily_payroll_amount : null,
             'company' => $this->whenLoaded('company', fn ($company) => new CompanyResource($company)),
             'employee_position' => $this->whenLoaded(
                 'employeePosition',

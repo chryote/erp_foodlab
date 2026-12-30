@@ -3,6 +3,7 @@
 namespace App\Modules\CFO\Services;
 
 use App\Models\Company;
+use App\Models\KabupatenKota;
 use App\Models\Outlet;
 use App\Services\PosSyncService;
 use App\Support\CompanyAccessGuard;
@@ -26,7 +27,7 @@ class OutletService
     /**
      * @var array<int, string>
      */
-    private const RELATIONS = ['company'];
+    private const RELATIONS = ['company', 'city'];
 
     public function __construct(
         protected PosSyncService $posSyncService,
@@ -80,10 +81,23 @@ class OutletService
                 ? InputNormalizer::nullableText((string) $attributes['address'])
                 : null;
         }
+        if (array_key_exists('area', $attributes)) {
+            $attributes['area'] = $attributes['area'] !== null
+                ? InputNormalizer::nullableText((string) $attributes['area'])
+                : null;
+        }
+        if (array_key_exists('city_id', $attributes)) {
+            $attributes['city_id'] = $attributes['city_id'] !== null
+                ? (int) $attributes['city_id']
+                : null;
+        }
 
         $outlet = DB::transaction(function () use ($attributes): Outlet {
             $companyId = (int) $attributes['company_id'];
             $this->assertActiveCompany($companyId);
+            if (! empty($attributes['city_id'])) {
+                $this->assertActiveCity((int) $attributes['city_id']);
+            }
 
             WriteGuard::assertUniqueActive(
                 Outlet::query(),
@@ -138,12 +152,25 @@ class OutletService
                 ? InputNormalizer::nullableText((string) $attributes['address'])
                 : null;
         }
+        if (array_key_exists('area', $attributes)) {
+            $attributes['area'] = $attributes['area'] !== null
+                ? InputNormalizer::nullableText((string) $attributes['area'])
+                : null;
+        }
+        if (array_key_exists('city_id', $attributes)) {
+            $attributes['city_id'] = $attributes['city_id'] !== null
+                ? (int) $attributes['city_id']
+                : null;
+        }
 
         $updated = DB::transaction(function () use ($outlet, $attributes): Outlet {
             $locked = Outlet::query()->lockForUpdate()->findOrFail($outlet->getKey());
 
             $targetCompanyId = (int) ($attributes['company_id'] ?? $locked->company_id);
             $this->assertActiveCompany($targetCompanyId);
+            if (array_key_exists('city_id', $attributes) && $attributes['city_id'] !== null) {
+                $this->assertActiveCity((int) $attributes['city_id']);
+            }
 
             $targetName = (string) ($attributes['name'] ?? $locked->name);
             WriteGuard::assertUniqueActive(
@@ -208,11 +235,28 @@ class OutletService
         }
     }
 
+    private function assertActiveCity(int $cityId): void
+    {
+        $exists = KabupatenKota::query()
+            ->whereKey($cityId)
+            ->whereNull('deleted_at')
+            ->sharedLock()
+            ->exists();
+
+        if (! $exists) {
+            throw ValidationException::withMessages([
+                'city_id' => ['Kota / Kabupaten tidak ditemukan atau sudah tidak aktif.'],
+            ]);
+        }
+    }
+
     private function query(Request $request): QueryBuilder
     {
         return IndexQuery::make(Outlet::class, $request)
             ->allowedFilters([
                 AllowedFilter::exact('company_id'),
+                AllowedFilter::exact('city_id'),
+                AllowedFilter::exact('area'),
                 AllowedFilter::callback('is_active', function (Builder $query, mixed $value): void {
                     $parsed = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
                     if ($parsed !== null) {
@@ -225,12 +269,17 @@ class OutletService
                             IndexQuery::whereLike($likeQuery, 'name', $escaped);
                             IndexQuery::orWhereLike($likeQuery, 'code', $escaped);
                             IndexQuery::orWhereLike($likeQuery, 'address', $escaped);
+                            IndexQuery::orWhereLike($likeQuery, 'area', $escaped);
+                            $likeQuery->orWhereHas(
+                                'city',
+                                fn (Builder $cityQuery) => IndexQuery::whereLike($cityQuery, 'name', $escaped)
+                            );
                         });
                     }, request: $request);
                 }),
             ])
-            ->allowedSorts(['id', 'name', 'code', 'is_active', 'created_at', 'updated_at'])
-            ->allowedIncludes(['company'])
+            ->allowedSorts(['id', 'name', 'code', 'area', 'city_id', 'is_active', 'created_at', 'updated_at'])
+            ->allowedIncludes(['company', 'city'])
             ->defaultSort('name', '-id');
     }
 

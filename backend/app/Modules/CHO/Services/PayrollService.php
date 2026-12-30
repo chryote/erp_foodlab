@@ -3,6 +3,7 @@
 namespace App\Modules\CHO\Services;
 
 use App\Enums\AttendanceStatusEnum;
+use App\Enums\EmployeeType;
 use App\Enums\PayrollGroup;
 use App\Enums\PayrollItemStatus;
 use App\Enums\PayrollRunStatus;
@@ -14,7 +15,9 @@ use App\Models\EmployeeShiftAssignment;
 use App\Models\Holiday;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
+use App\Models\PosAttendanceLog;
 use App\Models\TaxStatus;
+use App\Services\PosSyncService;
 use App\Support\ActiveCompany;
 use App\Support\CompanyAccessGuard;
 use App\Support\InputNormalizer;
@@ -229,6 +232,11 @@ class PayrollService
         int $attendanceDays,
         int $effectiveWorkDays = self::EFFECTIVE_WORK_DAYS,
     ): float {
+        $employeeType = $this->resolveEmployeeType($employee);
+        if ($employeeType === EmployeeType::OUTLET) {
+            return $this->calculateOutletBaseSalary($employee, $attendanceDays);
+        }
+
         $grade = $employee->payrollGrade;
         $gradeSalary = (float) ($grade?->total_gross ?? $grade?->base_salary ?? 0.0);
 
@@ -237,6 +245,34 @@ class PayrollService
         }
 
         return round(($gradeSalary / $effectiveWorkDays) * $attendanceDays, 2);
+    }
+
+    public function calculateOutletBaseSalary(Employee $employee, int $attendanceDays): float
+    {
+        $dailyRate = (float) ($employee->daily_payroll_amount ?? 0.0);
+        if ($dailyRate <= 0.0 || $attendanceDays <= 0) {
+            return 0.0;
+        }
+
+        return round($dailyRate * $attendanceDays, 2);
+    }
+
+    public function countPosAttendanceDays(int $companyId, int $employeeId, string $startDate, string $endDate): int
+    {
+        return PosAttendanceLog::query()
+            ->where('company_id', $companyId)
+            ->where('employee_id', $employeeId)
+            ->whereDate('attendance_date', '>=', $startDate)
+            ->whereDate('attendance_date', '<=', $endDate)
+            ->whereNotNull('checked_in_at')
+            ->whereNotNull('checked_out_at')
+            ->where('verification_status', '!=', 'tidak_sesuai')
+            ->get(['attendance_date'])
+            ->map(static fn (PosAttendanceLog $log): string => $log->attendance_date instanceof \DateTimeInterface
+                ? $log->attendance_date->format('Y-m-d')
+                : (string) $log->attendance_date)
+            ->unique()
+            ->count();
     }
 
     /**
@@ -460,6 +496,11 @@ class PayrollService
             ->whereDate('period_date', $window['period_date'])
             ->first();
 
+        app(PosSyncService::class)->pullAttendanceFromPos(
+            $window['cutoff_start_date'],
+            $window['cutoff_end_date']
+        );
+
         $employees = Employee::query()
             ->with(['employeePosition', 'employmentStatus', 'payrollGrade', 'taxStatus'])
             ->whereNull('deleted_at')
@@ -467,6 +508,22 @@ class PayrollService
             ->orderBy('name')
             ->orderBy('id')
             ->get();
+
+        $posAttendanceDaysByEmployee = PosAttendanceLog::query()
+            ->where('company_id', $companyId)
+            ->whereDate('attendance_date', '>=', $window['cutoff_start_date'])
+            ->whereDate('attendance_date', '<=', $window['cutoff_end_date'])
+            ->whereNotNull('checked_in_at')
+            ->whereNotNull('checked_out_at')
+            ->where('verification_status', '!=', 'tidak_sesuai')
+            ->get(['employee_id', 'attendance_date'])
+            ->groupBy('employee_id')
+            ->map(static fn ($logs): int => $logs
+                ->map(static fn (PosAttendanceLog $log): string => $log->attendance_date instanceof \DateTimeInterface
+                    ? $log->attendance_date->format('Y-m-d')
+                    : (string) $log->attendance_date)
+                ->unique()
+                ->count());
 
         $attendancesByEmployee = EmployeeAttendance::query()
             ->where('company_id', $companyId)
@@ -516,80 +573,120 @@ class PayrollService
                 : PayrollItemStatus::tryFrom((string) ($existingItem?->status ?? PayrollItemStatus::DRAFT->value));
             $isFinalized = $itemStatus === PayrollItemStatus::FINALIZED;
 
-            $isFullAttendance = (bool) $employee->is_full_attendance;
-            $empAssignments = $assignmentsByEmployee->get($employee->id);
-            $scheduledDateMap = ($empAssignments !== null && $empAssignments->isNotEmpty())
-                ? $this->buildScheduledDateMap(
-                    $window['cutoff_start_date'],
-                    $window['cutoff_end_date'],
-                    $empAssignments
-                )
-                : $defaultScheduledDateMap;
-            $rowEffectiveWorkDays = count($scheduledDateMap);
-
-            $attendanceSummary = $this->summarizeAttendanceRecords(
-                $attendancesByEmployee->get($employee->id, collect()),
-                $nonSundayHolidayMap,
-                $scheduledDateMap
-            );
-
-            $attendanceDays = $isFinalized
-                ? (int) ($existingItem?->attendance_days ?? 0)
-                : ($isFullAttendance ? $rowEffectiveWorkDays : $attendanceSummary['attendance_days']);
-
+            $employeeType = $this->resolveEmployeeType($employee);
+            $isOutletEmployee = $employeeType === EmployeeType::OUTLET;
             $payrollGroup = $this->resolvePayrollGroup($employee, $existingItem);
 
-            if ($isFinalized && $existingItem !== null) {
-                $baseSalary = round((float) $existingItem->base_salary, 2);
-                $bpjsKesehatan = round((float) $existingItem->bpjs_kesehatan, 2);
-                $bpjsKetenagakerjaan = round((float) $existingItem->bpjs_ketenagakerjaan, 2);
-                $bonus = round((float) $existingItem->bonus, 2);
-                $overtime = round((float) $existingItem->overtime, 2);
-                $deduction = round((float) $existingItem->deduction, 2);
-                $thr = round((float) $existingItem->thr, 2);
-                $pph21 = round((float) $existingItem->pph21, 2);
-                $totalNet = round((float) $existingItem->total_net, 2);
+            if ($isOutletEmployee) {
+                $rowEffectiveWorkDays = self::EFFECTIVE_WORK_DAYS;
+                $isFullAttendance = false;
+                $attendanceDays = $isFinalized
+                    ? (int) ($existingItem?->attendance_days ?? 0)
+                    : (int) ($posAttendanceDaysByEmployee->get($employee->id, 0));
+                $scheduledHolidayDays = 0;
+                $holidayOvertimeDays = 0;
+
+                if ($isFinalized && $existingItem !== null) {
+                    $baseSalary = round((float) $existingItem->base_salary, 2);
+                    $bpjsKesehatan = round((float) $existingItem->bpjs_kesehatan, 2);
+                    $bpjsKetenagakerjaan = round((float) $existingItem->bpjs_ketenagakerjaan, 2);
+                    $bonus = round((float) $existingItem->bonus, 2);
+                    $overtime = round((float) $existingItem->overtime, 2);
+                    $deduction = round((float) $existingItem->deduction, 2);
+                    $thr = round((float) $existingItem->thr, 2);
+                    $pph21 = round((float) $existingItem->pph21, 2);
+                    $totalNet = round((float) $existingItem->total_net, 2);
+                } else {
+                    $baseSalary = $this->calculateOutletBaseSalary($employee, $attendanceDays);
+                    $bpjsKesehatan = 0.0;
+                    $bpjsKetenagakerjaan = 0.0;
+                    $bonus = 0.0;
+                    $overtime = 0.0;
+                    $deduction = 0.0;
+                    $thr = 0.0;
+                    $pph21 = 0.0;
+                    $totalNet = $baseSalary;
+                }
             } else {
-                $baseSalary = $this->calculateBaseSalary($employee, $attendanceDays, $rowEffectiveWorkDays);
-                $bpjs = $this->calculateBpjs($employee, $baseSalary);
-                $bpjsKesehatan = $bpjs['bpjs_kesehatan'];
-                $bpjsKetenagakerjaan = $bpjs['bpjs_ketenagakerjaan'];
-                $bonus = round((float) ($existingItem?->bonus ?? 0.0), 2);
-                $overtime = round((float) ($existingItem?->overtime ?? 0.0), 2);
-                $deduction = round((float) ($existingItem?->deduction ?? 0.0), 2);
-                $thr = round((float) ($existingItem?->thr ?? 0.0), 2);
-                $pph21 = $this->calculatePph21(
-                    $baseSalary,
-                    $bpjsKesehatan,
-                    $bpjsKetenagakerjaan,
-                    $bonus,
-                    $overtime,
-                    $deduction,
-                    $thr,
-                    $employee->taxStatus,
+                $isFullAttendance = (bool) $employee->is_full_attendance;
+                $empAssignments = $assignmentsByEmployee->get($employee->id);
+                $scheduledDateMap = ($empAssignments !== null && $empAssignments->isNotEmpty())
+                    ? $this->buildScheduledDateMap(
+                        $window['cutoff_start_date'],
+                        $window['cutoff_end_date'],
+                        $empAssignments
+                    )
+                    : $defaultScheduledDateMap;
+                $rowEffectiveWorkDays = count($scheduledDateMap);
+
+                $attendanceSummary = $this->summarizeAttendanceRecords(
+                    $attendancesByEmployee->get($employee->id, collect()),
+                    $nonSundayHolidayMap,
+                    $scheduledDateMap
                 );
-                $totalNet = $this->calculateTotalNet(
-                    $baseSalary,
-                    $bpjsKesehatan,
-                    $bpjsKetenagakerjaan,
-                    $bonus,
-                    $overtime,
-                    $deduction,
-                    $thr,
-                    $pph21,
-                );
+
+                $attendanceDays = $isFinalized
+                    ? (int) ($existingItem?->attendance_days ?? 0)
+                    : ($isFullAttendance ? $rowEffectiveWorkDays : $attendanceSummary['attendance_days']);
+                $scheduledHolidayDays = $attendanceSummary['scheduled_holiday_days'];
+                $holidayOvertimeDays = $attendanceSummary['holiday_overtime_days'];
+
+                if ($isFinalized && $existingItem !== null) {
+                    $baseSalary = round((float) $existingItem->base_salary, 2);
+                    $bpjsKesehatan = round((float) $existingItem->bpjs_kesehatan, 2);
+                    $bpjsKetenagakerjaan = round((float) $existingItem->bpjs_ketenagakerjaan, 2);
+                    $bonus = round((float) $existingItem->bonus, 2);
+                    $overtime = round((float) $existingItem->overtime, 2);
+                    $deduction = round((float) $existingItem->deduction, 2);
+                    $thr = round((float) $existingItem->thr, 2);
+                    $pph21 = round((float) $existingItem->pph21, 2);
+                    $totalNet = round((float) $existingItem->total_net, 2);
+                } else {
+                    $baseSalary = $this->calculateBaseSalary($employee, $attendanceDays, $rowEffectiveWorkDays);
+                    $bpjs = $this->calculateBpjs($employee, $baseSalary);
+                    $bpjsKesehatan = $bpjs['bpjs_kesehatan'];
+                    $bpjsKetenagakerjaan = $bpjs['bpjs_ketenagakerjaan'];
+                    $bonus = round((float) ($existingItem?->bonus ?? 0.0), 2);
+                    $overtime = round((float) ($existingItem?->overtime ?? 0.0), 2);
+                    $deduction = round((float) ($existingItem?->deduction ?? 0.0), 2);
+                    $thr = round((float) ($existingItem?->thr ?? 0.0), 2);
+                    $pph21 = $this->calculatePph21(
+                        $baseSalary,
+                        $bpjsKesehatan,
+                        $bpjsKetenagakerjaan,
+                        $bonus,
+                        $overtime,
+                        $deduction,
+                        $thr,
+                        $employee->taxStatus,
+                    );
+                    $totalNet = $this->calculateTotalNet(
+                        $baseSalary,
+                        $bpjsKesehatan,
+                        $bpjsKetenagakerjaan,
+                        $bonus,
+                        $overtime,
+                        $deduction,
+                        $thr,
+                        $pph21,
+                    );
+                }
             }
 
             $rows[] = [
                 'employee_id' => (int) $employee->id,
+                'employee_type' => $employeeType->value,
+                'daily_payroll_amount' => $employee->daily_payroll_amount !== null
+                    ? round((float) $employee->daily_payroll_amount, 2)
+                    : 0.0,
                 'employee' => $employee,
                 'payroll_item_id' => $existingItem !== null ? (int) $existingItem->id : null,
                 'payroll_run_id' => $payrollRun !== null ? (int) $payrollRun->id : null,
                 'payroll_group' => $payrollGroup->value,
                 'attendance_days' => $attendanceDays,
                 'effective_work_days' => $rowEffectiveWorkDays,
-                'public_holiday_days' => $attendanceSummary['scheduled_holiday_days'],
-                'holiday_overtime_days' => $attendanceSummary['holiday_overtime_days'],
+                'public_holiday_days' => $scheduledHolidayDays,
+                'holiday_overtime_days' => $holidayOvertimeDays,
                 'is_full_attendance' => $isFullAttendance,
                 'bank_account_number' => $existingItem?->bank_account_number,
                 'base_salary' => $baseSalary,
@@ -713,61 +810,86 @@ class PayrollService
                 }
             }
 
-            $assignments = EmployeeShiftAssignment::query()
-                ->with('employeeShift')
-                ->where('company_id', $companyId)
-                ->where('employee_id', $employeeId)
-                ->whereNull('deleted_at')
-                ->whereDate('effective_date', '<=', $window['cutoff_end_date'])
-                ->where(function ($query) use ($window): void {
-                    $query->whereNull('end_date')
-                        ->orWhereDate('end_date', '>=', $window['cutoff_start_date']);
-                })
-                ->orderByDesc('effective_date')
-                ->orderByDesc('id')
-                ->get();
+            $employeeType = $this->resolveEmployeeType($employee);
 
-            $scheduledDateMap = $this->buildScheduledDateMap(
-                $window['cutoff_start_date'],
-                $window['cutoff_end_date'],
-                $assignments
-            );
-            $effectiveWorkDays = count($scheduledDateMap);
-            $attendanceDays = $employee->is_full_attendance
-                ? $effectiveWorkDays
-                : $this->countAttendanceDays(
+            if ($employeeType === EmployeeType::OUTLET) {
+                $attendanceDays = $this->countPosAttendanceDays(
                     $companyId,
                     $employeeId,
                     $window['cutoff_start_date'],
                     $window['cutoff_end_date'],
                 );
+                $baseSalary = $this->calculateOutletBaseSalary($employee, $attendanceDays);
+                $bpjsKesehatan = 0.0;
+                $bpjsKetenagakerjaan = 0.0;
+                $bonus = 0.0;
+                $overtime = 0.0;
+                $deduction = 0.0;
+                $thr = 0.0;
+                $pph21 = 0.0;
+                $totalNet = $baseSalary;
+                $payrollGroup = PayrollGroup::OUTLET;
+            } else {
+                $assignments = EmployeeShiftAssignment::query()
+                    ->with('employeeShift')
+                    ->where('company_id', $companyId)
+                    ->where('employee_id', $employeeId)
+                    ->whereNull('deleted_at')
+                    ->whereDate('effective_date', '<=', $window['cutoff_end_date'])
+                    ->where(function ($query) use ($window): void {
+                        $query->whereNull('end_date')
+                            ->orWhereDate('end_date', '>=', $window['cutoff_start_date']);
+                    })
+                    ->orderByDesc('effective_date')
+                    ->orderByDesc('id')
+                    ->get();
 
-            $baseSalary = $this->calculateBaseSalary($employee, $attendanceDays, $effectiveWorkDays);
-            $bpjs = $this->calculateBpjs($employee, $baseSalary);
-            $bpjsKesehatan = $bpjs['bpjs_kesehatan'];
-            $bpjsKetenagakerjaan = $bpjs['bpjs_ketenagakerjaan'];
+                $scheduledDateMap = $this->buildScheduledDateMap(
+                    $window['cutoff_start_date'],
+                    $window['cutoff_end_date'],
+                    $assignments
+                );
+                $effectiveWorkDays = count($scheduledDateMap);
+                $attendanceDays = $employee->is_full_attendance
+                    ? $effectiveWorkDays
+                    : $this->countAttendanceDays(
+                        $companyId,
+                        $employeeId,
+                        $window['cutoff_start_date'],
+                        $window['cutoff_end_date'],
+                    );
 
-            $pph21 = $this->calculatePph21(
-                $baseSalary,
-                $bpjsKesehatan,
-                $bpjsKetenagakerjaan,
-                $bonus,
-                $overtime,
-                $deduction,
-                $thr,
-                $employee->taxStatus,
-            );
+                $baseSalary = $this->calculateBaseSalary($employee, $attendanceDays, $effectiveWorkDays);
+                $bpjs = $this->calculateBpjs($employee, $baseSalary);
+                $bpjsKesehatan = $bpjs['bpjs_kesehatan'];
+                $bpjsKetenagakerjaan = $bpjs['bpjs_ketenagakerjaan'];
 
-            $totalNet = $this->calculateTotalNet(
-                $baseSalary,
-                $bpjsKesehatan,
-                $bpjsKetenagakerjaan,
-                $bonus,
-                $overtime,
-                $deduction,
-                $thr,
-                $pph21,
-            );
+                $pph21 = $this->calculatePph21(
+                    $baseSalary,
+                    $bpjsKesehatan,
+                    $bpjsKetenagakerjaan,
+                    $bonus,
+                    $overtime,
+                    $deduction,
+                    $thr,
+                    $employee->taxStatus,
+                );
+
+                $totalNet = $this->calculateTotalNet(
+                    $baseSalary,
+                    $bpjsKesehatan,
+                    $bpjsKetenagakerjaan,
+                    $bonus,
+                    $overtime,
+                    $deduction,
+                    $thr,
+                    $pph21,
+                );
+
+                $payrollGroup = array_key_exists('payroll_group', $attributes) && $attributes['payroll_group'] !== null
+                    ? PayrollGroup::from((string) $attributes['payroll_group'])
+                    : $this->resolvePayrollGroup($employee, $existingItem);
+            }
 
             if ($totalNet < 0) {
                 throw ValidationException::withMessages([
@@ -780,10 +902,6 @@ class PayrollService
                     'total_net' => ['Total gaji bersih melebihi batas maksimal decimal(18,2).'],
                 ]);
             }
-
-            $payrollGroup = array_key_exists('payroll_group', $attributes) && $attributes['payroll_group'] !== null
-                ? PayrollGroup::from((string) $attributes['payroll_group'])
-                : $this->resolvePayrollGroup($employee, $existingItem);
 
             $itemPayload = [
                 'company_id' => $companyId,
@@ -996,8 +1114,21 @@ class PayrollService
         ];
     }
 
+    private function resolveEmployeeType(Employee $employee): EmployeeType
+    {
+        if ($employee->employee_type instanceof EmployeeType) {
+            return $employee->employee_type;
+        }
+
+        return EmployeeType::tryFrom((string) ($employee->employee_type ?? '')) ?? EmployeeType::OFFICE;
+    }
+
     private function resolvePayrollGroup(Employee $employee, ?PayrollItem $existing = null): PayrollGroup
     {
+        if ($this->resolveEmployeeType($employee) === EmployeeType::OUTLET) {
+            return PayrollGroup::OUTLET;
+        }
+
         if ($existing !== null) {
             if ($existing->payroll_group instanceof PayrollGroup) {
                 return $existing->payroll_group;

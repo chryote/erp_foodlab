@@ -1790,6 +1790,8 @@ export interface OutletMutationInput {
   code?: string | null;
   name: string;
   address?: string | null;
+  area?: string | null;
+  cityId?: number | null;
   isActive?: boolean;
 }
 
@@ -1844,6 +1846,8 @@ export function useOutletMutationResource(company: Company | null) {
         code: input.code?.trim() ? input.code.trim().toUpperCase() : null,
         name: input.name.trim(),
         address: input.address?.trim() ? input.address.trim() : null,
+        area: input.area?.trim() ? input.area.trim() : null,
+        city_id: input.cityId ?? null,
         is_active: input.isActive ?? true,
       };
     },

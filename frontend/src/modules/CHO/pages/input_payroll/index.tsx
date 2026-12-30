@@ -5,6 +5,8 @@ import {
   BadgeCheck,
   CheckCircle,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Eye,
   GripVertical,
@@ -13,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type {
+  EmployeeType,
   PayrollWorkspaceRow,
   SaveEmployeePayrollPayload,
 } from '@/api/client';
@@ -30,6 +33,7 @@ import {
 } from '@/components/ui';
 import { usePayrollWorkspaceResource } from '@/lib/choResources';
 import { formatDateValue } from '@/lib/dateFormat';
+import { cn } from '@/lib/utils';
 import { useMenuCompany } from '@/lib/useMenuCompany';
 import { formatCapitalIdr } from '@/modules/CFO/CapitalCompanyCrudModal';
 import { computePph21Preview } from '@/modules/CHO/payrollCalculations';
@@ -37,6 +41,11 @@ import { PayrollDetailModal } from '@/modules/CHO/PayrollDetailModal';
 
 const MOBILE_LANDSCAPE_QUERY =
   '(max-width: 900px) and (orientation: landscape)';
+
+const PAYROLL_TABS: Array<{ key: EmployeeType; label: string }> = [
+  { key: 'office', label: 'Office' },
+  { key: 'outlet', label: 'Outlet' },
+];
 
 interface RowDraftValues {
   bonus: string;
@@ -60,6 +69,21 @@ function getCurrentPeriod(): string {
   return `${year}-${month}`;
 }
 
+function stepPeriodMonth(period: string, delta: number): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(period.trim());
+  if (!match) {
+    return getCurrentPeriod();
+  }
+
+  const year = Number(match[1]);
+  const monthIndex = Number(match[2]) - 1 + delta;
+  const shifted = new Date(Date.UTC(year, monthIndex, 1));
+  const nextYear = shifted.getUTCFullYear();
+  const nextMonth = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+
+  return `${nextYear}-${nextMonth}`;
+}
+
 function parseDraftNumber(raw: string | undefined): number {
   if (!raw) return 0;
   const parsed = parseFloat(raw);
@@ -77,6 +101,7 @@ export default function ChoInputPayrollPage() {
     useMenuCompany();
   const isOpen = Boolean(company);
   const [period, setPeriod] = useState(getCurrentPeriod);
+  const [activeTab, setActiveTab] = useState<EmployeeType>('office');
   const [drafts, setDrafts] = useState<Record<number, RowDraftValues>>({});
   const [pendingAction, setPendingAction] = useState<PendingRowAction | null>(
     null
@@ -145,11 +170,17 @@ export default function ChoInputPayrollPage() {
   const companyRows = useMemo(
     () =>
       company
-        ? rows.filter(
-            (row) => Number(row.employee.company_id) === Number(company.id)
-          )
+        ? rows.filter((row) => {
+            const matchesCompany =
+              Number(row.employee.company_id) === Number(company.id);
+            const rowType: EmployeeType =
+              row.employee_type ??
+              row.employee.employee_type ??
+              (row.payroll_group === 'outlet' ? 'outlet' : 'office');
+            return matchesCompany && rowType === activeTab;
+          })
         : [],
-    [company, rows]
+    [company, rows, activeTab]
   );
 
   const displayedRows = useMemo(() => {
@@ -168,6 +199,21 @@ export default function ChoInputPayrollPage() {
 
   const getRowAmounts = (row: PayrollWorkspaceRow) => {
     const isFinalized = row.status === 'finalized';
+    const isOutlet =
+      (row.employee_type ?? row.employee.employee_type ?? 'office') ===
+      'outlet';
+    if (isOutlet) {
+      return {
+        bonus: 0,
+        overtime: 0,
+        deduction: 0,
+        thr: 0,
+        pph21: 0,
+        totalNet: row.total_net,
+        isFinalized,
+      };
+    }
+
     const draft = drafts[row.employee_id];
     const bonus = isFinalized
       ? row.bonus
@@ -343,8 +389,143 @@ export default function ChoInputPayrollPage() {
     );
   }, [detailRow, rows]);
 
-  const columns = useMemo<DataTableColumn<PayrollWorkspaceRow>[]>(
-    () => [
+  const columns = useMemo<DataTableColumn<PayrollWorkspaceRow>[]>(() => {
+    if (activeTab === 'outlet') {
+      return [
+        {
+          key: 'number',
+          header: 'No',
+          render: (_row, index) => index + 1,
+        },
+        {
+          key: 'employee',
+          header: 'Nama / Jabatan',
+          render: (row) => (
+            <div className="min-w-40">
+              <div className="font-semibold text-foreground">
+                {row.employee.name}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                <span>{row.employee.employee_position?.name ?? '-'}</span>
+                <span aria-hidden="true">·</span>
+                <span>{row.employee.employment_status?.name ?? 'Pegawai Harian'}</span>
+              </div>
+            </div>
+          ),
+        },
+        {
+          key: 'daily_payroll_amount',
+          header: 'Nominal Payroll Harian',
+          render: (row) => (
+            <span
+              className="font-medium"
+              data-testid={`payroll-daily-rate-${row.employee_id}`}
+            >
+              {formatCapitalIdr(
+                row.daily_payroll_amount ?? row.employee.daily_payroll_amount ?? 0
+              )}
+            </span>
+          ),
+        },
+        {
+          key: 'attendance_days',
+          header: 'Kehadiran POS',
+          render: (row) => (
+            <span data-testid={`payroll-attendance-${row.employee_id}`}>
+              {row.attendance_days} / {row.effective_work_days} hr
+            </span>
+          ),
+        },
+        {
+          key: 'total_net',
+          header: 'Total',
+          render: (row) => (
+            <span
+              className="font-bold text-foreground"
+              data-testid={`payroll-total-net-${row.employee_id}`}
+            >
+              {formatCapitalIdr(getRowAmounts(row).totalNet)}
+            </span>
+          ),
+        },
+        {
+          key: 'status',
+          header: 'Status',
+          render: (row) => {
+            const isFinalized = getRowAmounts(row).isFinalized;
+            return (
+              <Badge
+                variant={isFinalized ? 'ok' : 'neutral'}
+                data-testid={`payroll-status-${row.employee_id}`}
+              >
+                {isFinalized ? 'Final' : 'Draf'}
+              </Badge>
+            );
+          },
+        },
+        {
+          key: 'actions',
+          header: 'Aksi',
+          sticky: true,
+          render: (row) => {
+            const amounts = getRowAmounts(row);
+            return amounts.isFinalized ? (
+              <div className="flex items-center gap-2">
+                <span
+                  role="img"
+                  aria-label={`Payroll sudah final untuk ${row.employee.name}`}
+                  title={`Payroll sudah final untuk ${row.employee.name}`}
+                  data-testid={`finalized-badge-row-${row.employee_id}`}
+                  className="inline-flex h-9 w-9 items-center justify-center text-emerald-700 dark:text-emerald-400"
+                >
+                  <BadgeCheck className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="h-9 w-9 p-0"
+                  aria-label={`Detail payroll ${row.employee.name}`}
+                  title={`Detail payroll ${row.employee.name}`}
+                  data-testid={`detail-payroll-row-${row.employee_id}`}
+                  onClick={() => setDetailRow(row)}
+                >
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="h-9 w-9 p-0"
+                  disabled={mutating || amounts.totalNet < 0}
+                  aria-label={`Simpan payroll ${row.employee.name}`}
+                  title={`Simpan payroll ${row.employee.name}`}
+                  data-testid={`save-payroll-row-${row.employee_id}`}
+                  onClick={() => triggerRowAction('save', row)}
+                >
+                  <Save className="h-4 w-4" aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="h-9 w-9 p-0"
+                  disabled={mutating || amounts.totalNet < 0}
+                  aria-label={`Finalisasi payroll ${row.employee.name}`}
+                  title={`Finalisasi payroll ${row.employee.name}`}
+                  data-testid={`finalize-payroll-row-${row.employee_id}`}
+                  onClick={() => triggerRowAction('finalize', row)}
+                >
+                  <CheckCircle className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </div>
+            );
+          },
+        },
+      ];
+    }
+
+    return [
       {
         key: 'number',
         header: 'No',
@@ -622,9 +803,8 @@ export default function ChoInputPayrollPage() {
           );
         },
       },
-    ],
-    [drafts, mutating]
-  );
+    ];
+  }, [activeTab, drafts, mutating]);
 
   if (companyLoading) {
     return (
@@ -665,6 +845,39 @@ export default function ChoInputPayrollPage() {
           title="Input payroll"
         />
 
+        <div
+          role="tablist"
+          aria-label="Input Payroll Tabs"
+          data-testid="input-payroll-tabs"
+          className="mb-3 flex shrink-0 flex-wrap items-end gap-1 border-b border-border pl-1"
+        >
+          {PAYROLL_TABS.map((tab) => {
+            const isSelected = tab.key === activeTab;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                data-testid={`input-payroll-tab-${tab.key}`}
+                onClick={() => {
+                  clearError();
+                  setActiveTab(tab.key);
+                  setPendingAction(null);
+                }}
+                className={cn(
+                  'cursor-pointer rounded-t-lg border px-4 py-1.5 text-xs transition-colors',
+                  isSelected
+                    ? 'relative z-10 -mb-px border-border border-b-card bg-card font-bold text-primary shadow-2xs'
+                    : 'border-transparent bg-slate-200/60 font-medium text-muted-foreground hover:bg-slate-200 hover:text-foreground'
+                )}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
         {error && (
           <div
             role="alert"
@@ -676,40 +889,55 @@ export default function ChoInputPayrollPage() {
 
         <div
           data-testid="input-payroll-period-cutoff"
-          className="mb-3 grid shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-end gap-2 sm:mb-4 sm:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)] sm:gap-3"
+          className="mb-3 grid shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-end gap-2 sm:mb-4 sm:grid-cols-[minmax(14rem,1fr)_minmax(0,2fr)] sm:gap-3"
         >
-          <TextInput
-            id="input-payroll-period"
-            label="Periode Bulan"
-            labelPlacement="top"
-            type="month"
-            className="min-w-0 cursor-pointer select-none caret-transparent"
-            value={period}
-            onKeyDown={(event) => {
-              if (event.key !== 'Tab' && event.key !== 'Escape') {
-                event.preventDefault();
-              }
-            }}
-            onPaste={(event) => event.preventDefault()}
-            onDrop={(event) => event.preventDefault()}
-            onClick={(event) => {
-              const input = event.currentTarget as HTMLInputElement & {
-                showPicker?: () => void;
-              };
-              if (typeof input.showPicker === 'function') {
-                try {
-                  input.showPicker();
-                } catch {
-                  // The browser may reject opening its native picker programmatically.
-                }
-              }
-            }}
-            onChange={(event) => {
-              if (!event.target.value) return;
-              clearError();
-              setPeriod(event.target.value);
-            }}
-          />
+          <div className="flex min-w-0 items-end gap-1.5">
+            <div className="min-w-0 flex-1">
+              <TextInput
+                id="input-payroll-period"
+                label="Periode Bulan"
+                labelPlacement="top"
+                type="month"
+                className="min-w-0 cursor-pointer"
+                value={period}
+                onChange={(event) => {
+                  if (!event.target.value) return;
+                  clearError();
+                  setPeriod(event.target.value);
+                }}
+              />
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                variant="secondary"
+                aria-label="Periode bulan sebelumnya"
+                title="Periode bulan sebelumnya"
+                data-testid="input-payroll-period-prev"
+                className="h-9 w-9 border border-border px-0"
+                onClick={() => {
+                  clearError();
+                  setPeriod((previous) => stepPeriodMonth(previous, -1));
+                }}
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                aria-label="Periode bulan berikutnya"
+                title="Periode bulan berikutnya"
+                data-testid="input-payroll-period-next"
+                className="h-9 w-9 border border-border px-0"
+                onClick={() => {
+                  clearError();
+                  setPeriod((previous) => stepPeriodMonth(previous, 1));
+                }}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
           <div
             data-testid="input-payroll-cutoff-info"
             className="flex min-h-10 min-w-0 flex-col justify-center gap-1 rounded-lg border border-border bg-card px-2 py-2 text-[10px] sm:px-3.5 sm:text-xs"
@@ -730,7 +958,11 @@ export default function ChoInputPayrollPage() {
           className="mb-4 hidden shrink-0 sm:block landscape:max-[900px]:hidden"
         >
           <SummaryBanner
-            label={`Total Net Payroll (${totalsSummary.finalizedCount}/${totalsSummary.totalEmployees} Karyawan Final · PPh 21: ${formatCapitalIdr(totalsSummary.totalPph21)})`}
+            label={
+              activeTab === 'outlet'
+                ? `Total Net Payroll Outlet (${totalsSummary.finalizedCount}/${totalsSummary.totalEmployees} Karyawan Final)`
+                : `Total Net Payroll (${totalsSummary.finalizedCount}/${totalsSummary.totalEmployees} Karyawan Final · PPh 21: ${formatCapitalIdr(totalsSummary.totalPph21)})`
+            }
             value={formatCapitalIdr(totalsSummary.totalNet)}
             testId="input-payroll-summary-banner"
           />
