@@ -55,6 +55,12 @@ class SaveOutletRequest extends FormRequest
                 'integer',
                 Rule::exists('companies', 'id')->whereNull('deleted_at'),
             ],
+            'brand_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                Rule::exists('brands', 'id')->whereNull('deleted_at'),
+            ],
             'code' => ['sometimes', 'nullable', 'string', 'max:50'],
             'name' => [...$requiredRule, 'string', 'max:150'],
             'address' => ['sometimes', 'nullable', 'string', 'max:255'],
@@ -135,6 +141,12 @@ class SaveOutletRequest extends FormRequest
 
         if (array_key_exists('company_id', $validated)) {
             $validated['company_id'] = (int) $validated['company_id'];
+        }
+
+        if (array_key_exists('brand_id', $validated)) {
+            $validated['brand_id'] = $validated['brand_id'] !== null
+                ? (int) $validated['brand_id']
+                : null;
         }
 
         if (array_key_exists('name', $validated)) {

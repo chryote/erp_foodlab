@@ -39,6 +39,11 @@ describe('CMO payment packet navigation', () => {
         title: 'Simulasi ongkir',
         hasChildren: false,
       },
+      {
+        code: 'MASTER_BRAND',
+        title: 'Master Brand',
+        hasChildren: false,
+      },
     ]);
 
     render(
@@ -66,6 +71,9 @@ describe('CMO payment packet navigation', () => {
     const shippingSimulationLink = screen.getByTestId(
       'horizontal-menu-card-SIMULASI_ONGKIR'
     );
+    const masterBrandLink = screen.getByTestId(
+      'horizontal-menu-card-MASTER_BRAND'
+    );
 
     expect(
       screen.queryByTestId('horizontal-menu-card-INPUT_EKSPEDISI')
@@ -78,12 +86,14 @@ describe('CMO payment packet navigation', () => {
     fireEvent.click(distributionMapLink);
     fireEvent.click(potentialAnalysisLink);
     fireEvent.click(shippingSimulationLink);
+    fireEvent.click(masterBrandLink);
 
     expect(onSelect).toHaveBeenNthCalledWith(1, CMO_PAGE_MENU_ITEMS[0]);
     expect(onSelect).toHaveBeenNthCalledWith(2, CMO_PAGE_MENU_ITEMS[1]);
     expect(onSelect).toHaveBeenNthCalledWith(3, CMO_PAGE_MENU_ITEMS[2]);
     expect(onSelect).toHaveBeenNthCalledWith(4, CMO_PAGE_MENU_ITEMS[3]);
     expect(onSelect).toHaveBeenNthCalledWith(5, CMO_PAGE_MENU_ITEMS[4]);
+    expect(onSelect).toHaveBeenNthCalledWith(6, CMO_PAGE_MENU_ITEMS[5]);
     expect(
       screen.queryByTestId('horizontal-submenu-PAKET_USAHA')
     ).not.toBeInTheDocument();

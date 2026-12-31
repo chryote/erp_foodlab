@@ -2,9 +2,11 @@
 
 namespace App\Modules\CFO\Services;
 
+use App\Models\Brand;
 use App\Models\Company;
 use App\Models\KabupatenKota;
 use App\Models\Outlet;
+use App\Modules\CMO\Services\BrandService;
 use App\Services\PosSyncService;
 use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
@@ -27,7 +29,7 @@ class OutletService
     /**
      * @var array<int, string>
      */
-    private const RELATIONS = ['company', 'city'];
+    private const RELATIONS = ['company', 'brand', 'city'];
 
     public function __construct(
         protected PosSyncService $posSyncService,
@@ -91,10 +93,18 @@ class OutletService
                 ? (int) $attributes['city_id']
                 : null;
         }
+        if (array_key_exists('brand_id', $attributes)) {
+            $attributes['brand_id'] = $attributes['brand_id'] !== null
+                ? (int) $attributes['brand_id']
+                : null;
+        }
 
         $outlet = DB::transaction(function () use ($attributes): Outlet {
             $companyId = (int) $attributes['company_id'];
             $this->assertActiveCompany($companyId);
+            if (! empty($attributes['brand_id'])) {
+                $this->assertActiveBrand((int) $attributes['brand_id']);
+            }
             if (! empty($attributes['city_id'])) {
                 $this->assertActiveCity((int) $attributes['city_id']);
             }
@@ -162,12 +172,20 @@ class OutletService
                 ? (int) $attributes['city_id']
                 : null;
         }
+        if (array_key_exists('brand_id', $attributes)) {
+            $attributes['brand_id'] = $attributes['brand_id'] !== null
+                ? (int) $attributes['brand_id']
+                : null;
+        }
 
         $updated = DB::transaction(function () use ($outlet, $attributes): Outlet {
             $locked = Outlet::query()->lockForUpdate()->findOrFail($outlet->getKey());
 
             $targetCompanyId = (int) ($attributes['company_id'] ?? $locked->company_id);
             $this->assertActiveCompany($targetCompanyId);
+            if (array_key_exists('brand_id', $attributes) && $attributes['brand_id'] !== null) {
+                $this->assertActiveBrand((int) $attributes['brand_id']);
+            }
             if (array_key_exists('city_id', $attributes) && $attributes['city_id'] !== null) {
                 $this->assertActiveCity((int) $attributes['city_id']);
             }
@@ -235,6 +253,21 @@ class OutletService
         }
     }
 
+    private function assertActiveBrand(int $brandId): void
+    {
+        $exists = Brand::query()
+            ->whereKey($brandId)
+            ->whereNull('deleted_at')
+            ->sharedLock()
+            ->exists();
+
+        if (! $exists) {
+            throw ValidationException::withMessages([
+                'brand_id' => ['Brand tidak ditemukan atau sudah tidak aktif.'],
+            ]);
+        }
+    }
+
     private function assertActiveCity(int $cityId): void
     {
         $exists = KabupatenKota::query()
@@ -255,6 +288,7 @@ class OutletService
         return IndexQuery::make(Outlet::class, $request)
             ->allowedFilters([
                 AllowedFilter::exact('company_id'),
+                AllowedFilter::exact('brand_id'),
                 AllowedFilter::exact('city_id'),
                 AllowedFilter::exact('area'),
                 AllowedFilter::callback('is_active', function (Builder $query, mixed $value): void {
@@ -274,18 +308,23 @@ class OutletService
                                 'city',
                                 fn (Builder $cityQuery) => IndexQuery::whereLike($cityQuery, 'name', $escaped)
                             );
+                            $likeQuery->orWhereHas(
+                                'brand',
+                                fn (Builder $brandQuery) => IndexQuery::whereLike($brandQuery, 'name', $escaped)
+                            );
                         });
                     }, request: $request);
                 }),
             ])
-            ->allowedSorts(['id', 'name', 'code', 'area', 'city_id', 'is_active', 'created_at', 'updated_at'])
-            ->allowedIncludes(['company', 'city'])
+            ->allowedSorts(['id', 'name', 'code', 'brand_id', 'area', 'city_id', 'is_active', 'created_at', 'updated_at'])
+            ->allowedIncludes(['company', 'brand', 'city'])
             ->defaultSort('name', '-id');
     }
 
     private function forgetCaches(): void
     {
         Cache::forget(self::CACHE_KEY_LIST);
+        Cache::forget(BrandService::CACHE_KEY_LIST);
         Cache::forget(CfoService::CACHE_KEY);
     }
 }

@@ -24,6 +24,7 @@ use App\Enums\ShiftStatusEnum;
 use App\Enums\WhatsAppMessageDirection;
 use App\Enums\WhatsAppMessageStatus;
 use App\Enums\WhatsAppMessageType;
+use App\Models\Brand;
 use App\Models\CapitalCompany;
 use App\Models\CapitalCompanyTransfer;
 use App\Models\Company;
@@ -100,9 +101,10 @@ class DatabaseSeeder extends Seeder
 
             $companies = $this->seedCompanies();
             $primaryCompany = $companies->firstOrFail();
+            $brands = $this->seedBrands();
 
             $this->seedCapital($companies);
-            $this->seedOutlets($companies);
+            $this->seedOutlets($companies, $brands);
             $this->seedCfoAssets($companies);
 
             $employees = $this->seedChoModule($companies);
@@ -265,20 +267,46 @@ class DatabaseSeeder extends Seeder
     }
 
     /**
-     * @param  EloquentCollection<int, Company>  $companies
+     * @return EloquentCollection<int, Brand>
      */
-    private function seedOutlets(EloquentCollection $companies): void
+    private function seedBrands(): EloquentCollection
+    {
+        $existingByName = Brand::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy('name');
+
+        $brands = new EloquentCollection;
+
+        foreach (['Ossitea', 'Kopiko'] as $name) {
+            /** @var Brand $brand */
+            $brand = $existingByName->get($name) ?? new Brand(['name' => $name]);
+            $brand->deleted_at = null;
+            $brand->save();
+            $brands->push($brand);
+        }
+
+        return $brands;
+    }
+
+    /**
+     * @param  EloquentCollection<int, Company>  $companies
+     * @param  EloquentCollection<int, Brand>  $brands
+     */
+    private function seedOutlets(EloquentCollection $companies, EloquentCollection $brands): void
     {
         $existingByName = Outlet::query()
             ->withTrashed()
             ->get()
             ->keyBy('name');
+        $defaultBrand = $brands->first();
 
         foreach ($companies as $index => $company) {
             $name = $index === 0 ? 'Outlet Utama' : sprintf('Outlet %03d', $index + 1);
             /** @var Outlet $outlet */
             $outlet = $existingByName->get($name) ?? new Outlet(['name' => $name]);
             $outlet->company_id = $company->id;
+            $outlet->brand_id = $defaultBrand?->id;
             $outlet->code = sprintf('OUT-%03d', $index + 1);
             $outlet->address = 'Jl. FoodLab Utama No. '.($index + 1);
             $outlet->is_active = true;

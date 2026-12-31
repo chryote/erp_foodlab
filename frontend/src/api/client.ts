@@ -275,6 +275,7 @@ export interface CompanyBankAccountPayload {
 export interface Outlet {
   id: number;
   company_id: number;
+  brand_id?: number | null;
   code?: string | null;
   name: string;
   address?: string | null;
@@ -282,6 +283,7 @@ export interface Outlet {
   city_id?: number | null;
   is_active: boolean;
   company?: Company | null;
+  brand?: Brand | null;
   city?: KabupatenKota | null;
   created_at?: string;
   updated_at?: string;
@@ -302,6 +304,7 @@ export interface OutletsListResponse {
 
 export interface OutletPayload {
   company_id: number;
+  brand_id?: number | null;
   code?: string | null;
   name: string;
   address?: string | null;
@@ -1444,6 +1447,31 @@ export interface ExpeditionDeliveryQuoteParams {
 
 export interface ExpeditionsListResponse {
   data: Expedition[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
+export interface Brand {
+  id: number;
+  name: string;
+  outlets_count?: number;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface BrandPayload {
+  name: string;
+}
+
+export interface BrandsListResponse {
+  data: Brand[];
   meta: {
     count: number;
     total?: number;
@@ -3848,6 +3876,55 @@ export async function deleteExpedition(
     `/v1/modules/cmo/expeditions/${id}`,
     { method: 'DELETE' },
     'Failed to delete expedition'
+  );
+}
+
+export async function fetchBrands(
+  params?: ListRequestParams
+): Promise<BrandsListResponse> {
+  return requestJson<BrandsListResponse>(
+    `/v1/modules/cmo/brands${buildListQuery(params)}`,
+    {},
+    'Failed to fetch brands'
+  );
+}
+
+export async function createBrand(
+  payload: BrandPayload
+): Promise<{ data: Brand }> {
+  return requestJson<{ data: Brand }>(
+    '/v1/modules/cmo/brands',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create brand'
+  );
+}
+
+export async function updateBrand(
+  id: number,
+  payload: BrandPayload
+): Promise<{ data: Brand }> {
+  return requestJson<{ data: Brand }>(
+    `/v1/modules/cmo/brands/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update brand'
+  );
+}
+
+export async function deleteBrand(
+  id: number
+): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cmo/brands/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete brand'
   );
 }
 
