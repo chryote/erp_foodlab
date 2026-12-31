@@ -14,7 +14,10 @@ import {
   TextInput,
   type DataTableColumn,
 } from '@/components/ui';
-import { useInfiniteKabupatenKotasQuery } from '@/lib/cmoResources';
+import {
+  useBrandsQuery,
+  useInfiniteKabupatenKotasQuery,
+} from '@/lib/cmoResources';
 import {
   useCompanyCrudResource,
   useInfiniteOutletsQuery,
@@ -29,6 +32,7 @@ type OutletSortKey = 'name' | 'code' | 'area' | 'is_active';
 
 interface OutletFormValues {
   companyId: string;
+  brandId: string;
   code: string;
   name: string;
   address: string;
@@ -40,6 +44,7 @@ interface OutletFormValues {
 
 interface OutletSubmitInput {
   companyId: number;
+  brandId: number | null;
   code: string | null;
   name: string;
   address: string | null;
@@ -55,6 +60,7 @@ type PendingAction =
 function getEmptyForm(companyId: number | null): OutletFormValues {
   return {
     companyId: companyId ? String(companyId) : '',
+    brandId: '',
     code: '',
     name: '',
     address: '',
@@ -96,6 +102,16 @@ export default function CfoOutletPage() {
   const [cityOpen, setCityOpen] = useState(false);
   const [citySearch, setCitySearch] = useState('');
   const debouncedCitySearch = useDebouncedValue(citySearch);
+
+  const brandsQuery = useBrandsQuery(true);
+  const brandOptions = useMemo(
+    () =>
+      (brandsQuery.data ?? []).map((brand) => ({
+        value: String(brand.id),
+        label: brand.name,
+      })),
+    [brandsQuery.data]
+  );
 
   const citiesQuery = useInfiniteKabupatenKotasQuery(
     null,
@@ -150,6 +166,7 @@ export default function CfoOutletPage() {
     setEditingOutlet(outlet);
     setFormValues({
       companyId: String(outlet.company_id),
+      brandId: outlet.brand_id != null ? String(outlet.brand_id) : '',
       code: outlet.code ?? '',
       name: outlet.name,
       address: outlet.address ?? '',
@@ -168,6 +185,7 @@ export default function CfoOutletPage() {
       return;
     }
 
+    const parsedBrandId = Number(formValues.brandId);
     const parsedCityId = Number(formValues.cityId);
 
     setPendingAction({
@@ -175,6 +193,10 @@ export default function CfoOutletPage() {
       id: editingOutlet?.id,
       values: {
         companyId,
+        brandId:
+          Number.isSafeInteger(parsedBrandId) && parsedBrandId > 0
+            ? parsedBrandId
+            : null,
         code: formValues.code.trim() || null,
         name: formValues.name.trim(),
         address: formValues.address.trim() || null,
@@ -230,6 +252,15 @@ export default function CfoOutletPage() {
       header: 'Nama Outlet',
       sortable: true,
       render: (row) => <span className="font-medium">{row.name}</span>,
+    },
+    {
+      key: 'brand_id',
+      header: 'Brand',
+      render: (row) => (
+        <span className="text-sm text-muted-foreground">
+          {row.brand?.name || '—'}
+        </span>
+      ),
     },
     {
       key: 'area',
@@ -318,6 +349,16 @@ export default function CfoOutletPage() {
         }))}
         placeholder="Pilih perusahaan..."
         required
+      />
+      <SelectInput
+        id="outlet-brand"
+        label="Brand"
+        value={formValues.brandId}
+        onChange={(event) =>
+          setFormValues((prev) => ({ ...prev, brandId: event.target.value }))
+        }
+        options={brandOptions}
+        placeholder="Pilih brand..."
       />
       <TextInput
         id="outlet-code"

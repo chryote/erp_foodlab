@@ -1,12 +1,14 @@
 <?php
 
 use App\Jobs\PushMasterDataToPosJob;
+use App\Models\Brand;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\KabupatenKota;
 use App\Models\Outlet;
 use App\Models\Provinsi;
 use App\Modules\CFO\Services\OutletService;
+use App\Services\PosSyncService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -296,10 +298,51 @@ describe('CFO Outlet CRUD API & POS Sync (/api/v1/modules/cfo/outlets)', functio
             'city_id' => 999999,
         ])->assertStatus(422)->assertJsonValidationErrors(['city_id']);
 
-        $snapshot = app(\App\Services\PosSyncService::class)->exportSnapshot();
+        $snapshot = app(PosSyncService::class)->exportSnapshot();
         $syncedOutlet = collect($snapshot['outlets'])->firstWhere('erp_id', $outletId);
         expect($syncedOutlet['area'])->toBe('DIY Tengah')
             ->and($syncedOutlet['city_id'])->toBe($city->id)
             ->and($syncedOutlet['city_name'])->toBe('Kota Yogyakarta');
+    });
+
+    it('supports brand_id on Outlet CRUD and syncs brands and brand_erp_id to POS', function () {
+        $company = Company::factory()->create();
+        $ossitea = Brand::factory()->create(['name' => 'Ossitea']);
+        $kopiko = Brand::factory()->create(['name' => 'Kopiko']);
+
+        $createRes = $this->postJson('/api/v1/modules/cfo/outlets', [
+            'company_id' => $company->id,
+            'brand_id' => $ossitea->id,
+            'code' => 'OS-01',
+            'name' => 'Outlet Ossitea Malioboro',
+        ]);
+
+        $createRes->assertCreated()
+            ->assertJsonPath('data.brand_id', $ossitea->id)
+            ->assertJsonPath('data.brand.name', 'Ossitea');
+
+        $outletId = $createRes->json('data.id');
+
+        $this->patchJson("/api/v1/modules/cfo/outlets/{$outletId}", [
+            'brand_id' => $kopiko->id,
+        ])->assertOk()
+            ->assertJsonPath('data.brand_id', $kopiko->id)
+            ->assertJsonPath('data.brand.name', 'Kopiko');
+
+        $this->getJson('/api/v1/modules/cfo/outlets?search=Kopiko')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $outletId);
+
+        $this->postJson('/api/v1/modules/cfo/outlets', [
+            'company_id' => $company->id,
+            'name' => 'Outlet Invalid Brand',
+            'brand_id' => 999999,
+        ])->assertStatus(422)->assertJsonValidationErrors(['brand_id']);
+
+        $snapshot = app(PosSyncService::class)->exportSnapshot();
+        $syncedOutlet = collect($snapshot['outlets'])->firstWhere('erp_id', $outletId);
+        expect($syncedOutlet['brand_erp_id'])->toBe($kopiko->id)
+            ->and(collect($snapshot['brands'])->pluck('name')->all())->toContain('Ossitea', 'Kopiko');
     });
 });

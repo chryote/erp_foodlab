@@ -15,6 +15,7 @@ class Outlet extends Model
 
     protected $fillable = [
         'company_id',
+        'brand_id',
         'code',
         'name',
         'address',
@@ -31,6 +32,7 @@ class Outlet extends Model
     {
         return [
             'company_id' => 'integer',
+            'brand_id' => 'integer',
             'city_id' => 'integer',
             'is_active' => 'boolean',
         ];
@@ -39,6 +41,11 @@ class Outlet extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    public function brand(): BelongsTo
+    {
+        return $this->belongsTo(Brand::class);
     }
 
     public function city(): BelongsTo

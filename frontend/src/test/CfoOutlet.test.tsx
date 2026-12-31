@@ -17,10 +17,16 @@ describe('CFO Master Outlet page', () => {
     const companies: apiClient.Company[] = [
       { id: 1, name: 'PT. Slaras Nusa Foodlab', series: 1, type: 'Utama' },
     ];
+    const brands: apiClient.Brand[] = [
+      { id: 1, name: 'Ossitea' },
+      { id: 2, name: 'Kopiko' },
+    ];
     let outlets: apiClient.Outlet[] = [
       {
         id: 10,
         company_id: 1,
+        brand_id: 1,
+        brand: brands[0],
         code: 'OUT-001',
         name: 'Outlet Kotabaru',
         address: 'Jl. Suroto',
@@ -35,6 +41,10 @@ describe('CFO Master Outlet page', () => {
       data: companies,
       meta: { count: 1 },
     });
+    vi.mocked(apiClient.fetchBrands).mockResolvedValue({
+      data: brands,
+      meta: { count: 2 },
+    });
     vi.mocked(apiClient.fetchKabupatenKotas).mockResolvedValue({
       data: [{ id: 3471, provinsi_id: 34, code: '34.71', name: 'KOTA YOGYAKARTA' }],
       meta: { count: 1, total: 1, page: 1, per_page: 20, last_page: 1 },
@@ -44,9 +54,12 @@ describe('CFO Master Outlet page', () => {
       meta: { count: outlets.length, total: outlets.length, page: 1, per_page: 10, last_page: 1 },
     }));
     vi.mocked(apiClient.createOutlet).mockImplementation(async (payload) => {
+      const matchedBrand = brands.find((b) => b.id === payload.brand_id) ?? null;
       const created: apiClient.Outlet = {
         id: 11,
         company_id: payload.company_id,
+        brand_id: payload.brand_id ?? null,
+        brand: matchedBrand,
         code: payload.code ?? null,
         name: payload.name,
         address: payload.address ?? null,
@@ -75,6 +88,9 @@ describe('CFO Master Outlet page', () => {
     expect(screen.getByText('DIY')).toBeInTheDocument();
     expect(screen.getByText('KOTA YOGYAKARTA')).toBeInTheDocument();
 
+    fireEvent.change(screen.getByLabelText('Brand'), {
+      target: { value: '2' },
+    });
     fireEvent.change(screen.getByLabelText('Kode Outlet (Opsional)'), {
       target: { value: 'out-002' },
     });
@@ -99,6 +115,7 @@ describe('CFO Master Outlet page', () => {
     await waitFor(() => {
       expect(apiClient.createOutlet).toHaveBeenCalledWith({
         company_id: 1,
+        brand_id: 2,
         code: 'OUT-002',
         name: 'Outlet Gejayan',
         address: 'Jl. Affandi',

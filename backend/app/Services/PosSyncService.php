@@ -6,6 +6,7 @@ use App\Enums\CompanyType;
 use App\Enums\EmployeeType;
 use App\Enums\JenisKelamin;
 use App\Jobs\PushMasterDataToPosJob;
+use App\Models\Brand;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Outlet;
@@ -36,8 +37,12 @@ class PosSyncService
         }
 
         $serializedOutlets = [];
+        $brandsById = [];
         foreach ($outlets as $outlet) {
-            $outlet->loadMissing('city');
+            $outlet->loadMissing(['brand', 'city']);
+            if ($outlet->brand) {
+                $brandsById[(int) $outlet->brand->id] = $this->serializeBrand($outlet->brand);
+            }
             $serializedOutlets[] = $this->serializeOutlet($outlet);
         }
 
@@ -50,6 +55,10 @@ class PosSyncService
         $payload = [
             'companies' => [$this->serializeCompany($company)],
         ];
+
+        if ($brandsById !== []) {
+            $payload['brands'] = array_values($brandsById);
+        }
 
         if ($serializedOutlets !== []) {
             $payload['outlets'] = $serializedOutlets;
@@ -64,16 +73,32 @@ class PosSyncService
         });
     }
 
+    public function queueBrand(Brand $brand): void
+    {
+        if (! $this->isEnabled()) {
+            return;
+        }
+
+        $payload = [
+            'brands' => [$this->serializeBrand($brand)],
+        ];
+
+        DB::afterCommit(static function () use ($payload): void {
+            PushMasterDataToPosJob::dispatch($payload);
+        });
+    }
+
     public function queueOutlet(Outlet $outlet): void
     {
         if (! $this->isEnabled()) {
             return;
         }
 
-        $outlet->loadMissing(['company', 'city']);
+        $outlet->loadMissing(['company', 'brand', 'city']);
 
         $payload = [
             'companies' => $outlet->company ? [$this->serializeCompany($outlet->company)] : [],
+            'brands' => $outlet->brand ? [$this->serializeBrand($outlet->brand)] : [],
             'outlets' => [$this->serializeOutlet($outlet)],
         ];
 
@@ -101,7 +126,7 @@ class PosSyncService
     }
 
     /**
-     * @return array{companies: list<array<string, mixed>>, outlets: list<array<string, mixed>>, employees: list<array<string, mixed>>}
+     * @return array{companies: list<array<string, mixed>>, brands: list<array<string, mixed>>, outlets: list<array<string, mixed>>, employees: list<array<string, mixed>>}
      */
     public function exportSnapshot(): array
     {
@@ -113,9 +138,17 @@ class PosSyncService
             ->values()
             ->all();
 
+        $brands = Brand::query()
+            ->withTrashed()
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Brand $brand): array => $this->serializeBrand($brand))
+            ->values()
+            ->all();
+
         $outlets = Outlet::query()
             ->withTrashed()
-            ->with('city')
+            ->with(['brand', 'city'])
             ->orderBy('id')
             ->get()
             ->map(fn (Outlet $outlet): array => $this->serializeOutlet($outlet))
@@ -133,13 +166,14 @@ class PosSyncService
 
         return [
             'companies' => $companies,
+            'brands' => $brands,
             'outlets' => $outlets,
             'employees' => $employees,
         ];
     }
 
     /**
-     * @return array{companies: int, outlets: int, employees: int}
+     * @return array{companies: int, brands: int, outlets: int, employees: int}
      */
     public function pushSnapshot(): array
     {
@@ -148,13 +182,14 @@ class PosSyncService
 
         return [
             'companies' => count($snapshot['companies']),
+            'brands' => count($snapshot['brands']),
             'outlets' => count($snapshot['outlets']),
             'employees' => count($snapshot['employees']),
         ];
     }
 
     /**
-     * @return array{companies: int, outlets: int, employees: int}
+     * @return array{companies: int, brands: int, outlets: int, employees: int}
      */
     public function queueSnapshot(): array
     {
@@ -166,6 +201,7 @@ class PosSyncService
 
         return [
             'companies' => count($snapshot['companies']),
+            'brands' => count($snapshot['brands']),
             'outlets' => count($snapshot['outlets']),
             'employees' => count($snapshot['employees']),
         ];
@@ -236,11 +272,24 @@ class PosSyncService
     /**
      * @return array<string, mixed>
      */
+    public function serializeBrand(Brand $brand): array
+    {
+        return [
+            'erp_id' => (int) $brand->id,
+            'name' => (string) $brand->name,
+            'is_active' => $brand->deleted_at === null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     public function serializeOutlet(Outlet $outlet): array
     {
         return [
             'erp_id' => (int) $outlet->id,
             'company_erp_id' => (int) $outlet->company_id,
+            'brand_erp_id' => $outlet->brand_id !== null ? (int) $outlet->brand_id : null,
             'code' => $outlet->code,
             'name' => (string) $outlet->name,
             'address' => $outlet->address,

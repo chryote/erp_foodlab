@@ -5,6 +5,21 @@
 /*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*M!100616 SET @OLD_NOTE_VERBOSITY=@@NOTE_VERBOSITY, NOTE_VERBOSITY=0 */;
+DROP TABLE IF EXISTS `brands`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `brands` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `active_flag` tinyint unsigned GENERATED ALWAYS AS ((case when (`deleted_at` is null) then 1 else NULL end)) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `brands_name_active_unique` (`name`,`active_flag`),
+  KEY `brands_del_name_id_idx` (`deleted_at`,`name`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `cache`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -886,6 +901,7 @@ DROP TABLE IF EXISTS `outlets`;
 CREATE TABLE `outlets` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `company_id` bigint unsigned NOT NULL,
+  `brand_id` bigint unsigned DEFAULT NULL,
   `code` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
   `address` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -902,6 +918,8 @@ CREATE TABLE `outlets` (
   KEY `outlets_comp_del_name_id_idx` (`company_id`,`deleted_at`,`name`,`id`),
   KEY `outlets_del_name_id_idx` (`deleted_at`,`name`,`id`),
   KEY `outlets_city_id_index` (`city_id`),
+  KEY `outlets_brand_id_index` (`brand_id`),
+  CONSTRAINT `outlets_brand_id_foreign` FOREIGN KEY (`brand_id`) REFERENCES `brands` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `outlets_city_id_foreign` FOREIGN KEY (`city_id`) REFERENCES `kabupaten_kotas` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `outlets_company_id_foreign` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -1532,5 +1550,7 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (107,'2026_12_28_09
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (108,'2026_12_30_100000_add_area_and_city_id_to_outlets_table',61);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (109,'2026_12_30_100100_add_employee_type_and_daily_payroll_to_employees_table',61);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (110,'2026_12_30_100200_create_pos_attendance_logs_table',61);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (111,'2026_12_31_100000_create_brands_table_and_add_brand_id_to_outlets_table',62);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (112,'2026_12_31_100100_ensure_cmo_master_brand_permission',62);
 COMMIT;
 SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

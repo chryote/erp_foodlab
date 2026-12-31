@@ -1787,6 +1787,7 @@ export function useCompanyBankAccountCrudResource(
 
 export interface OutletMutationInput {
   companyId?: number;
+  brandId?: number | null;
   code?: string | null;
   name: string;
   address?: string | null;
@@ -1843,6 +1844,7 @@ export function useOutletMutationResource(company: Company | null) {
 
       return {
         company_id: resolvedCompanyId,
+        brand_id: input.brandId ?? null,
         code: input.code?.trim() ? input.code.trim().toUpperCase() : null,
         name: input.name.trim(),
         address: input.address?.trim() ? input.address.trim() : null,

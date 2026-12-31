@@ -49,6 +49,7 @@ enum MenuPermission: string
     case CDO_OVERVIEW = 'menu.cdo.overview';
 
     // CMO
+    case CMO_MASTER_BRAND = 'menu.cmo.master_brand';
     case CMO_INPUT_EKSPEDISI = 'menu.cmo.input_ekspedisi';
     case CMO_PAKET_USAHA = 'menu.cmo.paket_usaha';
     case CMO_OVERVIEW = 'menu.cmo.overview';
@@ -85,6 +86,7 @@ enum MenuPermission: string
             self::CPO_VIEW_PAKET_AWAL => 'View Paket Awal',
             self::CPO_KELOLA_VENDOR => 'Kelola Vendor',
             self::CDO_OVERVIEW => 'CDO Overview',
+            self::CMO_MASTER_BRAND => 'Master Brand',
             self::CMO_INPUT_EKSPEDISI => 'Input Ekspedisi',
             self::CMO_PAKET_USAHA => 'Paket Usaha',
             self::CMO_OVERVIEW => 'CMO Overview',
@@ -123,6 +125,7 @@ enum MenuPermission: string
             self::CPO_VIEW_PAKET_AWAL,
             self::CPO_KELOLA_VENDOR => 'CPO',
             self::CDO_OVERVIEW => 'CDO',
+            self::CMO_MASTER_BRAND,
             self::CMO_INPUT_EKSPEDISI,
             self::CMO_PAKET_USAHA,
             self::CMO_OVERVIEW => 'CMO',
@@ -161,6 +164,7 @@ enum MenuPermission: string
             self::CPO_VIEW_PAKET_AWAL => 'VIEW_PAKET_AWAL',
             self::CPO_KELOLA_VENDOR => 'KELOLA_VENDOR',
             self::CDO_OVERVIEW => 'OVERVIEW',
+            self::CMO_MASTER_BRAND => 'MASTER_BRAND',
             self::CMO_INPUT_EKSPEDISI => 'INPUT_EKSPEDISI',
             self::CMO_PAKET_USAHA => 'PAKET_USAHA',
             self::CMO_OVERVIEW => 'OVERVIEW',
@@ -199,6 +203,7 @@ enum MenuPermission: string
             self::CPO_VIEW_PAKET_AWAL => '/api/v1/modules/cpo/default-packages (view)',
             self::CPO_KELOLA_VENDOR => '/api/v1/modules/cpo/packet-vendors',
             self::CDO_OVERVIEW => '/api/v1/modules/cdo',
+            self::CMO_MASTER_BRAND => '/api/v1/modules/cmo/brands',
             self::CMO_INPUT_EKSPEDISI => '/api/v1/modules/cmo/expeditions',
             self::CMO_PAKET_USAHA => '/api/v1/modules/cmo/payment-packets*',
             self::CMO_OVERVIEW => '/api/v1/modules/cmo',

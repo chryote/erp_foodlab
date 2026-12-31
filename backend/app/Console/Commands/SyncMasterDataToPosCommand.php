@@ -26,9 +26,10 @@ class SyncMasterDataToPosCommand extends Command
         $mode = $this->option('sync') ? 'pushed' : 'queued';
 
         $this->info(sprintf(
-            'POS master-data snapshot %s (%d companies, %d outlets, %d employees).',
+            'POS master-data snapshot %s (%d companies, %d brands, %d outlets, %d employees).',
             $mode,
             $counts['companies'],
+            $counts['brands'],
             $counts['outlets'],
             $counts['employees'],
         ));
