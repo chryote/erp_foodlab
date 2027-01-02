@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\User;
 use App\Modules\CHO\Actions\CreateEmployeeAction;
 use App\Modules\CHO\Actions\UpdateEmployeeAction;
+use App\Services\PosSyncService;
 use App\Support\CompanyAccessGuard;
 use App\Support\IndexQuery;
 use App\Support\UserAuthzCache;
@@ -38,6 +39,7 @@ class EmployeeService
     public function __construct(
         protected CreateEmployeeAction $createEmployeeAction,
         protected UpdateEmployeeAction $updateEmployeeAction,
+        protected PosSyncService $posSyncService,
     ) {}
 
     /**
@@ -72,6 +74,7 @@ class EmployeeService
         CompanyAccessGuard::assertCanAccess((int) $attributes['company_id']);
 
         $employee = $this->createEmployeeAction->execute($attributes);
+        $this->posSyncService->queueEmployee($employee);
 
         $this->forgetCaches();
 
@@ -89,6 +92,7 @@ class EmployeeService
         }
 
         $updated = $this->updateEmployeeAction->execute($employee, $attributes);
+        $this->posSyncService->queueEmployee($updated);
 
         $this->forgetCaches();
 
@@ -126,6 +130,7 @@ class EmployeeService
 
             $locked->documents()->delete();
             $locked->delete();
+            $this->posSyncService->queueEmployee($locked);
         });
 
         $this->forgetCaches();
@@ -136,6 +141,7 @@ class EmployeeService
         return IndexQuery::make(Employee::class, $request)
             ->allowedFilters([
                 AllowedFilter::exact('company_id'),
+                AllowedFilter::exact('employee_type'),
                 AllowedFilter::exact('employee_position_id'),
                 AllowedFilter::exact('employment_status_id'),
                 AllowedFilter::exact('payroll_grade_id'),

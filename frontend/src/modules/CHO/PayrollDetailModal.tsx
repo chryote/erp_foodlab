@@ -60,10 +60,14 @@ export const PayrollDetailModal: React.FC<PayrollDetailModalProps> = ({
     [employee.birth_place, formatBirthDateId(employee.birth_date)]
       .filter(Boolean)
       .join(', ') || '-';
-  const grade = employee.payroll_grade;
-  const gradeLabel = grade
-    ? `Grade ${grade.grade}${grade.sub_grade}${grade.level_label ? ` (${grade.level_label})` : ''}`
-    : '-';
+  const isOutletEmployee =
+    (row.employee_type ?? employee.employee_type ?? 'office') === 'outlet';
+  const grade = isOutletEmployee ? null : employee.payroll_grade;
+  const gradeLabel = isOutletEmployee
+    ? `Harian (${formatCapitalIdr(row.daily_payroll_amount ?? employee.daily_payroll_amount ?? 0)}/hari)`
+    : grade
+      ? `Grade ${grade.grade}${grade.sub_grade}${grade.level_label ? ` (${grade.level_label})` : ''}`
+      : '-';
   const finalizedAtLabel = formatFinalizedAt(row.finalized_at);
   const isFullAttendance = Boolean(
     row.is_full_attendance ?? employee.is_full_attendance

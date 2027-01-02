@@ -40,6 +40,8 @@ services:
       timeout: 3s
       retries: 10
       start_period: 5s
+    extra_hosts:
+      - "pos_foodlab.test:host-gateway"
     networks:
       - foodlab_net
 
@@ -82,7 +84,7 @@ services:
     container_name: erp_foodlab_mysql
     restart: unless-stopped
     ports:
-      - "${MYSQL_PORT:-3306}:3306"
+      - "${MYSQL_PORT:-3307}:3306"
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-erp_foodlab}
       MYSQL_USER: ${MYSQL_USER:-foodlab}
@@ -175,6 +177,8 @@ services:
         condition: service_healthy
       meilisearch:
         condition: service_healthy
+    extra_hosts:
+      - "pos_foodlab.test:host-gateway"
     networks:
       - foodlab_net
 

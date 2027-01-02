@@ -2,8 +2,8 @@
 
 use App\Enums\ContractDocumentType;
 use App\Http\Controllers\Concerns\RespondsWithApiList;
+use App\Models\Brand;
 use App\Models\CapitalCompany;
-use App\Models\CapitalCompanyTransfer;
 use App\Models\Company;
 use App\Models\CompanyAsset;
 use App\Models\CompanyBankAccount;
@@ -23,6 +23,8 @@ use App\Models\ExpenseType;
 use App\Models\Ingredient;
 use App\Models\Item;
 use App\Models\ItemPacket;
+use App\Models\KabupatenKota;
+use App\Models\Kelurahan;
 use App\Models\LabSample;
 use App\Models\Mitra;
 use App\Models\Packet;
@@ -36,6 +38,7 @@ use App\Models\PaymentPacketItem;
 use App\Models\PayrollGrade;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
+use App\Models\Provinsi;
 use App\Models\TaxStatus;
 use App\Modules\CFO\Services\CompanyAssetService;
 use App\Modules\CFO\Services\CompanyService;
@@ -44,7 +47,6 @@ use App\Modules\CHO\Services\PayrollItemService;
 use App\Modules\CHO\Services\PayrollRunService;
 use App\Modules\CMO\Services\ExpeditionDeliveryFeeService;
 use App\Modules\CMO\Services\ExpeditionService;
-use App\Modules\CMO\Services\MitraService;
 use App\Modules\CMO\Services\PaymentPacketContractDocumentService;
 use App\Modules\CMO\Services\PaymentPacketContractService;
 use App\Modules\CMO\Services\PaymentPacketInvoiceService;
@@ -67,6 +69,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Validation\ValidationException;
+use Laravel\Scout\Searchable;
 
 uses(RefreshDatabase::class);
 
@@ -652,6 +655,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'item_packet' => ItemPacket::class,
             'default_packages' => DefaultPackage::class,
             'ingredients' => Ingredient::class,
+            'brands' => Brand::class,
             'expeditions' => Expedition::class,
             'expedition_delivery_fees' => ExpeditionDeliveryFee::class,
             'payment_packet_items' => PaymentPacketItem::class,
@@ -668,7 +672,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
                 ->toContain('`active_flag`')
                 ->toContain('_active_unique`');
 
-            $model = new $modelClass();
+            $model = new $modelClass;
             expect(in_array('active_flag', $model->getHidden(), true))
                 ->toBeTrue("{$modelClass} must hide active_flag from serialization.");
         }
@@ -697,6 +701,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'Modules/CPO/Requests/SaveItemPacketRequest.php',
             'Modules/CPO/Requests/SaveDefaultPackageRequest.php',
             'Modules/CPO/Requests/SaveIngredientRequest.php',
+            'Modules/CMO/Requests/SaveBrandRequest.php',
             'Modules/CMO/Requests/SaveExpeditionRequest.php',
             'Modules/CMO/Requests/SaveExpeditionDeliveryFeeRequest.php',
             'Modules/CMO/Requests/SavePaymentPacketItemRequest.php',
@@ -736,6 +741,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'Modules/CPO/Services/ItemPacketService.php',
             'Modules/CPO/Services/DefaultPackageService.php',
             'Modules/CPO/Services/IngredientService.php',
+            'Modules/CMO/Services/BrandService.php',
             'Modules/CMO/Services/ExpeditionService.php',
             'Modules/CMO/Services/ExpeditionDeliveryFeeService.php',
             'Modules/CMO/Services/PaymentPacketItemService.php',
@@ -1901,7 +1907,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
         $packageA = DefaultPackage::factory()->create(['company_owner_id' => $companyA->id]);
         $packageB = DefaultPackage::factory()->create(['company_owner_id' => $companyB->id]);
         $expeditionA = Expedition::factory()->create(['company_owner_id' => $companyA->id]);
-        $kelurahan = \App\Models\Kelurahan::factory()->create();
+        $kelurahan = Kelurahan::factory()->create();
         $kecamatan = $kelurahan->kecamatan;
         $kabupatenKota = $kecamatan->kabupatenKota;
         $provinsi = $kabupatenKota->provinsi;
@@ -1931,7 +1937,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
         preg_match('/CREATE TABLE `payment_packets` \((.*?)\) ENGINE=/s', $schemaSql, $ppMatches);
         expect($ppMatches)->toHaveCount(2, 'Table payment_packets missing from mysql-schema.sql');
         expect($ppMatches[1])->toContain('`active_flag`');
-        expect(in_array('active_flag', (new PaymentPacket())->getHidden(), true))->toBeTrue();
+        expect(in_array('active_flag', (new PaymentPacket)->getHidden(), true))->toBeTrue();
 
         // 1. Pagination cap prevents unbounded ?per_page=99999 dumps
         $this->getJson('/api/v1/modules/cmo/payment-packets?page=1&per_page=99999')
@@ -2020,7 +2026,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
             'default_package_id' => $packageB->id,
         ]))->toThrow(ValidationException::class);
 
-        $otherKelurahan = \App\Models\Kelurahan::factory()->create();
+        $otherKelurahan = Kelurahan::factory()->create();
         expect(fn () => app(PaymentPacketService::class)->createPaymentPacket([
             ...$packetPayload,
             'kelurahan_id' => $otherKelurahan->id,
@@ -2067,7 +2073,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
         preg_match('/CREATE TABLE `payment_packet_items` \((.*?)\) ENGINE=/s', $schemaSql, $ppiMatches);
         expect($ppiMatches)->toHaveCount(2, 'Table payment_packet_items missing from mysql-schema.sql');
         expect($ppiMatches[1])->toContain('`active_flag`')->toContain('ppi_packet_item_active_unique');
-        expect(in_array('active_flag', (new PaymentPacketItem())->getHidden(), true))->toBeTrue();
+        expect(in_array('active_flag', (new PaymentPacketItem)->getHidden(), true))->toBeTrue();
 
         // 1. Pagination cap prevents unbounded ?per_page=99999 dumps
         $this->getJson('/api/v1/modules/cmo/payment-packet-items?page=1&per_page=99999')
@@ -2208,7 +2214,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
         preg_match('/CREATE TABLE `payment_packet_invoices` \((.*?)\) ENGINE=/s', $schemaSql, $invMatches);
         expect($invMatches)->toHaveCount(2, 'Table payment_packet_invoices missing from mysql-schema.sql');
         expect($invMatches[1])->toContain('`active_flag`')->toContain('ppi_owner_order_active_unique');
-        expect(in_array('active_flag', (new PaymentPacketInvoice())->getHidden(), true))->toBeTrue();
+        expect(in_array('active_flag', (new PaymentPacketInvoice)->getHidden(), true))->toBeTrue();
 
         // 1. Pagination cap prevents unbounded ?per_page=99999 dumps
         $this->getJson('/api/v1/modules/cmo/payment-packet-invoices?page=1&per_page=99999')
@@ -2466,7 +2472,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
 
         $expeditionA = Expedition::factory()->create(['company_owner_id' => $companyA->id]);
         $expeditionB = Expedition::factory()->create(['company_owner_id' => $companyB->id]);
-        $prov = \App\Models\Provinsi::factory()->create();
+        $prov = Provinsi::factory()->create();
 
         ExpeditionDeliveryFee::factory()->create([
             'expedition_id' => $expeditionA->id,
@@ -2549,7 +2555,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
         expect($quoteQueries->count())->toBeLessThanOrEqual(5);
 
         // 6. Service sharedLock rejects duplicates and Idempotency-Key deduplicates POSTs
-        $kab = \App\Models\KabupatenKota::factory()->create(['provinsi_id' => $prov->id]);
+        $kab = KabupatenKota::factory()->create(['provinsi_id' => $prov->id]);
         $idemHeaders = ['Idempotency-Key' => 'idem-cmo-edf-001'];
         $edfPayload = [
             'expedition_id' => $expeditionB->id,
@@ -2587,7 +2593,7 @@ describe('API Pattern, Speed & Correctness Guardrails', function () {
 
         foreach ($searchableModels as $modelClass) {
             $traits = class_uses_recursive($modelClass);
-            expect($traits)->toContain(\Laravel\Scout\Searchable::class);
+            expect($traits)->toContain(Searchable::class);
             expect(method_exists($modelClass, 'toSearchableArray'))->toBeTrue();
             expect($indexSettings)->toHaveKey($modelClass);
         }

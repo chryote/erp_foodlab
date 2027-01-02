@@ -272,6 +272,47 @@ export interface CompanyBankAccountPayload {
   account_number: string;
 }
 
+export interface Outlet {
+  id: number;
+  company_id: number;
+  brand_id?: number | null;
+  code?: string | null;
+  name: string;
+  address?: string | null;
+  area?: string | null;
+  city_id?: number | null;
+  is_active: boolean;
+  company?: Company | null;
+  brand?: Brand | null;
+  city?: KabupatenKota | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface OutletsListResponse {
+  data: Outlet[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
+export interface OutletPayload {
+  company_id: number;
+  brand_id?: number | null;
+  code?: string | null;
+  name: string;
+  address?: string | null;
+  area?: string | null;
+  city_id?: number | null;
+  is_active?: boolean;
+}
+
 export interface CapitalCompanyTransfer {
   id: number;
   capital_company_id: number;
@@ -419,11 +460,14 @@ export interface DocumentTypeOption extends EnumOption {
   allowed_formats: string[];
 }
 
+export type EmployeeType = 'outlet' | 'office';
+
 export interface ChoEnums {
   agama: EnumOption[];
   golongan_darah: EnumOption[];
   jenis_kelamin: EnumOption[];
   jenis_dokumen: DocumentTypeOption[];
+  employee_type?: EnumOption[];
   island_group?: EnumOption[];
 }
 
@@ -568,6 +612,7 @@ export interface EmployeeDocumentInput {
 export interface Employee {
   id: number;
   company_id: number;
+  employee_type?: EmployeeType;
   user_id?: number | null;
   employee_position_id?: number | null;
   employment_status_id?: number | null;
@@ -596,6 +641,7 @@ export interface Employee {
   bpjs_kesehatan?: string | null;
   npwp_number?: string | null;
   is_full_attendance?: boolean;
+  daily_payroll_amount?: number | null;
   company?: Company | null;
   employee_position?: EmployeePosition | null;
   employment_status?: EmploymentStatus | null;
@@ -612,6 +658,7 @@ export interface Employee {
 
 export interface EmployeePayload {
   company_id: number;
+  employee_type?: EmployeeType;
   employee_position_id?: number | null;
   employment_status_id?: number | null;
   payroll_grade_id?: number | null;
@@ -639,6 +686,7 @@ export interface EmployeePayload {
   bpjs_kesehatan?: string | null;
   npwp_number?: string | null;
   is_full_attendance?: boolean;
+  daily_payroll_amount?: number | null;
   documents?: EmployeeDocumentInput[];
 }
 
@@ -721,6 +769,8 @@ export interface PayrollItem {
 
 export interface PayrollWorkspaceRow {
   employee_id: number;
+  employee_type?: EmployeeType;
+  daily_payroll_amount?: number | null;
   employee: Employee;
   payroll_item_id: number | null;
   payroll_run_id: number | null;
@@ -1407,6 +1457,31 @@ export interface ExpeditionsListResponse {
   };
 }
 
+export interface Brand {
+  id: number;
+  name: string;
+  outlets_count?: number;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface BrandPayload {
+  name: string;
+}
+
+export interface BrandsListResponse {
+  data: Brand[];
+  meta: {
+    count: number;
+    total?: number;
+    page?: number;
+    per_page?: number;
+    last_page?: number;
+    cache_key?: string;
+  };
+}
+
 export interface Competitor {
   id: number;
   name: string;
@@ -2077,6 +2152,7 @@ interface ListRequestParams {
   sort?: string;
   include?: string;
   company_id?: number;
+  employee_type?: EmployeeType | string;
   employee_id?: number;
   employee_name?: string;
   employee_team_id?: number;
@@ -2127,6 +2203,9 @@ function buildListQuery(params?: ListRequestParams): string {
   }
   if (params.company_id !== undefined) {
     query.set('filter[company_id]', String(params.company_id));
+  }
+  if (params.employee_type) {
+    query.set('filter[employee_type]', params.employee_type);
   }
   if (params.employee_id !== undefined) {
     query.set('filter[employee_id]', String(params.employee_id));
@@ -2355,6 +2434,55 @@ export async function deleteCompanyBankAccount(
     `/v1/modules/cfo/company-bank-accounts/${id}`,
     { method: 'DELETE' },
     'Failed to delete company bank account'
+  );
+}
+
+export async function fetchOutlets(
+  params?: ListRequestParams & { is_active?: boolean }
+): Promise<OutletsListResponse> {
+  return requestJson<OutletsListResponse>(
+    `/v1/modules/cfo/outlets${buildListQuery(params)}`,
+    {},
+    'Failed to fetch outlets'
+  );
+}
+
+export async function createOutlet(
+  payload: OutletPayload
+): Promise<{ data: Outlet }> {
+  return requestJson<{ data: Outlet }>(
+    '/v1/modules/cfo/outlets',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create outlet'
+  );
+}
+
+export async function updateOutlet(
+  id: number,
+  payload: OutletPayload
+): Promise<{ data: Outlet }> {
+  return requestJson<{ data: Outlet }>(
+    `/v1/modules/cfo/outlets/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update outlet'
+  );
+}
+
+export async function deleteOutlet(
+  id: number
+): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cfo/outlets/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete outlet'
   );
 }
 
@@ -3748,6 +3876,55 @@ export async function deleteExpedition(
     `/v1/modules/cmo/expeditions/${id}`,
     { method: 'DELETE' },
     'Failed to delete expedition'
+  );
+}
+
+export async function fetchBrands(
+  params?: ListRequestParams
+): Promise<BrandsListResponse> {
+  return requestJson<BrandsListResponse>(
+    `/v1/modules/cmo/brands${buildListQuery(params)}`,
+    {},
+    'Failed to fetch brands'
+  );
+}
+
+export async function createBrand(
+  payload: BrandPayload
+): Promise<{ data: Brand }> {
+  return requestJson<{ data: Brand }>(
+    '/v1/modules/cmo/brands',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create brand'
+  );
+}
+
+export async function updateBrand(
+  id: number,
+  payload: BrandPayload
+): Promise<{ data: Brand }> {
+  return requestJson<{ data: Brand }>(
+    `/v1/modules/cmo/brands/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update brand'
+  );
+}
+
+export async function deleteBrand(
+  id: number
+): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    `/v1/modules/cmo/brands/${id}`,
+    { method: 'DELETE' },
+    'Failed to delete brand'
   );
 }
 

@@ -13,6 +13,7 @@ enum MenuPermission: string
 
     // CFO
     case CFO_PERUSAHAAN = 'menu.cfo.perusahaan';
+    case CFO_OUTLET = 'menu.cfo.outlet';
     case CFO_DAFTAR_KAPITAL_PERUSAHAAN = 'menu.cfo.daftar_kapital_perusahaan';
     case CFO_MASTER_REKENING_PERUSAHAAN = 'menu.cfo.master_rekening_perusahaan';
     case CFO_MASTER_OPERASIONAL = 'menu.cfo.master_operasional';
@@ -48,6 +49,7 @@ enum MenuPermission: string
     case CDO_OVERVIEW = 'menu.cdo.overview';
 
     // CMO
+    case CMO_MASTER_BRAND = 'menu.cmo.master_brand';
     case CMO_INPUT_EKSPEDISI = 'menu.cmo.input_ekspedisi';
     case CMO_PAKET_USAHA = 'menu.cmo.paket_usaha';
     case CMO_OVERVIEW = 'menu.cmo.overview';
@@ -56,6 +58,7 @@ enum MenuPermission: string
     {
         return match ($this) {
             self::CFO_PERUSAHAAN => 'Master Modal',
+            self::CFO_OUTLET => 'Master Outlet',
             self::CFO_DAFTAR_KAPITAL_PERUSAHAAN => 'View Modal',
             self::CFO_MASTER_REKENING_PERUSAHAAN => 'Master Rekening Perusahaan',
             self::CFO_MASTER_OPERASIONAL => 'Master Operasional',
@@ -83,6 +86,7 @@ enum MenuPermission: string
             self::CPO_VIEW_PAKET_AWAL => 'View Paket Awal',
             self::CPO_KELOLA_VENDOR => 'Kelola Vendor',
             self::CDO_OVERVIEW => 'CDO Overview',
+            self::CMO_MASTER_BRAND => 'Master Brand',
             self::CMO_INPUT_EKSPEDISI => 'Input Ekspedisi',
             self::CMO_PAKET_USAHA => 'Paket Usaha',
             self::CMO_OVERVIEW => 'CMO Overview',
@@ -93,6 +97,7 @@ enum MenuPermission: string
     {
         return match ($this) {
             self::CFO_PERUSAHAAN,
+            self::CFO_OUTLET,
             self::CFO_DAFTAR_KAPITAL_PERUSAHAAN,
             self::CFO_MASTER_REKENING_PERUSAHAAN,
             self::CFO_MASTER_OPERASIONAL,
@@ -120,6 +125,7 @@ enum MenuPermission: string
             self::CPO_VIEW_PAKET_AWAL,
             self::CPO_KELOLA_VENDOR => 'CPO',
             self::CDO_OVERVIEW => 'CDO',
+            self::CMO_MASTER_BRAND,
             self::CMO_INPUT_EKSPEDISI,
             self::CMO_PAKET_USAHA,
             self::CMO_OVERVIEW => 'CMO',
@@ -130,6 +136,7 @@ enum MenuPermission: string
     {
         return match ($this) {
             self::CFO_PERUSAHAAN => 'PERUSAHAAN',
+            self::CFO_OUTLET => 'OUTLET',
             self::CFO_DAFTAR_KAPITAL_PERUSAHAAN => 'DAFTAR_KAPITAL_PERUSAHAAN',
             self::CFO_MASTER_REKENING_PERUSAHAAN => 'MASTER_REKENING_PERUSAHAAN',
             self::CFO_MASTER_OPERASIONAL => 'MASTER_OPERASIONAL',
@@ -157,6 +164,7 @@ enum MenuPermission: string
             self::CPO_VIEW_PAKET_AWAL => 'VIEW_PAKET_AWAL',
             self::CPO_KELOLA_VENDOR => 'KELOLA_VENDOR',
             self::CDO_OVERVIEW => 'OVERVIEW',
+            self::CMO_MASTER_BRAND => 'MASTER_BRAND',
             self::CMO_INPUT_EKSPEDISI => 'INPUT_EKSPEDISI',
             self::CMO_PAKET_USAHA => 'PAKET_USAHA',
             self::CMO_OVERVIEW => 'OVERVIEW',
@@ -167,6 +175,7 @@ enum MenuPermission: string
     {
         return match ($this) {
             self::CFO_PERUSAHAAN => '/api/v1/modules/cfo/companies',
+            self::CFO_OUTLET => '/api/v1/modules/cfo/outlets',
             self::CFO_DAFTAR_KAPITAL_PERUSAHAAN => '/api/v1/modules/cfo/capital-companies',
             self::CFO_MASTER_REKENING_PERUSAHAAN => '/api/v1/modules/cfo/company-bank-accounts',
             self::CFO_MASTER_OPERASIONAL => '/api/v1/modules/cfo/expense-categories, /expense-types',
@@ -194,6 +203,7 @@ enum MenuPermission: string
             self::CPO_VIEW_PAKET_AWAL => '/api/v1/modules/cpo/default-packages (view)',
             self::CPO_KELOLA_VENDOR => '/api/v1/modules/cpo/packet-vendors',
             self::CDO_OVERVIEW => '/api/v1/modules/cdo',
+            self::CMO_MASTER_BRAND => '/api/v1/modules/cmo/brands',
             self::CMO_INPUT_EKSPEDISI => '/api/v1/modules/cmo/expeditions',
             self::CMO_PAKET_USAHA => '/api/v1/modules/cmo/payment-packets*',
             self::CMO_OVERVIEW => '/api/v1/modules/cmo',

@@ -26,6 +26,11 @@ export const CMO_PAGE_MENU_ITEMS: HorizontalMenuItem[] = [
     title: 'Simulasi ongkir',
     permission: 'menu.cmo.input_ekspedisi',
   },
+  {
+    code: 'MASTER_BRAND',
+    title: 'Master Brand',
+    permission: 'menu.cmo.master_brand',
+  },
 ];
 
 export const CMO_SIMULATOR_MENU_ITEMS: HorizontalMenuItem[] = [

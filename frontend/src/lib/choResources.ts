@@ -24,6 +24,7 @@ import {
   type EmployeeTeamAssignment,
   type EmployeeTeamAssignmentPayload,
   type EmployeeTeamPayload,
+  type EmployeeType,
   type EmploymentStatus,
   type EmploymentStatusPayload,
   type Holiday,
@@ -149,6 +150,10 @@ export const DEFAULT_CHO_ENUMS: ChoEnums = {
     { value: 'kontrak_kerja', nama: 'Kontrak Kerja', allowed_formats: ['.pdf'] },
     { value: 'sertifikat', nama: 'Sertifikat', allowed_formats: ['.pdf', '.jpg', '.jpeg', '.png'] },
   ],
+  employee_type: [
+    { value: 'office', nama: 'Office' },
+    { value: 'outlet', nama: 'Outlet' },
+  ],
   island_group: [
     { value: 'sumatera', nama: 'Sumatera' },
     { value: 'jawa', nama: 'Jawa' },
@@ -216,7 +221,8 @@ export function useInfiniteEmployeesQuery(
   companyId: number | null,
   search: string,
   sort: string,
-  enabled = true
+  enabled = true,
+  employeeType?: EmployeeType
 ) {
   return useInfiniteQuery({
     queryKey: [
@@ -225,6 +231,7 @@ export function useInfiniteEmployeesQuery(
       companyId,
       search,
       sort,
+      employeeType ?? 'all',
     ],
     queryFn: ({ pageParam }) =>
       requireChoListPage(
@@ -232,6 +239,7 @@ export function useInfiniteEmployeesQuery(
           page: pageParam,
           per_page: CHO_LIST_PAGE_SIZE,
           company_id: companyId ?? undefined,
+          employee_type: employeeType,
           search: search.trim() || undefined,
           sort,
         }),

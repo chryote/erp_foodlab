@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\AttendanceStatusEnum;
+use App\Enums\EmployeeType;
 use App\Enums\PayrollGroup;
 use App\Enums\PayrollItemStatus;
 use App\Enums\PayrollRunStatus;
@@ -10,9 +11,11 @@ use App\Models\EmployeeAttendance;
 use App\Models\EmployeePosition;
 use App\Models\EmployeeShift;
 use App\Models\EmployeeShiftAssignment;
+use App\Models\EmploymentStatus;
 use App\Models\Holiday;
 use App\Models\PayrollGrade;
 use App\Models\PayrollRun;
+use App\Models\PosAttendanceLog;
 use App\Models\TaxStatus;
 use App\Modules\CHO\Services\PayrollService;
 use App\Support\ActiveCompany;
@@ -627,5 +630,141 @@ describe('PayrollService & Input Payroll CHO workflow', function () {
 
         expect($saveRes->json('data.attendance_days'))->toBe(4);
         expect((float) $saveRes->json('data.base_salary'))->toBe(400000.0);
+    });
+
+    it('calculates outlet employee payroll strictly from daily_payroll_amount multiplied by paired POS attendance within cutoff window', function () {
+        config()->set('pos_sync.secret', 'shared-sync-secret');
+
+        $company = Company::factory()->create(['name' => 'PT. Outlet Daily']);
+        $posCrew = EmployeePosition::factory()->create(['name' => 'Crew Outlet']);
+        $statusHarian = EmploymentStatus::factory()->create(['name' => 'Pegawai Harian']);
+
+        $outletEmp = Employee::factory()->create([
+            'company_id' => $company->id,
+            'employee_type' => EmployeeType::OUTLET->value,
+            'employee_position_id' => $posCrew->id,
+            'employment_status_id' => $statusHarian->id,
+            'payroll_grade_id' => null,
+            'tax_status_id' => null,
+            'daily_payroll_amount' => 110000.0,
+            'is_full_attendance' => false,
+            'bpjs_kesehatan' => '000123',
+            'bpjs_ketenagakerjaan' => '1900123',
+        ]);
+
+        // Push POS attendance records via signed endpoint:
+        // - 2025-12-22 (in cutoff): paired check-in + check-out (COUNTED = 1)
+        // - 2025-12-23 (in cutoff): two pairs on same day (COUNTED once = 2)
+        // - 2025-12-24 (in cutoff): check-in ONLY without check-out (NOT counted)
+        // - 2025-12-25 (in cutoff): paired but verification_status = tidak_sesuai (NOT counted)
+        // - 2025-12-21 (before cutoff start 2025-12-22): paired (NOT counted)
+        // - 2026-01-21 (cutoff end): paired check-in + check-out (COUNTED = 3)
+        $payload = [
+            'attendances' => [
+                [
+                    'pos_attendance_log_id' => 1001,
+                    'employee_erp_id' => $outletEmp->id,
+                    'outlet_erp_id' => 10,
+                    'attendance_date' => '2025-12-22',
+                    'checked_in_at' => '2025-12-22T08:00:00+07:00',
+                    'checked_out_at' => '2025-12-22T16:00:00+07:00',
+                    'verification_status' => 'sesuai',
+                ],
+                [
+                    'pos_attendance_log_id' => 1002,
+                    'employee_erp_id' => $outletEmp->id,
+                    'outlet_erp_id' => 10,
+                    'attendance_date' => '2025-12-23',
+                    'checked_in_at' => '2025-12-23T08:00:00+07:00',
+                    'checked_out_at' => '2025-12-23T12:00:00+07:00',
+                    'verification_status' => 'menunggu',
+                ],
+                [
+                    'pos_attendance_log_id' => 1003,
+                    'employee_erp_id' => $outletEmp->id,
+                    'outlet_erp_id' => 10,
+                    'attendance_date' => '2025-12-23',
+                    'checked_in_at' => '2025-12-23T13:00:00+07:00',
+                    'checked_out_at' => '2025-12-23T17:00:00+07:00',
+                    'verification_status' => 'sesuai',
+                ],
+                [
+                    'pos_attendance_log_id' => 1004,
+                    'employee_erp_id' => $outletEmp->id,
+                    'outlet_erp_id' => 10,
+                    'attendance_date' => '2025-12-24',
+                    'checked_in_at' => '2025-12-24T08:00:00+07:00',
+                    'checked_out_at' => null,
+                    'verification_status' => 'sesuai',
+                ],
+                [
+                    'pos_attendance_log_id' => 1005,
+                    'employee_erp_id' => $outletEmp->id,
+                    'outlet_erp_id' => 10,
+                    'attendance_date' => '2025-12-25',
+                    'checked_in_at' => '2025-12-25T08:00:00+07:00',
+                    'checked_out_at' => '2025-12-25T16:00:00+07:00',
+                    'verification_status' => 'tidak_sesuai',
+                ],
+                [
+                    'pos_attendance_log_id' => 1006,
+                    'employee_erp_id' => $outletEmp->id,
+                    'outlet_erp_id' => 10,
+                    'attendance_date' => '2025-12-21',
+                    'checked_in_at' => '2025-12-21T08:00:00+07:00',
+                    'checked_out_at' => '2025-12-21T16:00:00+07:00',
+                    'verification_status' => 'sesuai',
+                ],
+                [
+                    'pos_attendance_log_id' => 1007,
+                    'employee_erp_id' => $outletEmp->id,
+                    'outlet_erp_id' => 10,
+                    'attendance_date' => '2026-01-21',
+                    'checked_in_at' => '2026-01-21T08:00:00+07:00',
+                    'checked_out_at' => '2026-01-21T16:00:00+07:00',
+                    'verification_status' => 'sesuai',
+                ],
+            ],
+        ];
+
+        $body = json_encode($payload, JSON_THROW_ON_ERROR);
+        $ts = (string) now()->timestamp;
+        $sig = hash_hmac('sha256', $ts.'.'.$body, 'shared-sync-secret');
+
+        $this->withHeaders([
+            'X-Pos-Sync-Timestamp' => $ts,
+            'X-Pos-Sync-Signature' => $sig,
+        ])->postJson('/api/v1/pos-sync/attendance', $payload)
+            ->assertOk()
+            ->assertJsonPath('synced', 7);
+
+        expect(PosAttendanceLog::query()->count())->toBe(7);
+
+        $workspaceRes = $this->getJson("/api/v1/modules/cho/payroll/workspace?company_id={$company->id}&period=2026-01")
+            ->assertOk();
+
+        $row = $workspaceRes->json('data.rows.0');
+        expect($row['employee_type'])->toBe('outlet')
+            ->and((float) $row['daily_payroll_amount'])->toBe(110000.0)
+            ->and($row['attendance_days'])->toBe(3)
+            ->and($row['effective_work_days'])->toBe(PayrollService::EFFECTIVE_WORK_DAYS)
+            ->and((float) $row['base_salary'])->toBe(330000.0)
+            ->and((float) $row['bpjs_kesehatan'])->toBe(0.0)
+            ->and((float) $row['bpjs_ketenagakerjaan'])->toBe(0.0)
+            ->and((float) $row['pph21'])->toBe(0.0)
+            ->and((float) $row['total_net'])->toBe(330000.0);
+
+        $finalizeRes = $this->postJson('/api/v1/modules/cho/payroll/finalize-row', [
+            'company_id' => $company->id,
+            'employee_id' => $outletEmp->id,
+            'period' => '2026-01',
+            'bonus' => 50000, // ignored for outlet employees
+        ])->assertSuccessful();
+
+        expect((float) $finalizeRes->json('data.base_salary'))->toBe(330000.0)
+            ->and((float) $finalizeRes->json('data.bonus'))->toBe(0.0)
+            ->and((float) $finalizeRes->json('data.pph21'))->toBe(0.0)
+            ->and((float) $finalizeRes->json('data.total_net'))->toBe(330000.0)
+            ->and($finalizeRes->json('data.payroll_group'))->toBe('outlet');
     });
 });

@@ -63,6 +63,11 @@ x-backend-env: &backend-env
   DISCORD_ERROR_DISPATCH_MODE: ${DISCORD_ERROR_DISPATCH_MODE:-terminating}
   DISCORD_ERROR_ENVIRONMENTS: ${DISCORD_ERROR_ENVIRONMENTS:-production,staging}
   APP_RELEASE: ${APP_RELEASE:-}
+  POS_SYNC_ENABLED: ${POS_SYNC_ENABLED:-false}
+  POS_SYNC_URL: ${POS_SYNC_URL:-https://kasir.foodlab-snf.com}
+  POS_SYNC_SECRET: ${POS_SYNC_SECRET:-}
+  POS_SYNC_TIMEOUT: ${POS_SYNC_TIMEOUT:-10}
+  POS_SYNC_VERIFY_SSL: ${POS_SYNC_VERIFY_SSL:-true}
 
 services:
   app:
@@ -134,6 +139,28 @@ services:
     restart: unless-stopped
     working_dir: /var/www/html
     command: ["php", "artisan", "queue:work", "redis", "--tries=3", "--sleep=1", "--max-time=3600"]
+    volumes:
+      - storage_data:/var/www/html/storage
+      - ./docker/php/php.ini:/usr/local/etc/php/conf.d/custom.ini:ro
+    environment:
+      <<: *backend-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      meilisearch:
+        condition: service_healthy
+    networks:
+      - foodlab_net
+
+  scheduler:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    working_dir: /var/www/html
+    command: ["php", "artisan", "schedule:work"]
     volumes:
       - storage_data:/var/www/html/storage
       - ./docker/php/php.ini:/usr/local/etc/php/conf.d/custom.ini:ro

@@ -3,6 +3,7 @@
 namespace App\Modules\CHO\Requests;
 
 use App\Enums\Agama;
+use App\Enums\EmployeeType;
 use App\Enums\GolonganDarah;
 use App\Enums\JenisDokumen;
 use App\Enums\JenisKelamin;
@@ -99,6 +100,14 @@ class SaveEmployeeRequest extends FormRequest
         $companyId = $this->filled('company_id')
             ? (int) $this->input('company_id')
             : ($employee instanceof Employee ? (int) $employee->company_id : 0);
+        $employeeType = $this->filled('employee_type')
+            ? (string) $this->input('employee_type')
+            : ($employee instanceof Employee
+                ? ($employee->employee_type instanceof EmployeeType
+                    ? $employee->employee_type->value
+                    : (string) ($employee->employee_type ?? EmployeeType::OFFICE->value))
+                : EmployeeType::OFFICE->value);
+        $isOutlet = $employeeType === EmployeeType::OUTLET->value;
 
         return [
             'company_id' => [
@@ -106,26 +115,27 @@ class SaveEmployeeRequest extends FormRequest
                 'integer',
                 Rule::exists('companies', 'id')->whereNull('deleted_at'),
             ],
+            'employee_type' => ['sometimes', 'required', Rule::enum(EmployeeType::class)],
             'employee_position_id' => [
-                ...$presence,
+                ...($isOutlet ? ['sometimes', 'nullable'] : $presence),
                 'integer',
                 Rule::exists('employee_positions', 'id')
                     ->whereNull('deleted_at'),
             ],
             'employment_status_id' => [
-                ...$presence,
+                ...($isOutlet ? ['sometimes', 'nullable'] : $presence),
                 'integer',
                 Rule::exists('employment_statuses', 'id')
                     ->whereNull('deleted_at'),
             ],
             'payroll_grade_id' => [
-                ...$presence,
+                ...($isOutlet ? ['sometimes', 'nullable'] : $presence),
                 'integer',
                 Rule::exists('payroll_grades', 'id')
                     ->whereNull('deleted_at'),
             ],
             'tax_status_id' => [
-                ...$presence,
+                ...($isOutlet ? ['sometimes', 'nullable'] : $presence),
                 'integer',
                 Rule::exists('tax_statuses', 'id')
                     ->whereNull('deleted_at'),
@@ -160,6 +170,13 @@ class SaveEmployeeRequest extends FormRequest
             'bpjs_kesehatan' => [...$presence, 'string', 'max:50'],
             'npwp_number' => [...$presence, 'string', 'max:30'],
             'is_full_attendance' => ['sometimes', 'boolean'],
+            'daily_payroll_amount' => [
+                ...($isOutlet ? $presence : ['sometimes', 'nullable']),
+                'numeric',
+                'min:0',
+                'max:9999999999999999.99',
+                'decimal:0,2',
+            ],
             'documents' => [...$presence, 'array', 'min:1'],
             'documents.*' => ['required', 'array'],
             'documents.*.document_type' => ['required', Rule::enum(JenisDokumen::class), 'distinct'],
@@ -174,6 +191,7 @@ class SaveEmployeeRequest extends FormRequest
     {
         return [
             'company_id' => 'Perusahaan',
+            'employee_type' => 'Tipe Karyawan',
             'employee_position_id' => 'Jabatan',
             'employment_status_id' => 'Status Karyawan',
             'payroll_grade_id' => 'Payroll Grade',
@@ -200,6 +218,7 @@ class SaveEmployeeRequest extends FormRequest
             'bpjs_kesehatan' => 'BPJS Kesehatan',
             'npwp_number' => 'Nomor NPWP',
             'is_full_attendance' => 'Absensi Penuh Otomatis',
+            'daily_payroll_amount' => 'Nominal Payroll Harian',
             'documents' => 'Dokumen Karyawan',
             'documents.*.document_type' => 'Jenis Dokumen',
             'documents.*.file_url' => 'URL Dokumen',
@@ -274,7 +293,23 @@ class SaveEmployeeRequest extends FormRequest
             }
         }
 
-        if (array_key_exists('is_full_attendance', $validated)) {
+        if (array_key_exists('daily_payroll_amount', $validated) && $validated['daily_payroll_amount'] !== null) {
+            $validated['daily_payroll_amount'] = round((float) $validated['daily_payroll_amount'], 2);
+        }
+
+        if (! $this->isMethod('PATCH') && ! array_key_exists('employee_type', $validated)) {
+            $validated['employee_type'] = EmployeeType::OFFICE->value;
+        }
+
+        $employee = $this->route('employee');
+        $effectiveType = $validated['employee_type']
+            ?? ($employee instanceof Employee
+                ? ($employee->employee_type instanceof EmployeeType ? $employee->employee_type->value : (string) ($employee->employee_type ?? EmployeeType::OFFICE->value))
+                : EmployeeType::OFFICE->value);
+
+        if ($effectiveType === EmployeeType::OUTLET->value) {
+            $validated['is_full_attendance'] = false;
+        } elseif (array_key_exists('is_full_attendance', $validated)) {
             $validated['is_full_attendance'] = (bool) $validated['is_full_attendance'];
         } elseif (! $this->isMethod('PATCH')) {
             $validated['is_full_attendance'] = false;

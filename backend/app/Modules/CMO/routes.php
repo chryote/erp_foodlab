@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\CMO\Controllers\BrandController;
 use App\Modules\CMO\Controllers\CmoController;
 use App\Modules\CMO\Controllers\CompetitorController;
 use App\Modules\CMO\Controllers\CompetitorPlaceController;
@@ -16,6 +17,13 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('cmo')->group(function () {
     Route::get('/', [CmoController::class, 'index'])->name('api.modules.cmo.index');
     Route::get('/enums', [CmoController::class, 'enums'])->name('api.modules.cmo.enums');
+
+    Route::get('/brands', [BrandController::class, 'index'])->name('api.modules.cmo.brands.index');
+    Route::post('/brands', [BrandController::class, 'store'])->name('api.modules.cmo.brands.store');
+    Route::get('/brands/{brand}', [BrandController::class, 'show'])->name('api.modules.cmo.brands.show');
+    Route::put('/brands/{brand}', [BrandController::class, 'update'])->name('api.modules.cmo.brands.update');
+    Route::patch('/brands/{brand}', [BrandController::class, 'update'])->name('api.modules.cmo.brands.patch');
+    Route::delete('/brands/{brand}', [BrandController::class, 'destroy'])->name('api.modules.cmo.brands.destroy');
 
     Route::get('/expeditions', [ExpeditionController::class, 'index'])->name('api.modules.cmo.expeditions.index');
     Route::post('/expeditions', [ExpeditionController::class, 'store'])->name('api.modules.cmo.expeditions.store');

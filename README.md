@@ -217,7 +217,7 @@ docker compose down -v; if ($LASTEXITCODE -eq 0) { docker compose up -d --build 
 | **Prometheus Metrics** | `http://localhost:8000/api/metrics` | OpenMetrics / Prometheus `0.0.4` text format |
 | **Prometheus UI** | `http://localhost:9090` | Targets, PromQL & Alert Rules |
 | **Grafana UI** | `http://localhost:3000` | Default login: `admin` / `admin` |
-| **MySQL 8.0** | `localhost:3306` | DB: `erp_foodlab` (`foodlab` / `secret`) |
+| **MySQL 8.0** | `localhost:3307` | DB: `erp_foodlab` (`foodlab` / `secret`) |
 | **Redis 7.4** | `localhost:6379` | Cache, Session & Queue store |
 
 ## Usage
@@ -274,7 +274,7 @@ docker compose --profile benchmark run --rm k6 run /scripts/stress.test.js
 
 1. Open Grafana at `http://localhost:3000` and sign in with `admin` / `admin`.
 2. Navigate to **Dashboards -> ERP FoodLab -> ERP FoodLab - API & Redis Overview**.
-3. Run a k6 load test (`npm run k6:load`) to observe live request rates (`erp_foodlab_http_requests_total`), route latency, Redis memory usage (`redis_memory_used_bytes`), and sample status breakdown (`erp_foodlab_samples_total`).
+   3. Run a k6 load test (`npm run k6:load`) to observe live request rates (`erp_foodlab_http_requests_total`), route latency, Redis memory usage (`redis_memory_used_bytes`), and sample status breakdown (`erp_foodlab_samples_total`).
 
 ### Production Database Snapshot & Local Import
 

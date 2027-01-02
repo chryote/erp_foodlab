@@ -7,6 +7,8 @@ import {
 } from '@tanstack/react-query';
 import {
   ApiRequestError,
+  type Brand,
+  type BrandPayload,
   type CmoEnums,
   type Competitor,
   type CompetitorPayload,
@@ -36,18 +38,21 @@ import {
   type WilayahBoundaryCollectionPayload,
   type WilayahBoundaryPayload,
   type WilayahLevel,
+  createBrand,
   createCompetitor,
   createExpedition,
   createExpeditionDeliveryFee,
   createMitra,
   createPaymentPacket,
   createPaymentPacketContract,
+  deleteBrand,
   deleteCompetitor,
   deleteCompetitorPlace,
   deleteExpedition,
   deleteExpeditionDeliveryFee,
   deleteMitra,
   deletePaymentPacket,
+  fetchBrands,
   fetchCmoEnums,
   fetchCompetitorPlaces,
   fetchCompetitors,
@@ -74,6 +79,7 @@ import {
   syncCompetitorPlaces,
   syncPaymentPacketInvoiceMidtrans,
   syncPaymentPacketItems,
+  updateBrand,
   updateCompetitor,
   updateExpedition,
   updateExpeditionDeliveryFee,
@@ -94,6 +100,7 @@ export const DEFAULT_CMO_ENUMS: CmoEnums = {
 
 export const cmoQueryKeys = {
   enums: ['cmo', 'enums'] as const,
+  brands: ['cmo', 'brands'] as const,
   competitors: ['cmo', 'competitors'] as const,
   competitorPlaces: ['cmo', 'competitor-places'] as const,
   expeditions: ['cmo', 'expeditions'] as const,
@@ -1400,6 +1407,168 @@ export function useExpeditionDeliveryQuotesQuery(
     },
     enabled: enabled && provinsiId !== null,
   });
+}
+
+export function useBrandsQuery(enabled = true) {
+  return useQuery<Brand[]>({
+    queryKey: cmoQueryKeys.brands,
+    queryFn: async () => {
+      const res = await fetchBrands({ sort: 'name,id' });
+      return res?.data ?? [];
+    },
+    enabled,
+  });
+}
+
+export function useInfiniteBrandsQuery(
+  search = '',
+  sort = 'name,id',
+  enabled = true
+) {
+  const searchTerm = search.trim();
+  return useInfiniteQuery({
+    queryKey: [...cmoQueryKeys.brands, 'infinite', searchTerm, sort],
+    queryFn: async ({ pageParam }) => {
+      const res = await fetchBrands({
+        page: pageParam,
+        per_page: CMO_LIST_PAGE_SIZE,
+        search: searchTerm || undefined,
+        sort,
+      });
+      return res ?? { data: [], meta: { count: 0 } };
+    },
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      getNextCmoListPage(lastPage, lastPageParam),
+    enabled,
+  });
+}
+
+export function useBrandCrudResource(
+  enabled: boolean,
+  pageMode = true,
+  search = '',
+  sort = 'name,id'
+) {
+  const queryClient = useQueryClient();
+  const [mutationError, setMutationError] = useState<string | null>(null);
+
+  const listQuery = useQuery<Brand[]>({
+    queryKey: cmoQueryKeys.brands,
+    queryFn: async () => {
+      const res = await fetchBrands({ sort: 'name,id' });
+      return res?.data ?? [];
+    },
+    enabled: enabled && !pageMode,
+  });
+
+  const pageQuery = useInfiniteBrandsQuery(
+    search,
+    sort,
+    enabled && pageMode
+  );
+
+  const pageItems = useMemo(
+    () => pageQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    [pageQuery.data]
+  );
+
+  const runMutation = useCallback(
+    async <T>(fn: () => Promise<T>, fallbackError: string): Promise<T | null> => {
+      setMutationError(null);
+      try {
+        return await fn();
+      } catch (err) {
+        setMutationError(getErrorMessage(err, fallbackError));
+        return null;
+      }
+    },
+    []
+  );
+
+  const createMutation = useMutation({
+    mutationFn: async (payload: BrandPayload) => {
+      const res = await createBrand(payload);
+      return res.data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.brands,
+      });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async (input: { id: number; payload: BrandPayload }) => {
+      const res = await updateBrand(input.id, input.payload);
+      return res.data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.brands,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: cfoQueryKeys.outlets,
+      });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await deleteBrand(id);
+      return id;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: cmoQueryKeys.brands,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: cfoQueryKeys.outlets,
+      });
+    },
+  });
+
+  const activeError = pageMode ? pageQuery.error : listQuery.error;
+
+  return {
+    brands: pageMode ? pageItems : (listQuery.data ?? []),
+    pageQuery,
+    loading:
+      (pageMode
+        ? pageQuery.isLoading && pageItems.length === 0
+        : listQuery.isLoading) ||
+      createMutation.isPending ||
+      updateMutation.isPending ||
+      deleteMutation.isPending,
+    error:
+      mutationError ??
+      getErrorMessage(activeError, 'Gagal memuat data brand.'),
+    clearError: useCallback(() => setMutationError(null), []),
+    createBrand: useCallback(
+      (payload: BrandPayload) =>
+        runMutation(
+          () => createMutation.mutateAsync(payload),
+          'Gagal menambahkan brand.'
+        ),
+      [createMutation, runMutation]
+    ),
+    updateBrand: useCallback(
+      (id: number, payload: BrandPayload) =>
+        runMutation(
+          () => updateMutation.mutateAsync({ id, payload }),
+          'Gagal memperbarui brand.'
+        ),
+      [runMutation, updateMutation]
+    ),
+    removeBrand: useCallback(
+      async (id: number) =>
+        (await runMutation(
+          () => deleteMutation.mutateAsync(id),
+          'Gagal menghapus brand.'
+        )) !== null,
+      [deleteMutation, runMutation]
+    ),
+  };
 }
 
 export function useCompetitorsQuery(enabled = true) {

@@ -24,6 +24,7 @@ use App\Enums\ShiftStatusEnum;
 use App\Enums\WhatsAppMessageDirection;
 use App\Enums\WhatsAppMessageStatus;
 use App\Enums\WhatsAppMessageType;
+use App\Models\Brand;
 use App\Models\CapitalCompany;
 use App\Models\CapitalCompanyTransfer;
 use App\Models\Company;
@@ -51,6 +52,7 @@ use App\Models\ItemPacket;
 use App\Models\KabupatenKota;
 use App\Models\Kelurahan;
 use App\Models\LabSample;
+use App\Models\Outlet;
 use App\Models\Packet;
 use App\Models\PacketCategory;
 use App\Models\PacketVendor;
@@ -99,8 +101,10 @@ class DatabaseSeeder extends Seeder
 
             $companies = $this->seedCompanies();
             $primaryCompany = $companies->firstOrFail();
+            $brands = $this->seedBrands();
 
             $this->seedCapital($companies);
+            $this->seedOutlets($companies, $brands);
             $this->seedCfoAssets($companies);
 
             $employees = $this->seedChoModule($companies);
@@ -260,6 +264,55 @@ class DatabaseSeeder extends Seeder
         }
 
         return $companies;
+    }
+
+    /**
+     * @return EloquentCollection<int, Brand>
+     */
+    private function seedBrands(): EloquentCollection
+    {
+        $existingByName = Brand::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy('name');
+
+        $brands = new EloquentCollection;
+
+        foreach (['Ossitea', 'Kopiko'] as $name) {
+            /** @var Brand $brand */
+            $brand = $existingByName->get($name) ?? new Brand(['name' => $name]);
+            $brand->deleted_at = null;
+            $brand->save();
+            $brands->push($brand);
+        }
+
+        return $brands;
+    }
+
+    /**
+     * @param  EloquentCollection<int, Company>  $companies
+     * @param  EloquentCollection<int, Brand>  $brands
+     */
+    private function seedOutlets(EloquentCollection $companies, EloquentCollection $brands): void
+    {
+        $existingByName = Outlet::query()
+            ->withTrashed()
+            ->get()
+            ->keyBy('name');
+        $defaultBrand = $brands->first();
+
+        foreach ($companies as $index => $company) {
+            $name = $index === 0 ? 'Outlet Utama' : sprintf('Outlet %03d', $index + 1);
+            /** @var Outlet $outlet */
+            $outlet = $existingByName->get($name) ?? new Outlet(['name' => $name]);
+            $outlet->company_id = $company->id;
+            $outlet->brand_id = $defaultBrand?->id;
+            $outlet->code = sprintf('OUT-%03d', $index + 1);
+            $outlet->address = 'Jl. FoodLab Utama No. '.($index + 1);
+            $outlet->is_active = true;
+            $outlet->deleted_at = null;
+            $outlet->save();
+        }
     }
 
     /**
@@ -928,6 +981,7 @@ class DatabaseSeeder extends Seeder
             ['code' => 'SPV', 'name' => 'SPV', 'description' => 'Supervisor Operasional'],
             ['code' => 'LKS', 'name' => 'Lokasi', 'description' => 'Koordinator Lokasi'],
             ['code' => 'OTL', 'name' => 'Outlet', 'description' => 'Staf Outlet'],
+            ['code' => 'CRW-OTL', 'name' => 'Crew Outlet', 'description' => 'Crew operasional outlet'],
         ];
 
         for ($i = 1; $i <= self::MIN_SEED_ROWS; $i++) {
@@ -968,6 +1022,11 @@ class DatabaseSeeder extends Seeder
                 'code' => 'PKWT',
                 'name' => 'Karyawan Kontrak',
                 'description' => 'Perjanjian Kerja Waktu Tertentu',
+            ],
+            [
+                'code' => 'PH',
+                'name' => 'Pegawai Harian',
+                'description' => 'Karyawan harian outlet',
             ],
         ];
 
