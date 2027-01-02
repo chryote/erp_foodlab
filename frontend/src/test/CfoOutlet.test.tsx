@@ -1,7 +1,13 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/api/client';
 import { createAppQueryClient } from '@/lib/cfoResources';
 import CfoOutletPage from '@/modules/CFO/pages/outlet';
@@ -11,6 +17,10 @@ vi.mock('../api/client');
 describe('CFO Master Outlet page', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('lists, creates, and deletes outlets via the ERP API', async () => {
@@ -88,26 +98,30 @@ describe('CFO Master Outlet page', () => {
     expect(screen.getByText('DIY')).toBeInTheDocument();
     expect(screen.getByText('KOTA YOGYAKARTA')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Brand'), {
+    fireEvent.click(screen.getByTestId('outlet-open-form'));
+    const modal = screen.getByTestId('outlet-form-modal');
+
+    fireEvent.change(within(modal).getByLabelText('Brand'), {
       target: { value: '2' },
     });
-    fireEvent.change(screen.getByLabelText('Kode Outlet (Opsional)'), {
+    fireEvent.change(within(modal).getByLabelText('Kode Outlet (Opsional)'), {
       target: { value: 'out-002' },
     });
-    fireEvent.change(screen.getByLabelText('Nama Outlet'), {
+    fireEvent.change(within(modal).getByLabelText('Nama Outlet'), {
       target: { value: 'Outlet Gejayan' },
     });
-    fireEvent.change(screen.getByLabelText('Area (Opsional)'), {
+    fireEvent.change(within(modal).getByLabelText('Area (Opsional)'), {
       target: { value: 'Sleman Utara' },
     });
-    fireEvent.click(screen.getByTestId('outlet-city-select'));
+    fireEvent.click(within(modal).getByTestId('outlet-mobile-form-city-select'));
     fireEvent.click(await screen.findByRole('option', { name: 'KOTA YOGYAKARTA' }));
-    fireEvent.change(screen.getByLabelText('Alamat (Opsional)'), {
+    fireEvent.change(within(modal).getByLabelText('Alamat (Opsional)'), {
       target: { value: 'Jl. Affandi' },
     });
 
-    const submitButtons = screen.getAllByRole('button', { name: 'Tambah Outlet' });
-    fireEvent.click(submitButtons[submitButtons.length - 1]);
+    fireEvent.click(
+      within(modal).getByRole('button', { name: 'Tambah Outlet' })
+    );
 
     expect(await screen.findByText('Tambah Outlet?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Simpan' }));
@@ -127,5 +141,80 @@ describe('CFO Master Outlet page', () => {
 
     expect(await screen.findByText('Outlet Gejayan')).toBeInTheDocument();
     expect(screen.getByText('Sleman Utara')).toBeInTheDocument();
+  });
+
+  it('edits inline at large widths and in a modal below the large breakpoint', async () => {
+    const company: apiClient.Company = {
+      id: 1,
+      name: 'PT. Slaras Nusa Foodlab',
+      series: 1,
+      type: 'Utama',
+    };
+    const outlet: apiClient.Outlet = {
+      id: 10,
+      company_id: company.id,
+      brand_id: null,
+      code: 'OUT-001',
+      name: 'Outlet Kotabaru',
+      address: 'Jl. Suroto',
+      area: 'DIY',
+      city_id: null,
+      is_active: true,
+    };
+    const matchMedia = vi.fn().mockReturnValue({ matches: false });
+
+    vi.stubGlobal('matchMedia', matchMedia);
+    vi.mocked(apiClient.fetchCompanies).mockResolvedValue({
+      data: [company],
+      meta: { count: 1 },
+    });
+    vi.mocked(apiClient.fetchCfoEnums).mockResolvedValue({
+      data: { company_type: [] },
+    });
+    vi.mocked(apiClient.fetchBrands).mockResolvedValue({
+      data: [],
+      meta: { count: 0 },
+    });
+    vi.mocked(apiClient.fetchKabupatenKotas).mockResolvedValue({
+      data: [],
+      meta: { count: 0, total: 0, page: 1, per_page: 20, last_page: 1 },
+    });
+    vi.mocked(apiClient.fetchOutlets).mockResolvedValue({
+      data: [outlet],
+      meta: { count: 1, total: 1, page: 1, per_page: 10, last_page: 1 },
+    });
+
+    render(
+      <QueryClientProvider client={createAppQueryClient()}>
+        <MemoryRouter initialEntries={['/cfo/1/outlet']}>
+          <Routes>
+            <Route path="/cfo/:companyId/outlet" element={<CfoOutletPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByText('Outlet Kotabaru')).toBeInTheDocument();
+    const editButton = screen.getByRole('button', {
+      name: 'Edit Outlet Kotabaru',
+    });
+
+    fireEvent.click(editButton);
+
+    const formPanel = screen.getByTestId('outlet-form-panel');
+    expect(formPanel).toBeInTheDocument();
+    expect(within(formPanel).getByLabelText('Nama Outlet')).toHaveValue(
+      'Outlet Kotabaru'
+    );
+    expect(screen.queryByTestId('outlet-form-modal')).not.toBeInTheDocument();
+
+    matchMedia.mockReturnValue({ matches: true });
+    fireEvent.click(editButton);
+
+    const modal = await screen.findByTestId('outlet-form-modal');
+    expect(within(modal).getByLabelText('Nama Outlet')).toHaveValue(
+      'Outlet Kotabaru'
+    );
+    expect(screen.getByText('Outlet Kotabaru')).toBeInTheDocument();
   });
 });

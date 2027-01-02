@@ -175,7 +175,9 @@ export default function CfoOutletPage() {
       cityLabel: outlet.city?.name ?? '',
       isActive: outlet.is_active ? 'true' : 'false',
     });
-    setMobileFormOpen(true);
+    setMobileFormOpen(
+      Boolean(window.matchMedia?.('(max-width: 1023px)').matches)
+    );
   };
 
   const handleSubmit = (event: React.FormEvent) => {
@@ -334,10 +336,10 @@ export default function CfoOutletPage() {
     },
   ];
 
-  const formFields = (
-    <form onSubmit={handleSubmit} className="space-y-4">
+  const renderForm = (formId: string) => (
+    <form id={formId} onSubmit={handleSubmit} className="flex flex-col gap-4">
       <SelectInput
-        id="outlet-company"
+        id={`${formId}-company`}
         label="Perusahaan"
         value={formValues.companyId}
         onChange={(event) =>
@@ -351,7 +353,7 @@ export default function CfoOutletPage() {
         required
       />
       <SelectInput
-        id="outlet-brand"
+        id={`${formId}-brand`}
         label="Brand"
         value={formValues.brandId}
         onChange={(event) =>
@@ -361,7 +363,7 @@ export default function CfoOutletPage() {
         placeholder="Pilih brand..."
       />
       <TextInput
-        id="outlet-code"
+        id={`${formId}-code`}
         label="Kode Outlet (Opsional)"
         value={formValues.code}
         onChange={(event) =>
@@ -370,7 +372,7 @@ export default function CfoOutletPage() {
         placeholder="Mis. OUT-001"
       />
       <TextInput
-        id="outlet-name"
+        id={`${formId}-name`}
         label="Nama Outlet"
         value={formValues.name}
         onChange={(event) =>
@@ -380,7 +382,7 @@ export default function CfoOutletPage() {
         required
       />
       <TextInput
-        id="outlet-area"
+        id={`${formId}-area`}
         label="Area (Opsional)"
         value={formValues.area}
         onChange={(event) =>
@@ -389,8 +391,8 @@ export default function CfoOutletPage() {
         placeholder="Mis. Jabodetabek / DIY"
       />
       <WilayahCombobox
-        id="outlet-city"
-        testId="outlet-city-select"
+        id={`${formId}-city`}
+        testId={`${formId}-city-select`}
         label="Kota / Kabupaten (Opsional)"
         value={formValues.cityId}
         selectedLabel={formValues.cityLabel}
@@ -433,7 +435,7 @@ export default function CfoOutletPage() {
         }
       />
       <TextInput
-        id="outlet-address"
+        id={`${formId}-address`}
         label="Alamat (Opsional)"
         value={formValues.address}
         onChange={(event) =>
@@ -442,7 +444,7 @@ export default function CfoOutletPage() {
         placeholder="Alamat lengkap outlet"
       />
       <SelectInput
-        id="outlet-status"
+        id={`${formId}-status`}
         label="Status"
         value={formValues.isActive}
         onChange={(event) =>
@@ -456,7 +458,7 @@ export default function CfoOutletPage() {
           { value: 'false', label: 'Nonaktif' },
         ]}
       />
-      <div className="flex items-center gap-2 pt-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={outletMutations.mutationLoading}>
           {editingOutlet ? 'Simpan Perubahan' : 'Tambah Outlet'}
         </Button>
@@ -469,108 +471,159 @@ export default function CfoOutletPage() {
     </form>
   );
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold">Master Outlet</h1>
-          <p className="text-sm text-muted-foreground">
-            Kelola outlet operasional dan sinkronisasi otomatis ke sistem POS.
-          </p>
-        </div>
-        <Button
-          type="button"
-          className="lg:hidden"
-          onClick={() => {
-            resetForm();
-            setMobileFormOpen(true);
-          }}
-        >
-          <Plus className="mr-2 h-4 w-4" />
-          Tambah Outlet
-        </Button>
-      </div>
+  const listErrorMessage =
+    outletsQuery.error instanceof Error
+      ? outletsQuery.error.message
+      : outletsQuery.error
+        ? 'Gagal memuat data outlet.'
+        : null;
+  const errorMessage =
+    outletMutations.error ?? companyResource.error ?? listErrorMessage;
 
-      {outletMutations.error && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          {outletMutations.error}
+  return (
+    <div className="flex flex-col gap-5">
+      <CardHeader eyebrow="CFO / Master Outlet" title="Master Outlet" />
+
+      {errorMessage && (
+        <div
+          role="alert"
+          className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm text-primary"
+        >
+          {errorMessage}
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
-        <div className="hidden rounded-xl border bg-card p-5 lg:block">
-          <CardHeader
-            title={editingOutlet ? 'Edit Outlet' : 'Tambah Outlet Baru'}
-            subtitle={selectedCompany?.name ?? 'Pilih perusahaan'}
-          />
-          <div className="mt-4">{formFields}</div>
+      {companyResource.loading ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          Memuat data perusahaan...
+        </p>
+      ) : !selectedCompany ? (
+        <div className="flex min-h-64 items-center justify-center rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+          Perusahaan tidak ditemukan.
         </div>
-
-        <div className="rounded-xl border bg-card p-5">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <CardHeader
-              title="Daftar Outlet"
-              subtitle={`Menampilkan ${outlets.length} outlet`}
-            />
-            <DataTableSearch
-              searchValue={search}
-              onSearchChange={setSearch}
-              searchLabel="Cari outlet"
-              searchPlaceholder="Cari nama, kode, atau alamat..."
-              onSearchSubmit={submitSearch}
-            />
+      ) : (
+        <>
+          <div className="lg:hidden">
+            <Button
+              onClick={() => {
+                resetForm();
+                setMobileFormOpen(true);
+              }}
+              data-testid="outlet-open-form"
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              Tambah Outlet
+            </Button>
           </div>
 
-          {outletsQuery.isLoading && outlets.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              Memuat data outlet...
-            </p>
-          ) : (
-            <DataTable
-              columns={columns}
-              data={outlets}
-              rowKey={(row) => row.id}
-              showSearch={false}
-              emptyMessage="Belum ada outlet terdaftar."
-              sortKey={outletSort?.key ?? null}
-              sortDirection={outletSort?.direction}
-              onSort={(key) => {
-                if (
-                  key !== 'name' &&
-                  key !== 'code' &&
-                  key !== 'area' &&
-                  key !== 'is_active'
-                ) {
-                  return;
-                }
-                setOutletSort((current) =>
-                  current?.key === key
-                    ? {
-                        key,
-                        direction:
-                          current.direction === 'asc' ? 'desc' : 'asc',
+          <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <section
+              className="hidden min-w-0 lg:block lg:border-r lg:border-border lg:pr-6"
+              aria-label="Form outlet"
+              data-testid="outlet-form-panel"
+            >
+              <h2 className="mb-4 text-base font-semibold">
+                {editingOutlet ? 'Edit Outlet' : 'Tambah Outlet Baru'}
+              </h2>
+              {renderForm('outlet-desktop-form')}
+            </section>
+
+            <section className="min-w-0" aria-label="Daftar outlet">
+              <DataTableSearch
+                searchValue={search}
+                onSearchChange={setSearch}
+                searchLabel="Cari outlet"
+                searchPlaceholder="Cari nama, kode, atau alamat..."
+                searchTestId="outlet-search"
+                onSearchSubmit={submitSearch}
+              />
+              <div className="mt-4">
+                {outletsQuery.isLoading && outlets.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-muted-foreground">
+                    Memuat data outlet...
+                  </p>
+                ) : outletsQuery.isError && outlets.length === 0 ? (
+                  <div className="flex flex-col items-center gap-2 py-8 text-sm text-muted-foreground">
+                    <p>Data outlet belum dapat dimuat.</p>
+                    <Button
+                      variant="secondary"
+                      onClick={() => void outletsQuery.refetch()}
+                    >
+                      Coba lagi
+                    </Button>
+                  </div>
+                ) : (
+                  <DataTable
+                    columns={columns}
+                    data={outlets}
+                    rowKey={(row) => row.id}
+                    stickyHeader
+                    showSearch={false}
+                    searchValue={search}
+                    onSearchChange={setSearch}
+                    scrollTestId="outlet-table-scroll"
+                    emptyMessage="Belum ada outlet terdaftar."
+                    sortKey={outletSort?.key ?? null}
+                    sortDirection={outletSort?.direction}
+                    onSort={(key) => {
+                      if (
+                        key !== 'name' &&
+                        key !== 'code' &&
+                        key !== 'area' &&
+                        key !== 'is_active'
+                      ) {
+                        return;
                       }
-                    : { key, direction: 'asc' }
-                );
-              }}
-              hasMore={Boolean(outletsQuery.hasNextPage)}
-              onLoadMore={() => {
-                if (outletsQuery.hasNextPage && !outletsQuery.isFetchingNextPage) {
-                  void outletsQuery.fetchNextPage();
-                }
-              }}
-              isLoadingMore={outletsQuery.isFetchingNextPage}
-            />
-          )}
-        </div>
-      </div>
+                      setOutletSort((current) =>
+                        current?.key === key
+                          ? {
+                              key,
+                              direction:
+                                current.direction === 'asc' ? 'desc' : 'asc',
+                            }
+                          : { key, direction: 'asc' }
+                      );
+                    }}
+                    hasMore={
+                      Boolean(outletsQuery.hasNextPage) &&
+                      !outletsQuery.isFetchNextPageError
+                    }
+                    onLoadMore={() => {
+                      if (
+                        outletsQuery.hasNextPage &&
+                        !outletsQuery.isFetchingNextPage
+                      ) {
+                        void outletsQuery.fetchNextPage();
+                      }
+                    }}
+                    isLoadingMore={outletsQuery.isFetchingNextPage}
+                    loadMoreError={
+                      outletsQuery.isFetchNextPageError
+                        ? listErrorMessage ?? 'Gagal memuat data berikutnya.'
+                        : null
+                    }
+                    onRetryLoadMore={() => {
+                      void (outletsQuery.isFetchNextPageError
+                        ? outletsQuery.fetchNextPage()
+                        : outletsQuery.refetch());
+                    }}
+                  />
+                )}
+              </div>
+            </section>
+          </div>
+        </>
+      )}
 
       <Modal
         isOpen={mobileFormOpen}
-        onClose={resetForm}
         title={editingOutlet ? 'Edit Outlet' : 'Tambah Outlet Baru'}
+        subtitle="Isi data outlet yang akan dikelola."
+        testId="outlet-form-modal"
+        maxWidthClass="max-w-xl"
+        onClose={() => setMobileFormOpen(false)}
       >
-        {formFields}
+        {renderForm('outlet-mobile-form')}
       </Modal>
 
       <ConfirmDialog
